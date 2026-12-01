@@ -22,7 +22,14 @@
 19、U-Network 新增设置弹层：可切换「自动 / 仅页面注入」（关掉 webRequest 观察以省 service worker 唤醒），并可选择 0.5s / 1.5s / 3s 多源合并时间窗
 20、修复 content script 的 runtime 消息回包：Chrome 必须用 sendResponse，「返回值即响应」只在 Firefox 生效（iframeToggle 之前靠调用方兜底才没暴露）
 
-21、U-Network 工具栏新增「打开规则侧栏」按钮，可直接在被检查页打开右侧配置面板；同时修正 showSidePage 使用 tabs.query({active:true}) 在 DevTools 面板里可能取错标签页的问题
+21、修复直接打开 dnr.html 时 Monaco 编辑器塌成 5px 的问题：Monaco 会改写传入容器节点的 style，高度改由外层 wrapper 持有；dnr 页改为 flex 列布局（头部固定、编辑器区 flex:1 自适应并自己滚动）
+
+22、U-Network 工具栏新增「打开规则侧栏」按钮，可直接在被检查页打开右侧配置面板；同时修正 showSidePage 使用 tabs.query({active:true}) 在 DevTools 面板里可能取错标签页的问题
+
+23、修复主面板顶部 nav 跟着内容一起滚的问题：`.ajax-tools-iframe-body` 一直用 `calc(100vh - 60px)` 手算高度，但 nav 实际约 94px，差值一错整页就多出滚动、nav 被顶走；改为整页 flex 列（nav 固定 `flex:0 0 auto`，只有内容区 `overflow:auto` 自己滚）
+24、修复 Document PiP 里打开的 dnr.html 只有 150px 高：PiP 窗口的 html/body 默认没有高度，iframe 的 `height:100%` 会退化成默认值；现在先把 PiP 根节点撑满再放 iframe
+25、dnr.html 的高度链改为 html → body → #app 逐级 100% 并在 body 上禁滚，文档层锁死后头部不可能被内容带走
+26、新增 `mock/verify-layout.mjs` 布局回归：用 40 条 mock 规则灌进编辑器，逐个校验「直接打开 / 网页 window.open / Document PiP / 主面板 nav」四处的高度、滚动与头部固定
 
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status

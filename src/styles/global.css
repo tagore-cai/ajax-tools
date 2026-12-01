@@ -53,16 +53,24 @@ code, pre {
 }
 
 /* ===== 主面板布局 ===== */
+/* 整页固定高度 + flex 列：nav 不参与滚动，只有内容区（.ajax-tools-iframe-body）自己滚。
+   之前是 nav 高度写死 60px 去算 calc(100vh - 60px)，nav 实际约 90px，差值一错文档就跟着滚，
+   表现就是 nav 被内容顶走。 */
 .ajax-tools-iframe-container {
   box-sizing: border-box;
   width: 100%;
   height: 100vh;
-  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--at-bg);
 }
 
 /* 顶部工具栏：两行布局，主操作 + 筛选设置分离 */
 .ajax-tools-iframe-action {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 2;
   padding: 10px 14px 8px;
   background: var(--at-surface);
   border-bottom: 1px solid var(--at-border);
@@ -106,8 +114,9 @@ code, pre {
 .ajax-tools-empty-hint strong { color: #2080f0; }
 
 .ajax-tools-iframe-body {
+  flex: 1 1 auto;
+  min-height: 0;
   padding: 12px 12px 20px;
-  height: calc(100vh - 40px - 20px);
   overflow: auto;
   background: var(--at-bg);
 }
@@ -276,6 +285,26 @@ code, pre {
 
 /* Monaco 编辑器容器 */
 .ajax-tools-monaco-editor-container { position: relative; }
+/* 外层持有高度，内层给 Monaco 当根节点；Monaco 会重写内层 style，所以内层高度必须靠 class */
+.ajax-tools-monaco-editor-wrap { width: 100%; }
+/* 整页模式：父容器 flex 列，头部固定，编辑器吃掉剩余高度并自己滚动 */
+.ajax-tools-monaco-editor-wrap.is-fill { flex: 1 1 auto; min-height: 0; }
+.ajax-tools-monaco-editor-host { width: 100%; height: 100%; min-height: 0; }
+/* dnr.html：高度从 html → body → #app → 页面容器逐级 100% 传递，并在 body 上禁掉滚动。
+   为什么要这条 100% 链而不是只用 100vh：只要任何一层退化成 auto，文档就能滚，头部会被内容带走；
+   这里把文档层直接锁死，滚动只可能发生在 Monaco 内部。 */
+html { height: 100%; }
+body.dnr-body { height: 100%; overflow: hidden; }
+body.dnr-body > #app { height: 100%; }
+.dnr-config, .dnr-config > .dnr-page { height: 100%; }
+.dnr-page { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.dnr-page .ajax-tools-monaco-editor-container {
+  flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
+}
+/* 头部不参与伸缩，且压在内容之上：即使 Monaco 内部内容溢出也盖不到工具栏 */
+.dnr-page .ajax-tools-monaco-editor-header {
+  flex: 0 0 auto; position: relative; z-index: 1;
+}
 .ajax-tools-monaco-editor-header {
   height: 40px;
   padding: 0 20px;

@@ -31,6 +31,8 @@ const props = withDefaults(defineProps<{
   language?: string;
   languageSelectOptions?: string[];
   editorHeight?: number | string;
+  /** 撑满父容器剩余高度（父容器需为 flex 列）；适合整页编辑器，头部固定、内容区滚动 */
+  fill?: boolean;
   text?: string;
   examples?: ExampleItem[];
   theme?: string;
@@ -197,6 +199,11 @@ defineExpose({ getValue, getLanguageId, formatDocument, layout: layoutEditor });
         <slot name="right-most" />
       </div>
     </header>
-    <div ref="containerRef" :style="{ height: editorHeight as any, minHeight: 100 }" />
+    <!-- 高度放在外层 wrapper：monaco.editor.create 会改写传入容器节点的 style，
+         直接把 height 绑在 containerRef 上会被它冲掉（编辑器塌成 5px）。容器自身用 CSS 类撑满。 -->
+    <div class="ajax-tools-monaco-editor-wrap" :class="{ 'is-fill': fill }"
+      :style="fill ? undefined : { height: editorHeight as any, minHeight: 100 }">
+      <div ref="containerRef" class="ajax-tools-monaco-editor-host" />
+    </div>
   </div>
 </template>

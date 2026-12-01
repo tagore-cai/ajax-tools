@@ -1,0 +1,243 @@
+#!/usr/bin/env node
+/**
+ * 布局回归：用 mock 数据把「高度 / 滚动 / 顶部 nav 固定」逐条验一遍。
+ *
+ * 覆盖四个真实入口：
+ *   1. dnr.html 直接打开（标签页）
+ *   2. dnr.html 由网页 window.open 打开（= 内容脚本按钮的真实机制）
+ *   3. dnr.html 在 Document PiP 的 iframe 里（页内 ⧉ 按钮）
+ *   4. main.html 主面板（顶部 nav 必须固定，只有内容区滚）
+ *
+ * 判定标准：
+ *   - 编辑器区域高度 = 窗口高度 - 头部高度（容差 4px），文档本身不能出现纵向滚动；
+ *   - 滚轮滚内容时，头部 / nav 的 top 不变，文档 scrollHeight 始终等于视口高；
+ *   - PiP 里 iframe 必须撑满 PiP 窗口（曾经退化成 iframe 默认 150px）。
+ *
+ * 用法：node mock/verify-layout.mjs      # 失败时退出码 1
+ * 前置：pnpm build（产物在 .output/chrome-mv3）
+ */
+
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright';
+
+const EXT = path.resolve('.output/chrome-mv3');
+const BROWSER = process.env.BROWSER_BIN ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
+const PORT = 5199;
+const EXT_ID = 'gjiamkmgejjpcolmoelmbgflmcapafmn';
+const DNR_URL = `chrome-extension://${EXT_ID}/dnr.html`;
+const MAIN_URL = `chrome-extension://${EXT_ID}/main.html`;
+const TOL = 4;
+
+let failed = 0;
+function check(label, actual, expected, tol = TOL) {
+  const ok = Math.abs(actual - expected) <= tol;
+  if (!ok) failed++;
+  console.log(`${ok ? '✔' : '✘'} ${label}: ${actual}（期望 ${expected}±${tol}）`);
+}
+function equal(label, actual, expected) {
+  const ok = actual === expected;
+  if (!ok) failed++;
+  console.log(`${ok ? '✔' : '✘'} ${label}: ${actual}（期望 ${expected}）`);
+}
+
+/** 起一个极简页面，用来复现「网页上下文 window.open 扩展页」这条真实路径 */
+function startOpenerServer() {
+  const server = http.createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end('<!doctype html><meta charset="utf-8"><h1>opener</h1>');
+  });
+  return new Promise((resolve) => server.listen(PORT, '127.0.0.1', () => resolve(server)));
+}
+
+/** mock 数据：DNR 动态规则（每条 20+ 行，够长出滚动） */
+function mockRules(n) {
+  return Array.from({ length: n }, (_, i) => ({
+    id: i + 1,
+    priority: 1,
+    action: { type: 'modifyHeaders', requestHeaders: [{ header: 'X-Mock', operation: 'set', value: `v${i}` }] },
+    condition: { urlFilter: `||mock-${i}.example.com^`, resourceTypes: ['main_frame', 'xmlhttprequest'] },
+  }));
+}
+
+/** mock 数据：主面板规则分组 */
+function mockGroups(groups, perGroup) {
+  return Array.from({ length: groups }, (_, g) => ({
+    summaryText: `Mock 分组 ${g + 1}`,
+    collapseActiveKeys: [],
+    headerClass: '',
+    interfaceList: Array.from({ length: perGroup }, (_, i) => ({
+      key: `k-${g}-${i}`, open: true, matchType: 'normal', matchMethod: '',
+      request: `https://mock-${g}-${i}.example.com/api`, requestDes: `规则 ${g}-${i}`,
+      replacementMethod: '', replacementUrl: '', replacementStatusCode: '',
+      headers: '', requestPayloadText: '', responseText: '{"ok":true}', language: 'json',
+    })),
+  }));
+}
+
+const measureDnr = (frame) => frame.evaluate(() => {
+  const R = (s) => {
+    const el = document.querySelector(s);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { top: Math.round(r.top), h: Math.round(r.height) };
+  };
+  const nums = [...document.querySelectorAll('.line-numbers')];
+  return {
+    innerH: window.innerHeight,
+    header: R('.ajax-tools-monaco-editor-header'),
+    monaco: R('.monaco-editor'),
+    docOver: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+    contentTop: document.querySelector('.lines-content')?.style.top ?? '0px',
+    lastLine: nums[nums.length - 1]?.textContent ?? null,
+  };
+});
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-layout-'));
+const server = await startOpenerServer();
+const ctx = await chromium.launchPersistentContext(tmp, {
+  executablePath: BROWSER,
+  headless: process.env.HEADLESS !== '0',
+  args: ['--no-first-run', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--enable-unsafe-extension-debugging'],
+});
+
+try {
+  // ---------- 准备：写入 40 条 mock DNR 规则 ----------
+  const seeder = await ctx.newPage();
+  await seeder.goto(DNR_URL, { waitUntil: 'domcontentloaded' });
+  await seeder.waitForTimeout(900);
+  const ruleCount = await seeder.evaluate(async (rules) => {
+    const old = await chrome.declarativeNetRequest.getDynamicRules();
+    await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old.map((r) => r.id), addRules: rules });
+    return (await chrome.declarativeNetRequest.getDynamicRules()).length;
+  }, mockRules(40));
+  await seeder.close();
+  equal('mock 规则写入条数', ruleCount, 40);
+
+  // ---------- 1. dnr 直接打开 ----------
+  console.log('\n[1] dnr.html 直接打开');
+  const tab = await ctx.newPage();
+  await tab.setViewportSize({ width: 1200, height: 700 });
+  await tab.goto(DNR_URL, { waitUntil: 'domcontentloaded' });
+  await tab.waitForTimeout(1400);
+  let m = await measureDnr(tab);
+  check('编辑器高度', m.monaco.h, m.innerH - m.header.h);
+  equal('文档纵向溢出', m.docOver, 0);
+
+  const box = await tab.locator('.monaco-editor').first().boundingBox();
+  await tab.mouse.move(box.x + 300, box.y + 250);
+  await tab.mouse.wheel(0, 500);
+  await tab.waitForTimeout(500);
+  const after = await measureDnr(tab);
+  const moved = after.contentTop !== m.contentTop;
+  console.log(`${moved ? '✔' : '✘'} 滚轮能滚内容（lines-content.top ${m.contentTop} → ${after.contentTop}）`);
+  if (!moved) failed++;
+  equal('滚动后头部 top 不变', after.header.top, m.header.top, 0);
+  equal('滚动后文档无溢出', after.docOver, 0);
+  await tab.close();
+
+  // ---------- 2. 网页 window.open（内容脚本按钮的真实路径） ----------
+  console.log('\n[2] dnr.html 由网页 window.open 打开');
+  const web = await ctx.newPage();
+  await web.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded' });
+  const [popup] = await Promise.all([
+    web.waitForEvent('popup', { timeout: 8000 }).catch(() => null),
+    web.evaluate((u) => { window.open(u, '_blank', 'width=820,height=620'); }, DNR_URL),
+  ]);
+  if (!popup) {
+    console.log('✘ 窗口没打开（chrome-extension 页被拦？）');
+    failed++;
+  } else {
+    await popup.waitForTimeout(1600);
+    const api = await popup.evaluate(() => !!chrome?.declarativeNetRequest);
+    equal('扩展 API 可用（否则页面只能显示 []）', api, true);
+    const p = await measureDnr(popup);
+    check('编辑器高度', p.monaco.h, p.innerH - p.header.h);
+    equal('文档纵向溢出', p.docOver, 0);
+    await popup.close();
+  }
+  await web.close();
+
+  // ---------- 3. Document PiP ----------
+  console.log('\n[3] dnr.html 在 Document PiP iframe 里');
+  const pipPage = await ctx.newPage();
+  await pipPage.setViewportSize({ width: 1000, height: 700 });
+  await pipPage.goto(DNR_URL, { waitUntil: 'domcontentloaded' });
+  await pipPage.waitForTimeout(1200);
+  pipPage.on('dialog', (d) => d.dismiss().catch(() => {}));
+  const pip = await pipPage.evaluate(async () => {
+    const api = window.documentPictureInPicture;
+    if (!api) return { ok: false, reason: '不支持 documentPictureInPicture' };
+    const orig = api.requestWindow.bind(api);
+    api.requestWindow = async (o) => { const w = await orig(o); window.__pip = w; return w; };
+    document.querySelector('i.c-icon-zoomout')?.click();
+    await new Promise((r) => setTimeout(r, 2200));
+    const w = window.__pip;
+    if (!w) return { ok: false, reason: '点了 ⧉ 但没拿到 PiP 窗口' };
+    const ifr = w.document.querySelector('iframe');
+    const r = ifr?.getBoundingClientRect();
+    const out = { ok: true, pipH: w.innerHeight, iframeH: r ? Math.round(r.height) : -1 };
+    try {
+      const d = ifr.contentDocument;
+      out.headerH = Math.round(d.querySelector('.ajax-tools-monaco-editor-header')?.getBoundingClientRect().height ?? -1);
+      out.monacoH = Math.round(d.querySelector('.monaco-editor')?.getBoundingClientRect().height ?? -1);
+      out.docOver = d.documentElement.scrollHeight - d.documentElement.clientHeight;
+    } catch (e) { out.access = String(e); }
+    return out;
+  });
+  if (!pip.ok) {
+    console.log(`✘ PiP: ${pip.reason}`);
+    failed++;
+  } else {
+    check('iframe 高度 = PiP 窗口高度', pip.iframeH, pip.pipH, 2);
+    check('PiP 内编辑器高度', pip.monacoH, pip.pipH - pip.headerH);
+    equal('PiP 内文档无溢出', pip.docOver, 0);
+  }
+  await pipPage.close();
+
+  // ---------- 4. main.html：nav 固定 ----------
+  console.log('\n[4] main.html 顶部 nav 固定');
+  const main = await ctx.newPage();
+  await main.setViewportSize({ width: 900, height: 620 });
+  await main.goto(MAIN_URL, { waitUntil: 'domcontentloaded' });
+  await main.waitForTimeout(600);
+  await main.evaluate((list) => chrome.storage.local.set({ ajaxDataList: list }), mockGroups(6, 6));
+  await main.reload({ waitUntil: 'domcontentloaded' });
+  await main.waitForTimeout(1400);
+  const navStart = await main.evaluate(() => {
+    const R = (s) => { const e = document.querySelector(s); const r = e.getBoundingClientRect(); return { top: Math.round(r.top), h: Math.round(r.height) }; };
+    const body = document.querySelector('.ajax-tools-iframe-body');
+    return { nav: R('.ajax-tools-iframe-action'), body: R('.ajax-tools-iframe-body'),
+      scrollable: body.scrollHeight - body.clientHeight,
+      docOver: document.documentElement.scrollHeight - document.documentElement.clientHeight };
+  });
+  equal('nav 贴顶', navStart.nav.top, 0, 0);
+  equal('nav 底边 = 内容区顶边', navStart.nav.h, navStart.body.top, 1);
+  console.log(`${navStart.scrollable > 200 ? '✔' : '✘'} mock 内容可滚（${navStart.scrollable}px）`);
+  if (navStart.scrollable <= 200) failed++;
+
+  await main.evaluate(() => { const el = document.querySelector('.ajax-tools-iframe-body'); el.scrollTop = el.scrollHeight; });
+  await main.waitForTimeout(400);
+  const navEnd = await main.evaluate(() => {
+    const R = (s) => Math.round(document.querySelector(s).getBoundingClientRect().top);
+    const body = document.querySelector('.ajax-tools-iframe-body');
+    return { navTop: R('.ajax-tools-iframe-action'), bodyTop: R('.ajax-tools-iframe-body'),
+      scrollTop: Math.round(body.scrollTop),
+      docOver: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+      winScrollY: Math.round(window.scrollY) };
+  });
+  equal('内容滚到底后 nav top', navEnd.navTop, navStart.nav.top, 0);
+  equal('内容滚到底后内容区 top', navEnd.bodyTop, navStart.body.top, 0);
+  equal('文档没有跟着滚', navEnd.docOver, 0);
+  equal('window.scrollY', navEnd.winScrollY, 0);
+  await main.close();
+} finally {
+  await ctx.close();
+  server.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+console.log(failed === 0 ? '\n全部通过' : `\n${failed} 项失败`);
+process.exit(failed === 0 ? 0 : 1);

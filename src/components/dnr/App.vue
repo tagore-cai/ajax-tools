@@ -8,7 +8,6 @@ import { assetUrl } from '../../utils/runtime';
 import { initSkin, isDark } from '../../utils/skin';
 import { darkTheme } from 'naive-ui';
 
-const win = window; // 供模板使用
 const text = ref('[]');
 const tip = ref('');
 const editorRef = ref<InstanceType<typeof MonacoEditor> | null>(null);
@@ -64,7 +63,8 @@ function onSave() {
 </script>
 
 <template>
-  <n-config-provider :theme="isDark ? darkTheme : null">
+  <n-config-provider class="dnr-config" :theme="isDark ? darkTheme : null">
+  <div class="dnr-page">
   <MonacoEditor
     ref="editorRef"
     :theme="isDark ? 'vs-dark' : 'vs'"
@@ -72,7 +72,7 @@ function onSave() {
     :language-select-options="[]"
     :text="text"
     :examples="DECLARATIVE_NET_REQUEST_EXAMPLES"
-    :editor-height="win.innerHeight - 50"
+    fill
     @did-change-content="onDidChange"
     @save="onSave"
   >
@@ -89,5 +89,6 @@ function onSave() {
         style="cursor:pointer;" @click="popupWindow(assetUrl('dnr.html'))" />
     </template>
   </MonacoEditor>
+  </div>
   </n-config-provider>
 </template>
