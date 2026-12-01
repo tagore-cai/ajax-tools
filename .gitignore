@@ -1,0 +1,11 @@
+# WXT 生成物与依赖
+.output/
+.wxt/
+node_modules/
+*.local
+.DS_Store
+
+# 类型检查统计
+stats.html
+
+.workbuddy/

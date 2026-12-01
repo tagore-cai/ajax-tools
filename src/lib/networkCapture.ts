@@ -1,0 +1,76 @@
+/**
+ * 页面侧网络捕获（MAIN world）：补充 devtools.network API 的能力盲区。
+ *
+ * - HTTP fetch/XHR：由 captureInterceptor 在 mock 改写前拿原始响应（含二进制 base64）
+ * - EventSource / WebSocket：由 ajaxInterceptor 内置的流引擎回调 onStreamEvent 上报
+ *
+ * 所有事件通过 window.postMessage 发给 content script，再经 background 转发 devtools 面板。
+ */
+import type { CaptureEvent } from '../utils/captureTypes';
+import type { AjaxResponse, Interceptor } from './ajaxInterceptor/types';
+import { parseSseEvents } from './ajaxInterceptor/utils/stream';
+import { encodeBody } from './ajaxInterceptor/utils/encoding';
+
+let enabled = false;
+let tabHost = '';
+
+export function emit(partial: Omit<CaptureEvent, 'type' | 'tabHost' | 'timestamp'>): void {
+  if (!enabled) return;
+  const event: CaptureEvent = {
+    type: 'ajaxTools_capture',
+    tabHost,
+    timestamp: Date.now(),
+    ...partial,
+  };
+  window.postMessage(event, '*');
+}
+
+/** SSE 文本 → 按帧 emit 到 SSE tab（解析复用库内唯一实现，避免第三份 SSE 解析漂移） */
+function emitSseEvents(url: string, text: string): void {
+  for (const frame of parseSseEvents(text)) {
+    emit({ kind: 'sse', url, eventName: frame.event, body: frame.data });
+  }
+}
+
+/** 捕获 HTTP 响应的拦截器：priority 高于 rulesInterceptor，先执行拿原始响应 */
+export const captureInterceptor: Interceptor = {
+  id: 'ajax-tools-capture',
+  priority: 100,
+  response(response: AjaxResponse): AjaxResponse {
+    if (!enabled) return response;
+    const origin = response.meta?.request as { url?: string; method?: string; startTime?: number } | undefined;
+    const mime = String(response.headers?.['content-type'] ?? response.headers?.['Content-Type'] ?? '');
+    const url = response.url || origin?.url || '';
+    // fetch/XHR 实现的 SSE（如 POST 流式）：pageScript 捕获 emit 到 SSE tab，不依赖 devtools API
+    if (mime.includes('text/event-stream')) {
+      emitSseEvents(url, typeof response.data === 'string' ? response.data : JSON.stringify(response.data ?? ''));
+      return response;
+    }
+    const encoded = encodeBody(response.data);
+    emit({
+      kind: 'http',
+      url,
+      method: origin?.method,
+      status: Number(response.status),
+      mime,
+      body: encoded.body,
+      isBase64: encoded.isBase64,
+    });
+    return response;
+  },
+};
+
+/**
+ * SSE / WebSocket 的包装与拦截已内置到 ajaxInterceptor（EventSource/WebSocket 引擎），
+ * 与 fetch/XHR 共用同一条 request 拦截链，这里只保留 HTTP fetch/XHR 的捕获。
+ */
+
+/** 启动捕获：设置 host（SSE/WS 事件由 ajaxInterceptor 的 onStreamEvent 上报） */
+export function startNetworkCapture(host: string): void {
+  tabHost = host;
+  enabled = true;
+}
+
+export function stopNetworkCapture(): void {
+  enabled = false;
+}

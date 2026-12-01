@@ -1,0 +1,31 @@
+{
+  "name": "ajax-interceptor-tools",
+  "version": "0.0.11",
+  "private": true,
+  "description": "Modify the response text of Ajax requests",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "dev:firefox": "wxt -b firefox",
+    "build": "wxt build && sh scripts/copy-assets.sh .output/chrome-mv3",
+    "build:firefox": "wxt build -b firefox && sh scripts/copy-assets.sh .output/firefox-mv3",
+    "zip": "wxt zip",
+    "compile": "vue-tsc --noEmit",
+    "postinstall": "wxt prepare"
+  },
+  "dependencies": {
+    "idb": "^8.0.4",
+    "naive-ui": "^2.42.0",
+    "vue": "^3.5.29"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.9",
+    "@types/node": "^26.6.11",
+    "@wxt-dev/module-vue": "^1.0.3",
+    "monaco-editor": "^0.58.0",
+    "typescript": "6.0.3",
+    "vite": "^8.4.0",
+    "vue-tsc": "^3.3.14",
+    "wxt": "^0.21.5"
+  }
+}

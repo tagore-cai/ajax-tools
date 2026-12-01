@@ -1,0 +1,202 @@
+<script setup lang="ts">
+import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import * as monaco from 'monaco-editor/editor/editor.api';
+import EditorWorker from 'monaco-editor/editor/editor.worker?worker';
+import JsonWorker from 'monaco-editor/language/json/json.worker?worker';
+import TsWorker from 'monaco-editor/language/typescript/ts.worker?worker';
+import 'monaco-editor/language/typescript/monaco.contribution';
+import 'monaco-editor/language/json/monaco.contribution';
+import 'monaco-editor/editor/contrib/contextmenu/browser/contextmenu.js';
+import 'monaco-editor/editor/contrib/folding/browser/folding.js';
+import 'monaco-editor/editor/contrib/format/browser/formatActions.js';
+import 'monaco-editor/editor/contrib/suggest/browser/suggestController.js';
+import 'monaco-editor/editor/contrib/tokenization/browser/tokenization.js';
+import 'monaco-editor/editor/contrib/comment/browser/comment.js';
+import 'monaco-editor/editor/contrib/find/browser/findController.js';
+import type { ExampleItem } from '../types';
+import { isDark } from '../utils/skin';
+
+(self as unknown as { MonacoEnvironment: monaco.Environment }).MonacoEnvironment = {
+  getWorker(_id: string, label: string) {
+    switch (label) {
+      case 'json': return new JsonWorker();
+      case 'typescript':
+      case 'javascript': return new TsWorker();
+      default: return new EditorWorker();
+    }
+  },
+};
+
+const props = withDefaults(defineProps<{
+  language?: string;
+  languageSelectOptions?: string[];
+  editorHeight?: number | string;
+  text?: string;
+  examples?: ExampleItem[];
+  theme?: string;
+  headerLeftNode?: string;
+}>(), {
+  language: 'json',
+  languageSelectOptions: () => ['json', 'javascript'],
+  text: '',
+  examples: () => [{ egTitle: '', egText: 'e.g.', egType: 'json' }],
+  theme: 'vs',
+});
+
+const emit = defineEmits<{
+  (e: 'didChangeContent', value: string): void;
+  (e: 'save'): void;
+  (e: 'update:language', value: string): void;
+}>();
+
+const containerRef = ref<HTMLElement | null>(null);
+// 关键：Monaco 实例必须用 shallowRef 而非 ref —— ref 会深度 Proxy 它庞大的内部对象树，
+// 导致切 tab / setModelLanguage 时主线程死锁；shallowRef 只代理 .value 这一层，实例本身保持原样。
+const editor = shallowRef<monaco.editor.IStandaloneCodeEditor | null>(null);
+const currentLang = ref(props.language);
+let changeHandler: monaco.IDisposable | null = null;
+
+/**
+ * 把业务类型映射为 Monaco 支持的 language id。
+ * 注意：下拉框显示的是**业务类型**（sse / websocket / binary ...），只有设置 model 语言时才用这里的映射，
+ * 否则下拉会把内部 id（plaintext）显示给用户，类型信息就丢了。
+ */
+function monacoLang(type: string): string {
+  if (['text/plain', 'textplain', 'text', 'sse', 'websocket', 'ws', 'binary', 'blob', 'image'].includes(type)) {
+    return 'plaintext';
+  }
+  return type;
+}
+
+/**
+ * 不用 automaticLayout / ResizeObserver：
+ * Monaco 的自动布局与 n-tabs 切换互相触发会导致主线程死锁。
+ * 改为手动 layout —— 由父组件在 tab 切换时调用，另在窗口 resize 时节流调用一次。
+ */
+function layoutEditor() {
+  const el = containerRef.value;
+  const inst = editor.value;
+  if (!el || !inst) return;
+  if (el.clientWidth === 0 || el.clientHeight === 0) return;
+  inst.layout();
+}
+let windowResizeTimer: ReturnType<typeof setTimeout> | null = null;
+function onWindowResize() {
+  if (windowResizeTimer) clearTimeout(windowResizeTimer);
+  windowResizeTimer = setTimeout(layoutEditor, 150);
+}
+
+/** Monaco 主题跟随皮肤：调用方传 'vs' 时深色下自动切 vs-dark */
+const effectiveTheme = computed(() => (props.theme === 'vs' && isDark.value ? 'vs-dark' : props.theme));
+
+onMounted(() => {
+  if (!containerRef.value) return;
+  monaco.editor.setTheme(effectiveTheme.value);
+  const inst = monaco.editor.create(containerRef.value, {
+    value: props.text || '',
+    language: monacoLang(currentLang.value),
+    theme: effectiveTheme.value,
+    scrollBeyondLastLine: false,
+    tabSize: 2,
+    automaticLayout: false,
+  });
+  inst.addAction({
+    id: 'save',
+    label: 'Save',
+    keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS],
+    contextMenuGroupId: 'navigation',
+    contextMenuOrder: 1.5,
+    run: () => emit('save'),
+  });
+  editor.value = inst;
+  changeHandler = inst.onDidChangeModelContent(() => {
+    emit('didChangeContent', inst.getValue());
+  });
+  window.addEventListener('resize', onWindowResize);
+  requestAnimationFrame(layoutEditor);
+  // 不在挂载时自动 formatDocument：避免 JsonWorker 在切 tab 时与文本更新竞争
+});
+
+onBeforeUnmount(() => {
+  if (windowResizeTimer) clearTimeout(windowResizeTimer);
+  window.removeEventListener('resize', onWindowResize);
+  changeHandler?.dispose();
+  editor.value?.dispose();
+  // 置空避免卸载后 setTimeout 等异步回调仍持有已 dispose 的实例
+  editor.value = null;
+});
+
+watch(() => props.text, (val) => {
+  const text = val || '';
+  // 延迟到宏任务更新 Monaco：避免在 Vue 响应式更新中嵌套 Monaco 变更导致死锁
+  setTimeout(() => {
+    const model = editor.value?.getModel();
+    if (model && model.getValue() !== text) model.setValue(text);
+  }, 0);
+});
+// 外部切换语言（单编辑器多 tab 场景）时同步 model 语言
+watch(() => props.language, (lang) => {
+  if (lang && lang !== currentLang.value) {
+    currentLang.value = lang;
+    const model = editor.value?.getModel();
+    if (model) monaco.editor.setModelLanguage(model, monacoLang(lang));
+  }
+});
+
+watch(effectiveTheme, (theme) => { monaco.editor.setTheme(theme); });
+
+function formatDocument() {
+  editor.value?.getAction('editor.action.formatDocument')?.run();
+}
+function changeLanguage(lang: string) {
+  currentLang.value = lang;
+  const model = editor.value?.getModel();
+  if (model) monaco.editor.setModelLanguage(model, monacoLang(lang));
+  emit('update:language', lang);
+}
+function addExample(eg: ExampleItem) {
+  if (eg.egType) changeLanguage(eg.egType);
+  editor.value?.getModel()?.setValue(eg.egText);
+}
+function getValue(): string {
+  return editor.value?.getValue() ?? '';
+}
+function getLanguageId(): string {
+  return editor.value?.getModel()?.getLanguageId() ?? '';
+}
+
+defineExpose({ getValue, getLanguageId, formatDocument, layout: layoutEditor });
+</script>
+
+<template>
+  <div class="ajax-tools-monaco-editor-container">
+    <header class="ajax-tools-monaco-editor-header">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <slot name="left" />
+        <n-select
+          v-if="languageSelectOptions.length > 0"
+          v-model:value="currentLang"
+          size="small"
+          class="ajax-tools-monaco-language-select"
+          :options="languageSelectOptions.map(l => ({ label: l, value: l }))"
+          @update:value="changeLanguage"
+        />
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;">
+        <slot name="right" />
+        <n-dropdown
+          v-if="examples.length > 1"
+          trigger="click"
+          :options="examples.map((eg, i) => ({ label: eg.egTitle || `Example ${i + 1}`, key: String(i) }))"
+          @select="(key: string) => addExample(examples[Number(key)])"
+        >
+          <a href="javascript:;" style="color:inherit;display:flex;align-items:center;gap:2px;">Example ▾</a>
+        </n-dropdown>
+        <a v-else href="javascript:;" title="Example Case" style="color:inherit;" @click="addExample(examples[0])">Example</a>
+        <span title="Format Document" style="cursor:pointer;" @click="formatDocument">≡</span>
+        <slot name="right-most" />
+      </div>
+    </header>
+    <div ref="containerRef" :style="{ height: editorHeight as any, minHeight: 100 }" />
+  </div>
+</template>

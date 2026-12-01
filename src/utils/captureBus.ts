@@ -1,0 +1,91 @@
+/**
+ * 捕获事件总线（background 侧）：把 content script 上报的捕获事件
+ * 按 tabId 路由给已连接的 devtools 面板（通过 runtime.connect port）。
+ */
+import { browser } from 'wxt/browser';
+import type { CaptureEvent } from './captureTypes';
+import { pruneExpired } from './responseCache';
+
+interface CaptureMessage {
+  type: 'ajaxTools_capture_forward';
+  tabId: number;
+  event: CaptureEvent;
+}
+interface CaptureQuery {
+  type: 'ajaxTools_capture_query';
+}
+
+type DevtoolsPort = ReturnType<typeof browser.runtime.connect>;
+/** tabId → devtools 面板端口集合 */
+const panelPorts = new Map<number, Set<DevtoolsPort>>();
+/** tabId → 用户是否想捕获（录制开关；缺省视为 false，即打开面板默认暂停） */
+const captureWanted = new Map<number, boolean>();
+
+/** 重新计算某 tab 是否应捕获：面板连接 且 用户显式开启了录制 */
+function syncCapture(tabId: number): void {
+  const connected = !!panelPorts.get(tabId)?.size;
+  const wanted = captureWanted.get(tabId) === true;
+  const on = connected && wanted;
+  void browser.tabs.sendMessage(tabId, { type: 'ajaxTools_capture_control', on }).catch(() => {});
+}
+
+/** 在 background 启动时调用 */
+export function setupCaptureBus(): void {
+  // 持久化 body 的 TTL 兜底清理
+  void pruneExpired().catch(() => {});
+
+  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+    const msg = message as CaptureMessage | CaptureQuery;
+    // 页面加载后查询：该 tab 是否已有 U-Network 面板连接（面板先开、页面后刷新的场景）
+    if ((msg as CaptureQuery)?.type === 'ajaxTools_capture_query') {
+      const tabId = sender.tab?.id;
+      const on = tabId !== undefined && !!panelPorts.get(tabId)?.size && captureWanted.get(tabId) === true;
+      return { on };
+    }
+    // 接收 content script 上报，转发给对应 tab 的 devtools 面板
+    if ((msg as CaptureMessage)?.type !== 'ajaxTools_capture_forward') return;
+    const forward = msg as CaptureMessage;
+    const tabId = forward.tabId ?? sender.tab?.id;
+    if (tabId === undefined) return;
+    const ports = panelPorts.get(tabId);
+    if (!ports?.size) return;
+    for (const port of ports) {
+      try { port.postMessage(forward.event); } catch { /* 面板已关闭 */ }
+    }
+    return undefined;
+  });
+
+  // devtools 面板连接（URL 带 tabId 参数）
+  browser.runtime.onConnect.addListener((port) => {
+    if (port.name !== 'ajax-tools-devtools') return;
+    let tabId: number | undefined;
+    try {
+      const parsed = Number(new URL(port.sender?.url ?? '').searchParams.get('tabId'));
+      if (Number.isFinite(parsed) && parsed > 0) tabId = parsed;
+    } catch { /* noop */ }
+    if (tabId === undefined) return;
+    if (!panelPorts.has(tabId)) panelPorts.set(tabId, new Set());
+    const set = panelPorts.get(tabId)!;
+    set.add(port);
+    // 面板连上 → 按当前录制意愿决定是否开启捕获
+    syncCapture(tabId);
+
+    // 面板内录制开关：更新意愿并重新计算
+    port.onMessage.addListener((message: unknown) => {
+      const m = message as { type?: string; on?: boolean };
+      if (m?.type !== 'ajaxTools_capture_toggle') return;
+      captureWanted.set(tabId, !!m.on);
+      syncCapture(tabId);
+    });
+
+    port.onDisconnect.addListener(() => {
+      set.delete(port);
+      // 最后一个面板断开 → 关闭该 tab 的捕获（不再无谓监听）
+      if (!set.size) {
+        panelPorts.delete(tabId);
+        captureWanted.delete(tabId);
+        syncCapture(tabId);
+      }
+    });
+  });
+}

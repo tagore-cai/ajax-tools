@@ -1,0 +1,864 @@
+/* ==========================================================================
+   皮肤变量：浅色为默认值（与原配色完全一致），深色只覆盖这一层。
+   深色不再用 filter: invert() —— 那会把 emoji、图片、语义色一起翻掉。
+   ========================================================================== */
+:root {
+  --at-bg: #f7f8fa;
+  --at-surface: #ffffff;
+  --at-surface-2: #f8fafc;
+  --at-hover: #f5f9ff;
+  --at-border: #ebedf0;
+  --at-border-strong: #d9dce3;
+  --at-text: #1f2937;
+  --at-text-2: #4b5563;
+  --at-muted: #8b94a3;
+  --at-accent: #2080f0;
+  --at-accent-soft: #eef5ff;
+  --at-accent-soft-border: #d6e6ff;
+  --at-shadow: 0 1px 4px rgba(0, 0, 0, .06);
+  --at-shadow-lift: 0 2px 8px rgba(16, 24, 40, .08);
+}
+
+html[data-at-skin='dark'] {
+  --at-bg: #14161a;
+  --at-surface: #1b1f26;
+  --at-surface-2: #21262e;
+  --at-hover: #232b36;
+  --at-border: #2b313b;
+  --at-border-strong: #3b4250;
+  --at-text: #e7eaf0;
+  --at-text-2: #c3c9d4;
+  --at-muted: #8b94a3;
+  --at-accent: #4a9bff;
+  --at-accent-soft: #17243a;
+  --at-accent-soft-border: #2a4f86;
+  --at-shadow: 0 1px 4px rgba(0, 0, 0, .45);
+  --at-shadow-lift: 0 4px 14px rgba(0, 0, 0, .5);
+}
+
+html { background: var(--at-bg); color: var(--at-text); }
+html, body { color-scheme: light; }
+html[data-at-skin='dark'], html[data-at-skin='dark'] body { color-scheme: dark; }
+
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
+    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-size: 13px;
+}
+code, pre {
+  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New', monospace;
+}
+
+/* ===== 主面板布局 ===== */
+.ajax-tools-iframe-container {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100vh;
+  overflow-x: hidden;
+  background: var(--at-bg);
+}
+
+/* 顶部工具栏：两行布局，主操作 + 筛选设置分离 */
+.ajax-tools-iframe-action {
+  padding: 10px 14px 8px;
+  background: var(--at-surface);
+  border-bottom: 1px solid var(--at-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ajax-tools-action-primary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ajax-tools-action-brand {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--at-text);
+  letter-spacing: .02em;
+  margin-right: auto;
+}
+.ajax-tools-action-brand .brand-dot {
+  display: inline-block;
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: #2080f0;
+  margin-right: 7px;
+  vertical-align: middle;
+}
+.ajax-tools-action-settings {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px dashed var(--at-border);
+}
+.ajax-tools-empty-hint {
+  text-align: center;
+  line-height: 2.1;
+  color: var(--at-text-2);
+}
+.ajax-tools-empty-hint strong { color: #2080f0; }
+
+.ajax-tools-iframe-body {
+  padding: 12px 12px 20px;
+  height: calc(100vh - 40px - 20px);
+  overflow: auto;
+  background: var(--at-bg);
+}
+
+/* 分组卡片 */
+.ajax-tools-group {
+  margin-bottom: 12px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--at-surface);
+  box-shadow: var(--at-shadow);
+  border: 1px solid var(--at-border);
+}
+.ajax-tools-iframe-body-header {
+  padding: 11px 12px 13px;
+  border: none;
+  border-left: 3px solid #2080f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  background: var(--at-surface);
+  margin-bottom: 6px;
+}
+.ajax-tools-collapse-btn { font-size: 18px !important; line-height: 1 !important; }
+.ajax-tools-iframe-body-header-input {
+  padding: 0 8px;
+  font-weight: 600;
+}
+/* 输入框加强边界：Naive UI 默认边框太淡，看起来像没边界 */
+.ajax-tools-iframe-body .n-input .n-input-wrapper,
+.ajax-tools-iframe-action .n-input .n-input-wrapper {
+  border: 1px solid var(--at-border-strong) !important;
+  border-radius: 5px !important;
+  transition: border-color .2s;
+}
+.ajax-tools-iframe-body .n-input .n-input-wrapper:hover,
+.ajax-tools-iframe-action .n-input .n-input-wrapper:hover {
+  border-color: #b8bdc7 !important;
+}
+.ajax-tools-iframe-body .n-input .n-input-wrapper:focus-within,
+.ajax-tools-iframe-body .n-base-selection:focus-within,
+.ajax-tools-iframe-action .n-input .n-input-wrapper:focus-within {
+  border-color: #2080f0 !important;
+  box-shadow: 0 0 0 2px rgba(32, 128, 240, .12);
+}
+/* 分组名称输入框：白底 + 明确边框，去掉继承的彩色背景 */
+.ajax-tools-iframe-body-header-input .n-input-wrapper {
+  background: var(--at-surface) !important;
+}
+/* textarea 边界 */
+.ajax-tools-iframe-body .n-input--textarea .n-input-wrapper {
+  border: 1px solid var(--at-border-strong) !important;
+  background: var(--at-surface);
+}
+.ajax-tools-iframe-request-des-input {
+  font-size: 12px;
+  color: var(--at-muted);
+}
+.ajax-tools-iframe-body-footer {
+  margin: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 38px;
+  border: none;
+  border-top: 1px dashed var(--at-border);
+}
+.ajax-tools-iframe-footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 24px;
+  font-size: 11px;
+  color: var(--at-muted);
+  background: var(--at-surface);
+  border-top: 1px solid var(--at-border);
+}
+.ajax-tools-textarea-edit {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  opacity: 0.45;
+  cursor: pointer;
+}
+.ajax-tools-textarea-edit:hover { opacity: 1; }
+
+/* 二进制规则的文件卡片（替代空 textarea） */
+.ajax-tools-binary-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px dashed #ffd591;
+  border-radius: 6px;
+  background: var(--at-surface)bf5;
+}
+.ajax-tools-binary-icon { font-size: 18px; line-height: 1; }
+.ajax-tools-binary-meta { flex: 1; min-width: 0; }
+.ajax-tools-binary-title { font-size: 12px; color: var(--at-text-2); }
+.ajax-tools-binary-sub {
+  font-size: 11px; color: var(--at-muted); margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* 规则项：卡片化 */
+.ajax-tools-rule {
+  padding: 4px 0;
+}
+.ajax-tools-rule-header {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.ajax-tools-rule-row1 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+}
+.ajax-tools-rule-url { flex: 1; min-width: 0; }
+
+/* 规则类型徽标：HTTP 规则不显示，只标出 sse / ws / 二进制这类“看不出行为差异”的规则 */
+.ajax-tools-rule-kind {
+  flex: none;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: 4px;
+  border: 1px solid #adc6ff;
+  background: #f0f5ff;
+  color: #2f54eb;
+}
+.ajax-tools-rule-kind.kind-sse { border-color: #87e8de; background: #e6fffb; color: #08979c; }
+.ajax-tools-rule-kind.kind-ws  { border-color: #d3adf7; background: #f9f0ff; color: #722ed1; }
+.ajax-tools-rule-kind.kind-bin { border-color: #ffd591; background: var(--at-surface)7e6; color: #d46b08; }
+.ajax-tools-rule-kind:hover { filter: brightness(0.95); }
+/**
+ * 深色皮肤：容器用 `filter: invert(1) hue-rotate(180deg)` 整体反相。
+ * hue-rotate 把色相补回来，所以徽标里由 CSS 定义的语义色（青/紫/橙）不用再单独处理 ——
+ * 之前只做 invert，青色会变成红色，才需要给徽标再套一层反转。
+ */
+
+/* 分组头部配色（左侧色条 + 浅色背景） */
+.ajax-tools-color-volcano  { --group-color: #d4380d; --group-bg: var(--at-surface)2e8; }
+.ajax-tools-color-magenta  { --group-color: #c41d7f; --group-bg: var(--at-surface)0f6; }
+.ajax-tools-color-red      { --group-color: #cf1322; --group-bg: var(--at-surface)1f0; }
+.ajax-tools-color-orange   { --group-color: #d46b08; --group-bg: var(--at-surface)7e6; }
+.ajax-tools-color-gold     { --group-color: #d48806; --group-bg: var(--at-surface)be6; }
+.ajax-tools-color-green    { --group-color: #389e0d; --group-bg: #f6ffed; }
+.ajax-tools-color-cyan     { --group-color: #08979c; --group-bg: #e6fffb; }
+.ajax-tools-color-blue     { --group-color: #096dd9; --group-bg: #e6f7ff; }
+.ajax-tools-color-geekblue { --group-color: #1d39c4; --group-bg: #f0f5ff; }
+.ajax-tools-color-purple   { --group-color: #531dab; --group-bg: #f9f0ff; }
+.ajax-tools-iframe-body-header[class*="ajax-tools-color-"] {
+  border-left-color: var(--group-color, #2080f0);
+  background: var(--group-bg, var(--at-surface));
+}
+
+/* Monaco 编辑器容器 */
+.ajax-tools-monaco-editor-container { position: relative; }
+.ajax-tools-monaco-editor-header {
+  height: 40px;
+  padding: 0 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background-color: #18212d;
+  color: var(--at-surface)b3;
+  border-bottom: 1px solid #2b2d42;
+}
+.ajax-tools-monaco-language-select { width: 110px; }
+.ajax-tools-monaco-language-select .n-base-selection {
+  background: #353c47 !important;
+  color: var(--at-surface)b3;
+}
+
+/* Devtools 面板通用 */
+.ajax-tools-devtools-action-bar {
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-bottom: 1px solid var(--at-border);
+  background: var(--at-surface);
+}
+.ajax-tools-devtools-text-btn {
+  cursor: pointer;
+  color: #2080f0;
+}
+.un-recording-status {
+  font-size: 12px;
+  color: var(--at-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+.un-recording-status::before {
+  content: '';
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: #bfbfbf;
+}
+.un-recording-status.active { color: #d03050; font-weight: 600; }
+.un-recording-status.active::before {
+  background: #d03050;
+  animation: un-pulse 1.2s ease-in-out infinite;
+}
+@keyframes un-pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+.un-capture-badge {
+  font-size: 11px; color: #2080f0; background: #e6f7ff; border: 1px solid #91caff;
+  border-radius: 4px; padding: 1px 6px; margin-left: 12px; user-select: none;
+}
+.ajax-tools-devtools-text {
+  font-size: 12px;
+  line-height: 20px;
+  word-break: break-all;
+}
+.ajax-tools-response-state {
+  padding: 24px 16px;
+  text-align: center;
+  color: var(--at-muted);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.ajax-tools-response-tip {
+  font-size: 11px;
+  color: var(--at-muted);
+  margin-top: 6px;
+}
+/* WS / SSE 流视图 */
+.un-stream-panel { padding: 4px 0; }
+.un-stream-hint { font-size: 11px; color: var(--at-muted); margin-bottom: 8px; }
+.un-stream-empty { text-align: center; color: var(--at-muted); padding: 40px 16px; font-size: 12px; }
+.un-stream-meta { font-size: 11px; color: var(--at-text-2); margin-bottom: 8px; }
+.un-stream-list { display: flex; flex-direction: column; gap: 6px; }
+.un-frame {
+  border: 1px solid var(--at-border); border-radius: 6px; padding: 7px 10px; background: var(--at-surface);
+  display: flex; flex-direction: column; gap: 4px;
+}
+.un-frame-send { border-left: 3px solid #2080f0; }
+.un-frame-recv { border-left: 3px solid #18a058; }
+.un-frame-open, .un-frame-close, .un-frame-error { border-left: 3px solid var(--at-muted); }
+.un-frame-dir { font-size: 11px; font-weight: 600; color: var(--at-text-2); }
+.un-frame-url { font-size: 11px; color: var(--at-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.un-frame-body {
+  margin: 0; font-size: 11px; line-height: 1.5; white-space: pre-wrap; word-break: break-all;
+  max-height: 120px; overflow: auto; background: var(--at-bg); padding: 6px 8px; border-radius: 4px;
+}
+/* 连接分组头 */
+.un-group-header { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
+.un-group-status { width: 7px; height: 7px; border-radius: 50%; background: #18a058; flex: none; }
+.un-group-status.closed { background: #bfbfbf; }
+.un-group-status.sse { background: #f0a020; }
+.un-group-url { flex: 1; min-width: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.un-group-badge { font-size: 11px; color: var(--at-muted); flex: none; }
+.un-group-add { flex: none; font-size: 13px; padding: 0 2px; }
+.un-group-mock {
+  flex: none; font-size: 10px; line-height: 15px; padding: 0 4px; border-radius: 3px;
+  background: #f0f5ff; color: #2f54eb; border: 1px solid #adc6ff;
+}
+/* mock 连接的手动收发条 */
+.un-mock-send { display: flex; align-items: center; gap: 6px; padding: 8px 8px 2px; }
+.un-mock-tip { font-size: 11px; color: var(--at-text-2); padding: 2px 8px; }
+/* 虚拟列表内帧：固定高度，避免 item-size 错位 */
+.un-frame-body-virtual { max-height: 38px; overflow: hidden; }
+/* 筛选栏 */
+.un-filter-bar {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+  border-bottom: 1px solid var(--at-border); background: var(--at-surface); flex-wrap: wrap;
+}
+.un-filter-count { font-size: 11px; color: var(--at-muted); margin-left: auto; }
+/* HTTP 状态码颜色 */
+.un-status { font-weight: 600; font-variant-numeric: tabular-nums; }
+.un-status-2xx { color: #18a058; }
+.un-status-3xx { color: #2080f0; }
+.un-status-4xx { color: #f0a020; }
+.un-status-5xx { color: #d03050; }
+.un-status-other { color: var(--at-muted); }
+pre { white-space: pre-wrap; word-break: break-all; }
+
+/* ==========================================================================
+   视觉打磨：统一强调色 + 规则行层次 + 交互反馈
+   原则：主色只有一个（#2080f0），其余颜色只用来表达语义（method / 规则类型 / 状态）
+   ========================================================================== */
+
+/* 1) 强调色统一：naive 默认 primary 是绿色，与品牌蓝并存会显得像两套主题。
+      用 body 作用域而不是面板容器 —— 弹窗是 teleport 到 body 的，否则 Save 按钮还是绿的 */
+body .n-button--primary-type:not(.n-button--text-type):not(.n-button--ghost) {
+  background-color: #2080f0;
+  border-color: #2080f0;
+  transition: background-color .15s, border-color .15s, box-shadow .15s;
+}
+body .n-button--primary-type:not(.n-button--text-type):not(.n-button--ghost):hover {
+  background-color: #3d91f2;
+  border-color: #3d91f2;
+  box-shadow: 0 2px 8px rgba(32, 128, 240, .25);
+}
+body .n-switch .n-switch__rail { transition: background-color .15s; }
+body .n-switch.n-switch--active .n-switch__rail {
+  background-color: #2080f0 !important;
+}
+
+/* 2) 品牌点兼作全局开关状态灯：拦截开着才亮 */
+.ajax-tools-action-brand .brand-dot {
+  transition: background-color .2s, box-shadow .2s;
+  box-shadow: 0 0 0 3px rgba(32, 128, 240, .15);
+}
+.ajax-tools-action-brand .brand-dot.is-off {
+  background: #c9ced8;
+  box-shadow: none;
+}
+
+/* 3) 工具栏：搜索框给足宽度，分隔线代替虚线 */
+.ajax-tools-action-settings .ajax-tools-search { width: 200px !important; flex: 0 0 auto; }
+.ajax-tools-action-sep {
+  width: 1px; height: 16px; background: var(--at-border); flex: none; margin: 0 2px;
+}
+.ajax-tools-action-settings { gap: 10px; border-top-color: var(--at-border); }
+
+/* 4) 规则行：分组内互相分隔，hover 有明确反馈（原来控件像浮在白纸上） */
+.ajax-tools-iframe-body .n-collapse-item { border-top: 1px solid var(--at-border); }
+.ajax-tools-iframe-body .n-collapse-item:first-child { border-top: none; }
+.ajax-tools-iframe-body .n-collapse-item__header {
+  padding-left: 10px; padding-right: 10px; border-radius: 6px;
+  transition: background-color .15s;
+}
+.ajax-tools-iframe-body .n-collapse-item__header:hover { background-color: var(--at-hover); }
+.ajax-tools-iframe-body .n-collapse-item__content-inner { padding: 2px 10px 12px; }
+
+/* 5) URL 是代码性质的内容：等宽字更易扫读，也避免和中文说明混排 */
+.ajax-tools-rule-url .n-input__input-el,
+.ajax-tools-iframe-body .n-input__input-el {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 12px;
+}
+.ajax-tools-iframe-body-header-input .n-input__input-el {
+  font-family: inherit;
+  font-size: 13px;
+}
+
+/* 6) HTTP 方法按语义着色（GET 绿 / POST 蓝 / 删除类红 / 其他中性） */
+.ajax-tools-method .n-base-selection-label { font-weight: 600; }
+.ajax-tools-method.method-get .n-base-selection-label { color: #18a058; }
+.ajax-tools-method.method-post .n-base-selection-label { color: #2080f0; }
+.ajax-tools-method.method-put .n-base-selection-label { color: #d48806; }
+.ajax-tools-method.method-patch .n-base-selection-label { color: #d48806; }
+.ajax-tools-method.method-delete .n-base-selection-label { color: #d03050; }
+.ajax-tools-method.method-any .n-base-selection-label { color: #8c93a3; }
+
+/* 7) 删除按钮降噪：平时中性，hover 才红（原来每行一个红色实心圆太抢眼） */
+.ajax-tools-rule-delete { color: #909399 !important; }
+.ajax-tools-rule-delete:hover {
+  color: #d03050 !important;
+  background-color: var(--at-surface)1f2 !important;
+  border-color: #f8c9ce !important;
+}
+
+/* 8) 编辑入口：hover 整行才出现，减少常驻噪音 */
+.ajax-tools-textarea-edit { transition: opacity .15s; }
+.ajax-tools-iframe-body .n-collapse-item:hover .ajax-tools-textarea-edit { opacity: 1; }
+
+/* 9) 类型徽标补一个过渡，点一下切 keepOpen 时有反馈 */
+.ajax-tools-rule-kind { transition: filter .15s, box-shadow .15s; }
+.ajax-tools-rule-kind:active { box-shadow: 0 0 0 3px rgba(32, 128, 240, .12); }
+
+/* 10) 空状态做成虚线卡片，第一印象不至于空荡 */
+.ajax-tools-iframe-body .n-empty {
+  background: var(--at-surface); border: 1px dashed var(--at-border-strong); border-radius: 10px; padding: 44px 16px;
+}
+
+/* 11) 滚动条收细，深色块更符合工具型面板 */
+.ajax-tools-iframe-body::-webkit-scrollbar { width: 10px; height: 10px; }
+.ajax-tools-iframe-body::-webkit-scrollbar-thumb {
+  background: var(--at-border-strong); border-radius: 6px; border: 3px solid var(--at-bg);
+}
+.ajax-tools-iframe-body::-webkit-scrollbar-thumb:hover { background: var(--at-border-strong); }
+
+/* 12) 分组头：色条 + 浅底保留，补一条柔和分隔让「组头/组体」分得开 */
+.ajax-tools-iframe-body-header {
+  padding: 10px 12px;
+  margin-bottom: 0;
+  border-bottom: 1px solid var(--at-border);
+}
+
+
+/* 14) 备注是次要信息：平时无边框（像个说明文字），hover / 聚焦才显出可编辑 */
+/* naive 的边框有两个来源：自己画的 .n-input__border 和本项目加在 wrapper 上的 border，
+   这里把两者一起收掉，只由 wrapper 的 hover/focus 规则控制 */
+.ajax-tools-iframe-body .ajax-tools-iframe-request-des-input .n-input__border,
+.ajax-tools-iframe-body .ajax-tools-iframe-request-des-input .n-input__state-border {
+  display: none !important;
+}
+.ajax-tools-iframe-body .ajax-tools-iframe-request-des-input .n-input-wrapper {
+  border-color: transparent !important;
+  background: transparent !important;
+  transition: border-color .15s, background-color .15s;
+}
+.ajax-tools-iframe-body .ajax-tools-iframe-request-des-input:hover .n-input-wrapper {
+  border-color: var(--at-border) !important;
+  background: var(--at-surface) !important;
+}
+.ajax-tools-iframe-body .ajax-tools-iframe-request-des-input .n-input-wrapper:focus-within {
+  border-color: #2080f0 !important;
+  background: var(--at-surface) !important;
+}
+.ajax-tools-iframe-request-des-input .n-input__placeholder,
+.ajax-tools-iframe-request-des-input .n-input__input-el { font-size: 12px; }
+
+/* 15) 弹窗里的示例/工具栏文字与品牌色对齐 */
+.ajax-tools-monaco-editor-header a { color: #9fb4cc; }
+.ajax-tools-monaco-editor-header a:hover { color: var(--at-surface); }
+
+/* 16) 「添加规则」做成整行虚线按钮：原来是个孤立的小圆点，看不出是新增入口 */
+.ajax-tools-iframe-body-footer { height: auto; padding: 10px 12px 12px; border-top: none; }
+.ajax-tools-add-rule {
+  width: 100%;
+  height: 32px;
+  font-size: 12px;
+  color: var(--at-text-2);
+  cursor: pointer;
+  border: 1px dashed var(--at-border-strong);
+  border-radius: 8px;
+  background: transparent;
+  transition: color .15s, border-color .15s, background-color .15s;
+}
+.ajax-tools-add-rule:hover {
+  color: #2080f0;
+  border-color: #2080f0;
+  background: var(--at-hover);
+}
+
+/* 17) 分组之间拉开距离，组体内部留一点呼吸，避免组头和第一条规则黏在一起 */
+.ajax-tools-group { margin-bottom: 16px; }
+.ajax-tools-iframe-body { background: var(--at-bg); }
+.ajax-tools-iframe-body .n-collapse { padding-top: 4px; }
+
+/* 18) 组名当标题用：平时无边框，hover / 聚焦才显出是输入框（和备注同一套逻辑） */
+.ajax-tools-iframe-body .ajax-tools-iframe-body-header-input .n-input__border,
+.ajax-tools-iframe-body .ajax-tools-iframe-body-header-input .n-input__state-border {
+  display: none !important;
+}
+.ajax-tools-iframe-body .ajax-tools-iframe-body-header-input .n-input-wrapper {
+  border-color: transparent !important;
+  background: transparent !important;
+  transition: border-color .15s, background-color .15s;
+}
+.ajax-tools-iframe-body .ajax-tools-iframe-body-header-input:hover .n-input-wrapper {
+  border-color: var(--at-border-strong) !important;
+  background: var(--at-surface) !important;
+}
+.ajax-tools-iframe-body .ajax-tools-iframe-body-header-input .n-input-wrapper:focus-within {
+  border-color: #2080f0 !important;
+  background: var(--at-surface) !important;
+}
+
+/* 19) 组头信息补全：规则条数做成弱化徽标，组名输入框收窄，右侧仍留白给开关 */
+.ajax-tools-iframe-body-header-input { flex: 0 1 420px; }
+.ajax-tools-group-count {
+  flex: none;
+  margin-right: auto;
+  font-size: 11px;
+  color: var(--at-muted);
+  padding: 1px 8px;
+  border-radius: 10px;
+  background: var(--at-surface-2);
+  border: 1px solid rgba(0, 0, 0, .06);
+}
+
+/* 20) 上一条只清了 wrapper，naive 的 .n-input 根节点本身还带白底，在有底色的组头上会显出一块白框 */
+.ajax-tools-iframe-body .ajax-tools-iframe-body-header-input,
+.ajax-tools-iframe-body .ajax-tools-iframe-request-des-input {
+  background-color: transparent !important;
+}
+
+/* ==========================================================================
+   U-Network 面板 & 编辑弹窗：与主面板同一套语言（主色 #2080f0 / 卡片化 / 降噪）
+   ========================================================================== */
+
+/* --- 编辑弹窗 --- */
+.ajax-tools-modal-header { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.ajax-tools-modal-kicker {
+  flex: none; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+  color: #2080f0; background: #eef5ff; border: 1px solid #d6e6ff; border-radius: 4px; padding: 1px 6px;
+}
+.ajax-tools-modal-url {
+  min-width: 0; font-size: 12px; color: var(--at-text-2); background: var(--at-hover); border-radius: 4px;
+  padding: 2px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ajax-tools-modal-footer { display: flex; justify-content: flex-end; gap: 8px; }
+.ajax-tools-modal-footer .n-button { min-width: 76px; }
+
+/* 弹窗 tab：与主色一致（naive 默认 tab 下划线是绿色） */
+.n-modal .n-tabs .n-tabs-bar,
+.n-drawer .n-tabs .n-tabs-bar { background-color: #2080f0; }
+.n-modal .n-tabs .n-tabs-tab.n-tabs-tab--active,
+.n-drawer .n-tabs .n-tabs-tab.n-tabs-tab--active { color: #2080f0; font-weight: 600; }
+
+/* Monaco 工具栏：原来是深色条，和浅色弹窗割裂；改成浅色一体化 */
+.ajax-tools-monaco-editor-container {
+  border: 1px solid var(--at-border); border-radius: 8px; overflow: hidden;
+}
+.ajax-tools-monaco-editor-header {
+  height: 38px; padding: 0 12px;
+  background: var(--at-surface-2); color: var(--at-text-2);
+  border-bottom: 1px solid var(--at-border);
+}
+.ajax-tools-monaco-language-select { width: 118px; }
+.ajax-tools-monaco-language-select .n-base-selection {
+  background: var(--at-surface) !important; color: var(--at-text-2);
+  --n-border: 1px solid var(--at-border-strong);
+}
+.ajax-tools-monaco-editor-header a { color: var(--at-text-2); }
+.ajax-tools-monaco-editor-header a:hover { color: #2080f0; }
+
+/* --- U-Network 面板 --- */
+.un-panel {
+  --un-border: var(--at-border);
+  --un-muted: var(--at-muted);
+  background: var(--at-bg);
+  min-height: 100vh;
+}
+/* 顶部录制条 */
+.un-panel .ajax-tools-devtools-action-bar {
+  padding: 8px 12px; background: var(--at-surface);
+  border-bottom: 1px solid var(--un-border);
+  display: flex; align-items: center; gap: 6px;
+}
+.un-recording-status { font-size: 12px; color: var(--un-muted); }
+.un-recording-status.active { color: #d03050; font-weight: 600; }
+.un-capture-badge {
+  font-size: 11px; color: #08979c; background: #e6fffb;
+  border: 1px solid #b5f5ec; border-radius: 10px; padding: 0 8px;
+}
+/* 筛选栏：控件等高，计数弱化靠右 */
+.un-filter-bar {
+  gap: 8px; padding: 8px 12px; background: var(--at-surface);
+  border-bottom: 1px solid var(--un-border);
+}
+.un-filter-count { font-size: 11px; color: var(--un-muted); }
+/* tab 条与主色一致 */
+.un-panel .n-tabs { padding: 0 12px !important; background: var(--at-surface); }
+.un-panel .n-tabs .n-tabs-bar { background-color: #2080f0; }
+.un-panel .n-tabs .n-tabs-tab.n-tabs-tab--active { color: #2080f0; font-weight: 600; }
+
+/* 表格：去掉框线感的粗边框，改成轻分隔 + hover 高亮 */
+.un-panel .n-data-table {
+  --n-th-color: var(--at-surface-2);
+  --n-th-text-color: var(--at-text-2);
+  --n-th-font-weight: 600;
+  --n-td-color-hover: var(--at-hover);
+  --n-border-color: var(--un-border);
+  font-size: 12px;
+}
+.un-panel .n-data-table-th { height: 32px; font-size: 11px; letter-spacing: .02em; }
+.un-panel .n-data-table-td { height: 28px; }
+.un-panel .n-data-table-tr:hover .n-data-table-td { background-color: var(--at-hover); }
+.un-method { font-weight: 600; font-size: 11px; }
+.un-method-get { color: #18a058; }
+.un-method-post { color: #2080f0; }
+.un-method-put, .un-method-patch { color: #d48806; }
+.un-method-delete { color: #d03050; }
+.un-method-options, .un-method-head { color: var(--at-muted); }
+
+/* 状态码做成胶囊，颜色沿用 un-status-* */
+.un-status {
+  display: inline-block; min-width: 40px; padding: 0 6px; border-radius: 10px;
+  font-size: 11px; line-height: 17px; background: var(--at-surface-2);
+}
+.un-status-2xx { color: #18a058; background: #eafaf1; }
+.un-status-3xx { color: #2080f0; background: #eef5ff; }
+.un-status-4xx { color: #d48806; background: var(--at-surface)8e6; }
+.un-status-5xx { color: #d03050; background: #fdeef0; }
+.un-status-other { color: var(--at-muted); }
+
+/* 流视图空态 / 说明文字 */
+.un-stream-panel { padding: 10px 12px; }
+.un-stream-hint { font-size: 11px; color: var(--un-muted); margin-bottom: 10px; }
+.un-stream-empty {
+  text-align: center; color: var(--un-muted); font-size: 12px;
+  padding: 36px 16px; background: var(--at-surface); border: 1px dashed var(--at-border-strong); border-radius: 10px;
+}
+.un-stream-meta { font-size: 11px; color: var(--un-muted); margin-bottom: 10px; }
+
+/* 帧卡片：分组内卡片化，方向用色条 + 胶囊标签 */
+.un-frame {
+  border: 1px solid var(--un-border); border-radius: 8px; background: var(--at-surface);
+  box-shadow: var(--at-shadow);
+  transition: border-color .15s, box-shadow .15s;
+}
+.un-frame:hover { border-color: var(--at-accent-soft-border); box-shadow: var(--at-shadow-lift); }
+.un-frame-send { border-left: 3px solid #2080f0; }
+.un-frame-recv { border-left: 3px solid #18a058; }
+.un-frame-open, .un-frame-close, .un-frame-error { border-left: 3px solid var(--at-border-strong); }
+.un-frame-dir {
+  display: inline-block; font-size: 10px; font-weight: 600; color: var(--at-text-2);
+  background: var(--at-surface-2); border-radius: 4px; padding: 0 5px; align-self: flex-start;
+}
+.un-frame-body {
+  background: var(--at-surface-2); border: 1px solid var(--at-border); border-radius: 6px;
+  font-size: 11px; line-height: 1.55;
+}
+/* 分组头：状态点 + URL + 计数 */
+.un-group-header { gap: 8px; }
+.un-group-url { font-size: 12px; color: var(--at-text); }
+.un-group-badge { font-size: 11px; color: var(--un-muted); }
+
+/* 抽屉里的信息行更紧凑 */
+.ajax-tools-devtools-text { font-size: 12px; line-height: 1.7; color: var(--at-text-2); }
+.n-drawer h4 { font-size: 12px; color: var(--at-text-2); margin: 8px 0 4px; text-transform: uppercase; letter-spacing: .04em; }
+
+/* 弹窗内容区顶部：匹配 URL 条（放在内容里而不是 header 插槽，preset card 下 header 插槽不稳定） */
+.ajax-tools-modal-urlbar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 4px 0 12px; margin-bottom: 4px;
+  border-bottom: 1px dashed var(--at-border);
+}
+/* 选择文件按钮：虚线小按钮 + 文件名 chip */
+.ajax-tools-file-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.ajax-tools-file-btn {
+  display: inline-flex; align-items: center; gap: 4px;
+  height: 26px; padding: 0 10px; cursor: pointer;
+  font-size: 12px; color: var(--at-text-2);
+  border: 1px dashed var(--at-border-strong); border-radius: 6px; background: var(--at-surface);
+  transition: color .15s, border-color .15s, background-color .15s;
+}
+.ajax-tools-file-btn:hover { color: #2080f0; border-color: #2080f0; background: var(--at-hover); }
+.ajax-tools-file-name {
+  font-size: 12px; color: #08979c;
+  background: #e6fffb; border: 1px solid #b5f5ec; border-radius: 4px; padding: 1px 8px;
+}
+
+/* 筛选栏：URL 过滤放在首位，控件等高，中间一条竖分隔 */
+.ajax-tools-devtools-action-bar .un-recording-status { margin-right: 4px; }
+.un-filter-bar .un-filter-key { width: 240px !important; flex: 0 0 auto; }
+.un-filter-sep { width: 1px; height: 16px; background: var(--at-border); flex: none; }
+.un-filter-bar .n-base-selection { height: 30px; }
+.un-filter-bar .n-base-selection-label { height: 28px; }
+
+/* 首次无数据的引导卡：替代「图表空 + 表格空」两块重复空白 */
+.un-empty-guide {
+  margin: 24px auto; max-width: 520px;
+  padding: 40px 24px; text-align: center;
+  background: var(--at-surface); border: 1px dashed var(--at-border-strong); border-radius: 12px;
+}
+.un-empty-icon { font-size: 28px; line-height: 1; margin-bottom: 12px; }
+.un-empty-title { font-size: 14px; font-weight: 600; color: var(--at-text); margin-bottom: 6px; }
+.un-empty-sub { font-size: 12px; color: var(--at-muted); margin-bottom: 16px; }
+
+/* 弹窗表单行：标签固定宽、控件不铺满（3 位状态码不该占满整行） */
+.ajax-tools-field { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.ajax-tools-field-label { flex: none; width: 84px; font-size: 12px; color: var(--at-text-2); }
+.ajax-tools-field-hint { font-size: 11px; color: var(--at-muted); }
+.ajax-tools-field .ajax-tools-status-input { width: 120px !important; flex: 0 0 auto; }
+
+/* ==========================================================================
+   深色下的语义色微调：浅底深字的 chip 在暗背景上会刺眼，压暗底、提亮字
+   ========================================================================== */
+html[data-at-skin='dark'] .ajax-tools-rule-kind {
+  background: #16233a; border-color: #2a4f86; color: #7fb2ff;
+}
+html[data-at-skin='dark'] .ajax-tools-rule-kind.kind-sse {
+  background: #102b28; border-color: #1f6b5f; color: #4fd1c5;
+}
+html[data-at-skin='dark'] .ajax-tools-rule-kind.kind-ws {
+  background: #241a33; border-color: #553a7a; color: #b79bff;
+}
+html[data-at-skin='dark'] .ajax-tools-rule-kind.kind-bin {
+  background: #2d2213; border-color: #6b4c1e; color: #f0b45f;
+}
+html[data-at-skin='dark'] .ajax-tools-modal-kicker {
+  background: var(--at-accent-soft); border-color: var(--at-accent-soft-border); color: var(--at-accent);
+}
+html[data-at-skin='dark'] .ajax-tools-binary-card {
+  background: #221c12; border-color: #5c4520;
+}
+html[data-at-skin='dark'] .ajax-tools-file-name {
+  background: #102b28; border-color: #1f6b5f; color: #4fd1c5;
+}
+html[data-at-skin='dark'] .un-status-2xx { background: #10261a; color: #4ade80; }
+html[data-at-skin='dark'] .un-status-3xx { background: #16233a; color: #7fb2ff; }
+html[data-at-skin='dark'] .un-status-4xx { background: #2d2213; color: #f0b45f; }
+html[data-at-skin='dark'] .un-status-5xx { background: #2d171c; color: #ff8a9b; }
+html[data-at-skin='dark'] .un-status { background: #232b36; }
+html[data-at-skin='dark'] .un-group-mock {
+  background: #16233a; border-color: #2a4f86; color: #7fb2ff;
+}
+html[data-at-skin='dark'] .un-capture-badge {
+  background: #102b28; border-color: #1f6b5f; color: #4fd1c5;
+}
+html[data-at-skin='dark'] .un-frame-dir { background: #232b36; color: var(--at-text-2); }
+html[data-at-skin='dark'] .un-frame-body { background: var(--at-surface-2); border-color: var(--at-border); }
+html[data-at-skin='dark'] .ajax-tools-monaco-editor-header { background: var(--at-surface-2); }
+
+/* 深色：分组头用统一的暗面，只保留左侧色条区分分组（浅色 --group-bg 在暗底上会白字压白底） */
+html[data-at-skin='dark'] .ajax-tools-iframe-body-header[class*="ajax-tools-color-"] {
+  background: var(--at-surface-2);
+  border-bottom-color: var(--at-border);
+}
+html[data-at-skin='dark'] .ajax-tools-iframe-body-header-input .n-input__input-el { color: var(--at-text); }
+
+/* 二进制卡片里的「替换文件」按钮：深色下显式给暗底，避免出现白块（naive 默认按钮在深色下是透明的，
+   但这里背景是自定义暖色卡，透明度叠加后对比不足） */
+html[data-at-skin='dark'] .ajax-tools-binary-card .n-button {
+  background: rgba(255, 255, 255, .07) !important;
+  border-color: rgba(255, 255, 255, .16) !important;
+  color: var(--at-text) !important;
+}
+html[data-at-skin='dark'] .ajax-tools-binary-card .n-button:hover {
+  background: rgba(255, 255, 255, .13) !important;
+  border-color: rgba(255, 255, 255, .24) !important;
+}
+
+/* ==========================================================================
+   U-Network 布局：顶部（录制条 / 筛选栏 / tabs）固定，只有内容区滚动
+   ========================================================================== */
+.un-panel {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.un-panel .ajax-tools-devtools-action-bar,
+.un-panel .un-filter-bar { flex: none; }
+
+/* tabs 撑满剩余高度，tab 头固定，内容区自己滚 */
+.un-panel .un-tabs {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px;
+  background: var(--at-surface);
+}
+.un-panel .un-tabs > .n-tabs-nav { flex: none; }
+/* naive 的 tab 内容没有额外的 wrapper，.n-tab-pane 直接是 .n-tabs 的 flex 子项 */
+.un-panel .un-tabs > .n-tab-pane { flex: 1; min-height: 0; box-sizing: border-box; padding: 8px 0 0; }
+
+/* HTTP：图表固定、表格内部滚动（双层滚动条体验最差，这里只留表格自己滚） */
+.un-http-pane { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.un-http-pane .un-empty-guide { margin: auto; }
+.un-table-wrap { flex: 1; min-height: 0; }
+.un-table-wrap .n-data-table { height: 100%; }
+
+/* WS / SSE：内容整体在 pane 内滚动 */
+.un-panel .un-stream-panel { height: 100%; overflow: auto; box-sizing: border-box; }
