@@ -1,3 +1,20 @@
+## 0.0.11
+1、新增 `mock/` 测试台：82 个用例 / 138 次断言，覆盖 fetch 与 XHR 的编码、二进制、状态码、请求改写、流式、异常链路，支持一键导入规则与 `pnpm test:e2e` 全量回归
+2、修复 fetch 响应硬按 UTF-8 解码的问题：现在按响应头 charset 解码，GBK / Big5 接口不再乱码
+3、修复 `mode: 'no-cors'` 的 opaque 响应被强制改成 200 并注入可读 body 的问题（破坏同源隔离）
+4、修复 `fetch(new Request(...))` 命中「改 URL」规则后请求体丢失的问题
+5、修复 XHR 事件回调里 `this` / `event.target` 拿到的是未改写响应的问题
+6、修复 XHR `responseType` 为 blob / arraybuffer 时改写失效或类型错误的问题
+7、修复 XHR 规则中 `payload.queryStringParameters` 恒为空的问题
+8、修复 XHR 规则「修改请求体」把规则源码当成 body 发送的问题
+9、修复 XHR 修改请求 URL 时请求头被清空的问题
+10、修复 XHR 改写为 204 / 304 后仍能读到响应体的问题
+11、修复 XHR 实例复用时残留上一次改写结果的问题
+12、修复 fetch 流式 SSE（LLM 接口的常见写法）在 U-Network 面板里完全丢失的问题：这类响应不缓冲、不进改写链，又被 devtools 按 content-type 排除在 HTTP 外，导致两个表格都看不到；现在会 clone 响应体逐帧解析后上报
+13、修复 U-Network 丢失 SSE 自定义事件名空数据帧的问题
+14、新增 U-Network 分组回归测试（11 个场景，含 SSE 混入 / 丢失 / 多连接判定）
+15、修复 U-Network 把「同一 URL 的多次 SSE 连接」合并成一个分组的问题：SSE 上报补 connectionId，分组按「URL + 连接」聚合，重名连接用 #1 / #2 区分；从分组添加拦截规则时也只取该连接的帧（WebSocket 同样处理）
+
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status
 2、新增绑定原生ajax属性（https://github.com/PengChen96/ajax-tools/pull/14）
