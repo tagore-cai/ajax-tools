@@ -270,12 +270,14 @@ export default defineContentScript({
 
         mountActionBar(actionBarHost, container, iframe);
 
-        browser.runtime.onMessage.addListener((request: unknown) => {
+        browser.runtime.onMessage.addListener((request: unknown, _sender, sendResponse) => {
           const msg = request as { type?: string; iframeVisible?: boolean };
           if (msg.type === 'iframeToggle') {
             const visible = msg.iframeVisible ?? false;
             setContainerTransform(container, visible);
-            return { nextIframeVisible: !visible };
+            // 同 capability_ping：Chrome 必须 sendResponse 才能把值送回发送方
+            sendResponse({ nextIframeVisible: !visible });
+            return true;
           }
           return undefined;
         });
@@ -283,8 +285,14 @@ export default defineContentScript({
     }
 
     // 接收 background 的捕获开关指令（由 U-Network 面板连接状态驱动），转给 pageScript
-    browser.runtime.onMessage.addListener((request: unknown) => {
+    browser.runtime.onMessage.addListener((request: unknown, _sender, sendResponse) => {
       const msg = request as { type?: string; on?: boolean };
+      // 面板握手：能收到这条说明本页 hook 已注入（页面类型不支持时这条消息根本到不了）。
+      // 必须用 sendResponse 回包并 return true —— Chrome 里「返回值即响应」只在 Firefox 生效。
+      if (msg?.type === 'ajaxTools_capability_ping') {
+        sendResponse({ ready: true });
+        return true;
+      }
       if (msg?.type !== 'ajaxTools_capture_control') return undefined;
       postToPageScript('ajaxToolsCaptureOn', !!msg.on);
       return undefined;

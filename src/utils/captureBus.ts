@@ -5,6 +5,7 @@
 import { browser } from 'wxt/browser';
 import type { CaptureEvent, NetObservedRecord } from './captureTypes';
 import { pruneExpired } from './responseCache';
+import { isNetObserverAvailable } from './capabilities';
 
 interface CaptureMessage {
   type: 'ajaxTools_capture_forward';
@@ -47,6 +48,24 @@ export function broadcastNetRecord(tabId: number, record: NetObservedRecord): vo
   }
 }
 
+/**
+ * 面板握手：告诉它这套环境实际能用哪些数据源。
+ * webRequest 由 background 自己判定；页面 hook 要问一下 content script（同 tab 的其它页面类型会失败）。
+ */
+async function reportCapabilities(tabId: number, port: DevtoolsPort): Promise<void> {
+  let capture = false;
+  try {
+    const reply = await browser.tabs.sendMessage(tabId, { type: 'ajaxTools_capability_ping' }) as { ready?: boolean } | undefined;
+    capture = reply?.ready === true;
+  } catch { capture = false; }
+  try {
+    port.postMessage({
+      type: 'ajaxTools_capabilities',
+      capabilities: { webRequest: isNetObserverAvailable(), capture },
+    });
+  } catch { /* 面板已关闭 */ }
+}
+
 /** 在 background 启动时调用 */
 export function setupCaptureBus(): void {
   // 持久化 body 的 TTL 兜底清理
@@ -87,6 +106,7 @@ export function setupCaptureBus(): void {
     set.add(port);
     // 面板连上 → 按当前录制意愿决定是否开启捕获
     syncCapture(tabId);
+    void reportCapabilities(tabId, port);
 
     // 面板内录制开关：更新意愿并重新计算
     port.onMessage.addListener((message: unknown) => {

@@ -17,7 +17,7 @@ import { themeOverrides } from '../../utils/theme';
 import { initSkin, isDark } from '../../utils/skin';
 import { darkTheme } from 'naive-ui';
 
-const { wsFrames, sseEvents, httpCaptures, netRecords, wsGroups, sseGroups, connected, findHttpBody, clearAll: clearCapture, setCapture } = useCapture();
+const { wsFrames, sseEvents, httpCaptures, netRecords, capabilities, wsGroups, sseGroups, connected, findHttpBody, clearAll: clearCapture, setCapture } = useCapture();
 /** 默认展开第一个连接组；新连接自动展开 */
 const expandedWs = ref<string[]>([]);
 const expandedSse = ref<string[]>([]);
@@ -238,6 +238,24 @@ const devtoolsNetwork = browser.devtools?.network as unknown as {
     removeListener: (cb: (r: unknown) => void) => void;
   };
 } | undefined;
+
+/** 当前环境实际可用的数据源（优雅降级的表现层：谁有数据就用谁，缺什么要能说清楚） */
+const dataSources = computed<string[]>(() => {
+  const list: string[] = [];
+  if (devtoolsNetwork) list.push(t('capDevtools'));
+  if (capabilities.value.webRequest) list.push(t('capWebRequest'));
+  if (capabilities.value.capture) list.push(t('capCapture'));
+  return list;
+});
+const sourceLabel = computed(() => dataSources.value.join(' + ') || t('capNone'));
+/** 缺了哪些源，以及缺了会少什么 */
+const missingSources = computed<string[]>(() => {
+  const list: string[] = [];
+  if (!capabilities.value.webRequest) list.push(t('capMissingWebRequest'));
+  if (!capabilities.value.capture) list.push(t('capMissingCapture'));
+  return list;
+});
+const sourceTip = computed(() => [`${t('dataSource')}: ${sourceLabel.value}`, ...missingSources.value].join('\n'));
 
 /** 监听器挂载状态：保证 add/remove 幂等，避免重复注册导致关不掉 */
 let listenerAttached = false;
@@ -531,6 +549,7 @@ function showSidePage(visible: boolean) {
         :placeholder="t('filterType')" style="width:110px;" />
       <n-select v-model:value="filterStatus" size="small" :options="statusOptions" clearable
         :placeholder="t('filterStatus')" style="width:130px;" />
+      <span class="un-cap-badge" :title="sourceTip">{{ sourceLabel }}</span>
       <span class="un-filter-count">{{ t('showing') }} {{ filteredRows().length }} {{ t('of') }} {{ uNetwork.length }}</span>
     </div>
     <n-tabs v-model:value="activeView" type="line" size="small" class="un-tabs">
@@ -540,6 +559,7 @@ function showSidePage(visible: boolean) {
       <div class="un-empty-icon">🛰️</div>
       <div class="un-empty-title">{{ t('noRequests') }}</div>
       <div class="un-empty-sub">{{ t('emptyOrDevtools') }}</div>
+      <div v-if="missingSources.length" class="un-empty-warn">{{ missingSources.join('；') }}</div>
       <n-button v-if="!recording" size="small" type="primary" @click="toggleRecording">
         ▶ {{ t('recordTooltip') }}
       </n-button>

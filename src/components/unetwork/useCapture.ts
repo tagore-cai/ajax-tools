@@ -64,6 +64,14 @@ export interface SseGroup {
   duplicated: boolean;
 }
 
+/** 面板握手拿到的运行期能力：这套环境实际能用哪些数据源 */
+export interface PanelCapabilities {
+  /** background 是否装上了 webRequest 观察者（含权限） */
+  webRequest: boolean;
+  /** 当前 tab 是否注入了页面 hook */
+  capture: boolean;
+}
+
 let seq = 0;
 
 export function useCapture() {
@@ -72,10 +80,17 @@ export function useCapture() {
   const httpCaptures = ref<HttpCapture[]>([]);
   /** webRequest 观察到的请求（background 提供，面板不在 DevTools 时的元数据来源） */
   const netRecords = ref<NetObservedRecord[]>([]);
+  const capabilities = ref<PanelCapabilities>({ webRequest: false, capture: false });
   const connected = ref(false);
   let port: ReturnType<typeof browser.runtime.connect> | null = null;
 
   function onMessage(event: unknown) {
+    // 握手：background 告知这套环境能用哪些数据源
+    const cap = event as { type?: string; capabilities?: Partial<PanelCapabilities> };
+    if (cap?.type === 'ajaxTools_capabilities') {
+      capabilities.value = { webRequest: !!cap.capabilities?.webRequest, capture: !!cap.capabilities?.capture };
+      return;
+    }
     // webRequest 观察记录走独立信封：{ type: 'ajaxTools_net', record }
     const net = event as { type?: string; record?: NetObservedRecord };
     if (net?.type === 'ajaxTools_net') {
@@ -226,5 +241,5 @@ export function useCapture() {
     try { port?.postMessage({ type: 'ajaxTools_capture_toggle', on }); } catch { /* noop */ }
   }
 
-  return { wsFrames, sseEvents, httpCaptures, netRecords, wsGroups, sseGroups, connected, findHttpBody, clearAll, setCapture };
+  return { wsFrames, sseEvents, httpCaptures, netRecords, capabilities, wsGroups, sseGroups, connected, findHttpBody, clearAll, setCapture };
 }

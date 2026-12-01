@@ -13,6 +13,7 @@
 import { browser } from 'wxt/browser';
 import type { NetObservedRecord } from './captureTypes';
 import { broadcastNetRecord, isObserving } from './captureBus';
+import { markNetObserver } from './capabilities';
 
 type HeaderPair = [string, string];
 
@@ -154,6 +155,7 @@ export function setupNetObserver(): void {
   // 没有权限 / 不支持的浏览器（如 Safari）直接跳过，面板退化为「捕获 + devtools」两源
   if (!webRequest?.onCompleted?.addListener) return;
   installed = true;
+  markNetObserver(true);
 
   const filter = { urls: ['<all_urls>'], types: ['xmlhttprequest'] };
 
