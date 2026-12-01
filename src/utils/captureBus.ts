@@ -6,6 +6,7 @@ import { browser } from 'wxt/browser';
 import type { CaptureEvent, NetObservedRecord } from './captureTypes';
 import { pruneExpired } from './responseCache';
 import { isNetObserverAvailable } from './capabilities';
+import { StorageKey } from './storage';
 
 interface CaptureMessage {
   type: 'ajaxTools_capture_forward';
@@ -21,6 +22,11 @@ type DevtoolsPort = ReturnType<typeof browser.runtime.connect>;
 const panelPorts = new Map<number, Set<DevtoolsPort>>();
 /** tabId → 用户是否想捕获（录制开关；缺省视为 false，即打开面板默认暂停） */
 const captureWanted = new Map<number, boolean>();
+/**
+ * 网络元数据来源偏好：'capture' 表示用户主动关掉了 webRequest 观察
+ * （MV3 下它每条 xhr 都会唤醒 service worker，重站点上这是实打实的开销）。
+ */
+let metaSource: 'auto' | 'capture' = 'auto';
 
 /** 重新计算某 tab 是否应捕获：面板连接 且 用户显式开启了录制 */
 function syncCapture(tabId: number): void {
@@ -36,7 +42,22 @@ function syncCapture(tabId: number): void {
  */
 export function isObserving(tabId: number): boolean {
   if (tabId === undefined || tabId < 0) return false;
+  if (metaSource === 'capture') return false;
   return !!panelPorts.get(tabId)?.size && captureWanted.get(tabId) === true;
+}
+
+/** 读取并持续跟踪「网络元数据来源」偏好（background 侧） */
+function bindMetaSource(): void {
+  void browser.storage.local.get(StorageKey.unetworkMetaSource)
+    .then((value) => {
+      metaSource = value[StorageKey.unetworkMetaSource] === 'capture' ? 'capture' : 'auto';
+    })
+    .catch(() => { /* 读不到就用默认 */ });
+  browser.storage.onChanged.addListener((changes, namespace) => {
+    if (namespace !== 'local') return;
+    const change = changes[StorageKey.unetworkMetaSource];
+    if (change) metaSource = change.newValue === 'capture' ? 'capture' : 'auto';
+  });
 }
 
 /** 把一条网络观察记录广播给该 tab 的所有面板（webRequest 观察者调用） */
@@ -68,6 +89,7 @@ async function reportCapabilities(tabId: number, port: DevtoolsPort): Promise<vo
 
 /** 在 background 启动时调用 */
 export function setupCaptureBus(): void {
+  bindMetaSource();
   // 持久化 body 的 TTL 兜底清理
   void pruneExpired().catch(() => {});
 

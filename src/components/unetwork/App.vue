@@ -70,8 +70,24 @@ const drawerOpen = ref(false);
 const currRecord = ref<NetworkRecord | null>(null);
 let seq = 0;
 
-/** 两源判定「同一次请求」的时间窗 */
-const MERGE_WINDOW_MS = 1500;
+/** 网络元数据来源：auto=devtools>webRequest>捕获；capture=主动关掉 webRequest 观察 */
+const metaSource = ref<'auto' | 'capture'>('auto');
+/** 多源合并时间窗（ms），设置里可选，默认 1.5s */
+const mergeWindow = ref(1500);
+const mergeWindowOptions = [
+  { label: '0.5s', value: 500 },
+  { label: '1.5s', value: 1500 },
+  { label: '3s', value: 3000 },
+];
+
+function onMetaSourceChange(value: 'auto' | 'capture'): void {
+  metaSource.value = value;
+  void setState({ unetworkMetaSource: value });
+}
+function onMergeWindowChange(value: number): void {
+  mergeWindow.value = value;
+  void setState({ unetworkMergeWindow: value });
+}
 
 function queryPairsOf(url: string): { name: string; value: string }[] {
   const index = url.indexOf('?');
@@ -153,7 +169,7 @@ const netRows = computed<Row[]>(() => netRecords.value
 function sameRequest(a: Row, b: Row): boolean {
   return a.request.url === b.request.url
     && (a.request.method || 'GET').toUpperCase() === (b.request.method || 'GET').toUpperCase()
-    && Math.abs(a.at - b.at) <= MERGE_WINDOW_MS;
+    && Math.abs(a.at - b.at) <= mergeWindow.value;
 }
 
 /**
@@ -240,10 +256,12 @@ const devtoolsNetwork = browser.devtools?.network as unknown as {
 } | undefined;
 
 /** 当前环境实际可用的数据源（优雅降级的表现层：谁有数据就用谁，缺什么要能说清楚） */
+/** 设置里关掉 webRequest 观察后，它就不再是活跃数据源（能力还在，只是不用） */
+const webRequestActive = computed(() => capabilities.value.webRequest && metaSource.value !== 'capture');
 const dataSources = computed<string[]>(() => {
   const list: string[] = [];
   if (devtoolsNetwork) list.push(t('capDevtools'));
-  if (capabilities.value.webRequest) list.push(t('capWebRequest'));
+  if (webRequestActive.value) list.push(t('capWebRequest'));
   if (capabilities.value.capture) list.push(t('capCapture'));
   return list;
 });
@@ -252,6 +270,7 @@ const sourceLabel = computed(() => dataSources.value.join(' + ') || t('capNone')
 const missingSources = computed<string[]>(() => {
   const list: string[] = [];
   if (!capabilities.value.webRequest) list.push(t('capMissingWebRequest'));
+  else if (metaSource.value === 'capture') list.push(t('capDisabledBySetting'));
   if (!capabilities.value.capture) list.push(t('capMissingCapture'));
   return list;
 });
@@ -273,6 +292,16 @@ function detachListener() {
 onMounted(() => {
   void initLocale();
   void initSkin();
+  void getState(['unetworkMetaSource', 'unetworkMergeWindow']).then((state) => {
+    metaSource.value = state.unetworkMetaSource === 'capture' ? 'capture' : 'auto';
+    mergeWindow.value = Number(state.unetworkMergeWindow) || 1500;
+  });
+  // 多个面板同时开着时保持一致
+  browser.storage.onChanged.addListener((changes, namespace) => {
+    if (namespace !== 'local') return;
+    if (changes.unetworkMetaSource) metaSource.value = changes.unetworkMetaSource.newValue === 'capture' ? 'capture' : 'auto';
+    if (changes.unetworkMergeWindow) mergeWindow.value = Number(changes.unetworkMergeWindow.newValue) || 1500;
+  });
   // 面板打开默认暂停录制，等用户点录制按钮再 attachListener + setCapture
 });
 onBeforeUnmount(() => {
@@ -535,6 +564,24 @@ function showSidePage(visible: boolean) {
         {{ recording ? t('recording') : t('paused') }}
       </span>
       <n-button quaternary circle :title="t('clear')" @click="clearRows(); clearCapture()">⏹</n-button>
+      <n-popover trigger="click" placement="bottom-start" style="width:320px;">
+        <template #trigger>
+          <n-button quaternary circle :title="t('unetworkSettings')">⚙</n-button>
+        </template>
+        <div class="un-settings">
+          <div class="un-settings-label">{{ t('metaSourceLabel') }}</div>
+          <div class="un-settings-tip">{{ t('metaSourceTip') }}</div>
+          <n-radio-group :value="metaSource" size="small" @update:value="onMetaSourceChange">
+            <n-radio value="auto">{{ t('metaSourceAuto') }}</n-radio>
+            <n-radio value="capture">{{ t('metaSourceCapture') }}</n-radio>
+          </n-radio-group>
+          <div class="un-settings-sep"></div>
+          <div class="un-settings-label">{{ t('mergeWindowLabel') }}</div>
+          <div class="un-settings-tip">{{ t('mergeWindowTip') }}</div>
+          <n-select :value="mergeWindow" :options="mergeWindowOptions" size="small"
+            style="width:120px;" @update:value="onMergeWindowChange" />
+        </div>
+      </n-popover>
       <span v-if="recording && connected" class="un-capture-badge" :title="t('captureHint')">
         {{ t('capturing') }}
       </span>

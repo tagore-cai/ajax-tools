@@ -84,6 +84,11 @@ POST SSE、500 的 SSE、大小写不同的 content-type、自定义事件名、
 
 `fetch-json` / `xhr-json` 故意不喂 devtools 记录，且喂入的 devtools 记录不带耗时——
 所以表格里出现的耗时只可能来自 webRequest，用来验证「面板不在 DevTools 时也有元数据」。
+
+最后还会验证设置与降级（结果见报告里的 `settingsChecks`）：
+
+- 把元数据来源切到「仅页面注入」：行仍在，徽标不再显示 webRequest，且耗时变为 0；
+- 合并时间窗 0.5s：1 秒后才到的 devtools 记录不合并（2 行）；1.5s：合并为 1 行。
 另外单独验证：
 
 - 「同一 URL 连两次 SSE」必须分成两个分组（#1 / #2），不能被合并；

@@ -363,6 +363,71 @@ async function main() {
     rows.push({ ...scenario, url, hitHttp, hitSse, groups: groups.length, events, bytes: result.bytes, verdict });
   }
 
+  /* ---------------- 设置与降级（放到主判定之后，清空面板不会影响上面的结果） ---------------- */
+  const setSetting = async (key, value) => {
+    await worker.evaluate(async ([k, v]) => { await chrome.storage.local.set({ [k]: v }); }, [key, value]);
+    await panel.waitForTimeout(350);
+  };
+  const clearButton = panel.locator('.ajax-tools-devtools-action-bar button').nth(1);
+  const rowsFor = (marker) => panel.evaluate((m) => [...document.querySelectorAll('.n-data-table-tbody tr')]
+    .map((tr) => tr.querySelector('[title]')?.getAttribute('title') ?? '')
+    .filter((url) => url.includes(m)).length, marker);
+  const chartValuesNow = () => panel.evaluate(() => [...document.querySelectorAll('.un-card-value')]
+    .map((el) => el.textContent?.trim() ?? ''));
+
+  const settingsChecks = [];
+
+  // 1) 关掉 webRequest 观察：行仍要出现（页面捕获在），但没有耗时，徽标也不再显示 webRequest
+  await setSetting('unetworkMetaSource', 'capture');
+  await clearButton.click();
+  await panel.waitForTimeout(200);
+  await appPage.evaluate(() => fetch('/api/json/simple?case=un-degrade'));
+  await panel.waitForTimeout(900);
+  const degrade = await panel.evaluate(() => ({
+    badge: document.querySelector('.un-cap-badge')?.textContent?.trim() ?? '',
+    values: [...document.querySelectorAll('.un-card-value')].map((el) => el.textContent?.trim() ?? ''),
+  }));
+  const degradeRows = await rowsFor('un-degrade');
+  const degradeMs = Number((degrade.values.find((v) => /ms|毫秒/i.test(v)) ?? '').replace(/[^\d.]/g, '')) || 0;
+  settingsChecks.push({
+    id: 'degrade-capture-only',
+    ok: degradeRows === 1 && !degrade.badge.includes('webRequest') && degradeMs === 0,
+    detail: `行 ${degradeRows} · 徽标「${degrade.badge}」· 耗时 ${degradeMs}ms`,
+  });
+  await setSetting('unetworkMetaSource', 'auto');
+
+  // 2) 合并时间窗：同一请求的 devtools 记录在 1s 后才喂进来
+  //    0.5s 窗口 → 不合并（2 行）；1.5s 窗口 → 合并（1 行）
+  const windowProbe = async (marker, size) => {
+    await setSetting('unetworkMergeWindow', size);
+    await clearButton.click();
+    await panel.waitForTimeout(200);
+    await appPage.evaluate((m) => fetch(`/api/json/simple?case=${m}`), marker);
+    await panel.waitForTimeout(1000);
+    await feedRecords(panel, [{
+      url: `${BASE}/api/json/simple?case=${marker}`,
+      resourceType: 'fetch',
+      method: 'GET',
+      status: 200,
+      contentType: 'application/json',
+    }]);
+    await panel.waitForTimeout(450);
+    return rowsFor(marker);
+  };
+  const narrowRows = await windowProbe('un-window-narrow', 500);
+  const wideRows = await windowProbe('un-window-wide', 1500);
+  settingsChecks.push({
+    id: 'merge-window-0.5s',
+    ok: narrowRows === 2,
+    detail: `0.5s 窗口 → ${narrowRows} 行（期望 2：超出窗口不合并）`,
+  });
+  settingsChecks.push({
+    id: 'merge-window-1.5s',
+    ok: wideRows === 1,
+    detail: `1.5s 窗口 → ${wideRows} 行（期望 1：窗口内合并）`,
+  });
+  await setSetting('unetworkMergeWindow', 1500);
+
   console.log(`\n${C.bold}U-Network 分组结果${C.reset}`);
   console.log(`${C.dim}面板 HTTP 行 ${http.length} 条（${httpCount}） · SSE 分组 ${sse.urls.length} 个 · 喂入 devtools 记录 ${fed.fed} 条（监听器 ${fed.listeners} 个）${C.reset}\n`);
   for (const row of rows) {
@@ -373,8 +438,14 @@ async function main() {
     if (row.verdict.state !== 'pass') console.log(`   ${color}↳ ${row.verdict.detail}${C.reset}`);
   }
 
+  for (const check of settingsChecks) {
+    const color = check.ok ? C.green : C.red;
+    console.log(`${color}${check.ok ? '✓' : '✗'}${C.reset} ${check.id.padEnd(29)} ${check.detail}`);
+  }
+
   const bad = rows.filter((r) => r.verdict.state !== 'pass');
-  console.log(`\n${C.bold}汇总：${bad.length ? C.red + bad.length + ' 个问题' : C.green + '全部分组正确'}${C.reset}`);
+  const badSettings = settingsChecks.filter((check) => !check.ok);
+  console.log(`\n${C.bold}汇总：${bad.length + badSettings.length ? C.red + (bad.length + badSettings.length) + ' 个问题' : C.green + '全部检查通过'}${C.reset}`);
   if (stubError) console.log(`${C.yellow}stub 错误：${stubError}${C.reset}`);
   if (!fed.listeners) console.log(`${C.yellow}警告：devtools.network 未被面板接管，HTTP 表格不可信${C.reset}`);
 
@@ -388,13 +459,14 @@ async function main() {
     sseGroups: sse,
     records,
     rows,
+    settingsChecks,
   }, null, 2));
   console.log(`${C.dim}报告：${reportPath}${C.reset}`);
 
   await context.close();
   fs.rmSync(dir, { recursive: true, force: true });
   serverChild?.kill();
-  process.exitCode = bad.length ? 1 : 0;
+  process.exitCode = bad.length + badSettings.length ? 1 : 0;
 }
 
 main().catch((error) => {

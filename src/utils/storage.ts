@@ -14,6 +14,10 @@ export const StorageKey = {
   ajaxToolsTopLevelOnly: 'ajaxToolsTopLevelOnly',
   /** U-Network 录制开关：同时控制 devtools.network 与 pageScript 的 SSE/WS 捕获 */
   ajaxToolsCaptureOn: 'ajaxToolsCaptureOn',
+  /** U-Network 网络元数据来源：auto=devtools>webRequest>捕获；capture=只靠页面注入（关掉 webRequest 观察） */
+  unetworkMetaSource: 'unetworkMetaSource',
+  /** U-Network 多源合并时间窗（ms）：同 URL 同方法的记录在这个窗口内视为同一次请求 */
+  unetworkMergeWindow: 'unetworkMergeWindow',
   iframeVisible: 'iframeVisible',
   ajaxToolsPipBtnNewHideFlag: 'ajaxToolsPipBtnNewHideFlag',
   ajaxToolsCodeNetBtnNewHideFlag: 'ajaxToolsCodeNetBtnNewHideFlag',
@@ -27,6 +31,8 @@ export interface StoredState {
   ajaxToolsTopLevelOnly: boolean;
   ajaxToolsCaptureOn: boolean;
   iframeVisible: boolean;
+  unetworkMetaSource: 'auto' | 'capture';
+  unetworkMergeWindow: number;
 }
 
 /**
@@ -48,6 +54,8 @@ export const DEFAULTS: StoredState = {
   ajaxToolsTopLevelOnly: true,
   ajaxToolsCaptureOn: false,
   iframeVisible: true,
+  unetworkMetaSource: 'auto',
+  unetworkMergeWindow: 1500,
 };
 
 /**

@@ -18,6 +18,10 @@
 
 17、新增 webRequest 观察者（仅观察，不阻塞）：面板不在 DevTools 上下文时，HTTP 表格仍能拿到计时、请求头、状态码、服务器 IP 与请求体；HTTP 表格变为三源合并（devtools > webRequest > 页面捕获），响应体始终来自页面捕获
 
+18、U-Network 新增能力探测与数据源档位：面板顶部显示当前可用的数据源（DevTools / webRequest / 页面注入），缺失项给出具体原因
+19、U-Network 新增设置弹层：可切换「自动 / 仅页面注入」（关掉 webRequest 观察以省 service worker 唤醒），并可选择 0.5s / 1.5s / 3s 多源合并时间窗
+20、修复 content script 的 runtime 消息回包：Chrome 必须用 sendResponse，「返回值即响应」只在 Firefox 生效（iframeToggle 之前靠调用方兜底才没暴露）
+
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status
 2、新增绑定原生ajax属性（https://github.com/PengChen96/ajax-tools/pull/14）
