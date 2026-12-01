@@ -18,6 +18,8 @@ export interface WsFrame {
 export interface SseEvent {
   id: string;
   url: string;
+  /** 连接 ID：同一 URL 的多次 EventSource / 多次 fetch 流靠它区分 */
+  connectionId?: string;
   eventName: string;
   body: string;
   timestamp: number;
@@ -45,10 +47,17 @@ export interface WsGroup {
 }
 
 export interface SseGroup {
+  /** 分组唯一键：有 connectionId 时是 `url::connectionId`，否则退回 url */
+  id: string;
   url: string;
+  connectionId?: string;
   events: SseEvent[];
   startedAt: number;
   lastAt: number;
+  /** 同一 URL 的第几条连接（从 1 开始；只有一个连接时不展示） */
+  ordinal: number;
+  /** 该 URL 是否有多条连接 */
+  duplicated: boolean;
 }
 
 let seq = 0;
@@ -79,6 +88,7 @@ export function useCapture() {
       sseEvents.value.push({
         id: `s-${++seq}`,
         url: e.url,
+        connectionId: e.connectionId,
         eventName: e.eventName ?? 'message',
         body: e.body ?? '',
         timestamp: e.timestamp,
@@ -114,20 +124,47 @@ export function useCapture() {
     return [...map.values()];
   });
 
-  /** SSE 按 URL 分组（同一 EventSource 连接的所有事件放一起） */
+  /**
+   * SSE 分组：优先按「URL + connectionId」分组。
+   * 之前只按 URL 聚合，同一接口开两条连接（或同一接口被 fetch 流式请求多次）会被并成一组，
+   * 帧交错在一起、连接数也永远显示 1。没有 connectionId 的旧事件退回按 URL 分组。
+   */
   const sseGroups = computed<SseGroup[]>(() => {
     const map = new Map<string, SseGroup>();
     for (const e of sseEvents.value) {
-      let g = map.get(e.url);
+      const key = e.connectionId ? `${e.url}::${e.connectionId}` : e.url;
+      let g = map.get(key);
       if (!g) {
-        g = { url: e.url, events: [], startedAt: e.timestamp, lastAt: e.timestamp };
-        map.set(e.url, g);
+        g = {
+          id: key,
+          url: e.url,
+          connectionId: e.connectionId,
+          events: [],
+          startedAt: e.timestamp,
+          lastAt: e.timestamp,
+          ordinal: 1,
+          duplicated: false,
+        };
+        map.set(key, g);
       }
-      // 过滤掉 open/error 这类空 body 的控制事件，只保留真实消息
-      if (e.body || e.eventName === 'message') g.events.push(e);
+      // 过滤掉 open / error 这类没有 data 的控制事件；自定义事件名的空帧要保留
+      if (e.body || !['open', 'error'].includes(e.eventName ?? '')) g.events.push(e);
       g.lastAt = e.timestamp;
     }
-    return [...map.values()];
+
+    // 同一 URL 出现多条连接时，按出现顺序编号，界面上用 #1 / #2 区分
+    const groups = [...map.values()];
+    const counts = new Map<string, number>();
+    for (const g of groups) counts.set(g.url, (counts.get(g.url) ?? 0) + 1);
+    const seen = new Map<string, number>();
+    for (const g of groups) {
+      g.duplicated = (counts.get(g.url) ?? 1) > 1;
+      if (!g.duplicated) continue;
+      const next = (seen.get(g.url) ?? 0) + 1;
+      seen.set(g.url, next);
+      g.ordinal = next;
+    }
+    return groups;
   });
 
   onMounted(() => {

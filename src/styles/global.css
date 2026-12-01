@@ -722,6 +722,12 @@ body .n-switch.n-switch--active .n-switch__rail {
 .un-group-header { gap: 8px; }
 .un-group-url { font-size: 12px; color: var(--at-text); }
 .un-group-badge { font-size: 11px; color: var(--un-muted); }
+/* 同一 URL 有多条连接时的序号标记（#1 / #2） */
+.un-group-conn {
+  font-size: 10px; font-weight: 600; line-height: 16px; padding: 0 5px;
+  border-radius: 4px; color: var(--at-text-2); background: var(--at-surface-2);
+  border: 1px solid var(--at-border); flex: none;
+}
 
 /* 抽屉里的信息行更紧凑 */
 .ajax-tools-devtools-text { font-size: 12px; line-height: 1.7; color: var(--at-text-2); }

@@ -24,7 +24,7 @@ watch(wsGroups, (groups) => {
   if (groups.length && !expandedWs.value.length) expandedWs.value = [groups[0]!.id];
 }, { immediate: true });
 watch(sseGroups, (groups) => {
-  if (groups.length && !expandedSse.value.length) expandedSse.value = [groups[0]!.url];
+  if (groups.length && !expandedSse.value.length) expandedSse.value = [groups[0]!.id];
 }, { immediate: true });
 
 /** 过滤后的 WS/SSE 分组（域名/文本/类型过滤；status 过滤对 WS/SSE 无意义） */
@@ -42,6 +42,8 @@ const filteredSseGroups = computed(() => {
     .map(g => ({ ...g, events: g.events.filter(e => matchesUrlAndDomain(e.url)) }))
     .filter(g => g.events.length || (filterKey.value === '' && !filterDomain.value));
 });
+/** 顶部「帧数」按分组里实际展示的帧数算，避免把 open/error 控制事件也计进去 */
+const sseEventCount = computed(() => filteredSseGroups.value.reduce((sum, g) => sum + g.events.length, 0));
 
 type Row = NetworkRecord & { key: string; index: number };
 
@@ -245,17 +247,21 @@ function driveMock(g: WsGroup, mode: 'send' | 'push'): void {
   });
 }
 
-/** 把 WS/SSE 连接添加为拦截规则：URL 作为匹配项，帧/事件序列作为 mock body */function addStreamInterceptor(url: string, kind: 'ws' | 'sse') {
+/** 把 WS/SSE 连接添加为拦截规则：URL 作为匹配项，帧/事件序列作为 mock body */
+function addStreamInterceptor(url: string, kind: 'ws' | 'sse', connectionId?: string) {
   // 与 HTTP 版 onAddInterceptorClick 完全一致的匹配项提取（去掉查询参数，取 URL 主体）
   const requestUrl = url.split('?')[0];
   const matchUrl = requestUrl.match('(?<=//.*/).+')?.[0] || requestUrl;
   let hostname = '';
   try { hostname = new URL(url).hostname; } catch { /* noop */ }
+  // 有 connectionId 时只取该连接的帧：同一 URL 的多条连接不该混进同一条规则
   const lines = kind === 'ws'
-    ? wsFrames.value.filter(f => f.url === url).map(f =>
-        `${f.direction === 'send' ? '>' : '<'} ${f.body}`)
-    : sseEvents.value.filter(e => e.url === url).flatMap(e =>
-        [`event: ${e.eventName}`, `data: ${e.body}`, '']); // 标准 SSE 格式，空行分隔事件
+    ? wsFrames.value
+      .filter(f => (connectionId ? f.connectionId === connectionId : f.url === url))
+      .map(f => `${f.direction === 'send' ? '>' : '<'} ${f.body}`)
+    : sseEvents.value
+      .filter(e => (connectionId ? e.connectionId === connectionId : e.url === url))
+      .flatMap(e => [`event: ${e.eventName}`, `data: ${e.body}`, '']); // 标准 SSE 格式，空行分隔事件
   void handleAddInterceptor(
     matchUrl,
     lines.join('\n'),
@@ -415,7 +421,7 @@ function showSidePage(visible: boolean) {
                     <span class="un-group-badge">↑{{ g.sent }} ↓{{ g.received }}</span>
                     <span v-if="g.mock" class="un-group-mock" :title="t('mockTagTip')">MOCK</span>
                     <span class="ajax-tools-devtools-text-btn un-group-add" title="Add to intercept"
-                      @click.stop="addStreamInterceptor(g.url, 'ws')">⧉</span>
+                      @click.stop="addStreamInterceptor(g.url, 'ws', g.id)">⧉</span>
                   </div>
                 </template>
                 <div v-if="g.mock" class="un-mock-send" @click.stop>
@@ -444,16 +450,17 @@ function showSidePage(visible: boolean) {
           <div class="un-stream-hint">{{ t('captureHint') }}</div>
           <div v-if="!sseGroups.length" class="un-stream-empty">{{ t('noEvents') }}</div>
           <template v-else>
-            <div class="un-stream-meta">{{ t('connections') }}: {{ filteredSseGroups.length }} · {{ t('frames') }}: {{ sseEvents.length }}</div>
+            <div class="un-stream-meta">{{ t('connections') }}: {{ filteredSseGroups.length }} · {{ t('frames') }}: {{ sseEventCount }}</div>
             <n-collapse v-model:expanded-names="expandedSse">
-              <n-collapse-item v-for="g in filteredSseGroups" :key="g.url" :name="g.url">
+              <n-collapse-item v-for="g in filteredSseGroups" :key="g.id" :name="g.id">
                 <template #header>
                   <div class="un-group-header">
                     <span class="un-group-status sse"></span>
                     <span class="un-group-url" :title="g.url">{{ g.url }}</span>
+                    <span v-if="g.duplicated" class="un-group-conn" :title="t('connectionTip')">#{{ g.ordinal }}</span>
                     <span class="un-group-badge">{{ g.events.length }} events</span>
                     <span class="ajax-tools-devtools-text-btn un-group-add" title="Add to intercept"
-                      @click.stop="addStreamInterceptor(g.url, 'sse')">⧉</span>
+                      @click.stop="addStreamInterceptor(g.url, 'sse', g.connectionId)">⧉</span>
                   </div>
                 </template>
                 <n-virtual-list v-if="g.events.length" :items="g.events" :item-size="72" style="height:360px;max-width:100%;">
