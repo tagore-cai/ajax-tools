@@ -493,7 +493,7 @@ async function handleAddInterceptor(
   mime = '',
   streamKind?: 'ws' | 'sse',
 ) {
-  const state = await getState(['ajaxDataList', 'iframeVisible']);
+  const state = await getState(['ajaxDataList']);
   const list: AjaxDataListObject[] = state.ajaxDataList;
   const allInterfaces = list.flatMap(g => g.interfaceList || []);
   if (allInterfaces.some(v => v.request === request)) {
@@ -513,7 +513,11 @@ async function handleAddInterceptor(
     ? Number(window.prompt(t('selectGroup'), '1')) - 1
     : 0;
   const gi = Math.min(Math.max(groupIndex, 0), list.length - 1);
-  showSidePage(state.iframeVisible);
+  // 加完规则要把侧栏亮出来，否则用户看不到刚复制进去的规则。
+  // 这里原本是 showSidePage(state.iframeVisible)，看起来「只在已展开时保持展开」，
+  // 但 content 侧过去每次注入都无条件写 iframeVisible: true，那个条件恒为真；
+  // 一旦按真实可见性判断，复制按钮就会静默失效。所以直接无条件打开。
+  void applySidePanel(true, false);
   const key = String(Date.now());
   list[gi].collapseActiveKeys.push(key);
   // language 与 streamKind 同步写：两者都参与规则类型判定，只写一个会让存储里留下自相矛盾的数据
@@ -569,7 +573,7 @@ function inspectedTabId(): number | null {
   return Number.isInteger(fromUrl) && fromUrl > 0 ? fromUrl : null;
 }
 
-/** 侧栏开关的唯一实现：openSidePanel（带提示）与 showSidePage（静默）都走这里 */
+/** 侧栏开关的唯一实现：工具栏按钮（带提示）与「复制到侧栏」（静默）都走这里 */
 async function applySidePanel(visible: boolean, withTip: boolean): Promise<void> {
   const tabId = inspectedTabId();
   if (tabId === null) {
@@ -585,11 +589,6 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
   // 落库与提示分开：storage 写失败不该把「已经打开成功」报成失败
   void setState({ iframeVisible: visible });
   if (withTip) setSidePanelTip(t('sidePanelOpened'));
-}
-
-function showSidePage(visible: boolean) {
-  if (!visible) return;
-  void applySidePanel(true, false);
 }
 </script>
 

@@ -519,6 +519,31 @@ async function main() {
     detail: `关闭侧栏后刷新：translateX ${txAfterReloadClosed}（期望非 0，保持收起）`,
   });
 
+  // 6) 列表里的复制按钮（⧉）：侧栏收起状态下加规则，也要把侧栏亮出来
+  //    Name 列也用同一个 class（点击是打开抽屉），这里必须按 Action 列的 title 定位
+  await panel.locator('[title="Add request to be intercepted"]').first().click();
+  await panel.waitForTimeout(1000);
+  const txAfterCopy = await txOf(appPage);
+  settingsChecks.push({
+    id: 'copy-opens-side-panel',
+    ok: txAfterCopy === 0,
+    detail: `收起状态下点复制：translateX ${txAfterCopy}（期望 0，自动展开）`,
+  });
+
+  // 7) 扩展图标入口：background 的 action.onClicked 就是「service worker 向当前 tab 发 iframeToggle」，
+  //    这里打不到工具栏图标，但可以验证同一条链路（worker 侧 sendMessage）确实能开合侧栏
+  await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: false }), tabId);
+  await appPage.waitForTimeout(400);
+  const txBeforeIcon = await txOf(appPage);
+  await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: true }), tabId);
+  await appPage.waitForTimeout(600);
+  const txAfterIcon = await txOf(appPage);
+  settingsChecks.push({
+    id: 'icon-opens-side-panel',
+    ok: txBeforeIcon !== 0 && txAfterIcon === 0,
+    detail: `service worker 发消息：translateX ${txBeforeIcon} → ${txAfterIcon}（期望 非0 → 0）`,
+  });
+
   for (const check of settingsChecks) {
     const color = check.ok ? C.green : C.red;
     console.log(`${color}${check.ok ? '✓' : '✗'}${C.reset} ${check.id.padEnd(29)} ${check.detail}`);

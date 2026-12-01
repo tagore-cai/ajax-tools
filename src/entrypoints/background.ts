@@ -45,9 +45,16 @@ export default defineBackground(() => {
     });
   });
 
-  // 点击图标：打开完整配置页（新标签页）。拦截开关在配置页内操作，徽标只显示状态。
-  browser.action.onClicked.addListener(() => {
-    void browser.tabs.create({ url: browser.runtime.getURL('/main.html') });
+  // 点击图标：在当前页展开右侧规则侧栏（最常用的入口）。
+  // 页面不接受注入（chrome://、扩展商店、PDF 阅读器、content script 尚未注入等）时，
+  // 退回打开完整配置页 —— 侧栏里的「打开新标签页」图标也仍然指向 main.html。
+  browser.action.onClicked.addListener((tab) => {
+    const tabId = tab.id;
+    if (tabId === undefined) return;
+    void browser.tabs.sendMessage(tabId, { type: 'iframeToggle', iframeVisible: true })
+      .catch(() => {
+        void browser.tabs.create({ url: browser.runtime.getURL('/main.html') });
+      });
   });
 
   // 初始化徽标
