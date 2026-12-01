@@ -53,7 +53,9 @@ export const DEFAULTS: StoredState = {
   ajaxToolsSkin: 'light',
   ajaxToolsTopLevelOnly: true,
   ajaxToolsCaptureOn: false,
-  iframeVisible: true,
+  // 面板容器在页面上默认是收起的（content 侧 setContainerTransform(container, false)），
+  // 这里的默认值必须与之一致，语义统一为「容器当前是否可见」
+  iframeVisible: false,
   unetworkMetaSource: 'auto',
   unetworkMergeWindow: 1500,
 };

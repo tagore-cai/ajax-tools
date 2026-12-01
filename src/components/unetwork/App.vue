@@ -306,6 +306,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   detachListener();
+  if (sidePanelTimer) clearTimeout(sidePanelTimer);
 });
 
 /** 从 URL 提取域名 */
@@ -551,23 +552,44 @@ function setSidePanelTip(text: string): void {
 
 /** 在 U-Network 面板里直接打开被检查页右侧的规则侧栏 */
 async function openSidePanel(): Promise<void> {
-  const tabId = browser.devtools.inspectedWindow.tabId;
-  try {
-    await browser.tabs.sendMessage(tabId, { type: 'iframeToggle', iframeVisible: true });
-    await setState({ iframeVisible: true });
-    setSidePanelTip(t('sidePanelOpened'));
-  } catch {
-    setSidePanelTip(t('sidePanelFailed'));
+  await applySidePanel(true, true);
+}
+
+/**
+ * 被检查页的 tabId：
+ * - DevTools 面板里只有一个被检查页，用 inspectedWindow.tabId；
+ * - 独立打开（PiP / 手动开 unetwork.html）时没有 devtools 对象，回退 URL 的 ?tabId=。
+ * 两者都没有就返回 null，由调用方给出提示，而不是让 undefined 抛到控制台。
+ */
+function inspectedTabId(): number | null {
+  const fromDevtools = (browser.devtools as { inspectedWindow?: { tabId?: number } } | undefined)
+    ?.inspectedWindow?.tabId;
+  if (typeof fromDevtools === 'number') return fromDevtools;
+  const fromUrl = Number(new URL(location.href).searchParams.get('tabId'));
+  return Number.isInteger(fromUrl) && fromUrl > 0 ? fromUrl : null;
+}
+
+/** 侧栏开关的唯一实现：openSidePanel（带提示）与 showSidePage（静默）都走这里 */
+async function applySidePanel(visible: boolean, withTip: boolean): Promise<void> {
+  const tabId = inspectedTabId();
+  if (tabId === null) {
+    if (withTip) setSidePanelTip(t('sidePanelNoTab'));
+    return;
   }
+  try {
+    await browser.tabs.sendMessage(tabId, { type: 'iframeToggle', iframeVisible: visible });
+  } catch {
+    if (withTip) setSidePanelTip(t('sidePanelFailed'));
+    return;
+  }
+  // 落库与提示分开：storage 写失败不该把「已经打开成功」报成失败
+  void setState({ iframeVisible: visible });
+  if (withTip) setSidePanelTip(t('sidePanelOpened'));
 }
 
 function showSidePage(visible: boolean) {
   if (!visible) return;
-  // 只能是 inspectedWindow 的 tabId；tabs.query({active:true}) 拿到的是 DevTools 窗口自己的活动 tab
-  const tabId = browser.devtools.inspectedWindow.tabId;
-  void browser.tabs.sendMessage(tabId, { type: 'iframeToggle', iframeVisible: visible }).then((resp) => {
-    setState({ iframeVisible: resp?.nextIframeVisible ?? !visible });
-  }).catch(() => { /* 页面不支持注入时静默 */ });
+  void applySidePanel(true, false);
 }
 </script>
 

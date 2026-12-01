@@ -457,6 +457,38 @@ async function main() {
     detail: `容器 ${sideState.hasContainer ? '有' : '无'} · translateX ${tx} · storage ${iframeVisible} · 提示「${sideTip}」`,
   });
 
+  // 4) 独立打开（没有 chrome.devtools 的上下文）：必须回退 URL 的 ?tabId=，不能抛异常
+  await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: false }), tabId);
+  await appPage.waitForTimeout(500);
+  const hiddenTx = await appPage.evaluate(() => {
+    const el = document.querySelector('.ajax-interceptor-container');
+    const m = el ? /matrix\(([^)]+)\)/.exec(getComputedStyle(el).transform) : null;
+    return el ? (m ? Number(m[1].split(',')[4]) : (getComputedStyle(el).transform === 'none' ? 0 : NaN)) : NaN;
+  });
+  const standalone = await context.newPage();
+  const standaloneErrors = [];
+  standalone.on('pageerror', (e) => standaloneErrors.push(String(e).split('\n')[0]));
+  await standalone.goto(`chrome-extension://${extensionId}/unetwork.html?tabId=${tabId}`, { waitUntil: 'domcontentloaded' });
+  await standalone.waitForSelector('.ajax-tools-devtools-action-bar', { timeout: 10000 });
+  const standaloneDevtoolsApi = await standalone.evaluate(() => typeof chrome.devtools);
+  await standalone.locator('.ajax-tools-devtools-action-bar button', { hasText: '◧' }).click();
+  await standalone.waitForTimeout(700);
+  const standaloneTip = await standalone.evaluate(() => document.querySelector('.un-side-tip')?.textContent?.trim() ?? '');
+  const reopenedTx = await appPage.evaluate(() => {
+    const el = document.querySelector('.ajax-interceptor-container');
+    const m = el ? /matrix\(([^)]+)\)/.exec(getComputedStyle(el).transform) : null;
+    return el ? (m ? Number(m[1].split(',')[4]) : (getComputedStyle(el).transform === 'none' ? 0 : NaN)) : NaN;
+  });
+  settingsChecks.push({
+    id: 'side-panel-standalone',
+    ok: standaloneDevtoolsApi === 'undefined' && standaloneErrors.length === 0
+      && hiddenTx !== 0 && reopenedTx === 0
+      && !!standaloneTip && !/失败|Failed|找不到|No inspected/.test(standaloneTip),
+    detail: `chrome.devtools=${standaloneDevtoolsApi} · 收起后 tx ${hiddenTx} → 再打开 tx ${reopenedTx} · 提示「${standaloneTip}」`
+      + (standaloneErrors.length ? ` · 异常 ${standaloneErrors[0]}` : ''),
+  });
+  await standalone.close();
+
   for (const check of settingsChecks) {
     const color = check.ok ? C.green : C.red;
     console.log(`${color}${check.ok ? '✓' : '✗'}${C.reset} ${check.id.padEnd(29)} ${check.detail}`);

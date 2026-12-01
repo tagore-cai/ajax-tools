@@ -30,6 +30,9 @@
 24、修复 Document PiP 里打开的 dnr.html 只有 150px 高：PiP 窗口的 html/body 默认没有高度，iframe 的 `height:100%` 会退化成默认值；现在先把 PiP 根节点撑满再放 iframe
 25、dnr.html 的高度链改为 html → body → #app 逐级 100% 并在 body 上禁滚，文档层锁死后头部不可能被内容带走
 26、新增 `mock/verify-layout.mjs` 布局回归：用 40 条 mock 规则灌进编辑器，逐个校验「直接打开 / 网页 window.open / Document PiP / 主面板 nav」四处的高度、滚动与头部固定
+27、修复 U-Network「打开规则侧栏」按钮在非 DevTools 上下文（手动打开 unetwork.html / 未来做 PiP）点击即抛 `TypeError: ... inspectedWindow` 的问题：tabId 优先取 `inspectedWindow`，回退 URL 的 `?tabId=`，两者都没有时提示「找不到被检查页」，不再让异常逃逸到控制台
+28、统一 `iframeVisible` 的语义为「面板容器当前是否可见」：此前关闭侧栏写 true、打开侧栏写 false（存的是「下次切换的目标值」），而且这个键全仓只写不读；现在所有写入都收敛到 `setContainerTransform`，storage 默认值也改成 false 与容器初始隐藏一致
+29、侧栏按钮的失败提示按原因区分（页面不接受注入 / 找不到被检查页）；提示文本在窄面板下用省略号收缩，不再挤压工具栏右侧的 ⚙ 与筛选控件；`mock/e2e-unetwork.mjs` 增加「独立打开、无 chrome.devtools」的断言
 
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status

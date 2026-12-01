@@ -127,6 +127,16 @@ function setContainerTransform(container: HTMLElement, visible: boolean): void {
     visible ? 'translateX(0)' : 'translateX(calc(100% + 20px))',
     'important',
   );
+  syncIframeVisible(visible);
+}
+
+/**
+ * 面板可见状态落库：iframeVisible 的唯一语义是「容器当前是否可见（true=可见）」。
+ * 所有改动容器显示/隐藏的地方都必须经过 setContainerTransform，别再单独写这个键，
+ * 否则又会出现「关闭时写 true」这种与实际状态相反的记录。
+ */
+function syncIframeVisible(visible: boolean): void {
+  void browser.storage.local.set({ [StorageKey.iframeVisible]: visible });
 }
 
 function onZoom(container: HTMLElement, small: boolean): void {
@@ -193,7 +203,6 @@ function mountActionBar(header: HTMLElement, container: HTMLElement, iframe: HTM
   createApp(ActionBar, {
     onClose: () => {
       setContainerTransform(container, false);
-      browser.storage.local.set({ [StorageKey.iframeVisible]: true });
     },
     onZoom: (small: boolean) => onZoom(container, small),
     onPip: () => void openPictureInPicture(container, iframe),
@@ -212,7 +221,9 @@ export default defineContentScript({
   runAt: 'document_start',
   allFrames: true,
   main() {
-    browser.storage.local.set({ [StorageKey.iframeVisible]: true });
+    // 注意：iframeVisible 的语义是「右侧面板容器当前是否可见」，不是「是否已注入」。
+    // 容器在下面创建时是隐藏的，所以这里不做无条件 true 写入（旧代码写 true，
+    // 与容器实际状态相反，任何读取方都会被误导）。
 
     async function injectContent(): Promise<void> {
       injectStyle(ACTION_BAR_CSS);
@@ -275,8 +286,9 @@ export default defineContentScript({
           if (msg.type === 'iframeToggle') {
             const visible = msg.iframeVisible ?? false;
             setContainerTransform(container, visible);
-            // 同 capability_ping：Chrome 必须 sendResponse 才能把值送回发送方
-            sendResponse({ nextIframeVisible: !visible });
+            // 回包给的是「现在是否可见」。老代码回的是 !visible（下次切换的目标值），
+            // 调用方误当成当前状态落库，才出现「打开侧栏存 false」这种反的记录。
+            sendResponse({ iframeVisible: visible });
             return true;
           }
           return undefined;
