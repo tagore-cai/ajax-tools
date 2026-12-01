@@ -196,7 +196,6 @@ async function feedRecords(panel, records) {
         _resourceType: item.resourceType,
         request: { url: item.url, method: item.method, headers: [], queryString: [] },
         response: { status: item.status, headers: [{ name: 'content-type', value: item.contentType }] },
-        time: 12,
         getContent(cb) { cb(''); },
       };
       listeners.forEach((fn) => fn(record));
@@ -217,6 +216,8 @@ async function readPanel(panel) {
     });
   });
   const httpCount = await panel.evaluate(() => document.querySelector('.un-filter-count')?.innerText?.replace(/\s+/g, ' ').trim() ?? '');
+  // 图表卡片里的耗时（webRequest 提供给，devtools 记录这边故意不给 time）
+  const chartValues = await panel.evaluate(() => [...document.querySelectorAll('.un-card-value')].map(el => el.textContent?.trim() ?? ''));
 
   // SSE tab（第三个）
   await panel.click('.n-tabs-tab >> nth=2');
@@ -234,7 +235,7 @@ async function readPanel(panel) {
   });
 
   await panel.click('.n-tabs-tab >> nth=0');
-  return { http, httpCount, sse };
+  return { http, httpCount, chartValues, sse };
 }
 
 /* ------------------------------------------------------------------ 主流程 */
@@ -285,6 +286,8 @@ async function main() {
 
   // 逐个场景触发（串行，避免捕获事件互相干扰）；repeat 表示同一 URL 连多条连接
   const outcomes = [];
+  const records = [];
+  let fed = { listeners: 0, fed: 0 };
   for (const scenario of SCENARIOS) {
     let result;
     for (let i = 0; i < (scenario.repeat ?? 1); i += 1) {
@@ -292,25 +295,27 @@ async function main() {
       await appPage.waitForTimeout(350);
     }
     outcomes.push({ scenario, result });
-  }
-  await appPage.waitForTimeout(600);
 
-  // 喂 devtools 记录
-  const records = outcomes.filter(({ scenario }) => !scenario.noDevtools).map(({ scenario, result }) => {
+    // 真实浏览器里 devtools.onRequestFinished 是「响应结束即回调」，
+    // 这里也紧跟着喂，别等全部跑完再喂 —— 否则时间戳和请求差了十几秒，多源就合并不上了
+    if (scenario.noDevtools) continue;
     const url = BASE + scenario.url;
     const info = observed.get(url) ?? {};
-    return {
+    const record = {
       url,
       resourceType: info.resourceType ?? (scenario.transport.startsWith('eventsource') ? 'eventsource' : 'fetch'),
       method: info.method ?? 'GET',
       status: info.status ?? result.status ?? 200,
       contentType: info.contentType ?? result.ct ?? '',
     };
-  });
-  const fed = await feedRecords(panel, records);
+    records.push(record);
+    const fedOnce = await feedRecords(panel, [record]);
+    fed = { listeners: fedOnce.listeners, fed: fed.fed + fedOnce.fed };
+  }
   await panel.waitForTimeout(600);
 
-  const { http, httpCount, sse } = await readPanel(panel);
+  const { http, httpCount, chartValues, sse } = await readPanel(panel);
+  const avgMs = Number((chartValues.find((v) => /ms|毫秒/i.test(v)) ?? '').replace(/[^\d.]/g, '')) || 0;
 
   /* ---------------- 判定 ---------------- */
   const inHttp = (url) => http.some((text) => text.includes(url) || text.includes(url.split('?')[0]));
@@ -352,7 +357,8 @@ async function main() {
       if (occurrences > 1) verdict = { state: 'fail', detail: `同一请求出现 ${occurrences} 行（两源未合并）` };
       else if (hitSse) verdict = { state: 'fail', detail: 'HTTP 请求只出现在 SSE 分组' };
       else if (!hitHttp) verdict = { state: 'fail', detail: 'HTTP 请求丢失' };
-      else verdict = { state: 'pass', detail: scenario.noDevtools ? '仅靠页面捕获就出行' : '只在 HTTP 表格（两源已合并为 1 行）' };
+      else if (scenario.noDevtools && avgMs <= 0) verdict = { state: 'fail', detail: '行出现了但没有耗时（webRequest 元数据没到）' };
+      else verdict = { state: 'pass', detail: scenario.noDevtools ? `仅靠捕获 + webRequest 出行（均耗时 ${avgMs}ms）` : '只在 HTTP 表格（多源已合并为 1 行）' };
     }
     rows.push({ ...scenario, url, hitHttp, hitSse, groups: groups.length, events, bytes: result.bytes, verdict });
   }
@@ -378,6 +384,7 @@ async function main() {
     stubError,
     httpRows: http,
     httpCount,
+    chartValues,
     sseGroups: sse,
     records,
     rows,

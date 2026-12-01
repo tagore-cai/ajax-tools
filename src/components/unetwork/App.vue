@@ -4,6 +4,7 @@ import type { DataTableColumns } from 'naive-ui';
 import type { NetworkRecord } from './types';
 import type { AjaxDataListObject, UpdatePageMessage } from '../../types';
 import type { HttpCapture, WsGroup } from './useCapture';
+import type { NetObservedRecord } from '../../utils/captureTypes';
 import { defaultInterface } from '../../utils/constants';
 import { getState, setState } from '../../utils/storage';
 import RequestDrawer from './RequestDrawer.vue';
@@ -16,7 +17,7 @@ import { themeOverrides } from '../../utils/theme';
 import { initSkin, isDark } from '../../utils/skin';
 import { darkTheme } from 'naive-ui';
 
-const { wsFrames, sseEvents, httpCaptures, wsGroups, sseGroups, connected, findHttpBody, clearAll: clearCapture, setCapture } = useCapture();
+const { wsFrames, sseEvents, httpCaptures, netRecords, wsGroups, sseGroups, connected, findHttpBody, clearAll: clearCapture, setCapture } = useCapture();
 /** 默认展开第一个连接组；新连接自动展开 */
 const expandedWs = ref<string[]>([]);
 const expandedSse = ref<string[]>([]);
@@ -48,8 +49,8 @@ const sseEventCount = computed(() => filteredSseGroups.value.reduce((sum, g) => 
 type Row = NetworkRecord & {
   key: string;
   index: number;
-  /** 行的来源：devtools 记录元数据全；页面捕获有 body，且面板不在 DevTools 时也能提供数据 */
-  source: 'devtools' | 'capture';
+  /** 行的来源：devtools 元数据最全；webRequest 提供计时与请求头；页面捕获提供 body */
+  source: 'devtools' | 'webrequest' | 'capture';
   /** 完成时刻，两源合并时用来判断「是不是同一次请求」 */
   at: number;
 };
@@ -109,41 +110,111 @@ function captureToRow(capture: HttpCapture): Row {
 
 const captureRows = computed<Row[]>(() => httpCaptures.value.map((capture) => captureToRow(capture)));
 
+/** webRequest 记录 → 行（面板不在 DevTools 时，元数据就靠它） */
+function netToRow(record: NetObservedRecord): Row | null {
+  const responseHeaders = record.responseHeaders ?? [];
+  // SSE 归 SSE 分组，不进 HTTP 表格（与 devtools 侧的 content-type 过滤口径一致）
+  const contentType = responseHeaders.find(([name]) => name === 'content-type')?.[1] ?? '';
+  if (contentType.toLowerCase().includes('text/event-stream')) return null;
+  // 失败且没有状态码的请求：devtools 也不列，避免表格里出现 status 0 的行
+  if (record.error && !record.status) return null;
+
+  const requestHeaders = record.requestHeaders ?? [];
+  return {
+    key: `net:${record.requestId}`,
+    index: 0,
+    source: 'webrequest',
+    at: record.endAt ?? record.startAt,
+    request: {
+      url: record.url,
+      method: record.method,
+      headers: requestHeaders.map(([name, value]) => ({ name, value })),
+      queryString: queryPairsOf(record.url),
+      postData: record.requestBody
+        ? { mimeType: record.requestBodyMime, text: record.requestBody }
+        : undefined,
+    },
+    response: {
+      status: record.status ?? 0,
+      headers: responseHeaders.map(([name, value]) => ({ name, value })),
+    },
+    // webRequest 只知道是 xmlhttprequest；与捕获行合并后会替换成 fetch / xhr
+    _resourceType: 'fetch/xhr',
+    time: record.endAt ? Math.max(0, record.endAt - record.startAt) : undefined,
+    serverIPAddress: record.ip,
+  };
+}
+
+const netRows = computed<Row[]>(() => netRecords.value
+  .map((record) => netToRow(record))
+  .filter((row): row is Row => row !== null));
+
+/** 两行是否可能是同一次请求：URL + method + 时间窗 */
+function sameRequest(a: Row, b: Row): boolean {
+  return a.request.url === b.request.url
+    && (a.request.method || 'GET').toUpperCase() === (b.request.method || 'GET').toUpperCase()
+    && Math.abs(a.at - b.at) <= MERGE_WINDOW_MS;
+}
+
 /**
- * 合并两个来源：devtools 记录优先（元数据全、有计时），捕获行只补它没有的请求。
- * 以前只认 devtools，面板不在 DevTools 上下文时表格恒空，且「捕获到但 devtools 没认领」的请求会丢失。
+ * 合并三个来源：
+ *   devtools 记录（元数据最全，含计时）> webRequest（计时 + 请求头 + 状态码）> 页面捕获（body / 帧）。
+ * 高优先级先入表，后面的只补它没有的请求或字段；每次合并一对一，避免同一 URL 连发两次被并成一行。
  */
 const uNetwork = computed<Row[]>(() => {
-  const merged = devtoolsRows.value.map((row) => {
-    const body = prefetchedBodies.get(row.key);
-    return body === undefined ? { ...row } : { ...row, cachedContent: body };
-  });
-  const consumed = new Set<string>();
+  const rows: Row[] = [];
+  const matchedByNet = new Set<string>();
+  const matchedByCapture = new Set<string>();
 
-  for (const capture of captureRows.value) {
-    let best: Row | undefined;
-    let bestDelta = Number.POSITIVE_INFINITY;
-    for (const row of merged) {
-      if (row.source !== 'devtools' || consumed.has(row.key)) continue;
-      if (row.request.url !== capture.request.url) continue;
-      if ((row.request.method || 'GET').toUpperCase() !== capture.request.method) continue;
-      const delta = Math.abs(row.at - capture.at);
-      if (delta > MERGE_WINDOW_MS || delta >= bestDelta) continue;
-      best = row;
-      bestDelta = delta;
-    }
-    if (best) {
-      // 同一次请求：元数据用 devtools 的，body 优先用捕获的（devtools 常拿不到）
-      consumed.add(best.key);
-      if (!best.cachedContent && capture.cachedContent) best.cachedContent = capture.cachedContent;
-      if (!best.response.status) best.response.status = capture.response.status;
-      continue;
-    }
-    merged.push(capture);
+  // 1) devtools 行（body 取预取缓存）
+  for (const row of devtoolsRows.value) {
+    const body = prefetchedBodies.get(row.key);
+    rows.push(body === undefined ? { ...row } : { ...row, cachedContent: body });
   }
 
-  return merged.sort((a, b) => a.at - b.at).map((row, i) => ({ ...row, index: i + 1 }));
+  // 2) webRequest 行：补 devtools 没有的请求；命中则只补空字段
+  for (const net of netRows.value) {
+    const hit = findMergeTarget(rows, net, matchedByNet, (row) => row.source === 'devtools');
+    if (!hit) { rows.push(net); continue; }
+    matchedByNet.add(hit.key);
+    if (!hit.time && net.time) hit.time = net.time;
+    if (!hit.serverIPAddress && net.serverIPAddress) hit.serverIPAddress = net.serverIPAddress;
+    if (!hit.request.headers?.length && net.request.headers?.length) hit.request.headers = net.request.headers;
+    if (!hit.request.postData && net.request.postData) hit.request.postData = net.request.postData;
+    if (!hit.response.status && net.response.status) hit.response.status = net.response.status;
+    if (!hit.response.headers?.length && net.response.headers?.length) hit.response.headers = net.response.headers;
+  }
+
+  // 3) 捕获行：补 body 与 fetch/xhr 类型；没有对应身份的请求自己成行
+  for (const capture of captureRows.value) {
+    const hit = findMergeTarget(rows, capture, matchedByCapture, () => true);
+    if (!hit) { rows.push(capture); continue; }
+    matchedByCapture.add(hit.key);
+    if (!hit.cachedContent && capture.cachedContent) hit.cachedContent = capture.cachedContent;
+    if (hit._resourceType === 'fetch/xhr' && capture._resourceType) hit._resourceType = capture._resourceType;
+  }
+
+  return rows.sort((a, b) => a.at - b.at).map((row, i) => ({ ...row, index: i + 1 }));
 });
+
+/** 在已入表的行里找「同一次请求」，取时间最接近且没被同源消费过的那条 */
+function findMergeTarget(
+  rows: Row[],
+  incoming: Row,
+  consumed: Set<string>,
+  accept: (row: Row) => boolean,
+): Row | undefined {
+  let best: Row | undefined;
+  let bestDelta = Number.POSITIVE_INFINITY;
+  for (const row of rows) {
+    if (consumed.has(row.key) || !accept(row) || !sameRequest(row, incoming)) continue;
+    const delta = Math.abs(row.at - incoming.at);
+    if (delta >= bestDelta) continue;
+    best = row;
+    bestDelta = delta;
+  }
+  return best;
+}
 
 function onRequestFinished(raw: unknown) {
   const request = raw as NetworkRecord;
@@ -205,11 +276,15 @@ function matchesUrlAndDomain(url: string): boolean {
   if (filterDomain.value && hostOf(url) !== filterDomain.value) return false;
   return true;
 }
-const filteredRows = () => uNetwork.value.filter(v =>
-  matchesUrlAndDomain(v.request.url)
-  && (!filterType.value || filterType.value === (v._resourceType || '').toLowerCase())
-  && (!filterStatus.value || filterStatus.value === statusClass(v.response.status)),
-);
+const filteredRows = () => uNetwork.value.filter(v => {
+  if (!matchesUrlAndDomain(v.request.url)) return false;
+  if (filterStatus.value && filterStatus.value !== statusClass(v.response.status)) return false;
+  if (!filterType.value) return true;
+  const type = (v._resourceType || '').toLowerCase();
+  // webRequest 行只知道是 xmlhttprequest，按 fetch / xhr 过滤时都应命中
+  if (type === 'fetch/xhr' && (filterType.value === 'fetch' || filterType.value === 'xhr')) return true;
+  return filterType.value === type;
+});
 
 /** 域名选项（从所有来源汇总） */
 const domainOptions = computed(() => {

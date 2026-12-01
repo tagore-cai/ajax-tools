@@ -78,8 +78,12 @@ pnpm build && pnpm test:unetwork
 响应头喂进去；同时在测试页里真实触发 10 个场景（EventSource、fetch 流式 SSE、
 POST SSE、500 的 SSE、大小写不同的 content-type、自定义事件名、NDJSON、普通 JSON）。
 
-判定三件事：落点是否唯一（要么 HTTP 要么 SSE）、SSE 分组里的帧数是否 > 0、
-页面自己读到的字节数是否 > 0（证明捕获的 `clone` 没截走页面的流）。
+判定四件事：落点是否唯一（要么 HTTP 要么 SSE）、SSE 分组里的帧数是否 > 0、
+页面自己读到的字节数是否 > 0（证明捕获的 `clone` 没截走页面的流）、
+以及**同一个请求是否只有一行**（HTTP 表格有三源：devtools 记录、webRequest 观察、页面捕获）。
+
+`fetch-json` / `xhr-json` 故意不喂 devtools 记录，且喂入的 devtools 记录不带耗时——
+所以表格里出现的耗时只可能来自 webRequest，用来验证「面板不在 DevTools 时也有元数据」。
 另外单独验证：
 
 - 「同一 URL 连两次 SSE」必须分成两个分组（#1 / #2），不能被合并；

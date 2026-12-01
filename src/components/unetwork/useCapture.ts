@@ -1,7 +1,7 @@
 /** U-Network 面板的捕获事件管理：连接 background port，接收 WS/SSE/HTTP 捕获事件 */
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { browser } from 'wxt/browser';
-import type { CaptureEvent } from '../../utils/captureTypes';
+import type { CaptureEvent, NetObservedRecord } from '../../utils/captureTypes';
 
 export interface WsFrame {
   id: string;
@@ -70,10 +70,21 @@ export function useCapture() {
   const wsFrames = ref<WsFrame[]>([]);
   const sseEvents = ref<SseEvent[]>([]);
   const httpCaptures = ref<HttpCapture[]>([]);
+  /** webRequest 观察到的请求（background 提供，面板不在 DevTools 时的元数据来源） */
+  const netRecords = ref<NetObservedRecord[]>([]);
   const connected = ref(false);
   let port: ReturnType<typeof browser.runtime.connect> | null = null;
 
   function onMessage(event: unknown) {
+    // webRequest 观察记录走独立信封：{ type: 'ajaxTools_net', record }
+    const net = event as { type?: string; record?: NetObservedRecord };
+    if (net?.type === 'ajaxTools_net') {
+      if (net.record) {
+        netRecords.value.push(net.record);
+        if (netRecords.value.length > 400) netRecords.value.splice(0, netRecords.value.length - 400);
+      }
+      return;
+    }
     const e = event as CaptureEvent;
     if (!e?.type || !e.kind) return;
     if (e.kind === 'ws' || e.kind === 'ws-state') {
@@ -207,6 +218,7 @@ export function useCapture() {
     wsFrames.value = [];
     sseEvents.value = [];
     httpCaptures.value = [];
+    netRecords.value = [];
   }
 
   /** 通知 background 开/关该 tab 的捕获（叠加在面板连接状态之上） */
@@ -214,5 +226,5 @@ export function useCapture() {
     try { port?.postMessage({ type: 'ajaxTools_capture_toggle', on }); } catch { /* noop */ }
   }
 
-  return { wsFrames, sseEvents, httpCaptures, wsGroups, sseGroups, connected, findHttpBody, clearAll, setCapture };
+  return { wsFrames, sseEvents, httpCaptures, netRecords, wsGroups, sseGroups, connected, findHttpBody, clearAll, setCapture };
 }

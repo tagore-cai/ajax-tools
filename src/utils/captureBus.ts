@@ -3,7 +3,7 @@
  * 按 tabId 路由给已连接的 devtools 面板（通过 runtime.connect port）。
  */
 import { browser } from 'wxt/browser';
-import type { CaptureEvent } from './captureTypes';
+import type { CaptureEvent, NetObservedRecord } from './captureTypes';
 import { pruneExpired } from './responseCache';
 
 interface CaptureMessage {
@@ -27,6 +27,24 @@ function syncCapture(tabId: number): void {
   const wanted = captureWanted.get(tabId) === true;
   const on = connected && wanted;
   void browser.tabs.sendMessage(tabId, { type: 'ajaxTools_capture_control', on }).catch(() => {});
+}
+
+/**
+ * 该 tab 当前是否处于「录制中且面板在线」。
+ * webRequest 观察者每收到一条请求都会查一次，避免关掉录制后还在后台攒数据。
+ */
+export function isObserving(tabId: number): boolean {
+  if (tabId === undefined || tabId < 0) return false;
+  return !!panelPorts.get(tabId)?.size && captureWanted.get(tabId) === true;
+}
+
+/** 把一条网络观察记录广播给该 tab 的所有面板（webRequest 观察者调用） */
+export function broadcastNetRecord(tabId: number, record: NetObservedRecord): void {
+  const ports = panelPorts.get(tabId);
+  if (!ports?.size) return;
+  for (const port of ports) {
+    try { port.postMessage({ type: 'ajaxTools_net', record }); } catch { /* 面板已关闭 */ }
+  }
 }
 
 /** 在 background 启动时调用 */

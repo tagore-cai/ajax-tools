@@ -16,6 +16,8 @@
 15、U-Network 的 HTTP 表格改为「devtools 记录 + 页面捕获」双来源合并：面板不在 DevTools 上下文时也能出行，devtools 与捕获命中的同一次请求合并为一行（devtools 元数据 + 捕获 body）；响应体匹配从 URL 模糊匹配改为精确匹配，避免相似接口串 body
 16、修复 U-Network 把「同一 URL 的多次 SSE 连接」合并成一个分组的问题：SSE 上报补 connectionId，分组按「URL + 连接」聚合，重名连接用 #1 / #2 区分；从分组添加拦截规则时也只取该连接的帧（WebSocket 同样处理）
 
+17、新增 webRequest 观察者（仅观察，不阻塞）：面板不在 DevTools 上下文时，HTTP 表格仍能拿到计时、请求头、状态码、服务器 IP 与请求体；HTTP 表格变为三源合并（devtools > webRequest > 页面捕获），响应体始终来自页面捕获
+
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status
 2、新增绑定原生ajax属性（https://github.com/PengChen96/ajax-tools/pull/14）

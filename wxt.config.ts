@@ -61,6 +61,9 @@ export default defineConfig({
     permissions: [
       'storage',
       'unlimitedStorage',
+      // U-Network 面板的 HTTP 元数据（计时 / 请求头 / 状态码）：MV3 下只保留观察能力，
+      // 拦改仍走 declarativeNetRequest 与页面 hook。见 docs: webRequest "unchanged aside from blocking"
+      'webRequest',
       'declarativeNetRequest',
       'declarativeNetRequestFeedback',
       'declarativeNetRequestWithHostAccess',

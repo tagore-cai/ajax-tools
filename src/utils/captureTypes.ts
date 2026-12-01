@@ -32,3 +32,31 @@ export function isCaptureEvent(value: unknown): value is CaptureEvent {
   const v = value as CaptureEvent | null;
   return v?.type === 'ajaxTools_capture' && typeof v.kind === 'string' && typeof v.url === 'string';
 }
+
+/**
+ * background 用 webRequest 观测到的一次请求。
+ *
+ * 为什么不复用 devtools 记录：面板不在 DevTools 上下文时拿不到 devtools API，
+ * 而 webRequest 在 MV3 里仍可观察（只是不能阻塞），且带精确时间戳、请求头、状态码、IP。
+ * 响应体它拿不到 —— body 仍由页面 hook 上报，两者按 URL + method + 时间窗关联。
+ */
+export interface NetObservedRecord {
+  requestId: string;
+  url: string;
+  method: string;
+  /** webRequest 资源类型（xmlhttprequest 等） */
+  type: string;
+  /** 起始时间（ms epoch） */
+  startAt: number;
+  endAt?: number;
+  status?: number;
+  ip?: string;
+  fromCache?: boolean;
+  error?: string;
+  requestHeaders?: [string, string][];
+  responseHeaders?: [string, string][];
+  /** 请求体（form / raw 转成文本），devtools 记录的 postData 对应物 */
+  requestBody?: string;
+  /** 请求体 mime */
+  requestBodyMime?: string;
+}

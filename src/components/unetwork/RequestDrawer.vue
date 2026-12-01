@@ -88,6 +88,7 @@ const title = () => props.record?.request.url.match('[^/]+(?!.*/)')?.[0] ?? '';
             <div class="ajax-tools-devtools-text"><strong>Request URL:&nbsp;</strong>{{ record.request.url }}</div>
             <div class="ajax-tools-devtools-text"><strong>Request Method:&nbsp;</strong>{{ record.request.method }}</div>
             <div class="ajax-tools-devtools-text"><strong>Status Code:&nbsp;</strong>{{ record.response.status }}</div>
+            <div v-if="record.time" class="ajax-tools-devtools-text"><strong>Duration:&nbsp;</strong>{{ Math.round(record.time) }} ms</div>
             <div v-if="record.serverIPAddress" class="ajax-tools-devtools-text"><strong>Remote Address:&nbsp;</strong>{{ record.serverIPAddress }}</div>
             <n-divider style="margin:12px 0 4px;" />
             <h4><strong>Response Headers</strong></h4>

@@ -1,5 +1,6 @@
 import { StorageKey, getState, migrateLegacyStorage } from '../utils/storage';
 import { setupCaptureBus } from '../utils/captureBus';
+import { setupNetObserver } from '../utils/netObserver';
 import { bytesToBase64 } from '../lib/ajaxInterceptor/utils/encoding';
 
 /** 设置工具栏徽标（ON/OFF） */
@@ -14,6 +15,8 @@ export default defineBackground(() => {
   void migrateLegacyStorage();
 
   setupCaptureBus();
+  // webRequest 观察者：给 U-Network 的 HTTP 表格提供元数据（面板不在 DevTools 时也能有数据）
+  setupNetObserver();
 
   // 按需提供二进制文件：content → pageScript 拦截时请求，从 IDB 读 Blob 转 ArrayBuffer 返回
   browser.runtime.onMessage.addListener((message: unknown) => {
