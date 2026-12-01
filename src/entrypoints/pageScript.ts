@@ -21,7 +21,7 @@ import {
 } from '../lib/ajaxInterceptor';
 import type { AjaxDataListObject, DefaultInterfaceObject } from '../types';
 import { base64ToBlob } from '../lib/ajaxInterceptor/utils/encoding';
-import { captureInterceptor, emit as emitCapture, startNetworkCapture, stopNetworkCapture } from '../lib/networkCapture';
+import { captureInterceptor, captureStreamingSse, emit as emitCapture, startNetworkCapture, stopNetworkCapture } from '../lib/networkCapture';
 import { matchRuleUrl } from '../utils/match';
 import { ruleKindOf, type RuleKind } from '../utils/ruleKind';
 
@@ -59,6 +59,8 @@ const mockConnections = new Map<string, MockConnectionController>();
 const ajaxInterceptor = AjaxInterceptor.create({
   onStreamEvent: (event) => emitCapture(event),
   onMockConnection: (connectionId, controller) => { mockConnections.set(connectionId, controller); },
+  // fetch 的流式 SSE 不经过改写链，必须单独挂回去，否则捕获面板里看不到这类请求
+  onStreamResponse: (info) => captureStreamingSse(info.response, info.url),
 });
 
 /**
@@ -284,6 +286,9 @@ function buildStreamMock(rule: DefaultInterfaceObject, kind: 'sse' | 'ws', url: 
   } as const;
 }
 
+/** mock SSE 落到 fetch/XHR 时的连接序号：一次请求一条流，帧按它归组 */
+let mockSseSeq = 0;
+
 /**
  * mock 命中后补一条捕获事件：mock 不走真实网络，捕获链看不到它，
  * 面板会出现“规则生效了但抓包列表是空的”。EventSource / WebSocket 由库内引擎自行上报，这里跳过。
@@ -292,8 +297,9 @@ function reportMockToCapture(request: AjaxRequest, mock: NonNullable<AjaxRequest
   const transport = (request.meta as RuleContext | undefined)?.transport;
   if (transport === 'eventsource' || transport === 'websocket') return;
   if (mock.kind === 'sse') {
+    const connectionId = `sse-mock-${++mockSseSeq}`;
     for (const frame of parseSseEvents(toText(mock.data))) {
-      emitCapture({ kind: 'sse', url: request.url, eventName: frame.event, body: frame.data });
+      emitCapture({ kind: 'sse', url: request.url, connectionId, eventName: frame.event, body: frame.data });
     }
     return;
   }

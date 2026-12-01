@@ -100,8 +100,23 @@ export interface AjaxInterceptorConfig<T = any> {
   globalInterceptors?: Interceptor<T>[];
   /** 流捕获上报（SSE/WS 的真实连接与 mock 都会走这里） */
   onStreamEvent?: (event: StreamEvent) => void;
+  /**
+   * 流式 HTTP 响应（text/event-stream 等）：引擎不缓冲、原样返回给页面。
+   * 宿主可在这里 clone 响应体逐帧解析 —— 否则这类请求在捕获面板里会彻底消失。
+   */
+  onStreamResponse?: (info: StreamResponseInfo) => void;
   /** mock 连接建立回调：宿主拿到控制句柄后可外部驱动假连接 */
   onMockConnection?: (connectionId: string, controller: MockConnectionController) => void;
+}
+
+/** 流式响应信息（引擎不缓冲，只把「它存在」这件事告诉宿主） */
+export interface StreamResponseInfo {
+  url: string;
+  method: string;
+  status: number;
+  headers: Record<string, string>;
+  /** 原始 Response：宿主可 clone 后自行逐帧读取，不要消费原 body */
+  response: Response;
 }
 
 /** SSE / WebSocket 事件上报结构（与扩展的 CaptureEvent 兼容） */

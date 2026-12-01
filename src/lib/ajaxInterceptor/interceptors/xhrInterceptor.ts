@@ -11,11 +11,18 @@ import type {
   MockResponse,
   InterceptorChain,
 } from '../types';
+import { parseUrlParams } from '../utils';
 import { isBinaryBody, toText } from '../utils/stream';
 
 interface XhrInterceptorState {
   originalXHR: typeof XMLHttpRequest;
 }
+
+/** 会被改写的响应属性：改写值需要同时镜像到真实 XHR 上，见 syncToReal */
+const RESPONSE_ATTRS = ['status', 'statusText', 'response', 'responseText', 'readyState'] as const;
+
+/** 这些状态码按规范不允许有 body */
+const NULL_BODY_STATUS = [204, 205, 304];
 
 /** 单个 XHR 实例的运行期上下文 */
 interface XhrContext {
@@ -131,12 +138,20 @@ export class XhrInterceptor {
               ctx.processed = null;
               ctx.mockAborted = false;
               ctx.mockAbort = null;
+              // 同一实例可被复用（abort 后重新 open）：清掉上一次的改写值与镜像属性，
+              // 否则第二次请求会读到上一次请求的 status / responseText
+              for (const key of RESPONSE_ATTRS) {
+                delete (wrapper as Record<string, unknown>)[`__${key}`];
+              }
+              self.clearMirrored(real);
 
               const processed = chain.request({
                 url: ctx.url,
                 method: ctx.method.toUpperCase(),
                 headers: {},
-                params: {},
+                // XHR 的 open 只有 URL，没有 body：params 必须在这里解析，
+                // 否则规则里的 payload.queryStringParameters 永远是空对象
+                params: parseUrlParams(ctx.url),
                 body: undefined,
                 originalRequest: wrapper,
                 meta: { transport: 'xhr' },
@@ -177,19 +192,42 @@ export class XhrInterceptor {
                 self.serveMockXhr(wrapper, real, ctx, processed.mock);
                 return;
               }
+
+              const method = String(ctx.method).toUpperCase();
+              const hasBodyMethod = !['GET', 'HEAD'].includes(method);
+              let final = processed;
+              let finalBody = args[0];
+
+              // open() 阶段还拿不到 body，规则里的「改请求体」会在 executeStringFunction 里
+              // 把函数源码当成 body 发出去（JSON.parse(undefined) 抛错 → 原样返回源码）。
+              // 这里带上真实 body 再跑一次链，只取 body / headers / url。
+              if (processed && hasBodyMethod && args[0] !== undefined) {
+                try {
+                  const refined = chain.request({ ...processed, body: args[0] });
+                  if (refined && !refined.mock) {
+                    final = refined;
+                    if (refined.body !== undefined) finalBody = refined.body;
+                  }
+                } catch (error) {
+                  console.error('[ajaxInterceptor] XHR 请求体改写失败:', error);
+                }
+              }
+
+              // 先 reopen（open 会清空请求头），再写 header，否则改 URL 时请求头会全部丢失
+              if (final && final.url && final.url !== ctx.url) {
+                (real.open as any).call(real, ctx.method, final.url, ctx.async);
+                ctx.url = final.url;
+              }
+
               const finalHeaders: Record<string, string> = {
                 ...ctx.headers,
-                ...(processed?.headers ?? {}),
+                ...(final?.headers ?? {}),
               };
               Object.keys(finalHeaders).forEach((key) => {
                 (real.setRequestHeader as any).call(real, key, finalHeaders[key]);
               });
-              if (processed && processed.body !== undefined) args[0] = processed.body;
-              if (processed && processed.url && processed.url !== ctx.url) {
-                // 拦截器在 send 时可能再次改写 URL（例如 GET payload 场景）
-                (real.open as any).call(real, ctx.method, processed.url, ctx.async);
-                ctx.url = processed.url;
-              }
+
+              if (finalBody !== undefined) args[0] = finalBody;
               return (real.send as any).apply(real, args);
             },
             writable: true,
@@ -206,7 +244,12 @@ export class XhrInterceptor {
               const abortMock = ctx.mockAbort;
               ctx.mockAbort = null;
               if (abortMock) { try { abortMock(); } catch { /* 派发失败不影响 abort */ } }
-              return (real.abort as any).call(real);
+              const result = (real.abort as any).call(real);
+              // 真实 abort 后 status 归零，镜像同步，避免保留上一次的改写值
+              wrapper.__status = 0;
+              wrapper.__statusText = '';
+              self.syncToReal(wrapper, real);
+              return result;
             },
             writable: true,
           });
@@ -261,6 +304,8 @@ export class XhrInterceptor {
     const fire = (type: string): void => {
       try { real.dispatchEvent(new Event(type)); } catch { /* 页面监听器抛错不影响主流程 */ }
     };
+    /** 事件回调里的 this / event.target 是 real，必须先镜像改写值再派发 */
+    const sync = (): void => { this.syncToReal(wrapper, real); };
 
     let done = false;
     /** mock 生命周期结束（正常发完或被打断），之后 abort 不再派发任何事件 */
@@ -273,6 +318,7 @@ export class XhrInterceptor {
       wrapper.__status = 0;
       wrapper.__statusText = '';
       wrapper.__readyState = 4; // DONE
+      sync();
       fire('readystatechange');
       fire('abort');
       fire('loadend');
@@ -301,8 +347,10 @@ export class XhrInterceptor {
       }
 
       wrapper.__readyState = 2; // HEADERS_RECEIVED
+      sync();
       fire('readystatechange');
       wrapper.__readyState = 3; // LOADING
+      sync();
       fire('readystatechange');
       fire('progress');
 
@@ -310,43 +358,93 @@ export class XhrInterceptor {
 
       settle();
       wrapper.__readyState = 4; // DONE
+      sync();
       fire('readystatechange');
       fire('load');
       fire('loadend');
     }, mock.delay ?? 0);
   }
 
-  private applyResponseToXhr(wrapper: any, real: XMLHttpRequest, ctx: XhrContext): void {
-    const originalResponse = real.responseType === 'json'
-      ? (real.response ? JSON.stringify(real.response) : '')
-      : (real.responseText ?? '');
+  /** 读取原始响应文本：blob/arraybuffer 同步不可读，返回空串（规则仍可用静态文本改写） */
+  private readOriginalText(real: XMLHttpRequest): string {
+    try {
+      const type = real.responseType;
+      if (type === '' || type === 'text') return real.responseText ?? '';
+      if (type === 'json') return real.response ? JSON.stringify(real.response) : '';
+    } catch { /* responseText 在非文本 responseType 下抛 InvalidStateError */ }
+    return '';
+  }
 
+  private applyResponseToXhr(wrapper: any, real: XMLHttpRequest, ctx: XhrContext): void {
+    const responseType = real.responseType;
     const response: AjaxResponse = {
       url: real.responseURL || ctx.openArgs[1] || '',
       status: real.status,
       statusText: real.statusText,
       headers: parseHeaders(real.getAllResponseHeaders?.() ?? ''),
-      data: originalResponse,
+      data: this.readOriginalText(real),
       originalResponse: real,
-      meta: { request: ctx.processed, responseType: real.responseType },
+      meta: { request: ctx.processed, responseType },
     };
 
     const processed = this.chain.response(response);
+    const status = processed.status ?? real.status;
     const raw = processed.data;
+    const dataChanged = raw !== response.data;
 
-    if (isBinaryBody(raw)) {
-      applyBinaryResponse(wrapper, raw, real.responseType);
+    wrapper.__status = status;
+    wrapper.__statusText = processed.statusText ?? real.statusText;
+
+    if (NULL_BODY_STATUS.includes(status)) {
+      // 204/205/304 规范上无 body：不清理会让页面读到本不该存在的文本
+      wrapper.__responseText = '';
+      wrapper.__response = responseType === 'json' ? null : '';
+    } else if (!dataChanged) {
+      // 响应体没被改写：不要覆盖，让 wrapper 回落到 real 的原生值 ——
+      // 否则 blob / arraybuffer 这类同步读不出文本的类型会被拼成空 Blob，二进制直接丢光
+    } else if (isBinaryBody(raw)) {
+      applyBinaryResponse(wrapper, raw, responseType);
     } else {
       const overrideText = typeof raw === 'string' ? raw : JSON.stringify(raw ?? '');
-      if (real.responseType === 'json') {
+      if (responseType === 'json') {
         try { wrapper.__response = JSON.parse(overrideText); } catch { wrapper.__response = overrideText; }
+        wrapper.__responseText = undefined;
+      } else if (responseType === 'blob') {
+        // 文本改写结果要按 responseType 落地，否则页面拿到的是 string 而不是 Blob
+        wrapper.__response = new Blob([overrideText], { type: response.headers['content-type'] || 'text/plain' });
+        wrapper.__responseText = undefined;
+      } else if (responseType === 'arraybuffer') {
+        wrapper.__response = new TextEncoder().encode(overrideText).buffer;
+        wrapper.__responseText = undefined;
       } else {
         wrapper.__responseText = overrideText;
         wrapper.__response = overrideText;
       }
     }
-    if (processed.status !== undefined) wrapper.__status = processed.status;
-    if (processed.statusText !== undefined) wrapper.__statusText = processed.statusText;
+
+    this.syncToReal(wrapper, real);
+  }
+
+  /**
+   * 把改写结果镜像到真实 XHR 实例。
+   * 事件监听器实际挂在 real 上（addEventListener / onload 都转发过去），
+   * 回调里的 this 与 event.target 都是 real —— 不镜像的话页面在回调里读到的是原始响应。
+   */
+  private syncToReal(wrapper: any, real: XMLHttpRequest): void {
+    for (const attr of RESPONSE_ATTRS) {
+      const value = wrapper[`__${attr}`];
+      if (value === undefined) continue;
+      try {
+        Object.defineProperty(real, attr, { configurable: true, enumerable: true, get: () => value });
+      } catch { /* 宿主限制忽略 */ }
+    }
+  }
+
+  /** 清理镜像属性（open/stop 时调用），避免同一实例复用时残留上一次的改写值 */
+  private clearMirrored(real: XMLHttpRequest): void {
+    for (const attr of RESPONSE_ATTRS) {
+      try { delete (real as any)[attr]; } catch { /* ignore */ }
+    }
   }
 
   stop(): void {

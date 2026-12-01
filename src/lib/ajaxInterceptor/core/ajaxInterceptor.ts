@@ -50,7 +50,7 @@ export class AjaxInterceptor {
     const onEvent = (event: StreamEvent): void => { this.config.onStreamEvent?.(event); };
     const streamDeps = { resolve: chain.request, onEvent, onMockConnection: config.onMockConnection };
 
-    this.fetchInterceptor = new FetchInterceptor(chain);
+    this.fetchInterceptor = new FetchInterceptor(chain, config.onStreamResponse);
     this.xhrInterceptor = new XhrInterceptor(chain);
     this.eventSourceInterceptor = new EventSourceInterceptor(streamDeps);
     this.webSocketInterceptor = new WebSocketInterceptor(streamDeps);

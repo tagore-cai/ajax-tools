@@ -10,6 +10,7 @@ import type {
   AjaxResponse,
   MockResponse,
   InterceptorChain,
+  StreamResponseInfo,
 } from '../types';
 import { formatHeaders, parseUrlParams } from '../utils';
 import { isBinaryBody, toText } from '../utils/stream';
@@ -22,7 +23,7 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 
 /** 读取响应流文本（fetch body 只能读一次，这里读 clone） */
 async function readBody(response: Response): Promise<string> {
-  const decoder = new TextDecoder('utf-8');
+  const decoder = createDecoder(response.headers.get('content-type'));
   const reader = response.body?.getReader();
   if (!reader) return '';
   let text = '';
@@ -31,7 +32,22 @@ async function readBody(response: Response): Promise<string> {
     if (done) break;
     text += decoder.decode(value, { stream: true });
   }
+  text += decoder.decode();
   return text;
+}
+
+/**
+ * 按响应头的 charset 解码。
+ * 之前固定用 UTF-8：charset=gbk / big5 的接口会被解成乱码（真实站点仍大量存在），
+ * 而且乱码后再回写会让页面拿到永久损坏的文本。
+ */
+function createDecoder(contentType: string | null): TextDecoder {
+  const match = /charset\s*=\s*["']?([^;"'\s]+)/i.exec(contentType ?? '');
+  const charset = match?.[1];
+  if (charset) {
+    try { return new TextDecoder(charset); } catch { /* 未知编码退回 UTF-8 */ }
+  }
+  return new TextDecoder('utf-8');
 }
 
 /**
@@ -93,15 +109,51 @@ function createMockResponse(mock: MockResponse, url: string, init?: RequestInit)
   return response;
 }
 
+/**
+ * 把「原 Request + 拦截器的改写」重建为发送用的 Request。
+ *
+ * 两个坑都在这一个函数里堵住：
+ * 1. 只传 `{ ...init }`：init 为空时 body / credentials 全丢；
+ * 2. 直接把 Request 当 init 传：它的 body 是 ReadableStream，浏览器要求 duplex:'half'，请求直接失败。
+ * body 用 arrayBuffer 搬运（text() 会把二进制 body 按 UTF-8 解成乱码）。
+ */
+async function rebuildRequest(source: Request, url: string, init: RequestInit): Promise<Request> {
+  const method = String(init.method ?? source.method).toUpperCase();
+  let body = init.body as BodyInit | undefined;
+  if (body === undefined && !['GET', 'HEAD'].includes(method)) {
+    try {
+      const buffer = await source.clone().arrayBuffer();
+      if (buffer.byteLength) body = buffer;
+    } catch { /* 流式 / 已消费的 body 无法克隆，只能放弃 body */ }
+  }
+  return new Request(url, {
+    method,
+    headers: init.headers ?? source.headers,
+    body,
+    credentials: source.credentials,
+    mode: source.mode === 'navigate' ? 'same-origin' : source.mode,
+    cache: source.cache,
+    redirect: source.redirect,
+    referrer: source.referrer,
+    referrerPolicy: source.referrerPolicy,
+    integrity: source.integrity,
+    keepalive: source.keepalive,
+  });
+}
+
 export class FetchInterceptor {
   private state: FetchInterceptorState | null = null;
 
-  constructor(private chain: InterceptorChain) {}
+  constructor(
+    private chain: InterceptorChain,
+    /** 流式响应上报：引擎不缓冲这类响应，但要告诉宿主它存在（捕获面板靠它） */
+    private onStreamResponse?: (info: StreamResponseInfo) => void,
+  ) {}
 
   start(): void {
     if (this.state) return;
     const originalFetch = window.fetch.bind(window);
-    const { chain } = this;
+    const { chain, onStreamResponse } = this;
     this.state = { originalFetch: window.fetch };
 
     window.fetch = async function (input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
@@ -136,21 +188,48 @@ export class FetchInterceptor {
       if (processed.body !== undefined) nextInit.body = processed.body as BodyInit;
       let nextInput: RequestInfo | URL = input;
       if (processed.url && processed.url !== url) {
-        nextInput = requestUrl instanceof Request
-          ? new Request(processed.url, { ...init, method: nextInit.method, headers: nextInit.headers, body: nextInit.body as BodyInit })
-          : processed.url;
+        if (requestUrl instanceof Request) {
+          // Request 入参：必须自己搬 method/headers/body/credentials，
+          // 只传 { ...init } 会让 POST body 凭空消失；而把 Request 直接当 init 传，
+          // 它的 body 是 ReadableStream，浏览器会要求 duplex:'half' 并直接失败。
+          nextInput = await rebuildRequest(requestUrl, processed.url, nextInit);
+        } else {
+          nextInput = processed.url;
+        }
       }
 
       let response: Response;
       try {
-        response = await originalFetch(nextInput, nextInit);
+        // 已经成为 Request 的入参：所有信息都在实例上，再传 init 会因 body 重复而抛错
+        response = await originalFetch(nextInput, nextInput instanceof Request ? {} : nextInit);
       } catch (error) {
         chain.error?.(error);
         throw error;
       }
 
-      // SSE / 流式响应不能被缓冲，直接透传，避免 readBody 永远挂起
-      if (isStreamingResponse(response)) return response;
+      // opaque / opaqueredirect（mode:'no-cors' 或重定向被隐藏）：body 不可读、status 恒为 0，
+      // 任何改写都会把 status 0 变成 200 并伪造出可读 body，破坏同源隔离语义 —— 原样放行
+      if (response.type === 'opaque' || response.type === 'opaqueredirect' || response.status === 0) {
+        return response;
+      }
+
+      // SSE / 流式响应不能被缓冲，直接透传，避免 readBody 永远挂起。
+      // 但必须告知宿主，否则这类请求既进不了「改写链」（不缓冲），
+      // 也会被 devtools 按 content-type 排除在 HTTP 列表外 —— 面板里彻底查无此请求。
+      if (isStreamingResponse(response)) {
+        try {
+          onStreamResponse?.({
+            url: response.url || url,
+            method,
+            status: response.status,
+            headers: formatHeaders(response.headers),
+            response,
+          });
+        } catch (error) {
+          console.error('[ajaxInterceptor] 流式响应上报失败:', error);
+        }
+        return response;
+      }
 
       const originalText = await readBody(response.clone());
       const ajaxResponse: AjaxResponse = {

@@ -105,6 +105,9 @@ function createMockEventSource(url: string, mock: MockResponse, deps: StreamInte
   const { emitter, dispatch } = createEmitter();
   const scheduler = createScheduler();
   const state = { readyState: 0, closed: false };
+  // 一次 EventSource 实例 = 一条连接：帧上报必须带 connectionId，
+  // 否则面板会把「同一 URL 的多次连接」合并成一组
+  const connectionId = `sse-${++wsSeq}`;
 
   const mockEs = emitter as unknown as EventSource & { readyState: number; url: string; withCredentials: boolean; close(): void };
   mockEs.url = url;
@@ -120,7 +123,7 @@ function createMockEventSource(url: string, mock: MockResponse, deps: StreamInte
   /** 派发一个 SSE 事件：规则帧与面板手动推送共用 */
   const emitEvent = (eventName: string, data: string): void => {
     if (state.closed) return;
-    deps.onEvent?.({ kind: 'sse', url, eventName, body: data, mock: true });
+    deps.onEvent?.({ kind: 'sse', url, eventName, connectionId, body: data, mock: true });
     dispatch(new MessageEvent(eventName, { data }));
   };
 
@@ -131,7 +134,7 @@ function createMockEventSource(url: string, mock: MockResponse, deps: StreamInte
   };
 
   // SSE 是单向的：没有“客户端发送”，但支持从外部注入一条服务端事件
-  deps.onMockConnection?.(`sse-${++wsSeq}`, {
+  deps.onMockConnection?.(connectionId, {
     url,
     kind: 'sse',
     send() { return false; },
@@ -192,13 +195,15 @@ export class EventSourceInterceptor {
 
       // 未命中：真实连接 + 捕获
       const es = new Original(request.url || urlStr, config);
+      // 一条 EventSource 实例（含浏览器自动重连）就是一条连接，帧带同一个 id 归组
+      const connectionId = `sse-${++wsSeq}`;
       const seen = new Set<string>();
       const forward = (name: string): void => {
         if (seen.has(name)) return;
         seen.add(name);
         es.addEventListener(name, (event: Event) => {
           const data = (event as MessageEvent).data;
-          deps.onEvent?.({ kind: 'sse', url: urlStr, eventName: name, body: typeof data === 'string' ? data : String(data ?? '') });
+          deps.onEvent?.({ kind: 'sse', url: urlStr, eventName: name, connectionId, body: typeof data === 'string' ? data : String(data ?? '') });
         });
       };
       ['message', 'open', 'error', 'update', 'data', 'notification'].forEach(forward);

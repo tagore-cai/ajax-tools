@@ -32,6 +32,56 @@ function emitSseEvents(url: string, text: string): void {
   }
 }
 
+/**
+ * 流式 SSE 捕获（fetch + text/event-stream）。
+ *
+ * fetch 引擎对这类响应不做缓冲（读了会一直挂起），因此它既不进改写链、也不会产生
+ * captureInterceptor 的 response 事件；而 devtools 又按 content-type 把它排除在 HTTP 外。
+ * 结果就是「LLM 流式接口」这类最常见的 SSE 在面板里彻底消失。
+ * 这里 clone 一份响应体边读边解析，每帧上报一次，页面自己的 body 不受影响。
+ */
+/** fetch 流式 SSE 的连接序号：一次请求 = 一条流，帧之间靠它归组 */
+let sseStreamSeq = 0;
+
+export function captureStreamingSse(response: Response, url: string): void {
+  if (!enabled) return;
+  const mime = String(response.headers.get('content-type') ?? '').toLowerCase();
+  if (!mime.includes('text/event-stream')) return;
+
+  let stream: ReadableStream<Uint8Array> | null = null;
+  try { stream = response.clone().body; } catch { stream = null; } // body 已被消费 / 不可克隆
+  if (!stream) return;
+
+  const connectionId = `sse-fetch-${++sseStreamSeq}`;
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+
+  const flushBlock = (block: string): void => {
+    for (const frame of parseSseEvents(block)) {
+      emit({ kind: 'sse', url, connectionId, eventName: frame.event, body: frame.data });
+    }
+  };
+
+  void (async () => {
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
+        let index = buffer.indexOf('\n\n');
+        while (index >= 0) {
+          flushBlock(buffer.slice(0, index));
+          buffer = buffer.slice(index + 2);
+          index = buffer.indexOf('\n\n');
+        }
+      }
+      buffer += decoder.decode();
+      if (buffer.trim()) flushBlock(buffer);
+    } catch { /* 页面取消 / 连接中断：已上报的帧保留 */ }
+  })();
+}
+
 /** 捕获 HTTP 响应的拦截器：priority 高于 rulesInterceptor，先执行拿原始响应 */
 export const captureInterceptor: Interceptor = {
   id: 'ajax-tools-capture',
