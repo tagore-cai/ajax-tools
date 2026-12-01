@@ -1,0 +1,392 @@
+#!/usr/bin/env node
+/**
+ * U-Network 分组测试：SSE 会不会混进 HTTP，或者干脆丢失。
+ *
+ * 做法：真实浏览器 + 真实扩展 + 真实捕获链路。
+ *  1. 页面 A（mock 测试页）里分别触发：EventSource、fetch 流式 SSE、POST SSE、自定义事件名 SSE、
+ *     500 的 SSE、NDJSON、普通 JSON；
+ *  2. 面板页以扩展页形式打开（unetwork.html?tabId=A），并对 chrome.devtools.network 打桩，
+ *     把「devtools 会回报的网络记录」按真实 resourceType / 响应头喂给面板；
+ *  3. 读面板 DOM：请求到底落在 HTTP 表格还是 SSE 分组，是否有两边都没有的（丢失）。
+ *
+ * 用法：node mock/e2e-unetwork.mjs
+ * 前置：pnpm build
+ */
+
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const EXT_DIR = path.join(ROOT, '.output/chrome-mv3');
+const PORT = Number(process.env.PORT || 5178);
+const BASE = process.env.BASE || `http://localhost:${PORT}`;
+const BROWSER_BIN = process.env.BROWSER_BIN
+  || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
+
+const C = {
+  dim: '\x1b[2m', reset: '\x1b[0m', red: '\x1b[31m', green: '\x1b[32m',
+  yellow: '\x1b[33m', bold: '\x1b[1m',
+};
+
+/** 场景表：id / 触发方式 / 路径 / 预期落点 */
+const SCENARIOS = [
+  { id: 'es-charset', title: 'EventSource（text/event-stream; charset=utf-8）', transport: 'eventsource', url: '/api/sse?case=un-es-charset', expect: 'sse' },
+  { id: 'es-plain', title: 'EventSource（text/event-stream）', transport: 'eventsource', url: '/api/sse/plain?case=un-es-plain', expect: 'sse' },
+  { id: 'es-upper', title: 'EventSource（TEXT/EVENT-STREAM 大写）', transport: 'eventsource', url: '/api/sse/upper?case=un-es-upper', expect: 'sse' },
+  { id: 'es-named', title: 'EventSource（自定义事件名 tick）', transport: 'eventsource-named', url: '/api/sse/named?case=un-es-named', expect: 'sse' },
+  // 同一 URL 连两次：必须分成两组，不能并成一组
+  { id: 'es-dup', title: 'EventSource 同一 URL 连两次', transport: 'eventsource', url: '/api/sse?case=un-es-dup', expect: 'sse', repeat: 2 },
+  { id: 'fetch-sse', title: 'fetch 流式 SSE（LLM 常见用法）', transport: 'fetch-sse', url: '/api/sse?case=un-fetch-sse', expect: 'sse' },
+  { id: 'fetch-sse-post', title: 'fetch POST 流式 SSE', transport: 'fetch-sse-post', url: '/api/sse/post?case=un-fetch-sse-post', expect: 'sse' },
+  { id: 'fetch-sse-500', title: 'fetch SSE（HTTP 500）', transport: 'fetch-sse', url: '/api/sse/error?case=un-fetch-sse-500', expect: 'sse' },
+  { id: 'fetch-ndjson', title: 'fetch NDJSON 流', transport: 'fetch-stream', url: '/api/ndjson?case=un-fetch-ndjson', expect: 'http' },
+  { id: 'fetch-json', title: 'fetch 普通 JSON（对照组）', transport: 'fetch-json', url: '/api/json/simple?case=un-fetch-json', expect: 'http' },
+  { id: 'xhr-json', title: 'XHR 普通 JSON（对照组）', transport: 'xhr-json', url: '/api/json/simple?case=un-xhr-json', expect: 'http' },
+];
+
+/* ------------------------------------------------------------------ 基础设施 */
+
+async function ping(base) {
+  try {
+    const res = await fetch(`${base}/__ping`, { signal: AbortSignal.timeout(1200) });
+    return res.ok;
+  } catch { return false; }
+}
+
+async function ensureServer() {
+  if (await ping(BASE)) return null;
+  const child = spawn(process.execPath, [path.join(ROOT, 'mock/server.mjs')], {
+    env: { ...process.env, PORT: String(PORT) },
+    stdio: 'ignore',
+  });
+  for (let i = 0; i < 40; i += 1) {
+    await new Promise((r) => setTimeout(r, 150));
+    if (await ping(BASE)) return child;
+  }
+  child.kill();
+  throw new Error('mock 服务启动失败');
+}
+
+async function launch() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'un-e2e-'));
+  const context = await chromium.launchPersistentContext(dir, {
+    executablePath: BROWSER_BIN,
+    headless: process.env.HEADLESS !== '0',
+    args: [
+      '--no-first-run',
+      `--disable-extensions-except=${EXT_DIR}`,
+      `--load-extension=${EXT_DIR}`,
+      '--enable-unsafe-extension-debugging',
+    ],
+  });
+  return { context, dir };
+}
+
+async function waitWorker(context, timeout = 10000) {
+  const started = Date.now();
+  while (Date.now() - started < timeout) {
+    const workers = context.serviceWorkers();
+    if (workers.length) return workers[0];
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ 页面侧触发 */
+
+/** 在测试页里跑一个场景，返回实际拿到的字节数（仅用于证明请求真的发生） */
+async function runScenario(page, scenario) {
+  return page.evaluate(async ({ transport, url }) => {
+    const full = location.origin + url;
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    if (transport.startsWith('eventsource')) {
+      return new Promise((resolve) => {
+        const messages = [];
+        const es = new EventSource(full);
+        es.onmessage = (e) => messages.push(e.data);
+        if (transport === 'eventsource-named') es.addEventListener('tick', (e) => messages.push(`tick:${e.data}`));
+        es.onerror = () => {};
+        setTimeout(() => { try { es.close(); } catch {} resolve({ bytes: messages.join('').length, messages: messages.length }); }, 2200);
+      });
+    }
+
+    if (transport === 'fetch-sse' || transport === 'fetch-sse-post' || transport === 'fetch-stream') {
+      const init = transport === 'fetch-sse-post'
+        ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: 'hi' }) }
+        : {};
+      const res = await fetch(full, init);
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let text = '';
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        text += decoder.decode(value, { stream: true });
+      }
+      return { bytes: text.length, status: res.status, ct: res.headers.get('content-type') };
+    }
+
+    if (transport === 'xhr-json') {
+      return new Promise((resolve) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', full);
+        xhr.onload = () => resolve({ bytes: xhr.responseText.length, status: xhr.status });
+        xhr.send();
+      });
+    }
+
+    const res = await fetch(full);
+    const text = await res.text();
+    return { bytes: text.length, status: res.status, ct: res.headers.get('content-type') };
+  }, { transport: scenario.transport, url: scenario.url });
+}
+
+/* ------------------------------------------------------------------ 面板 */
+
+const STUB = `
+  window.__UN_LISTENERS__ = [];
+  window.__UN_STUB_ERROR__ = '';
+  const stub = {
+    network: {
+      onRequestFinished: {
+        addListener(cb) { window.__UN_LISTENERS__.push(cb); },
+        removeListener(cb) {
+          const i = window.__UN_LISTENERS__.indexOf(cb);
+          if (i >= 0) window.__UN_LISTENERS__.splice(i, 1);
+        },
+      },
+    },
+  };
+  // 必须同时挂到 chrome 与 globalThis.browser，且 enumerable:true ——
+  // 面板用的是 wxt 导出的 browser（Chrome 下是 browser 包装对象），
+  // 不可枚举的属性会被包装层跳过，导致面板永远拿不到 devtools.network。
+  for (const target of [globalThis.chrome, globalThis.browser]) {
+    if (!target) continue;
+    try {
+      Object.defineProperty(target, 'devtools', {
+        configurable: true, enumerable: true, writable: true, value: stub,
+      });
+    } catch (e) { window.__UN_STUB_ERROR__ += String(e) + ';'; }
+  }
+`;
+
+async function openPanel(context, extensionId, tabId) {
+  const page = await context.newPage();
+  await page.addInitScript(STUB);
+  await page.goto(`chrome-extension://${extensionId}/unetwork.html?tabId=${tabId}`, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.ajax-tools-devtools-action-bar', { timeout: 10000 });
+  // 打开录制：attachListener + setCapture(true)
+  await page.click('.ajax-tools-devtools-action-bar button');
+  await page.waitForTimeout(400);
+  return page;
+}
+
+/** 把「devtools 会回报的记录」喂给面板（含真实 resourceType 与响应头） */
+async function feedRecords(panel, records) {
+  return panel.evaluate((list) => {
+    const listeners = window.__UN_LISTENERS__ ?? [];
+    for (const item of list) {
+      const record = {
+        _resourceType: item.resourceType,
+        request: { url: item.url, method: item.method, headers: [], queryString: [] },
+        response: { status: item.status, headers: [{ name: 'content-type', value: item.contentType }] },
+        time: 12,
+        getContent(cb) { cb(''); },
+      };
+      listeners.forEach((fn) => fn(record));
+    }
+    return { listeners: listeners.length, fed: list.length };
+  }, records);
+}
+
+async function readPanel(panel) {
+  // HTTP tab（默认激活）
+  await panel.click('.n-tabs-tab >> nth=0');
+  await panel.waitForTimeout(200);
+  const http = await panel.evaluate(() => {
+    const rows = [...document.querySelectorAll('.n-data-table-tbody tr')];
+    return rows.map((tr) => {
+      const withTitle = tr.querySelector('[title]');
+      return withTitle?.getAttribute('title') ?? tr.innerText.replace(/\s+/g, ' ').trim();
+    });
+  });
+
+  // SSE tab（第三个）
+  await panel.click('.n-tabs-tab >> nth=2');
+  await panel.waitForTimeout(200);
+  const sse = await panel.evaluate(() => {
+    const urls = [...document.querySelectorAll('.un-group-url')].map((el) => el.getAttribute('title') ?? el.textContent);
+    // 每个分组头里的「N events」，用来确认不是空分组
+    const groups = [...document.querySelectorAll('.n-collapse-item')].map((item) => ({
+      url: item.querySelector('.un-group-url')?.getAttribute('title') ?? '',
+      badge: item.querySelector('.un-group-badge')?.textContent?.trim() ?? '',
+    }));
+    const meta = document.querySelector('.un-stream-meta')?.innerText ?? '';
+    const empty = !!document.querySelector('.un-stream-empty');
+    return { urls, groups, meta, empty };
+  });
+
+  await panel.click('.n-tabs-tab >> nth=0');
+  return { http, sse };
+}
+
+/* ------------------------------------------------------------------ 主流程 */
+
+async function main() {
+  if (!fs.existsSync(path.join(EXT_DIR, 'manifest.json'))) throw new Error('请先 pnpm build');
+  const serverChild = await ensureServer();
+  const { context, dir } = await launch();
+  const worker = await waitWorker(context);
+  if (!worker) throw new Error('扩展未加载');
+  const extensionId = new URL(worker.url()).host;
+
+  // 页面 A：mock 测试页
+  const appPage = await context.newPage();
+  await appPage.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await appPage.waitForFunction(() => window.__ajaxToolsPageScript === true, null, { timeout: 10000 });
+
+  const tabId = await worker.evaluate(async () => {
+    const tabs = await chrome.tabs.query({});
+    for (const tab of tabs) {
+      try {
+        const full = await chrome.tabs.get(tab.id);
+        if ((full.url ?? '').includes('localhost')) return full.id;
+      } catch { /* ignore */ }
+    }
+    return undefined;
+  });
+  if (!tabId) throw new Error('拿不到测试页 tabId');
+  console.log(`${C.dim}测试页 tabId=${tabId} · 扩展 ${extensionId}${C.reset}`);
+
+  // 记录页面 A 的真实请求元信息（就是 devtools 会看到的那份数据）
+  const observed = new Map();
+  appPage.on('requestfinished', async (request) => {
+    const url = request.url();
+    if (!url.includes(`localhost:${PORT}`)) return;
+    const response = await request.response();
+    const headers = response ? await response.allHeaders() : {};
+    observed.set(url, {
+      resourceType: request.resourceType(),
+      method: request.method(),
+      status: response?.status() ?? 0,
+      contentType: headers['content-type'] ?? '',
+    });
+  });
+
+  const panel = await openPanel(context, extensionId, tabId);
+  const stubError = await panel.evaluate(() => window.__UN_STUB_ERROR__);
+
+  // 逐个场景触发（串行，避免捕获事件互相干扰）；repeat 表示同一 URL 连多条连接
+  const outcomes = [];
+  for (const scenario of SCENARIOS) {
+    let result;
+    for (let i = 0; i < (scenario.repeat ?? 1); i += 1) {
+      result = await runScenario(appPage, scenario);
+      await appPage.waitForTimeout(350);
+    }
+    outcomes.push({ scenario, result });
+  }
+  await appPage.waitForTimeout(600);
+
+  // 喂 devtools 记录
+  const records = outcomes.map(({ scenario, result }) => {
+    const url = BASE + scenario.url;
+    const info = observed.get(url) ?? {};
+    return {
+      url,
+      resourceType: info.resourceType ?? (scenario.transport.startsWith('eventsource') ? 'eventsource' : 'fetch'),
+      method: info.method ?? 'GET',
+      status: info.status ?? result.status ?? 200,
+      contentType: info.contentType ?? result.ct ?? '',
+    };
+  });
+  const fed = await feedRecords(panel, records);
+  await panel.waitForTimeout(600);
+
+  const { http, sse } = await readPanel(panel);
+
+  /* ---------------- 判定 ---------------- */
+  const inHttp = (url) => http.some((text) => text.includes(url) || text.includes(url.split('?')[0]));
+  const inSse = (url) => sse.urls.some((u) => u === url || u.startsWith(url));
+  /** 该 URL 的所有 SSE 分组（同一 URL 多连接时会有多个） */
+  const groupsOf = (url) => sse.groups.filter((g) => g.url === url || g.url.startsWith(url));
+  const eventsOf = (group) => {
+    const match = /(\d+)/.exec(group?.badge ?? '');
+    return match ? Number(match[1]) : 0;
+  };
+
+  const rows = [];
+  for (const { scenario, result } of outcomes) {
+    const url = BASE + scenario.url;
+    const hitHttp = inHttp(url);
+    const groups = inSse(url) ? groupsOf(url) : [];
+    const events = groups.reduce((sum, g) => sum + eventsOf(g), 0);
+    const hitSse = groups.length > 0;
+    let verdict;
+    if (scenario.expect === 'sse') {
+      if (hitSse && hitHttp) verdict = { state: 'fail', detail: 'SSE 混进了 HTTP 表格（重复）' };
+      else if (!hitSse && hitHttp) verdict = { state: 'fail', detail: 'SSE 被当成 HTTP（混入）' };
+      else if (!hitSse) verdict = { state: 'fail', detail: 'SSE 丢失：两个表格都没有' };
+      else if (events === 0) verdict = { state: 'fail', detail: 'SSE 分组是空的（帧没抓到）' };
+      else if (scenario.repeat && groups.length !== scenario.repeat) {
+        verdict = { state: 'fail', detail: `同一 URL 连了 ${scenario.repeat} 次，却只有 ${groups.length} 个分组（被合并）` };
+      } else if (scenario.repeat && events < scenario.repeat * 3) {
+        verdict = { state: 'fail', detail: `分组数对但帧数只有 ${events}，疑似串到别的分组` };
+      } else {
+        const suffix = groups.length > 1 ? `，${groups.length} 个连接各自成组` : '';
+        verdict = { state: 'pass', detail: `只在 SSE 分组（${events} 帧${suffix}）` };
+      }
+      // 页面自己读到的字节数：证明 clone 捕获没有破坏页面的流
+      if (verdict.state === 'pass' && !(result.bytes > 0)) {
+        verdict = { state: 'fail', detail: '页面侧没收到流数据（捕获把 body 截走了）' };
+      }
+    } else {
+      if (hitHttp && !hitSse) verdict = { state: 'pass', detail: '只在 HTTP 表格' };
+      else if (hitHttp && hitSse) verdict = { state: 'fail', detail: 'HTTP 请求被误报成 SSE' };
+      else if (hitSse) verdict = { state: 'fail', detail: 'HTTP 请求只出现在 SSE 分组' };
+      else verdict = { state: 'fail', detail: 'HTTP 请求丢失' };
+    }
+    rows.push({ ...scenario, url, hitHttp, hitSse, groups: groups.length, events, bytes: result.bytes, verdict });
+  }
+
+  console.log(`\n${C.bold}U-Network 分组结果${C.reset}`);
+  console.log(`${C.dim}面板 HTTP 行 ${http.length} 条 · SSE 分组 ${sse.urls.length} 个 · 喂入 devtools 记录 ${fed.fed} 条（监听器 ${fed.listeners} 个）${C.reset}\n`);
+  for (const row of rows) {
+    const color = row.verdict.state === 'pass' ? C.green : C.red;
+    const mark = row.verdict.state === 'pass' ? '✓' : '✗';
+    const flags = `${row.hitHttp ? 'HTTP' : '----'} ${row.hitSse ? 'SSE' : '---'}`;
+    console.log(`${color}${mark}${C.reset} ${row.id.padEnd(16)} ${C.dim}${flags}${C.reset}  ${row.title}`);
+    if (row.verdict.state !== 'pass') console.log(`   ${color}↳ ${row.verdict.detail}${C.reset}`);
+  }
+
+  const bad = rows.filter((r) => r.verdict.state !== 'pass');
+  console.log(`\n${C.bold}汇总：${bad.length ? C.red + bad.length + ' 个问题' : C.green + '全部分组正确'}${C.reset}`);
+  if (stubError) console.log(`${C.yellow}stub 错误：${stubError}${C.reset}`);
+  if (!fed.listeners) console.log(`${C.yellow}警告：devtools.network 未被面板接管，HTTP 表格不可信${C.reset}`);
+
+  const reportPath = path.join(ROOT, 'mock/report-unetwork.json');
+  fs.writeFileSync(reportPath, JSON.stringify({
+    at: new Date().toISOString(),
+    stubError,
+    httpRows: http,
+    sseGroups: sse,
+    records,
+    rows,
+  }, null, 2));
+  console.log(`${C.dim}报告：${reportPath}${C.reset}`);
+
+  await context.close();
+  fs.rmSync(dir, { recursive: true, force: true });
+  serverChild?.kill();
+  process.exitCode = bad.length ? 1 : 0;
+}
+
+main().catch((error) => {
+  console.error(`${C.red}${error?.stack ?? error}${C.reset}`);
+  process.exitCode = 1;
+});

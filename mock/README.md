@@ -1,0 +1,95 @@
+# Mock 测试台
+
+给扩展做完整回归的一套「服务 + 页面」：**82 个用例、138 次断言**，每个用例都按 `fetch` / `XHR`（部分含 `EventSource` / `WebSocket`）各跑一遍。
+
+## 快速开始
+
+```bash
+pnpm mock                 # 起服务：http://localhost:5178
+pnpm build                # 构建扩展
+pnpm test:e2e             # 自动化全量回归（真实浏览器 + 真实扩展）
+```
+
+手动测试：打开 <http://localhost:5178> → 点「复制规则 JSON」→ 扩展主面板 → 导入配置 → 粘贴 → 再点各用例的 `Fetch` / `XHR` 按钮。
+
+## 组成
+
+| 文件 | 作用 |
+| --- | --- |
+| `server.mjs` | 零依赖 mock 服务：静态托管测试页 + 各类接口 + 请求日志（`/__log`） |
+| `cases.mjs` | 用例的唯一来源：请求路径、规则、断言都在这里，页面与自动化脚本共用 |
+| `public/index.html` `app.css` `app.js` | 测试页：每个用例一组按钮，点完即时判定「通过 / 失败 / 未命中」 |
+| `e2e.mjs` | 端到端脚本：加载扩展 → 写入规则 → 逐个点按钮 → 汇总（`mock/report.json`） |
+
+## 判定原理
+
+命中规则的响应体带上 `"__mock":"<用例 id>"`，服务端永远不会返回这个标记：
+
+- body 里有标记 → 规则确实生效；
+- 没有标记 → 判「未命中」（该用例有规则时就是真问题）；
+- 额外再用 `verify` 断言状态码、编码、二进制长度、帧内容等。
+
+服务端提供 `/__log`，因此还能断言「声明式 mock（SSE/WS/二进制）命中后没有打真实网络」。
+
+## 接口一览
+
+| 分类 | 路径 |
+| --- | --- |
+| JSON | `/api/json/{simple,array,nested,big,empty,null,unicode,invalid,bom}` |
+| 文本 | `/api/text/{plain,html}`、`/api/{xml,csv,js,empty-body}`、`/api/charset/gbk` |
+| 状态码 | `/api/status/{code}`、`/api/redirect` |
+| 方法/回显 | `/api/echo/*`（回显 method / query / headers / body 类型与字节数） |
+| 参数 | `/api/query`、`/api/path/*`、`/api/slow?ms=`、`/api/hang`、`/api/reset` |
+| 响应头/编码 | `/api/headers/{custom,cookie}`、`/api/gzip`、`/api/binary/png`、`/api/download/file` |
+| 流式 | `/api/sse`、`/api/ndjson`、`/api/chunked`、`ws://…/ws/echo` |
+| 跨域 | `http://127.0.0.1:PORT/api/cors/*`（页面在 `localhost`，天然跨域） |
+
+## 用例分组
+
+基础 JSON · 内容类型 · 状态码与重定向 · 请求方法与请求体 · 查询参数与路径 · 请求改写 · 响应对象行为 · 特殊调用方式 · 流式与长连接 · 异常链路。
+
+## 加一个用例
+
+在 `cases.mjs` 的 `CASES` 里追加一项即可，页面与 e2e 会自动带上：
+
+```js
+{
+  id: 'my-case',                 // 同时用作 ?case=my-case 标记，保证规则不串味
+  group: 'json',
+  title: '标题',
+  desc: '说明',
+  method: 'GET',
+  path: '/api/json/simple?case=my-case',
+  rule: makeRule('my-case', '/api/json/simple?case=my-case', { __mock: 'my-case' }),
+  verify: expectMock('my-case'),
+}
+```
+
+## U-Network 分组测试
+
+```bash
+pnpm build && pnpm test:unetwork
+```
+
+专门查两件事：**SSE 有没有混进 HTTP 表格**、**SSE 有没有丢失**。
+
+做法：真实浏览器里打开 U-Network 面板（`unetwork.html?tabId=`），对它依赖的
+`chrome.devtools.network` 打桩，把「devtools 会回报的网络记录」按真实 `resourceType` /
+响应头喂进去；同时在测试页里真实触发 10 个场景（EventSource、fetch 流式 SSE、
+POST SSE、500 的 SSE、大小写不同的 content-type、自定义事件名、NDJSON、普通 JSON）。
+
+判定三件事：落点是否唯一（要么 HTTP 要么 SSE）、SSE 分组里的帧数是否 > 0、
+页面自己读到的字节数是否 > 0（证明捕获的 `clone` 没截走页面的流）。
+另外单独验证「同一 URL 连两次 SSE」必须分成两个分组（#1 / #2），不能被合并。
+
+## 自动化脚本参数
+
+```bash
+node mock/e2e.mjs --group status           # 只跑某组
+node mock/e2e.mjs --only json-simple,xhr-sync
+HEADLESS=0 node mock/e2e.mjs               # 有头浏览器（默认优先无头）
+BROWSER_BIN=/path/to/chrome node mock/e2e.mjs
+PORT=6000 node mock/e2e.mjs
+```
+
+脚本会自动起服务、加载 `.output/chrome-mv3`、把 `buildRuleConfig()` 直接写进 `chrome.storage`，等 pageScript 就绪后逐条执行。失败时退出码为 1，明细见 `mock/report.json`。

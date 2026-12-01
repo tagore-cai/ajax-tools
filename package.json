@@ -11,6 +11,9 @@
     "build:firefox": "wxt build -b firefox && sh scripts/copy-assets.sh .output/firefox-mv3",
     "zip": "wxt zip",
     "compile": "vue-tsc --noEmit",
+    "mock": "node mock/server.mjs",
+    "test:e2e": "node mock/e2e.mjs",
+    "test:unetwork": "node mock/e2e-unetwork.mjs",
     "postinstall": "wxt prepare"
   },
   "dependencies": {
@@ -23,6 +26,7 @@
     "@types/node": "^26.6.11",
     "@wxt-dev/module-vue": "^1.0.3",
     "monaco-editor": "^0.58.0",
+    "playwright": "^1.65.1",
     "typescript": "6.0.3",
     "vite": "^8.4.0",
     "vue-tsc": "^3.3.14",

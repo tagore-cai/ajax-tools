@@ -8,4 +8,8 @@ node_modules/
 # 类型检查统计
 stats.html
 
+# mock 测试台产物
+mock/report.json
+mock/report-unetwork.json
+
 .workbuddy/

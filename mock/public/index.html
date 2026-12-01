@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>Ajax Interceptor Tools · Mock 测试台</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">AJ</div>
+      <div>
+        <h1>Ajax Interceptor Tools · Mock 测试台</h1>
+        <p class="sub" id="serverInfo">正在连接 mock 服务…</p>
+      </div>
+    </div>
+    <div class="toolbar">
+      <button class="btn primary" id="runAll">全部运行</button>
+      <button class="btn" id="runFetch">只跑 Fetch</button>
+      <button class="btn" id="runXhr">只跑 XHR</button>
+      <button class="btn" id="clearResults">清空结果</button>
+      <button class="btn" id="copyRules">复制规则 JSON</button>
+      <button class="btn" id="downloadRules">下载规则 JSON</button>
+      <button class="btn ghost" id="clearLog">清空服务端日志</button>
+    </div>
+  </header>
+
+  <section class="hintbar">
+    <div class="hint">
+      <strong>用法</strong>
+      <ol>
+        <li>点「复制规则 JSON」，打开扩展主面板 → 导入配置 → 粘贴（或下载 JSON 后导入文件）。</li>
+        <li>规则里的 <code>?case=xxx</code> 标记让每个用例互不干扰；响应体带 <code>"__mock"</code> 即代表规则生效。</li>
+        <li>再点各个用例的 <b>Fetch</b> / <b>XHR</b> 按钮，结果会即时判定「通过 / 失败 / 未命中」。</li>
+        <li>没有配规则时也能跑：用例会验证真实链路（编码、二进制、流式、异常），此时结果多为「未命中」属正常。</li>
+      </ol>
+    </div>
+    <div class="stats" id="stats">
+      <div class="stat"><span class="num" data-state="pass">0</span><span class="lbl">通过</span></div>
+      <div class="stat"><span class="num" data-state="fail">0</span><span class="lbl">失败</span></div>
+      <div class="stat"><span class="num" data-state="miss">0</span><span class="lbl">未命中</span></div>
+      <div class="stat"><span class="num" data-state="error">0</span><span class="lbl">异常</span></div>
+    </div>
+  </section>
+
+  <div class="filters">
+    <div class="chips" id="groupFilter"></div>
+    <input id="search" class="search" type="search" placeholder="搜索用例 / 路径…" />
+  </div>
+
+  <main id="app"></main>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
