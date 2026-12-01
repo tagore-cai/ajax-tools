@@ -489,6 +489,36 @@ async function main() {
   });
   await standalone.close();
 
+  // 5) 可见性持久化：打开后刷新仍展开，关闭后刷新保持收起
+  const txOf = (page) => page.evaluate(() => {
+    const el = document.querySelector('.ajax-interceptor-container');
+    if (!el) return NaN;
+    const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(el).transform);
+    if (m) return Number(m[1].split(',')[4]);
+    return getComputedStyle(el).transform === 'none' ? 0 : NaN;
+  });
+  await appPage.reload({ waitUntil: 'domcontentloaded' });
+  await appPage.waitForSelector('.ajax-interceptor-container', { timeout: 10000 });
+  await appPage.waitForTimeout(600);
+  const txAfterReloadOpen = await txOf(appPage);
+  settingsChecks.push({
+    id: 'side-panel-persist-open',
+    ok: txAfterReloadOpen === 0,
+    detail: `打开侧栏后刷新：translateX ${txAfterReloadOpen}（期望 0，仍展开）`,
+  });
+
+  await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: false }), tabId);
+  await appPage.waitForTimeout(400);
+  await appPage.reload({ waitUntil: 'domcontentloaded' });
+  await appPage.waitForSelector('.ajax-interceptor-container', { timeout: 10000 });
+  await appPage.waitForTimeout(600);
+  const txAfterReloadClosed = await txOf(appPage);
+  settingsChecks.push({
+    id: 'side-panel-persist-closed',
+    ok: txAfterReloadClosed !== 0,
+    detail: `关闭侧栏后刷新：translateX ${txAfterReloadClosed}（期望非 0，保持收起）`,
+  });
+
   for (const check of settingsChecks) {
     const color = check.ok ? C.green : C.red;
     console.log(`${color}${check.ok ? '✓' : '✗'}${C.reset} ${check.id.padEnd(29)} ${check.detail}`);

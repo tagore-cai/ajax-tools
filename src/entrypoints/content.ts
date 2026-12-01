@@ -1,6 +1,6 @@
 import { createApp } from 'vue';
 import ActionBar from '../components/content/ActionBar.vue';
-import { PAGE_SYNC_KEYS, StorageKey } from '../utils/storage';
+import { PAGE_SYNC_KEYS, StorageKey, getState } from '../utils/storage';
 import { broadcastPageStateFromStorage, postToPageScript } from '../utils/messaging';
 import { assetUrl } from '../utils/runtime';
 
@@ -267,33 +267,43 @@ export default defineContentScript({
     if (window.self === window.top) {
       document.onreadystatechange = () => {
         if (document.readyState !== 'complete') return;
-        const container = document.createElement('div');
-        container.className = 'ajax-interceptor-container';
-        setContainerTransform(container, false);
-
-        const actionBarHost = document.createElement('div');
-        container.appendChild(actionBarHost);
-        const iframe = document.createElement('iframe');
-        iframe.src = assetUrl('main.html');
-        iframe.className = 'ajax-interceptor-iframe';
-        container.appendChild(iframe);
-        document.body?.appendChild(container);
-
-        mountActionBar(actionBarHost, container, iframe);
-
-        browser.runtime.onMessage.addListener((request: unknown, _sender, sendResponse) => {
-          const msg = request as { type?: string; iframeVisible?: boolean };
-          if (msg.type === 'iframeToggle') {
-            const visible = msg.iframeVisible ?? false;
-            setContainerTransform(container, visible);
-            // 回包给的是「现在是否可见」。老代码回的是 !visible（下次切换的目标值），
-            // 调用方误当成当前状态落库，才出现「打开侧栏存 false」这种反的记录。
-            sendResponse({ iframeVisible: visible });
-            return true;
-          }
-          return undefined;
-        });
+        void mountPanel();
       };
+    }
+
+    /**
+     * 挂载右侧面板容器。
+     * 初始可见性沿用上次的状态：从 U-Network 打开过侧栏后，刷新 / 换页仍然展开；
+     * 用户关掉之后也不会自己弹回来（关闭时 setContainerTransform 会把状态写回去）。
+     */
+    async function mountPanel(): Promise<void> {
+      const { iframeVisible } = await getState(['iframeVisible']);
+      const container = document.createElement('div');
+      container.className = 'ajax-interceptor-container';
+      setContainerTransform(container, iframeVisible);
+
+      const actionBarHost = document.createElement('div');
+      container.appendChild(actionBarHost);
+      const iframe = document.createElement('iframe');
+      iframe.src = assetUrl('main.html');
+      iframe.className = 'ajax-interceptor-iframe';
+      container.appendChild(iframe);
+      document.body?.appendChild(container);
+
+      mountActionBar(actionBarHost, container, iframe);
+
+      browser.runtime.onMessage.addListener((request: unknown, _sender, sendResponse) => {
+        const msg = request as { type?: string; iframeVisible?: boolean };
+        if (msg.type === 'iframeToggle') {
+          const visible = msg.iframeVisible ?? false;
+          setContainerTransform(container, visible);
+          // 回包给的是「现在是否可见」。老代码回的是 !visible（下次切换的目标值），
+          // 调用方误当成当前状态落库，才出现「打开侧栏存 false」这种反的记录。
+          sendResponse({ iframeVisible: visible });
+          return true;
+        }
+        return undefined;
+      });
     }
 
     // 接收 background 的捕获开关指令（由 U-Network 面板连接状态驱动），转给 pageScript

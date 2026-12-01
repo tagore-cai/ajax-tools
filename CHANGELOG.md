@@ -33,6 +33,7 @@
 27、修复 U-Network「打开规则侧栏」按钮在非 DevTools 上下文（手动打开 unetwork.html / 未来做 PiP）点击即抛 `TypeError: ... inspectedWindow` 的问题：tabId 优先取 `inspectedWindow`，回退 URL 的 `?tabId=`，两者都没有时提示「找不到被检查页」，不再让异常逃逸到控制台
 28、统一 `iframeVisible` 的语义为「面板容器当前是否可见」：此前关闭侧栏写 true、打开侧栏写 false（存的是「下次切换的目标值」），而且这个键全仓只写不读；现在所有写入都收敛到 `setContainerTransform`，storage 默认值也改成 false 与容器初始隐藏一致
 29、侧栏按钮的失败提示按原因区分（页面不接受注入 / 找不到被检查页）；提示文本在窄面板下用省略号收缩，不再挤压工具栏右侧的 ⚙ 与筛选控件；`mock/e2e-unetwork.mjs` 增加「独立打开、无 chrome.devtools」的断言
+30、`iframeVisible` 从「只写不读」改成真正生效：content script 挂载面板时读取上次状态，从 U-Network 打开过侧栏后刷新 / 换页仍然展开，关掉之后也不会自己弹回来（默认仍是收起，不改变首次使用体验）；e2e 增加「打开后刷新仍展开 / 关闭后刷新保持收起」两条断言
 
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status
