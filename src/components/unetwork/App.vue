@@ -540,16 +540,34 @@ async function handleAddInterceptor(
   browser.runtime.sendMessage(message);
 }
 
+/** 面板里的短提示，2.5s 后自动消失 */
+const sidePanelTip = ref('');
+let sidePanelTimer: ReturnType<typeof setTimeout> | null = null;
+function setSidePanelTip(text: string): void {
+  sidePanelTip.value = text;
+  if (sidePanelTimer) clearTimeout(sidePanelTimer);
+  sidePanelTimer = setTimeout(() => { sidePanelTip.value = ''; }, 2500);
+}
+
+/** 在 U-Network 面板里直接打开被检查页右侧的规则侧栏 */
+async function openSidePanel(): Promise<void> {
+  const tabId = browser.devtools.inspectedWindow.tabId;
+  try {
+    await browser.tabs.sendMessage(tabId, { type: 'iframeToggle', iframeVisible: true });
+    await setState({ iframeVisible: true });
+    setSidePanelTip(t('sidePanelOpened'));
+  } catch {
+    setSidePanelTip(t('sidePanelFailed'));
+  }
+}
+
 function showSidePage(visible: boolean) {
   if (!visible) return;
-  browser.tabs.query({ active: true, currentWindow: true }).then((tabs) => {
-    const tabId = tabs[0]?.id;
-    if (tabId !== undefined) {
-      browser.tabs.sendMessage(tabId, { type: 'iframeToggle', iframeVisible: visible }).then((resp) => {
-        setState({ iframeVisible: resp?.nextIframeVisible ?? !visible });
-      });
-    }
-  });
+  // 只能是 inspectedWindow 的 tabId；tabs.query({active:true}) 拿到的是 DevTools 窗口自己的活动 tab
+  const tabId = browser.devtools.inspectedWindow.tabId;
+  void browser.tabs.sendMessage(tabId, { type: 'iframeToggle', iframeVisible: visible }).then((resp) => {
+    setState({ iframeVisible: resp?.nextIframeVisible ?? !visible });
+  }).catch(() => { /* 页面不支持注入时静默 */ });
 }
 </script>
 
@@ -564,6 +582,8 @@ function showSidePage(visible: boolean) {
         {{ recording ? t('recording') : t('paused') }}
       </span>
       <n-button quaternary circle :title="t('clear')" @click="clearRows(); clearCapture()">⏹</n-button>
+      <n-button quaternary circle :title="t('openSidePanel')" @click="openSidePanel">◧</n-button>
+      <span v-if="sidePanelTip" class="un-side-tip">{{ sidePanelTip }}</span>
       <n-popover trigger="click" placement="bottom-start" style="width:320px;">
         <template #trigger>
           <n-button quaternary circle :title="t('unetworkSettings')">⚙</n-button>

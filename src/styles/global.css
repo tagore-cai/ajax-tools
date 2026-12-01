@@ -723,6 +723,7 @@ body .n-switch.n-switch--active .n-switch__rail {
 .un-group-url { font-size: 12px; color: var(--at-text); }
 .un-group-badge { font-size: 11px; color: var(--un-muted); }
 /* 数据源徽标：谁有数据就用谁，缺什么写在 tooltip 里 */
+.un-side-tip { font-size: 11.5px; color: var(--at-text-2); white-space: nowrap; }
 .un-cap-badge {
   font-size: 11px; line-height: 18px; padding: 0 8px; border-radius: 9px; flex: none;
   color: var(--at-text-2); background: var(--at-surface-2); border: 1px solid var(--at-border);

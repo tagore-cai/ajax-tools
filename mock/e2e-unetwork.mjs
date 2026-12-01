@@ -153,6 +153,8 @@ const STUB = `
   window.__UN_LISTENERS__ = [];
   window.__UN_STUB_ERROR__ = '';
   const stub = {
+    // 真实 DevTools 面板里只有 inspectedWindow.tabId 这一个 tab，测试按同样方式打桩
+    inspectedWindow: { tabId: Number(new URL(location.href).searchParams.get('tabId')) },
     network: {
       onRequestFinished: {
         addListener(cb) { window.__UN_LISTENERS__.push(cb); },
@@ -437,6 +439,23 @@ async function main() {
     console.log(`${color}${mark}${C.reset} ${row.id.padEnd(16)} ${C.dim}${flags}${C.reset}  ${row.title}`);
     if (row.verdict.state !== 'pass') console.log(`   ${color}↳ ${row.verdict.detail}${C.reset}`);
   }
+
+  // 3) 侧栏按钮：在 U-Network 里直接打开被检查页右侧的规则面板
+  await panel.locator('.ajax-tools-devtools-action-bar button', { hasText: '◧' }).click();
+  await panel.waitForTimeout(600);
+  const sideState = await appPage.evaluate(() => {
+    const el = document.querySelector('.ajax-interceptor-container');
+    return { hasContainer: !!el, transform: el ? getComputedStyle(el).transform : '' };
+  });
+  const sideTip = await panel.evaluate(() => document.querySelector('.un-side-tip')?.textContent?.trim() ?? '');
+  const iframeVisible = await worker.evaluate(async () => (await chrome.storage.local.get('iframeVisible')).iframeVisible);
+  const matrix = /matrix\(([^)]+)\)/.exec(sideState.transform);
+  const tx = matrix ? Number(matrix[1].split(',')[4]) : (sideState.transform === 'none' ? 0 : Number.NaN);
+  settingsChecks.push({
+    id: 'open-side-panel',
+    ok: sideState.hasContainer && tx === 0 && iframeVisible === true && !!sideTip && !/失败|Failed/.test(sideTip),
+    detail: `容器 ${sideState.hasContainer ? '有' : '无'} · translateX ${tx} · storage ${iframeVisible} · 提示「${sideTip}」`,
+  });
 
   for (const check of settingsChecks) {
     const color = check.ok ? C.green : C.red;

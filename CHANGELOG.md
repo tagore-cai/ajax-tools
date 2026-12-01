@@ -22,6 +22,8 @@
 19、U-Network 新增设置弹层：可切换「自动 / 仅页面注入」（关掉 webRequest 观察以省 service worker 唤醒），并可选择 0.5s / 1.5s / 3s 多源合并时间窗
 20、修复 content script 的 runtime 消息回包：Chrome 必须用 sendResponse，「返回值即响应」只在 Firefox 生效（iframeToggle 之前靠调用方兜底才没暴露）
 
+21、U-Network 工具栏新增「打开规则侧栏」按钮，可直接在被检查页打开右侧配置面板；同时修正 showSidePage 使用 tabs.query({active:true}) 在 DevTools 面板里可能取错标签页的问题
+
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status
 2、新增绑定原生ajax属性（https://github.com/PengChen96/ajax-tools/pull/14）
