@@ -7,7 +7,7 @@
  * 所有事件通过 window.postMessage 发给 content script，再经 background 转发 devtools 面板。
  */
 import type { CaptureEvent } from '../utils/captureTypes';
-import type { AjaxResponse, Interceptor } from './ajaxInterceptor/types';
+import type { AjaxRequest, AjaxResponse, Interceptor } from './ajaxInterceptor/types';
 import { parseSseEvents } from './ajaxInterceptor/utils/stream';
 import { encodeBody } from './ajaxInterceptor/utils/encoding';
 
@@ -88,7 +88,7 @@ export const captureInterceptor: Interceptor = {
   priority: 100,
   response(response: AjaxResponse): AjaxResponse {
     if (!enabled) return response;
-    const origin = response.meta?.request as { url?: string; method?: string; startTime?: number } | undefined;
+    const origin = response.meta?.request as AjaxRequest | undefined;
     const mime = String(response.headers?.['content-type'] ?? response.headers?.['Content-Type'] ?? '');
     const url = response.url || origin?.url || '';
     // fetch/XHR 实现的 SSE（如 POST 流式）：pageScript 捕获 emit 到 SSE tab，不依赖 devtools API
@@ -97,12 +97,15 @@ export const captureInterceptor: Interceptor = {
       return response;
     }
     const encoded = encodeBody(response.data);
+    const transport = (origin?.meta as { transport?: string } | undefined)?.transport;
     emit({
       kind: 'http',
       url,
       method: origin?.method,
       status: Number(response.status),
       mime,
+      // 没有 devtools 记录时，面板靠它填 Type 列
+      transport: transport === 'xhr' ? 'xhr' : transport === 'fetch' ? 'fetch' : undefined,
       body: encoded.body,
       isBase64: encoded.isBase64,
     });

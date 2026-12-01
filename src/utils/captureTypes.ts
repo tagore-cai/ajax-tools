@@ -12,6 +12,8 @@ export interface CaptureEvent {
   method?: string;
   status?: number;
   mime?: string;
+  /** HTTP only：发起方（fetch / xhr），面板 Type 列用它；devtools 记录里对应 _resourceType */
+  transport?: 'fetch' | 'xhr';
   /** 响应体文本，或 base64（isBase64=true） */
   body?: string;
   isBase64?: boolean;

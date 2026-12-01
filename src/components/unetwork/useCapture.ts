@@ -25,9 +25,13 @@ export interface SseEvent {
   timestamp: number;
 }
 
-/** HTTP 捕获：按 URL+status 匹配 devtools 请求，补充 body */
+/** HTTP 捕获：devtools 记录缺失时（面板不在 DevTools 里、或它已释放 body）作为数据来源与 body 补充 */
 export interface HttpCapture {
   url: string;
+  method: string;
+  /** 发起方：面板没有 devtools 记录时用它填 Type 列 */
+  transport: 'fetch' | 'xhr' | '';
+  status: number;
   body: string;
   isBase64: boolean;
   mime: string;
@@ -97,6 +101,9 @@ export function useCapture() {
     } else if (e.kind === 'http') {
       httpCaptures.value.push({
         url: e.url,
+        method: (e.method ?? 'GET').toUpperCase(),
+        transport: e.transport ?? '',
+        status: e.status ?? 0,
         body: e.body ?? '',
         isBase64: e.isBase64 ?? false,
         mime: e.mime ?? '',
@@ -180,9 +187,20 @@ export function useCapture() {
     try { port?.disconnect(); } catch { /* noop */ }
   });
 
-  /** 按 URL 找最近的 HTTP 捕获 body（补充 devtools 请求详情） */
-  function findHttpBody(url: string): HttpCapture | undefined {
-    return [...httpCaptures.value].reverse().find(c => url.includes(c.url) || c.url.includes(url));
+  /**
+   * 按 URL 找最近的 HTTP 捕获。
+   * 以前用 url.includes() 双向模糊匹配，同域相似接口（/api/user 与 /api/user/list）会串 body，
+   * 这里改成精确匹配 + 可选 method。
+   */
+  function findHttpBody(url: string, method?: string): HttpCapture | undefined {
+    const wantMethod = method?.toUpperCase();
+    for (let i = httpCaptures.value.length - 1; i >= 0; i -= 1) {
+      const capture = httpCaptures.value[i]!;
+      if (capture.url !== url) continue;
+      if (wantMethod && capture.method !== wantMethod) continue;
+      return capture;
+    }
+    return undefined;
   }
 
   function clearAll() {

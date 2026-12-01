@@ -44,8 +44,9 @@ const SCENARIOS = [
   { id: 'fetch-sse-post', title: 'fetch POST 流式 SSE', transport: 'fetch-sse-post', url: '/api/sse/post?case=un-fetch-sse-post', expect: 'sse' },
   { id: 'fetch-sse-500', title: 'fetch SSE（HTTP 500）', transport: 'fetch-sse', url: '/api/sse/error?case=un-fetch-sse-500', expect: 'sse' },
   { id: 'fetch-ndjson', title: 'fetch NDJSON 流', transport: 'fetch-stream', url: '/api/ndjson?case=un-fetch-ndjson', expect: 'http' },
-  { id: 'fetch-json', title: 'fetch 普通 JSON（对照组）', transport: 'fetch-json', url: '/api/json/simple?case=un-fetch-json', expect: 'http' },
-  { id: 'xhr-json', title: 'XHR 普通 JSON（对照组）', transport: 'xhr-json', url: '/api/json/simple?case=un-xhr-json', expect: 'http' },
+  // 这两个不喂 devtools 记录：验证「仅靠页面捕获」也能在 HTTP 表格里出行（面板不在 DevTools 时的路径）
+  { id: 'fetch-json', title: 'fetch 普通 JSON（不喂 devtools）', transport: 'fetch-json', url: '/api/json/simple?case=un-fetch-json', expect: 'http', noDevtools: true },
+  { id: 'xhr-json', title: 'XHR 普通 JSON（不喂 devtools）', transport: 'xhr-json', url: '/api/json/simple?case=un-xhr-json', expect: 'http', noDevtools: true },
 ];
 
 /* ------------------------------------------------------------------ 基础设施 */
@@ -215,6 +216,7 @@ async function readPanel(panel) {
       return withTitle?.getAttribute('title') ?? tr.innerText.replace(/\s+/g, ' ').trim();
     });
   });
+  const httpCount = await panel.evaluate(() => document.querySelector('.un-filter-count')?.innerText?.replace(/\s+/g, ' ').trim() ?? '');
 
   // SSE tab（第三个）
   await panel.click('.n-tabs-tab >> nth=2');
@@ -232,7 +234,7 @@ async function readPanel(panel) {
   });
 
   await panel.click('.n-tabs-tab >> nth=0');
-  return { http, sse };
+  return { http, httpCount, sse };
 }
 
 /* ------------------------------------------------------------------ 主流程 */
@@ -294,7 +296,7 @@ async function main() {
   await appPage.waitForTimeout(600);
 
   // 喂 devtools 记录
-  const records = outcomes.map(({ scenario, result }) => {
+  const records = outcomes.filter(({ scenario }) => !scenario.noDevtools).map(({ scenario, result }) => {
     const url = BASE + scenario.url;
     const info = observed.get(url) ?? {};
     return {
@@ -308,7 +310,7 @@ async function main() {
   const fed = await feedRecords(panel, records);
   await panel.waitForTimeout(600);
 
-  const { http, sse } = await readPanel(panel);
+  const { http, httpCount, sse } = await readPanel(panel);
 
   /* ---------------- 判定 ---------------- */
   const inHttp = (url) => http.some((text) => text.includes(url) || text.includes(url.split('?')[0]));
@@ -346,16 +348,17 @@ async function main() {
         verdict = { state: 'fail', detail: '页面侧没收到流数据（捕获把 body 截走了）' };
       }
     } else {
-      if (hitHttp && !hitSse) verdict = { state: 'pass', detail: '只在 HTTP 表格' };
-      else if (hitHttp && hitSse) verdict = { state: 'fail', detail: 'HTTP 请求被误报成 SSE' };
+      const occurrences = http.filter((text) => text.includes(url)).length;
+      if (occurrences > 1) verdict = { state: 'fail', detail: `同一请求出现 ${occurrences} 行（两源未合并）` };
       else if (hitSse) verdict = { state: 'fail', detail: 'HTTP 请求只出现在 SSE 分组' };
-      else verdict = { state: 'fail', detail: 'HTTP 请求丢失' };
+      else if (!hitHttp) verdict = { state: 'fail', detail: 'HTTP 请求丢失' };
+      else verdict = { state: 'pass', detail: scenario.noDevtools ? '仅靠页面捕获就出行' : '只在 HTTP 表格（两源已合并为 1 行）' };
     }
     rows.push({ ...scenario, url, hitHttp, hitSse, groups: groups.length, events, bytes: result.bytes, verdict });
   }
 
   console.log(`\n${C.bold}U-Network 分组结果${C.reset}`);
-  console.log(`${C.dim}面板 HTTP 行 ${http.length} 条 · SSE 分组 ${sse.urls.length} 个 · 喂入 devtools 记录 ${fed.fed} 条（监听器 ${fed.listeners} 个）${C.reset}\n`);
+  console.log(`${C.dim}面板 HTTP 行 ${http.length} 条（${httpCount}） · SSE 分组 ${sse.urls.length} 个 · 喂入 devtools 记录 ${fed.fed} 条（监听器 ${fed.listeners} 个）${C.reset}\n`);
   for (const row of rows) {
     const color = row.verdict.state === 'pass' ? C.green : C.red;
     const mark = row.verdict.state === 'pass' ? '✓' : '✗';
@@ -374,6 +377,7 @@ async function main() {
     at: new Date().toISOString(),
     stubError,
     httpRows: http,
+    httpCount,
     sseGroups: sse,
     records,
     rows,

@@ -3,7 +3,7 @@ import { ref, computed, watch, onBeforeUnmount, onMounted, h, reactive } from 'v
 import type { DataTableColumns } from 'naive-ui';
 import type { NetworkRecord } from './types';
 import type { AjaxDataListObject, UpdatePageMessage } from '../../types';
-import type { WsGroup } from './useCapture';
+import type { HttpCapture, WsGroup } from './useCapture';
 import { defaultInterface } from '../../utils/constants';
 import { getState, setState } from '../../utils/storage';
 import RequestDrawer from './RequestDrawer.vue';
@@ -16,7 +16,7 @@ import { themeOverrides } from '../../utils/theme';
 import { initSkin, isDark } from '../../utils/skin';
 import { darkTheme } from 'naive-ui';
 
-const { wsFrames, sseEvents, wsGroups, sseGroups, connected, findHttpBody, clearAll: clearCapture, setCapture } = useCapture();
+const { wsFrames, sseEvents, httpCaptures, wsGroups, sseGroups, connected, findHttpBody, clearAll: clearCapture, setCapture } = useCapture();
 /** 默认展开第一个连接组；新连接自动展开 */
 const expandedWs = ref<string[]>([]);
 const expandedSse = ref<string[]>([]);
@@ -45,12 +45,22 @@ const filteredSseGroups = computed(() => {
 /** 顶部「帧数」按分组里实际展示的帧数算，避免把 open/error 控制事件也计进去 */
 const sseEventCount = computed(() => filteredSseGroups.value.reduce((sum, g) => sum + g.events.length, 0));
 
-type Row = NetworkRecord & { key: string; index: number };
+type Row = NetworkRecord & {
+  key: string;
+  index: number;
+  /** 行的来源：devtools 记录元数据全；页面捕获有 body，且面板不在 DevTools 时也能提供数据 */
+  source: 'devtools' | 'capture';
+  /** 完成时刻，两源合并时用来判断「是不是同一次请求」 */
+  at: number;
+};
 
 /** 主视图 tab：默认 HTTP（第一个 pane） */
 const activeView = ref('http');
 const recording = ref(false);
-const uNetwork = ref<Row[]>([]);
+/** devtools 记录（onRequestFinished 推入）与页面捕获合并后的列表 */
+const devtoolsRows = ref<Row[]>([]);
+/** devtools 预取的响应体：异步到达，放 reactive Map 里才能让合并结果重算 */
+const prefetchedBodies = reactive(new Map<string, string>());
 const filterKey = ref('');
 const filterDomain = ref<string | null>(null);
 const filterType = ref<string | null>(null); // 默认全部类型，不过滤
@@ -59,6 +69,82 @@ const drawerOpen = ref(false);
 const currRecord = ref<NetworkRecord | null>(null);
 let seq = 0;
 
+/** 两源判定「同一次请求」的时间窗 */
+const MERGE_WINDOW_MS = 1500;
+
+function queryPairsOf(url: string): { name: string; value: string }[] {
+  const index = url.indexOf('?');
+  if (index < 0) return [];
+  const query = url.slice(index + 1).split('#')[0] ?? '';
+  return query.split('&').filter(Boolean).map((pair) => {
+    const eq = pair.indexOf('=');
+    const rawName = eq < 0 ? pair : pair.slice(0, eq);
+    const rawValue = eq < 0 ? '' : pair.slice(eq + 1);
+    try { return { name: decodeURIComponent(rawName), value: decodeURIComponent(rawValue) }; }
+    catch { return { name: rawName, value: rawValue }; }
+  });
+}
+
+/** 把页面捕获事件适配成和 devtools 记录同构的行 */
+function captureToRow(capture: HttpCapture): Row {
+  return {
+    key: `cap:${capture.timestamp}:${capture.method}:${capture.url}`,
+    index: 0,
+    source: 'capture',
+    at: capture.timestamp,
+    request: {
+      url: capture.url,
+      method: capture.method,
+      headers: [],
+      queryString: queryPairsOf(capture.url),
+    },
+    response: {
+      status: capture.status || 200,
+      headers: capture.mime ? [{ name: 'content-type', value: capture.mime }] : [],
+    },
+    _resourceType: capture.transport || 'fetch',
+    cachedContent: capture.body,
+  };
+}
+
+const captureRows = computed<Row[]>(() => httpCaptures.value.map((capture) => captureToRow(capture)));
+
+/**
+ * 合并两个来源：devtools 记录优先（元数据全、有计时），捕获行只补它没有的请求。
+ * 以前只认 devtools，面板不在 DevTools 上下文时表格恒空，且「捕获到但 devtools 没认领」的请求会丢失。
+ */
+const uNetwork = computed<Row[]>(() => {
+  const merged = devtoolsRows.value.map((row) => {
+    const body = prefetchedBodies.get(row.key);
+    return body === undefined ? { ...row } : { ...row, cachedContent: body };
+  });
+  const consumed = new Set<string>();
+
+  for (const capture of captureRows.value) {
+    let best: Row | undefined;
+    let bestDelta = Number.POSITIVE_INFINITY;
+    for (const row of merged) {
+      if (row.source !== 'devtools' || consumed.has(row.key)) continue;
+      if (row.request.url !== capture.request.url) continue;
+      if ((row.request.method || 'GET').toUpperCase() !== capture.request.method) continue;
+      const delta = Math.abs(row.at - capture.at);
+      if (delta > MERGE_WINDOW_MS || delta >= bestDelta) continue;
+      best = row;
+      bestDelta = delta;
+    }
+    if (best) {
+      // 同一次请求：元数据用 devtools 的，body 优先用捕获的（devtools 常拿不到）
+      consumed.add(best.key);
+      if (!best.cachedContent && capture.cachedContent) best.cachedContent = capture.cachedContent;
+      if (!best.response.status) best.response.status = capture.response.status;
+      continue;
+    }
+    merged.push(capture);
+  }
+
+  return merged.sort((a, b) => a.at - b.at).map((row, i) => ({ ...row, index: i + 1 }));
+});
+
 function onRequestFinished(raw: unknown) {
   const request = raw as NetworkRecord;
   if (!['fetch', 'xhr'].includes(request._resourceType || '')) return;
@@ -66,11 +152,11 @@ function onRequestFinished(raw: unknown) {
   // 靠响应头识别 SSE 请求，不塞进 HTTP 列表（避免和 SSE tab 重复），不尝试拿 body
   const ct = request.response?.headers?.find(h => h.name.toLowerCase() === 'content-type')?.value || '';
   if (ct.toLowerCase().includes('text/event-stream')) return;
-  const row: Row = { ...request, key: String(++seq), index: seq };
-  uNetwork.value.push(row);
+  const row: Row = { ...request, key: String(++seq), index: seq, source: 'devtools', at: Date.now() };
+  devtoolsRows.value.push(row);
   // 立即预取响应体：DevTools 只短暂保留 body，等点开抽屉时再 getContent 往往已为空
   request.getContent?.((content: string) => {
-    row.cachedContent = content ?? '';
+    prefetchedBodies.set(row.key, content ?? '');
   });
 }
 
@@ -186,7 +272,11 @@ function toggleRecording() {
   // HTTP 与 SSE/WS 捕获一起暂停/继续（SSE/WS 经 port → background → content → pageScript）
   setCapture(recording.value);
 }
-function clearRows() { uNetwork.value = []; }
+function clearRows() {
+  // uNetwork 是 devtools 行 + 捕获行的合并结果，清空要清两个来源
+  devtoolsRows.value = [];
+  prefetchedBodies.clear();
+}
 
 function onAddInterceptorClick(record: NetworkRecord) {
   const requestUrl = record.request.url.split('?')[0];

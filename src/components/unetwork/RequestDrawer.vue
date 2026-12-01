@@ -88,16 +88,16 @@ const title = () => props.record?.request.url.match('[^/]+(?!.*/)')?.[0] ?? '';
             <div class="ajax-tools-devtools-text"><strong>Request URL:&nbsp;</strong>{{ record.request.url }}</div>
             <div class="ajax-tools-devtools-text"><strong>Request Method:&nbsp;</strong>{{ record.request.method }}</div>
             <div class="ajax-tools-devtools-text"><strong>Status Code:&nbsp;</strong>{{ record.response.status }}</div>
-            <div class="ajax-tools-devtools-text"><strong>Remote Address:&nbsp;</strong>{{ record.serverIPAddress }}</div>
+            <div v-if="record.serverIPAddress" class="ajax-tools-devtools-text"><strong>Remote Address:&nbsp;</strong>{{ record.serverIPAddress }}</div>
             <n-divider style="margin:12px 0 4px;" />
             <h4><strong>Response Headers</strong></h4>
-            <div class="ajax-tools-devtools-text"><strong>Http Version:&nbsp;</strong>{{ record.response.httpVersion }}</div>
+            <div v-if="record.response.httpVersion" class="ajax-tools-devtools-text"><strong>Http Version:&nbsp;</strong>{{ record.response.httpVersion }}</div>
             <div v-for="v in record.response.headers" :key="v.name" class="ajax-tools-devtools-text">
               <strong>{{ v.name }}:&nbsp;</strong>{{ v.value }}
             </div>
             <n-divider style="margin:12px 0 4px;" />
             <h4><strong>Request Headers</strong></h4>
-            <div class="ajax-tools-devtools-text"><strong>Http Version:&nbsp;</strong>{{ record.request.httpVersion }}</div>
+            <div v-if="record.request.httpVersion" class="ajax-tools-devtools-text"><strong>Http Version:&nbsp;</strong>{{ record.request.httpVersion }}</div>
             <div v-for="v in record.request.headers" :key="v.name" class="ajax-tools-devtools-text">
               <strong>{{ v.name }}:&nbsp;</strong>{{ v.value }}
             </div>

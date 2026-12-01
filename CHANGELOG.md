@@ -13,7 +13,8 @@
 12、修复 fetch 流式 SSE（LLM 接口的常见写法）在 U-Network 面板里完全丢失的问题：这类响应不缓冲、不进改写链，又被 devtools 按 content-type 排除在 HTTP 外，导致两个表格都看不到；现在会 clone 响应体逐帧解析后上报
 13、修复 U-Network 丢失 SSE 自定义事件名空数据帧的问题
 14、新增 U-Network 分组回归测试（11 个场景，含 SSE 混入 / 丢失 / 多连接判定）
-15、修复 U-Network 把「同一 URL 的多次 SSE 连接」合并成一个分组的问题：SSE 上报补 connectionId，分组按「URL + 连接」聚合，重名连接用 #1 / #2 区分；从分组添加拦截规则时也只取该连接的帧（WebSocket 同样处理）
+15、U-Network 的 HTTP 表格改为「devtools 记录 + 页面捕获」双来源合并：面板不在 DevTools 上下文时也能出行，devtools 与捕获命中的同一次请求合并为一行（devtools 元数据 + 捕获 body）；响应体匹配从 URL 模糊匹配改为精确匹配，避免相似接口串 body
+16、修复 U-Network 把「同一 URL 的多次 SSE 连接」合并成一个分组的问题：SSE 上报补 connectionId，分组按「URL + 连接」聚合，重名连接用 #1 / #2 区分；从分组添加拦截规则时也只取该连接的帧（WebSocket 同样处理）
 
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status
