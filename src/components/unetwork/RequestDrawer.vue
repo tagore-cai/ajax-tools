@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue';
 import type { NetworkRecord } from './types';
 import { t } from '../../utils/i18n';
+import { prettyJsonIfValid } from '../../utils/jsonText';
 import type { HttpCapture } from './useCapture';
 
 const props = defineProps<{
@@ -68,8 +69,7 @@ watch(
 );
 
 function formatText(value: string): string {
-  if (!value) return '';
-  try { return JSON.stringify(JSON.parse(value), null, 4); } catch { return value; }
+  return prettyJsonIfValid(value);
 }
 const title = () => props.record?.request.url.match('[^/]+(?!.*/)')?.[0] ?? '';
 </script>

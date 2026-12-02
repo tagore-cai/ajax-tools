@@ -37,6 +37,8 @@
 31、点击扩展图标改为在当前页展开右侧规则侧栏；页面不接受注入（chrome://、扩展商店、PDF 阅读器、content script 未注入）时自动退回打开完整配置页，侧栏里「打开新标签页」图标仍可进配置页
 32、修复 U-Network 列表复制按钮（⧉）在侧栏收起时静默失效：`showSidePage(state.iframeVisible)` 过去靠 content 无条件写入的 true 才恒成立，纠正写入后条件变假；现在加完规则无条件展开侧栏
 
+33、JSON 不再出现「打开大编辑器只有一行」：捕获/复制规则入库时把合法 JSON 美化成多行，打开编辑弹窗时也会再格式化一次（非破坏性，取消不影响原文）；SSE、WebSocket 帧、纯文本、JS 函数、Mock.js 模板一律原样保留，超过 20 万字符的响应体跳过美化（可在编辑器里点 ≡ 手动格式化）
+34、抽出 `utils/jsonText.ts` 的 `prettyJsonIfValid`，替换掉侧栏、U-Network 抽屉、弹窗三处各自手写的 `JSON.stringify(JSON.parse(...))`
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status
 2、新增绑定原生ajax属性（https://github.com/PengChen96/ajax-tools/pull/14）

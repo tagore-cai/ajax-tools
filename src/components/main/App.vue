@@ -4,6 +4,7 @@ import type { AjaxDataListObject, DefaultInterfaceObject, UpdatePageMessage } fr
 import { defaultAjaxDataList, defaultInterface, COLOR_MAP, HTTP_METHOD_MAP } from '../../utils/constants';
 import { getState, setState, StorageKey, normalizeAjaxDataList } from '../../utils/storage';
 import { exportJSON } from '../../utils/exportJson';
+import { prettyJsonIfValid } from '../../utils/jsonText';
 import { popupWindow } from '../../utils/pictureInPicture';
 import { assetUrl } from '../../utils/runtime';
 import ModifyDataModal, { type ModifyDataModalOnSave } from '../ModifyDataModal.vue';
@@ -135,9 +136,7 @@ function findRuleByKey(ruleKey: string): { group: AjaxDataListObject; item: Defa
 /** 写字段：headers/responseText 仅在合法 JSON 时格式化，SSE/纯文本原样保存 */
 function assignRuleField(item: DefaultInterfaceObject, key: string, value: string | boolean): void {
   if (key === 'headers' || key === 'responseText') {
-    try {
-      value = JSON.stringify(JSON.parse(value as string), null, 4);
-    } catch { /* 非 JSON（SSE / 纯文本 / JS 函数）原样保留 */ }
+    value = typeof value === 'string' ? prettyJsonIfValid(value) : value;
   }
   (item as unknown as Record<string, string | boolean>)[key] = value;
 }

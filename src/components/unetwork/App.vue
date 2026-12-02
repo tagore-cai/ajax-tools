@@ -7,6 +7,7 @@ import type { HttpCapture, WsGroup } from './useCapture';
 import type { NetObservedRecord } from '../../utils/captureTypes';
 import { defaultInterface } from '../../utils/constants';
 import { getState, setState } from '../../utils/storage';
+import { prettyJsonIfValid } from '../../utils/jsonText';
 import RequestDrawer from './RequestDrawer.vue';
 import { t, initLocale } from '../../utils/i18n';
 import NetworkCharts from './NetworkCharts.vue';
@@ -493,6 +494,9 @@ async function handleAddInterceptor(
   mime = '',
   streamKind?: 'ws' | 'sse',
 ) {
+  // 捕获到的 body 常是压缩成一行，直接入库会让侧栏内联框、弹窗编辑器都只有一行；
+  // 合法 JSON 统一美化后再写（SSE / WS 帧 / 纯文本原样）
+  const storedResponse = prettyJsonIfValid(responseText);
   const state = await getState(['ajaxDataList']);
   const list: AjaxDataListObject[] = state.ajaxDataList;
   const allInterfaces = list.flatMap(g => g.interfaceList || []);
@@ -522,15 +526,15 @@ async function handleAddInterceptor(
   list[gi].collapseActiveKeys.push(key);
   // language 与 streamKind 同步写：两者都参与规则类型判定，只写一个会让存储里留下自相矛盾的数据
   const language = streamKind === 'ws' ? 'websocket' : streamKind === 'sse' ? 'sse' : 'json';
-  list[gi].interfaceList.push({ ...defaultInterface(), key, request, responseText, streamKind, language });
+  list[gi].interfaceList.push({ ...defaultInterface(), key, request, responseText: storedResponse, streamKind, language });
   // 注册即持久化：把响应体写入 IDB，刷新侧栏后仍可用
-  if (responseText && hostname) {
+  if (storedResponse && hostname) {
     try {
       await persistBody({
         key: `${hostname}::${key}`,
         hostname,
         ruleKey: key,
-        body: responseText,
+        body: storedResponse,
         isBase64,
         mime,
         url: request,
