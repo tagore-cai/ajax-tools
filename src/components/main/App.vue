@@ -15,6 +15,7 @@ import { t, locale, setLocale, initLocale, type Locale } from '../../utils/i18n'
 import { removeByRuleKey, removeEntry, getEntry } from '../../utils/responseCache';
 import { ruleKindOf, RULE_KIND_LABEL, type RuleKind } from '../../utils/ruleKind';
 import { isValidRegex } from '../../utils/match';
+import { collectSettings, buildSettingsFile, parseSettingsFile, applySettings } from '../../utils/settingsFile';
 import { themeOverrides } from '../../utils/theme';
 import { initSkin, skin, isDark } from '../../utils/skin';
 import { darkTheme } from 'naive-ui';
@@ -26,6 +27,7 @@ const ajaxToolsTopLevelOnly = ref(true);
 const modifyModalRef = ref<InstanceType<typeof ModifyDataModal> | null>(null);
 const importModalRef = ref<InstanceType<typeof ImportJsonModal> | null>(null);
 const harModalRef = ref<InstanceType<typeof ImportHarModal> | null>(null);
+const settingsFileRef = ref<HTMLInputElement | null>(null);
 const searchText = ref('');
 
 const inIframe = computed(() => top?.location !== self.location);
@@ -345,6 +347,10 @@ function addDropdownItems() {
     { type: 'divider', key: 'd0' },
     { label: t('import'), key: 'import' },
     { label: t('importHar'), key: 'importHar' },
+    { type: 'divider', key: 'd1' },
+    { label: t('importSettings'), key: 'importSettings' },
+    { label: t('exportSettings'), key: 'exportSettings' },
+    { type: 'divider', key: 'd2' },
     { label: t('export'), key: 'export', disabled: ajaxDataList.value.length < 1 },
   ];
 }
@@ -353,7 +359,40 @@ function onAddSelect(key: string) {
   if (key === 'newGroup') onGroupAdd();
   else if (key === 'import') importModalRef.value?.open();
   else if (key === 'importHar') harModalRef.value?.open();
+  else if (key === 'importSettings') settingsFileRef.value?.click();
+  else if (key === 'exportSettings') void exportSettings();
   else exportJSON(`AjaxInterceptorData_${JSON.stringify(new Date())}`, ajaxDataList.value);
+}
+
+/** 导出设置：只含偏好，不含规则数据 */
+async function exportSettings(): Promise<void> {
+  const payload = buildSettingsFile(await collectSettings());
+  exportJSON(`AjaxInterceptorSettings_${JSON.stringify(new Date()).replace(/[:"]/g, '-')}`, payload);
+}
+
+/** 导入设置：应用后把界面上的开关 / 语言 / 皮肤同步刷新，避免「导入了但界面没变」 */
+async function onSettingsFileChange(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = '';
+  if (!file) return;
+  try {
+    const { settings, ignored } = parseSettingsFile(JSON.parse(await file.text()));
+    if (!Object.keys(settings).length) {
+      window.alert(t('settingsNothingToApply'));
+      return;
+    }
+    await applySettings(settings);
+    const state = await getState(['ajaxToolsSwitchOn', 'ajaxToolsSwitchOnNot200', 'ajaxToolsTopLevelOnly', 'ajaxToolsSkin']);
+    ajaxToolsSwitchOn.value = state.ajaxToolsSwitchOn;
+    ajaxToolsSwitchOnNot200.value = state.ajaxToolsSwitchOnNot200;
+    ajaxToolsTopLevelOnly.value = state.ajaxToolsTopLevelOnly;
+    await initSkin();
+    if (settings.locale) setLocale(settings.locale);
+    window.alert(ignored.length ? `${t('settingsImported')}\n${t('settingsIgnored')}: ${ignored.join(', ')}` : t('settingsImported'));
+  } catch {
+    window.alert(t('settingsImportFailed'));
+  }
 }
 
 function collapseAll(index: number) {
@@ -586,6 +625,7 @@ watch(
     <ModifyDataModal ref="modifyModalRef" @save="onInterfaceListSave" />
     <ImportJsonModal ref="importModalRef" @imported="onImported" />
     <ImportHarModal ref="harModalRef" :groups="ajaxDataList" @imported="onImported" @imported-into="onImportedInto" />
+    <input ref="settingsFileRef" class="at-settings-file" type="file" accept="application/json,.json" style="display:none;" @change="onSettingsFileChange" />
   </div>
   </n-config-provider>
 </template>

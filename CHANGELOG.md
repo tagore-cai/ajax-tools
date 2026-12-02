@@ -51,6 +51,9 @@
 41、新增「页面 URL 正则」过滤，组级与条目级各一个（输入框在组头 / 规则第二行，非法正则实时标红）。生效条件串联为：全局开关 → 组页面正则 → 条目页面正则 → request 命中请求 URL → 方法命中
 42、修复「＋ 加分组」按钮点一次既新建分组又展开下拉、导致每次打开菜单多一个空分组的问题：按钮只展开菜单，新建分组改为菜单里的显式项
 43、新增 `mock/verify-filter.mjs`（`pnpm test:filter`）与 `mock/verify-har.mjs`（`pnpm test:har`）：前者用 9 组场景验证页面正则与开关/request 的与关系，后者验证 HAR 解析各边界与「导入到现有分组」
+
+44、设置支持导出 / 导入（「＋ 加分组」下拉里的「导出设置 / 导入设置」）：只含偏好项（开关、皮肤、语言、U-Network 数据源与合并窗口），不含规则数据；文件带 `format: ajax-tools-settings` 与 version，导入按白名单+类型校验，未知键忽略并在提示里列出，坏文件不会改动现有配置；导入后界面开关 / 皮肤 / 语言即时刷新
+45、新增 `mock/verify-settings.mjs`（`pnpm test:settings`）：导出结构与取值、导入后全量恢复（含语言）、坏文件被拒且配置不变
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status
 2、新增绑定原生ajax属性（https://github.com/PengChen96/ajax-tools/pull/14）
