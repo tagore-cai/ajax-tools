@@ -94,6 +94,16 @@ const messages = {
     backupHint: 'One zip with a manifest.json inside. Import accepts this zip, a rules .json, or a settings .json.',
     backupExportNow: 'Export',
     backupExported: 'Backup exported.',
+    dnrHelp: 'About this page',
+    dnrWhat: 'DNR rule editor',
+    dnrWhatBody: 'This page edits chrome.declarativeNetRequest dynamic rules — the browser network layer: rewrite request headers, redirect, block requests. They apply to every request before it is sent, independent of the extension switch.',
+    dnrDiffBody: 'Interception rules (the sidebar / main panel) are a different mechanism: they hook the page and rewrite response bodies, and live in the extension storage. They never show up here.',
+    dnrSaveHint: 'Saving: stop typing → 1s countdown → auto-save after 6s; click 💾 to save immediately.',
+    dnrLimit: 'Limit: dynamic + session rules are capped (5000 by default).',
+    dnrRefs: 'References',
+    dnrLoadFailed: 'Failed to read DNR rules',
+    dnrGoRules: 'Go to interception rules',
+
     restoreDone: 'Backup restored.',
 
     cancel: 'Cancel',
@@ -264,6 +274,16 @@ const messages = {
     backupHint: '一个 zip，内含 manifest.json。导入时支持这个 zip、规则 .json、设置 .json。',
     backupExportNow: '导出',
     backupExported: '备份已导出。',
+    dnrHelp: '本页说明',
+    dnrWhat: 'DNR 规则编辑器',
+    dnrWhatBody: '这里编辑的是 chrome.declarativeNetRequest 的动态规则，作用于浏览器网络层：改请求头、重定向、屏蔽请求。它在请求发出前生效，与扩展开关、当前页面无关。',
+    dnrDiffBody: '侧栏 / 主面板里的「拦截规则」是另一套机制：页面 Hook 改写响应体，规则存在扩展存储里，不会出现在这里。',
+    dnrSaveHint: '保存方式：停止输入 1 秒开始倒计时，6 秒后自动保存；点 💾 立即保存。',
+    dnrLimit: '数量上限：动态规则 + 会话规则默认合计最多 5000 条。',
+    dnrRefs: '官方参考',
+    dnrLoadFailed: '读取 DNR 规则失败',
+    dnrGoRules: '去拦截规则',
+
     restoreDone: '备份已恢复。',
 
     cancel: '取消',

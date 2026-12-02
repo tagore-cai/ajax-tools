@@ -64,6 +64,8 @@
 51、补齐 SSE 两种连接行为的用例：`stream-sse-keep-open`（sseKeepOpen=true：帧发完后保持 OPEN、不重连）与 `stream-sse-close-after-send`（默认：帧发完即断开）。测试页的 EventSource 运行器现在会记录建连次数 / error 次数 / 多个时间点的 readyState，断言从「收到帧」升级为「连接行为正确」
 
 52、WS 用例补连接生命周期断言：运行器记录建连次数、400/900/1500ms 的 readyState、页面 close 后的收尾结果；`stream-ws` 与 `stream-ws-mock` 现在都会验证「一次建连 → 期间保持 OPEN → 页面 close 后 CLOSED」，不再只看收到几帧
+
+53、dnr 页面加「?」说明面板（overlay，不占编辑区高度）：讲清这里编辑的是 `chrome.declarativeNetRequest` 动态规则（浏览器网络层改请求头/重定向/屏蔽），与侧栏「拦截规则」（页面 Hook 改响应体）是两套系统；附 7 个官方参考链接（Rule / RuleAction / RuleCondition / ResourceType / manifest / testMatchOutcome 等）、保存机制与规则数量上限，并提供「去拦截规则」入口。同时补上 `getDynamicRules()` 的 catch：读取失败会明确提示，不再静默显示 `[]` 让人以为规则丢了
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status
 2、新增绑定原生ajax属性（https://github.com/PengChen96/ajax-tools/pull/14）
