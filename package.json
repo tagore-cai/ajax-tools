@@ -18,7 +18,8 @@
     "test:json": "node mock/verify-json.mjs",
     "test:har": "node mock/verify-har.mjs",
     "test:filter": "node mock/verify-filter.mjs",
-    "test:settings": "node mock/verify-settings.mjs"
+    "test:settings": "node mock/verify-settings.mjs",
+    "test:backup": "node mock/verify-backup.mjs"
   },
   "dependencies": {
     "idb": "^8.0.4",

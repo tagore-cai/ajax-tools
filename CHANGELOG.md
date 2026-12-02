@@ -54,6 +54,12 @@
 
 44、设置支持导出 / 导入（「＋ 加分组」下拉里的「导出设置 / 导入设置」）：只含偏好项（开关、皮肤、语言、U-Network 数据源与合并窗口），不含规则数据；文件带 `format: ajax-tools-settings` 与 version，导入按白名单+类型校验，未知键忽略并在提示里列出，坏文件不会改动现有配置；导入后界面开关 / 皮肤 / 语言即时刷新
 45、新增 `mock/verify-settings.mjs`（`pnpm test:settings`）：导出结构与取值、导入后全量恢复（含语言）、坏文件被拒且配置不变
+
+46、导出改为「一个备份包」：`导出备份（.zip）` 弹窗勾选 规则 / 设置 / 规则引用的二进制文件 / 缓存响应体，打成一个 zip（内含 manifest.json 清单），不再分散成多个文件
+47、备份包会带上规则依赖的二进制资源：规则的 binaryKey 只是 IDB 里的指针，只导 rules.json 换机器恢复会得到「响应体丢失」的空规则；导出按 binaryKey 收集 blob，恢复时写回 IDB
+48、导入统一入口，自动识别三种文件：备份 .zip（规则+设置+二进制）、规则 .json、设置 .json；导入弹窗改用原生 file input（n-upload 的 before-upload 在无头/自动化环境不触发）
+49、新增 `mock/verify-backup.mjs`（`pnpm test:backup`）：备份往返之后**真的发一次请求**，验证导入的 JSON 规则与二进制规则都能拦截生效；`mock/verify-har.mjs` 也补了同样的真实拦截断言（base64 解码后的中文原样返回）
+50、`mock/verify-settings.mjs` 改为走备份包路径（只勾设置导出），并保留「直接导入设置 json」与「坏文件不改配置」两条断言
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status
 2、新增绑定原生ajax属性（https://github.com/PengChen96/ajax-tools/pull/14）

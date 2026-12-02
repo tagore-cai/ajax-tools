@@ -126,6 +126,12 @@ export async function getEntry<T extends CacheType>(type: T, key: string): Promi
   return record as unknown as CacheEntry<T>;
 }
 
+/** 列出全部记录：备份导出需要把规则依赖的二进制/文本一起打包 */
+export async function listAllEntries(): Promise<CacheEntry[]> {
+  const db = await getDb();
+  return (await db.getAll('entries')) as CacheEntry[];
+}
+
 /** 列出某域名的所有记录（可按 type 过滤） */
 export async function listByHost<T extends CacheType>(hostname: string, type?: T): Promise<CacheEntry<T>[]> {
   const db = await getDb();

@@ -4,9 +4,15 @@ import type { AjaxDataListObject } from '../types';
 import { defaultAjaxDataList } from '../utils/constants';
 import { exportJSON } from '../utils/exportJson';
 import { t, initLocale } from '../utils/i18n';
+import { restoreBackup, type BackupSummary } from '../utils/backup';
+import { parseSettingsFile, applySettings } from '../utils/settingsFile';
 
 const emit = defineEmits<{
   (e: 'imported', data: AjaxDataListObject[]): void;
+  /** 备份包（.zip）恢复完成 */
+  (e: 'restored', summary: BackupSummary): void;
+  /** 只导入了设置 */
+  (e: 'settingsImported', summary: BackupSummary): void;
 }>();
 
 const visible = ref(false);
@@ -19,26 +25,64 @@ function open() {
   visible.value = true;
 }
 
-function beforeUpload(data: { file: File }): boolean {
-  if (data.file.type !== 'application/json') {
+/**
+ * 允许 .json（规则 / 设置）与 .zip（完整备份），真正的类型判断放在解析时做。
+ * 用原生 input 而不是 n-upload：before-upload 的触发时机在无头/自动化环境不可靠。
+ */
+function onFilePicked(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const picked = input.files?.[0];
+  input.value = '';
+  if (!picked) return;
+  const name = picked.name.toLowerCase();
+  const ok = name.endsWith('.zip') || name.endsWith('.json')
+    || picked.type === 'application/json' || picked.type === 'application/zip';
+  if (!ok) {
     warnMsg.value = t('onlyJson');
     file.value = null;
-    return false;
+    return;
   }
   warnMsg.value = '';
-  file.value = data.file;
-  return false;
+  file.value = picked;
 }
 
 async function handleOk() {
-  if (!file.value) return;
+  const picked = file.value;
+  if (!picked) return;
   try {
-    const text = await file.value.text();
-    const data = JSON.parse(text);
-    emit('imported', data);
-    visible.value = false;
-  } catch {
+    // 1) 备份包：rules / settings / 二进制 / 响应体缓存都在里面
+    if (picked.name.toLowerCase().endsWith('.zip') || picked.type === 'application/zip') {
+      const summary = await restoreBackup(picked);
+      emit('restored', summary);
+      visible.value = false;
+      return;
+    }
+    // 2) JSON：可能是设置文件、规则数组，或带 ajaxDataList 的对象
+    const data = JSON.parse(await picked.text());
+    if (data && typeof data === 'object' && (data as { format?: string }).format === 'ajax-tools-settings') {
+      const { settings } = parseSettingsFile(data);
+      if (!Object.keys(settings).length) {
+        warnMsg.value = t('settingsNothingToApply');
+        return;
+      }
+      await applySettings(settings);
+      emit('settingsImported', { rules: 0, settings: true, binaries: 0, bodies: 0 });
+      visible.value = false;
+      return;
+    }
+    if (Array.isArray(data)) {
+      emit('imported', data as AjaxDataListObject[]);
+      visible.value = false;
+      return;
+    }
+    if (Array.isArray((data as { ajaxDataList?: unknown })?.ajaxDataList)) {
+      emit('imported', (data as { ajaxDataList: AjaxDataListObject[] }).ajaxDataList);
+      visible.value = false;
+      return;
+    }
     warnMsg.value = t('importFailed');
+  } catch (e) {
+    warnMsg.value = e instanceof Error && /备份|zip|manifest/.test(e.message) ? e.message : t('importFailed');
   }
 }
 
@@ -53,19 +97,15 @@ defineExpose({ open });
 <template>
   <n-modal v-model:show="visible" preset="card" :title="t('importTitle')" style="width:520px;">
     <div style="min-height:210px;margin-top:12px;">
-      <n-upload :before-upload="beforeUpload" :show-file-list="false" accept="application/json">
-        <n-upload-dragger>
-          <div style="text-align:center;padding:12px;">
-            <div style="font-size:28px;">⬆</div>
-            <div>{{ t('uploadHint') }}</div>
-            <div style="color:#999;">
-              {{ t('uploadDesc') }} <strong>.json</strong>
-              <a href="javascript:;" @click.stop="downloadTemplate">&nbsp;AjaxInterceptor&nbsp;</a>
-              {{ t('uploadDescTail') }}
-            </div>
-          </div>
-        </n-upload-dragger>
-      </n-upload>
+      <label class="at-har-drop">
+        <input type="file" accept=".json,.zip,application/json,application/zip" @change="onFilePicked" />
+        <span class="at-har-drop-icon">⬆</span>
+        <span>{{ t('uploadHint') }}</span>
+        <span class="at-har-drop-desc">
+          {{ t('uploadDesc') }} <strong>.json / .zip</strong> {{ t('uploadDescTail') }}
+          <a href="javascript:;" @click.stop.prevent="downloadTemplate">&nbsp;AjaxInterceptor&nbsp;</a>
+        </span>
+      </label>
       <div style="background:#f5f5f5;line-height:22px;padding:0 12px;margin-top:8px;">
         {{ file?.name }}
       </div>

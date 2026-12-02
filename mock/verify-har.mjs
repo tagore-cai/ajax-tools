@@ -17,6 +17,7 @@
  */
 
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -80,7 +81,30 @@ function makeHar() {
   };
 }
 
+const PORT = 5194;
+
+/** HAR 里的路径是 /api/har/json，本地起个同路径服务，验证导入后的规则真能拦截 */
+function startServer() {
+  const server = http.createServer((req, res) => {
+    if (req.url?.startsWith('/api/har/json')) {
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end('{"from":"server"}');
+      return;
+    }
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(`<!doctype html><meta charset="utf-8"><h1>har verify</h1>
+<script>
+  window.__har = null;
+  addEventListener('load', () => setTimeout(() => {
+    fetch('/api/har/json').then(r => r.text()).then(t => { window.__har = t; }).catch(e => { window.__har = 'ERR:' + e; });
+  }, 500));
+</script>`);
+  });
+  return new Promise((resolve) => server.listen(PORT, '127.0.0.1', () => resolve(server)));
+}
+
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-har-'));
+const server = await startServer();
 const harPath = path.join(tmp, 'sample.har');
 fs.writeFileSync(harPath, JSON.stringify(makeHar(), null, 2));
 
@@ -166,9 +190,19 @@ try {
   check('导入到现有分组：分组数没变', (stored2 ?? []).filter((g) => /HAR/.test(g.summaryText ?? '')).length === 1, `HAR 分组 ${(stored2 ?? []).filter((g) => /HAR/.test(g.summaryText ?? '')).length} 个`);
   check('导入到现有分组：规则叠加到 5 条', (harGroup2?.interfaceList ?? []).length === 5, `${(harGroup2?.interfaceList ?? []).length} 条`);
 
+  // ---- 导入的 HAR 规则是否真的能拦截 ----
+  await worker.evaluate(async () => chrome.storage.local.set({ ajaxToolsSwitchOn: true }));
+  const live = await ctx.newPage();
+  await live.goto(`http://127.0.0.1:${PORT}/page`, { waitUntil: 'domcontentloaded' });
+  await live.waitForFunction(() => window.__har !== null, null, { timeout: 12000 });
+  const harBody = await live.evaluate(() => window.__har);
+  check('导入的 HAR 规则真的生效（base64 解码后的中文原样返回）', harBody === JSON_BODY, String(harBody).slice(0, 40));
+  await live.close();
+
   await page.close();
 } finally {
   await ctx.close();
+  server.close();
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 

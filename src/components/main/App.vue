@@ -3,7 +3,6 @@ import { ref, onMounted, onBeforeUnmount, computed, watch, reactive } from 'vue'
 import type { AjaxDataListObject, DefaultInterfaceObject, UpdatePageMessage } from '../../types';
 import { defaultAjaxDataList, defaultInterface, COLOR_MAP, HTTP_METHOD_MAP } from '../../utils/constants';
 import { getState, setState, StorageKey, normalizeAjaxDataList } from '../../utils/storage';
-import { exportJSON } from '../../utils/exportJson';
 import { prettyJsonIfValid } from '../../utils/jsonText';
 import { popupWindow } from '../../utils/pictureInPicture';
 import { assetUrl } from '../../utils/runtime';
@@ -15,7 +14,7 @@ import { t, locale, setLocale, initLocale, type Locale } from '../../utils/i18n'
 import { removeByRuleKey, removeEntry, getEntry } from '../../utils/responseCache';
 import { ruleKindOf, RULE_KIND_LABEL, type RuleKind } from '../../utils/ruleKind';
 import { isValidRegex } from '../../utils/match';
-import { collectSettings, buildSettingsFile, parseSettingsFile, applySettings } from '../../utils/settingsFile';
+import ExportBackupModal from '../ExportBackupModal.vue';
 import { themeOverrides } from '../../utils/theme';
 import { initSkin, skin, isDark } from '../../utils/skin';
 import { darkTheme } from 'naive-ui';
@@ -27,7 +26,7 @@ const ajaxToolsTopLevelOnly = ref(true);
 const modifyModalRef = ref<InstanceType<typeof ModifyDataModal> | null>(null);
 const importModalRef = ref<InstanceType<typeof ImportJsonModal> | null>(null);
 const harModalRef = ref<InstanceType<typeof ImportHarModal> | null>(null);
-const settingsFileRef = ref<HTMLInputElement | null>(null);
+const backupModalRef = ref<InstanceType<typeof ExportBackupModal> | null>(null);
 const searchText = ref('');
 
 const inIframe = computed(() => top?.location !== self.location);
@@ -348,10 +347,7 @@ function addDropdownItems() {
     { label: t('import'), key: 'import' },
     { label: t('importHar'), key: 'importHar' },
     { type: 'divider', key: 'd1' },
-    { label: t('importSettings'), key: 'importSettings' },
-    { label: t('exportSettings'), key: 'exportSettings' },
-    { type: 'divider', key: 'd2' },
-    { label: t('export'), key: 'export', disabled: ajaxDataList.value.length < 1 },
+    { label: t('exportBackup'), key: 'exportBackup' },
   ];
 }
 function onLocaleChange(next: Locale) { setLocale(next); }
@@ -359,41 +355,42 @@ function onAddSelect(key: string) {
   if (key === 'newGroup') onGroupAdd();
   else if (key === 'import') importModalRef.value?.open();
   else if (key === 'importHar') harModalRef.value?.open();
-  else if (key === 'importSettings') settingsFileRef.value?.click();
-  else if (key === 'exportSettings') void exportSettings();
-  else exportJSON(`AjaxInterceptorData_${JSON.stringify(new Date())}`, ajaxDataList.value);
+  else if (key === 'exportBackup') backupModalRef.value?.open();
 }
 
-/** 导出设置：只含偏好，不含规则数据 */
-async function exportSettings(): Promise<void> {
-  const payload = buildSettingsFile(await collectSettings());
-  exportJSON(`AjaxInterceptorSettings_${JSON.stringify(new Date()).replace(/[:"]/g, '-')}`, payload);
+/** 备份导出完成：告诉用户包里都有什么 */
+function onBackupExported(summary: { rules: number; settings: boolean; binaries: number; bodies: number }): void {
+  const parts = [
+    summary.rules ? `${t('backupRules')} ${summary.rules}` : '',
+    summary.settings ? t('backupSettings') : '',
+    summary.binaries ? `${t('backupBinaries')} ${summary.binaries}` : '',
+    summary.bodies ? `${t('backupBodies')} ${summary.bodies}` : '',
+  ].filter(Boolean);
+  window.alert(`${t('backupExported')}\n${parts.join(' · ')}`);
 }
 
-/** 导入设置：应用后把界面上的开关 / 语言 / 皮肤同步刷新，避免「导入了但界面没变」 */
-async function onSettingsFileChange(event: Event): Promise<void> {
-  const input = event.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = '';
-  if (!file) return;
-  try {
-    const { settings, ignored } = parseSettingsFile(JSON.parse(await file.text()));
-    if (!Object.keys(settings).length) {
-      window.alert(t('settingsNothingToApply'));
-      return;
-    }
-    await applySettings(settings);
-    const state = await getState(['ajaxToolsSwitchOn', 'ajaxToolsSwitchOnNot200', 'ajaxToolsTopLevelOnly', 'ajaxToolsSkin']);
-    ajaxToolsSwitchOn.value = state.ajaxToolsSwitchOn;
-    ajaxToolsSwitchOnNot200.value = state.ajaxToolsSwitchOnNot200;
-    ajaxToolsTopLevelOnly.value = state.ajaxToolsTopLevelOnly;
-    await initSkin();
-    if (settings.locale) setLocale(settings.locale);
-    window.alert(ignored.length ? `${t('settingsImported')}\n${t('settingsIgnored')}: ${ignored.join(', ')}` : t('settingsImported'));
-  } catch {
-    window.alert(t('settingsImportFailed'));
-  }
+/** 恢复备份 / 导入设置后，把界面状态重新对齐（否则会出现「导入了但开关没变」） */
+async function refreshFromStorage(): Promise<void> {
+  const state = await getState(['ajaxToolsSwitchOn', 'ajaxToolsSwitchOnNot200', 'ajaxToolsTopLevelOnly', 'ajaxToolsSkin', 'ajaxDataList']);
+  ajaxToolsSwitchOn.value = state.ajaxToolsSwitchOn;
+  ajaxToolsSwitchOnNot200.value = state.ajaxToolsSwitchOnNot200;
+  ajaxToolsTopLevelOnly.value = state.ajaxToolsTopLevelOnly;
+  if (state.ajaxDataList) ajaxDataList.value = state.ajaxDataList;
+  await initSkin();
 }
+
+function onBackupRestored(summary: { rules: number; settings: boolean; binaries: number; bodies: number }): void {
+  void refreshFromStorage().then(() => {
+    const parts = [
+      summary.rules ? `${t('backupRules')} ${summary.rules}` : '',
+      summary.settings ? t('backupSettings') : '',
+      summary.binaries ? `${t('backupBinaries')} ${summary.binaries}` : '',
+      summary.bodies ? `${t('backupBodies')} ${summary.bodies}` : '',
+    ].filter(Boolean);
+    window.alert(`${t('restoreDone')}\n${parts.join(' · ')}`);
+  });
+}
+
 
 function collapseAll(index: number) {
   const group = ajaxDataList.value[index];
@@ -623,9 +620,9 @@ watch(
     </footer>
 
     <ModifyDataModal ref="modifyModalRef" @save="onInterfaceListSave" />
-    <ImportJsonModal ref="importModalRef" @imported="onImported" />
+    <ImportJsonModal ref="importModalRef" @imported="onImported" @restored="onBackupRestored" @settings-imported="onBackupRestored" />
+    <ExportBackupModal ref="backupModalRef" @exported="onBackupExported" />
     <ImportHarModal ref="harModalRef" :groups="ajaxDataList" @imported="onImported" @imported-into="onImportedInto" />
-    <input ref="settingsFileRef" class="at-settings-file" type="file" accept="application/json,.json" style="display:none;" @change="onSettingsFileChange" />
   </div>
   </n-config-provider>
 </template>

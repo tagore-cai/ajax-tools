@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 /**
- * 设置导出 / 导入验证。
+ * 设置往返验证（走统一备份包）。
  *
- *   1. 写入一组设置 → 「导出设置」→ 校验文件结构（format / version / settings）
- *   2. 把设置改成相反值 → 「导入设置」→ 校验全部恢复（含语言）
- *   3. 导入一个坏文件 → 设置保持不动（不能把用户配置洗掉）
+ * 设置不再单独导出，改为「导出备份 → 只勾设置」；
+ * 导入侧仍然直接支持 .json 设置文件（方便手改/单发），这两条路径都要能用。
+ *
+ *   1. 只勾设置导出 zip → 里面应有 settings.json
+ *   2. 改成相反值 → 导入该 zip → 全部恢复（含语言）
+ *   3. 直接导入一个设置 .json → 生效
+ *   4. 导入坏文件 → 设置不变
  *
  * 用法：node mock/verify-settings.mjs      # 失败退出码 1
  * 前置：pnpm build
@@ -24,22 +28,8 @@ function check(label, ok, detail = '') {
   console.log(`${ok ? '✔' : '✘'} ${label}${detail ? `：${detail}` : ''}`);
 }
 
-const A = {
-  ajaxToolsSwitchOn: false,
-  ajaxToolsSwitchOnNot200: false,
-  ajaxToolsTopLevelOnly: false,
-  ajaxToolsSkin: 'dark',
-  unetworkMergeWindow: 3000,
-  locale: 'zh',
-};
-const B = {
-  ajaxToolsSwitchOn: true,
-  ajaxToolsSwitchOnNot200: true,
-  ajaxToolsTopLevelOnly: true,
-  ajaxToolsSkin: 'light',
-  unetworkMergeWindow: 1500,
-  locale: 'en',
-};
+const A = { ajaxToolsSwitchOn: false, ajaxToolsSwitchOnNot200: false, ajaxToolsTopLevelOnly: false, ajaxToolsSkin: 'dark', unetworkMergeWindow: 3000, ajaxToolsLocale: 'zh' };
+const B = { ajaxToolsSwitchOn: true, ajaxToolsSwitchOnNot200: true, ajaxToolsTopLevelOnly: true, ajaxToolsSkin: 'light', unetworkMergeWindow: 1500, ajaxToolsLocale: 'en' };
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-settings-'));
 const ctx = await chromium.launchPersistentContext(tmp, {
@@ -54,68 +44,95 @@ try {
   const page = await ctx.newPage();
   const dialogs = [];
   page.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss().catch(() => {}); });
-  await page.setViewportSize({ width: 1100, height: 800 });
+  await page.setViewportSize({ width: 1100, height: 820 });
+  await page.goto(`chrome-extension://${extId}/main.html`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(900);
 
-  const setSettings = (s) => worker.evaluate(async (v) => {
-    const { locale, ...rest } = v;
-    await chrome.storage.local.set({ ...rest, ajaxToolsLocale: locale });
-  }, s);
+  const setSettings = (s) => worker.evaluate(async (v) => chrome.storage.local.set(v), s);
   const readSettings = () => worker.evaluate(async () => {
     const all = await chrome.storage.local.get(null);
     return {
-      ajaxToolsSwitchOn: all.ajaxToolsSwitchOn,
-      ajaxToolsSwitchOnNot200: all.ajaxToolsSwitchOnNot200,
-      ajaxToolsTopLevelOnly: all.ajaxToolsTopLevelOnly,
-      ajaxToolsSkin: all.ajaxToolsSkin,
-      unetworkMergeWindow: all.unetworkMergeWindow,
-      locale: all.ajaxToolsLocale,
+      ajaxToolsSwitchOn: all.ajaxToolsSwitchOn, ajaxToolsSwitchOnNot200: all.ajaxToolsSwitchOnNot200,
+      ajaxToolsTopLevelOnly: all.ajaxToolsTopLevelOnly, ajaxToolsSkin: all.ajaxToolsSkin,
+      unetworkMergeWindow: all.unetworkMergeWindow, ajaxToolsLocale: all.ajaxToolsLocale,
     };
   });
+  /**
+   * 打开下拉并点某项：naive 的 popover 有入场动画，点完触发器要等选项真正可见；
+   * 等不到再按 Esc 重试（页面刚加载时 storage 同步会重渲染，可能把下拉关掉）。
+   */
+  // 语言会随设置切换（导入 zh 设置后菜单变中文），所以用中英双语正则匹配
+  const openMenu = async (pattern) => {
+    const opt = page.locator('.n-dropdown-option-body__label').filter({ hasText: pattern }).first();
+    for (let i = 0; i < 4; i++) {
+      await page.locator('.ajax-tools-action-primary .n-button').first().click();
+      try {
+        await opt.waitFor({ state: 'visible', timeout: 1500 });
+        await opt.click();
+        await page.waitForTimeout(500);
+        return;
+      } catch { /* 没弹出来，重试 */ }
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(250);
+    }
+    throw new Error(`菜单项打不开：${pattern}`);
+  };
 
-  await page.goto(`chrome-extension://${extId}/main.html`, { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(800);
-
-  // ---- 1. 导出 ----
+  // ---- 1. 只勾设置导出 ----
   await setSettings(A);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
-  await page.locator('.ajax-tools-action-primary .n-button').first().click();
-  await page.waitForTimeout(400);
+  await openMenu(/导出备份|Export backup/);
+  // 第一项是「规则」，取消勾选 → 只导设置
+  await page.locator('.at-backup-item').first().locator('.n-checkbox').click();
+  await page.waitForTimeout(200);
   const [download] = await Promise.all([
-    page.waitForEvent('download', { timeout: 8000 }),
-    page.getByText('导出设置', { exact: true }).click(),
+    page.waitForEvent('download', { timeout: 15000 }),
+    page.locator('.n-modal .ajax-tools-modal-footer button').last().click(),
   ]);
-  const exported = path.join(tmp, 'settings.json');
-  await download.saveAs(exported);
-  const json = JSON.parse(fs.readFileSync(exported, 'utf8'));
-  check('导出文件带 format 标记', json.format === 'ajax-tools-settings', String(json.format));
-  check('导出文件带 version', json.version === 1, String(json.version));
-  check('开关状态导出正确', json.settings?.ajaxToolsSwitchOn === false && json.settings?.ajaxToolsSwitchOnNot200 === false, JSON.stringify(json.settings));
-  check('皮肤/合并窗口/语言导出正确',
-    json.settings?.ajaxToolsSkin === 'dark' && json.settings?.unetworkMergeWindow === 3000 && json.settings?.locale === 'zh',
-    JSON.stringify({ skin: json.settings?.ajaxToolsSkin, w: json.settings?.unetworkMergeWindow, loc: json.settings?.locale }));
-  check('不含规则数据', json.settings?.ajaxDataList === undefined, 'ok');
+  const zipPath = path.join(tmp, 'settings-only.zip');
+  await download.saveAs(zipPath);
+  const asText = fs.readFileSync(zipPath).toString('latin1');
+  check('包里有 settings.json、没有 rules.json', asText.includes('settings.json') && !asText.includes('rules.json'), '');
 
-  // ---- 2. 导入 ----
+  // ---- 2. 改成 B 后导入 zip 恢复 ----
   await setSettings(B);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
-  const before = await readSettings();
-  check('导入前是 B 组设置', before.ajaxToolsSwitchOn === true && before.ajaxToolsSkin === 'light', JSON.stringify(before));
-  await page.locator('.at-settings-file').setInputFiles(exported);
-  await page.waitForTimeout(900);
-  const after = await readSettings();
-  check('导入后恢复 A 组设置', JSON.stringify(after) === JSON.stringify(A), JSON.stringify(after));
-  check('界面提示已导入', dialogs.some((m) => /设置已导入|Settings imported/.test(m)), dialogs.join(' | ') || '(无弹窗)');
+  await openMenu(/^(导入|Import)$/);
+  await page.locator('.at-har-drop input[type=file]').setInputFiles(zipPath);
+  await page.waitForTimeout(300);
+  await page.locator('.n-card__footer button').last().click();
+  await page.waitForTimeout(1500);
+  const afterZip = await readSettings();
+  check('导入 zip 后恢复 A 组设置', JSON.stringify(afterZip) === JSON.stringify(A), JSON.stringify(afterZip));
 
-  // ---- 3. 坏文件不能洗掉配置 ----
+  // ---- 3. 直接导入设置 .json ----
+  const settingsJson = path.join(tmp, 'settings.json');
+  fs.writeFileSync(settingsJson, JSON.stringify({ format: 'ajax-tools-settings', version: 1, settings: { ajaxToolsSwitchOn: true, ajaxToolsSkin: 'dark', ajaxToolsLocale: 'en' } }));
+  await setSettings({ ...B, ajaxToolsSwitchOn: false, ajaxToolsSkin: 'light' });
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+  await openMenu(/^(导入|Import)$/);
+  await page.locator('.at-har-drop input[type=file]').setInputFiles(settingsJson);
+  await page.waitForTimeout(300);
+  await page.locator('.n-card__footer button').last().click();
+  await page.waitForTimeout(1200);
+  const afterJson = await readSettings();
+  check('直接导入设置 json 生效',
+    afterJson.ajaxToolsSwitchOn === true && afterJson.ajaxToolsSkin === 'dark' && afterJson.ajaxToolsLocale === 'en',
+    JSON.stringify(afterJson));
+
+  // ---- 4. 坏文件不动配置 ----
   const bad = path.join(tmp, 'bad.json');
-  fs.writeFileSync(bad, '{"format":"something-else","settings":{"ajaxToolsSwitchOn":true}}');
-  await page.locator('.at-settings-file').setInputFiles(bad);
-  await page.waitForTimeout(700);
+  fs.writeFileSync(bad, '{"format":"something-else","settings":{"ajaxToolsSwitchOn":false}}');
+  await openMenu(/^(导入|Import)$/);
+  await page.locator('.at-har-drop input[type=file]').setInputFiles(bad);
+  await page.waitForTimeout(300);
+  await page.locator('.n-card__footer button').last().click();
+  await page.waitForTimeout(900);
   const afterBad = await readSettings();
-  check('坏文件被拒且设置不变', JSON.stringify(afterBad) === JSON.stringify(A), JSON.stringify(afterBad));
-  check('坏文件有失败提示', dialogs.some((m) => /不是有效的设置文件|Not a valid settings file/.test(m)), dialogs.at(-1) ?? '(无)');
+  check('坏文件不改配置', afterBad.ajaxToolsSwitchOn === true && afterBad.ajaxToolsSkin === 'dark', JSON.stringify(afterBad));
 
   await page.close();
 } finally {
