@@ -1001,3 +1001,60 @@ html[data-at-skin='dark'] .ajax-tools-binary-card .n-button:hover {
 
 /* WS / SSE：内容整体在 pane 内滚动 */
 .un-panel .un-stream-panel { height: 100%; overflow: auto; box-sizing: border-box; }
+
+/* ===== HAR 导入（ImportHarModal.vue）===== */
+.at-har-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 16px 12px;
+  border: 1px dashed var(--at-border-strong);
+  border-radius: 8px;
+  background: var(--at-surface-2);
+  color: var(--at-text-2);
+  font-size: 13px;
+  cursor: pointer;
+  text-align: center;
+}
+.at-har-drop:hover { border-color: var(--at-accent); background: var(--at-accent-soft); }
+.at-har-drop input[type='file'] { display: none; }
+.at-har-drop-icon { font-size: 24px; line-height: 1; }
+.at-har-drop-desc { font-size: 12px; color: var(--at-muted); }
+
+.at-har-meta {
+  display: flex;
+  gap: 14px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--at-text-2);
+}
+.at-har-warn { margin-top: 8px; font-size: 12px; color: #d4380d; }
+.at-har-table-wrap {
+  margin-top: 8px;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--at-border);
+  border-radius: 6px;
+}
+.at-har-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.at-har-table th,
+.at-har-table td {
+  padding: 5px 8px;
+  text-align: left;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--at-border);
+}
+.at-har-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font-weight: 600;
+  color: var(--at-text-2);
+  background: var(--at-surface-2);
+}
+.at-har-table tr.is-skip td { color: var(--at-muted); }
+.at-har-table td:nth-child(3) { max-width: 380px; overflow: hidden; text-overflow: ellipsis; }
+.at-har-method { font-weight: 600; }
+.at-har-path { font-size: 11.5px; }
+.at-har-skip { color: #d4380d; }

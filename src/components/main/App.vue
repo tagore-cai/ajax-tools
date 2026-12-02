@@ -10,6 +10,7 @@ import { assetUrl } from '../../utils/runtime';
 import ModifyDataModal, { type ModifyDataModalOnSave } from '../ModifyDataModal.vue';
 import CodeEditor from '../CodeEditor.vue';
 import ImportJsonModal from '../ImportJsonModal.vue';
+import ImportHarModal from '../ImportHarModal.vue';
 import { t, locale, setLocale, initLocale, type Locale } from '../../utils/i18n';
 import { removeByRuleKey, removeEntry, getEntry } from '../../utils/responseCache';
 import { ruleKindOf, RULE_KIND_LABEL, type RuleKind } from '../../utils/ruleKind';
@@ -23,6 +24,7 @@ const ajaxToolsSwitchOnNot200 = ref(true);
 const ajaxToolsTopLevelOnly = ref(true);
 const modifyModalRef = ref<InstanceType<typeof ModifyDataModal> | null>(null);
 const importModalRef = ref<InstanceType<typeof ImportJsonModal> | null>(null);
+const harModalRef = ref<InstanceType<typeof ImportHarModal> | null>(null);
 const searchText = ref('');
 
 const inIframe = computed(() => top?.location !== self.location);
@@ -312,12 +314,14 @@ function onInterfaceSelect(groupIndex: number, interfaceIndex: number, key: stri
 function addDropdownItems() {
   return [
     { label: t('import'), key: 'import' },
+    { label: t('importHar'), key: 'importHar' },
     { label: t('export'), key: 'export', disabled: ajaxDataList.value.length < 1 },
   ];
 }
 function onLocaleChange(next: Locale) { setLocale(next); }
 function onAddSelect(key: string) {
   if (key === 'import') importModalRef.value?.open();
+  else if (key === 'importHar') harModalRef.value?.open();
   else exportJSON(`AjaxInterceptorData_${JSON.stringify(new Date())}`, ajaxDataList.value);
 }
 
@@ -540,6 +544,7 @@ watch(
 
     <ModifyDataModal ref="modifyModalRef" @save="onInterfaceListSave" />
     <ImportJsonModal ref="importModalRef" @imported="onImported" />
+    <ImportHarModal ref="harModalRef" @imported="onImported" />
   </div>
   </n-config-provider>
 </template>

@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+/**
+ * HAR 导入验证：用真实浏览器 + 真实扩展走一遍 UI。
+ *
+ * 构造一份覆盖各种边界的 HAR：
+ *   1. application/json + base64（含中文）→ 应解码成可读 JSON，language=json
+ *   2. text/event-stream → language=sse
+ *   3. 304 无 body → 跳过（noBody）
+ *   4. 与 1 同 path、不同 query → 跳过（duplicate）
+ *   5. image/png base64 → 跳过（binary）
+ *   6. POST 500 JSON → 导入，且 replacementStatusCode=500
+ *
+ * 断言：可导入 3 条、路径去掉了 query、中文正确解码、分组名带 HAR、状态码保留。
+ *
+ * 用法：node mock/verify-har.mjs      # 失败退出码 1
+ * 前置：pnpm build
+ */
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { chromium } from 'playwright';
+
+const EXT = path.resolve('.output/chrome-mv3');
+const BROWSER = process.env.BROWSER_BIN ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
+
+let failed = 0;
+function check(label, ok, detail = '') {
+  if (!ok) failed++;
+  console.log(`${ok ? '✔' : '✘'} ${label}${detail ? `：${detail}` : ''}`);
+}
+
+const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
+const JSON_BODY = JSON.stringify({ code: 0, msg: '中文内容', data: { id: 7 } }, null, 2);
+
+function makeHar() {
+  return {
+    log: {
+      version: '1.2',
+      creator: { name: 'verify-har', version: '1' },
+      entries: [
+        {
+          request: { method: 'GET', url: 'https://api.example.com/api/har/json?page=1' },
+          response: {
+            status: 200,
+            content: { mimeType: 'application/json; charset=utf-8', encoding: 'base64', text: b64(JSON_BODY) },
+          },
+        },
+        {
+          request: { method: 'GET', url: 'https://api.example.com/api/har/sse' },
+          response: {
+            status: 200,
+            content: { mimeType: 'text/event-stream', text: 'event: message\ndata: {"delta":"hi"}\n\n' },
+          },
+        },
+        {
+          request: { method: 'GET', url: 'https://api.example.com/api/har/empty' },
+          response: { status: 304, content: { mimeType: 'application/json', size: 0 } },
+        },
+        {
+          request: { method: 'GET', url: 'https://api.example.com/api/har/json?page=2' },
+          response: {
+            status: 200,
+            content: { mimeType: 'application/json', text: '{"dup":true}' },
+          },
+        },
+        {
+          request: { method: 'GET', url: 'https://api.example.com/api/har/png' },
+          response: { status: 200, content: { mimeType: 'image/png', encoding: 'base64', text: 'iVBORw0KGgo=' } },
+        },
+        {
+          request: { method: 'POST', url: 'https://api.example.com/api/har/fail' },
+          response: {
+            status: 500,
+            content: { mimeType: 'application/json', text: '{"error":"boom"}' },
+          },
+        },
+      ],
+    },
+  };
+}
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-har-'));
+const harPath = path.join(tmp, 'sample.har');
+fs.writeFileSync(harPath, JSON.stringify(makeHar(), null, 2));
+
+const ctx = await chromium.launchPersistentContext(tmp, {
+  executablePath: BROWSER,
+  headless: process.env.HEADLESS !== '0',
+  args: ['--no-first-run', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--enable-unsafe-extension-debugging'],
+});
+
+try {
+  const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
+  const extId = new URL(worker.url()).host;
+  const page = await ctx.newPage();
+  await page.setViewportSize({ width: 1200, height: 820 });
+  await page.goto(`chrome-extension://${extId}/main.html`, { waitUntil: 'domcontentloaded' });
+  await page.waitForTimeout(1200);
+
+  // 打开「＋ 加分组」下拉 → 导入 HAR
+  await page.locator('.ajax-tools-action-primary .n-button').first().click();
+  await page.waitForTimeout(400);
+  await page.getByText('导入 HAR', { exact: true }).click();
+  await page.waitForTimeout(600);
+
+  // 选文件（n-upload 内部的 input）
+  await page.locator('.at-har-drop input[type=file]').setInputFiles(harPath);
+  await page.waitForSelector('.at-har-table tbody tr', { timeout: 8000 });
+  await page.waitForTimeout(300);
+
+  const rows = await page.locator('.at-har-table tbody tr').count();
+  const disabled = await page.locator('.at-har-table tbody tr input[type=checkbox]:disabled').count();
+  const meta = await page.locator('.at-har-meta').innerText().catch(() => '');
+  check('表格渲染出全部 6 条', rows === 6, `${rows} 行`);
+  check('不可导入 3 条（无 body / 重复 / 二进制）', disabled === 3, `${disabled} 条禁用（${meta.replace(/\n/g, ' · ')}）`);
+  await page.screenshot({ path: path.join(tmp, 'har-modal.png') });
+
+  await page.getByRole('button', { name: /导入选中|Import selected/ }).click();
+  await page.waitForTimeout(800);
+
+  const stored = await page.evaluate(async () => (await chrome.storage.local.get('ajaxDataList')).ajaxDataList);
+  const harGroup = (stored ?? []).find((g) => /HAR/.test(g.summaryText ?? ''));
+  check('生成了 HAR 分组', !!harGroup, harGroup?.summaryText ?? '未找到');
+  const rules = harGroup?.interfaceList ?? [];
+  check('分组里是 3 条规则', rules.length === 3, `${rules.length} 条`);
+
+  const byPath = Object.fromEntries(rules.map((r) => [r.request, r]));
+  const json = byPath['/api/har/json'];
+  const sse = byPath['/api/har/sse'];
+  const fail = byPath['/api/har/fail'];
+  check('路径去掉了 query', !!json && !String(json.request).includes('?'), json?.request ?? '缺失');
+  check('base64 中文正确解码', json?.responseText === JSON_BODY, (json?.responseText ?? '').slice(0, 24));
+  check('json 规则 language=json', json?.language === 'json', String(json?.language));
+  check('sse 规则 language=sse', sse?.language === 'sse', String(sse?.language));
+  check('500 状态码保留', fail?.replacementStatusCode === '500', String(fail?.replacementStatusCode));
+  check('响应体原样（含中文）', (fail?.responseText ?? '').includes('boom'), (fail?.responseText ?? '').slice(0, 20));
+
+  await page.close();
+} finally {
+  await ctx.close();
+  fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+console.log(failed === 0 ? '\n全部通过' : `\n${failed} 项失败`);
+process.exit(failed === 0 ? 0 : 1);
