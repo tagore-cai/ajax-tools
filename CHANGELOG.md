@@ -39,6 +39,9 @@
 
 33、JSON 不再出现「打开大编辑器只有一行」：捕获/复制规则入库时把合法 JSON 美化成多行，打开编辑弹窗时也会再格式化一次（非破坏性，取消不影响原文）；SSE、WebSocket 帧、纯文本、JS 函数、Mock.js 模板一律原样保留，超过 20 万字符的响应体跳过美化（可在编辑器里点 ≡ 手动格式化）
 34、抽出 `utils/jsonText.ts` 的 `prettyJsonIfValid`，替换掉侧栏、U-Network 抽屉、弹窗三处各自手写的 `JSON.stringify(JSON.parse(...))`
+
+35、侧栏规则行的响应体编辑框换成轻量高亮编辑器（`CodeEditor.vue`，零依赖）：语法着色 + 行号 + Enter 自动缩进 + Tab 两空格，依然是原生 textarea（输入法 / 撤销 / 无障碍不受影响）；需要重型编辑仍点 ✎ 进 Monaco 弹窗
+36、不再「每敲一个字就重新格式化」：内联编辑只写原文，格式化改成编辑器右上角的「≡ 格式化」按钮显式触发（旧逻辑在每次 input 时 `JSON.parse`+`stringify`，光标会被重置）
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status
 2、新增绑定原生ajax属性（https://github.com/PengChen96/ajax-tools/pull/14）

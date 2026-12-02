@@ -305,6 +305,93 @@ body.dnr-body > #app { height: 100%; }
 .dnr-page .ajax-tools-monaco-editor-header {
   flex: 0 0 auto; position: relative; z-index: 1;
 }
+
+/* ===== 轻量代码编辑器（CodeEditor.vue）=====
+   高亮层 pre 与透明文本域 textarea 叠放，两者字体 / 行高 / padding 必须完全一致，
+   否则光标和文字会错位；行号列单独一列，靠 scrollTop 跟随。 */
+.at-code {
+  position: relative;
+  display: flex;
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid var(--at-border-strong);
+  border-radius: 6px;
+  background: var(--at-surface);
+  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 18px;
+}
+.at-code:focus-within {
+  border-color: var(--at-accent);
+  box-shadow: 0 0 0 2px rgba(32, 128, 240, .12);
+}
+.at-code-gutter {
+  flex: none;
+  width: 34px;
+  padding: 8px 6px 8px 0;
+  text-align: right;
+  color: var(--at-muted);
+  background: var(--at-surface-2);
+  border-right: 1px solid var(--at-border);
+  overflow: hidden;
+  user-select: none;
+}
+.at-code-gutter > div { height: 18px; }
+.at-code-body { position: relative; flex: 1 1 auto; min-width: 0; }
+.at-code-hl,
+.at-code-input {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px 10px;
+  font: inherit;
+  line-height: inherit;
+  letter-spacing: 0;
+  tab-size: 2;
+  white-space: pre;
+  border: 0;
+}
+.at-code-hl { overflow: hidden; pointer-events: none; color: var(--at-text-2); }
+.at-code-input {
+  overflow: auto;
+  resize: none;
+  background: transparent;
+  /* 文字颜色透明，真正的颜色由下层高亮层提供；光标单独给色 */
+  color: transparent;
+  caret-color: var(--at-text);
+  outline: none;
+}
+.at-code-input::placeholder { color: var(--at-muted); }
+.at-code-input::selection { background: rgba(32, 128, 240, .28); }
+/* 显式格式化按钮：只在点了才美化，不做任何自动格式化 */
+.at-code-format {
+  position: absolute;
+  top: 4px;
+  /* 右边留给规则行的 ✎（top:6 right:6），两者别叠在一起 */
+  right: 30px;
+  z-index: 2;
+  padding: 1px 6px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--at-text-2);
+  background: var(--at-surface-2);
+  border: 1px solid var(--at-border);
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: .75;
+}
+.at-code-format:hover { opacity: 1; color: var(--at-accent); border-color: var(--at-accent-soft-border); }
+/* 语法色：浅色 / 深色各一套 */
+.at-code-key { color: #ab570a; }
+.at-code-str { color: #0b7a3b; }
+.at-code-num { color: #1d63d8; }
+.at-code-lit { color: #7b2ff7; }
+.at-code-punc { color: var(--at-muted); }
+html[data-at-skin='dark'] .at-code-key { color: #e2b76a; }
+html[data-at-skin='dark'] .at-code-str { color: #7ee787; }
+html[data-at-skin='dark'] .at-code-num { color: #79b8ff; }
+html[data-at-skin='dark'] .at-code-lit { color: #d2a8ff; }
 .ajax-tools-monaco-editor-header {
   height: 40px;
   padding: 0 20px;

@@ -8,6 +8,7 @@ import { prettyJsonIfValid } from '../../utils/jsonText';
 import { popupWindow } from '../../utils/pictureInPicture';
 import { assetUrl } from '../../utils/runtime';
 import ModifyDataModal, { type ModifyDataModalOnSave } from '../ModifyDataModal.vue';
+import CodeEditor from '../CodeEditor.vue';
 import ImportJsonModal from '../ImportJsonModal.vue';
 import { t, locale, setLocale, initLocale, type Locale } from '../../utils/i18n';
 import { removeByRuleKey, removeEntry, getEntry } from '../../utils/responseCache';
@@ -140,6 +141,33 @@ function assignRuleField(item: DefaultInterfaceObject, key: string, value: strin
   }
   (item as unknown as Record<string, string | boolean>)[key] = value;
 }
+/** 写字段（不格式化）：内联编辑器每敲一个字符都走这里，边输入边美化会让光标乱跳 */
+function onRuleFieldChangeRaw(
+  ruleKey: string,
+  groupIndex: number,
+  interfaceIndex: number,
+  key: string,
+  value: string | boolean,
+): void {
+  const found = ruleKey ? findRuleByKey(ruleKey) : undefined;
+  const item = found?.item ?? ajaxDataList.value[groupIndex]?.interfaceList?.[interfaceIndex];
+  if (!item) return;
+  if (!item.key) item.key = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  (item as unknown as Record<string, string | boolean>)[key] = value;
+  void persist();
+}
+
+/** 「格式化」按钮：只有用户点了才美化响应体，合法 JSON 变多行，SSE / 纯文本原样 */
+function onRuleResponseFormat(ruleKey: string, groupIndex: number, interfaceIndex: number): void {
+  const found = ruleKey ? findRuleByKey(ruleKey) : undefined;
+  const item = found?.item ?? ajaxDataList.value[groupIndex]?.interfaceList?.[interfaceIndex];
+  if (!item || typeof item.responseText !== 'string') return;
+  const pretty = prettyJsonIfValid(item.responseText);
+  if (pretty === item.responseText) return;
+  item.responseText = pretty;
+  void persist();
+}
+
 /** 模板内联编辑统一走 key 定位；旧数据没有 key 时用 group/interface 下标兜底 */
 function onRuleFieldChange(
   ruleKey: string,
@@ -470,9 +498,11 @@ watch(
                 <n-button size="tiny" @click="openEdit(index, i, item)">替换文件</n-button>
               </div>
               <template v-else>
-                <n-input type="textarea" :rows="3" :value="item.responseText"
-                  :placeholder="t('responsePlaceholder')"
-                  @update:value="(v:string) => onRuleFieldChange(item.key, index, i, 'responseText', v)" />
+                <CodeEditor :model-value="item.responseText" :language="item.language === 'json' ? 'json' : 'text'"
+                  :height="112" :placeholder="t('responsePlaceholder')"
+                  :formatable="item.language === 'json'"
+                  @update:model-value="(v:string) => onRuleFieldChangeRaw(item.key, index, i, 'responseText', v)"
+                  @format="onRuleResponseFormat(item.key, index, i)" />
                 <span class="ajax-tools-textarea-edit" title="Edit" @click="openEdit(index, i, item)">✎</span>
               </template>
             </div>
