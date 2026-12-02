@@ -90,6 +90,23 @@ POST SSE、500 的 SSE、大小写不同的 content-type、自定义事件名、
 - 把元数据来源切到「仅页面注入」：行仍在，徽标不再显示 webRequest，且耗时变为 0；
 - 合并时间窗 0.5s：1 秒后才到的 devtools 记录不合并（2 行）；1.5s：合并为 1 行；
 - 工具栏的「打开规则侧栏」按钮：点击后被检查页出现侧栏（`translateX=0`），且 `iframeVisible` 落库。
+### 流式连接的两种收尾方式（SSE / WS）
+
+测试页「流式与长连接」组里的 4 条用例，除了「收到几帧」，还会断言**连接生命周期**：
+
+| 用例 | 规则 | 断言 |
+|---|---|---|
+| `stream-sse-keep-open` | `sseKeepOpen: true` | 建连 1 次、无 error、600/1200/2000/2600ms 四个采样点 `readyState` 全为 1（OPEN） |
+| `stream-sse-close-after-send` | `sseKeepOpen: false`（默认） | 帧收完后 `readyState` 离开 OPEN（实测直接 `2=CLOSED`，不产生 error） |
+| `stream-ws` | 真实连接 | 建连 1 次、400/900/1500ms 采样全为 1、页面 `close()` 后落到 `3=CLOSED` |
+| `stream-ws-mock` | 声明式 mock | 同上，且 `networkHit=false`（没打真实网络） |
+
+判据写在 `mock/cases.mjs` 的 `verify` 里，数据来自 `mock/public/app.js` 的运行器：
+EventSource 记录 `openCount / errorCount / readyStates`，WebSocket 记录
+`openCount / readyStates / closeInfo / finalReadyState`。
+
+注意 WS 目前**没有**「发完即断」选项：`buildStreamMock` 里 `keepOpen` 对 ws 恒为 true。
+
 另外单独验证：
 
 - 「同一 URL 连两次 SSE」必须分成两个分组（#1 / #2），不能被合并；

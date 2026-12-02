@@ -135,7 +135,7 @@ export const GROUPS = [
   { id: 'rewrite', title: '请求改写', desc: '改 URL / 方法 / 请求头 / 请求体 / 查询串；只改状态码' },
   { id: 'response', title: '响应对象行为', desc: 'status/url/headers、clone、instanceof、流式读取' },
   { id: 'special', title: '特殊调用方式', desc: 'Request/URL 入参、abort、跨域、responseType、同步 XHR、并发' },
-  { id: 'stream', title: '流式与长连接', desc: 'SSE（真实 / mock）、NDJSON、chunked、WebSocket（真实 / mock）' },
+  { id: 'stream', title: '流式与长连接', desc: 'SSE（真实 / mock / 发完保持长连 / 发完即断）、NDJSON、chunked、WebSocket（真实 / mock，均验证连接生命周期）' },
   { id: 'error', title: '异常链路', desc: '连接被重置、超时挂起、端口不通' },
 ];
 
