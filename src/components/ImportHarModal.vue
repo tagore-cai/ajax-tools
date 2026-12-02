@@ -2,13 +2,20 @@
 import { computed, onMounted, ref } from 'vue';
 import type { AjaxDataListObject } from '../types';
 import { t, initLocale } from '../utils/i18n';
-import { parseHar, harEntriesToGroups, type HarEntryPreview, type HarSkipReason } from '../utils/har';
+import { parseHar, harEntriesToGroups, harEntriesToRules, type HarEntryPreview, type HarSkipReason } from '../utils/har';
 
 /**
  * HAR 导入：选文件 → 解析预览 → 勾选 → 生成规则分组交给主面板合并。
  * 只做「挑哪些条」，不在这里写存储，合并/去重仍由主面板的 onImported 负责。
  */
-const emit = defineEmits<{ (e: 'imported', data: AjaxDataListObject[]): void }>();
+const props = withDefaults(defineProps<{ groups?: AjaxDataListObject[] }>(), { groups: () => [] });
+const emit = defineEmits<{
+  (e: 'imported', data: AjaxDataListObject[]): void;
+  (e: 'importedInto', payload: { groupIndex: number; rules: ReturnType<typeof harEntriesToRules> }): void;
+}>();
+
+/** -1 = 新建分组；>=0 = 追加到现有分组 */
+const targetGroup = ref(-1);
 
 const visible = ref(false);
 const fileName = ref('');
@@ -21,6 +28,7 @@ const selectedCount = computed(() => importableRows.value.filter((e) => selected
 const allSelected = computed(() => importableRows.value.length > 0 && selectedCount.value === importableRows.value.length);
 
 function reset(): void {
+  targetGroup.value = -1;
   fileName.value = '';
   entries.value = [];
   selected.value = new Set();
@@ -86,8 +94,12 @@ function selectAll(all: boolean): void {
 function handleImport(): void {
   const picked = importableRows.value.filter((e) => selected.value.has(e.id));
   if (!picked.length) return;
-  const name = `${t('harGroupName')} ${new Date().toLocaleString()}`;
-  emit('imported', harEntriesToGroups(picked, name));
+  if (targetGroup.value >= 0) {
+    emit('importedInto', { groupIndex: targetGroup.value, rules: harEntriesToRules(picked) });
+  } else {
+    const name = `${t('harGroupName')} ${new Date().toLocaleString()}`;
+    emit('imported', harEntriesToGroups(picked, name));
+  }
   visible.value = false;
 }
 
@@ -108,6 +120,15 @@ defineExpose({ open });
       <span>{{ fileName }}</span>
       <span>{{ t('harTotal') }} {{ entries.length }}</span>
       <span>{{ t('harImportable') }} {{ importableRows.length }}</span>
+    </div>
+    <div v-if="entries.length" class="at-har-target">
+      <span>{{ t('chooseGroup') }}</span>
+      <n-select
+        v-model:value="targetGroup"
+        size="small"
+        style="width:240px;"
+        :options="[{ label: t('groupNew'), value: -1 }, ...props.groups.map((g, i) => ({ label: g.summaryText || `#${i + 1}`, value: i }))]"
+      />
     </div>
     <div v-if="warnMsg" class="at-har-warn">{{ warnMsg }}</div>
 

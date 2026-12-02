@@ -136,6 +136,36 @@ try {
   check('500 状态码保留', fail?.replacementStatusCode === '500', String(fail?.replacementStatusCode));
   check('响应体原样（含中文）', (fail?.responseText ?? '').includes('boom'), (fail?.responseText ?? '').slice(0, 20));
 
+  // ---- 导入到「现有分组」：再导入 2 条新路径，应追加进同一个分组 ----
+  const har2 = path.join(tmp, 'sample2.har');
+  fs.writeFileSync(har2, JSON.stringify({
+    log: {
+      version: '1.2',
+      entries: [
+        { request: { method: 'GET', url: 'https://api.example.com/api/har/extra1' }, response: { status: 200, content: { mimeType: 'application/json', text: '{"n":1}' } } },
+        { request: { method: 'GET', url: 'https://api.example.com/api/har/extra2' }, response: { status: 200, content: { mimeType: 'application/json', text: '{"n":2}' } } },
+      ],
+    },
+  }));
+  await page.locator('.ajax-tools-action-primary .n-button').first().click();
+  await page.waitForTimeout(400);
+  await page.getByText('导入 HAR', { exact: true }).click();
+  await page.waitForTimeout(500);
+  await page.locator('.at-har-drop input[type=file]').setInputFiles(har2);
+  await page.waitForSelector('.at-har-table tbody tr', { timeout: 8000 });
+  // 目标分组下拉按名字选第一个 HAR 分组（不要用序号：列表里可能还有别的分组）
+  await page.locator('.at-har-target .n-base-selection').click();
+  await page.waitForTimeout(300);
+  await page.locator('.n-base-select-option', { hasText: harGroup?.summaryText ?? 'HAR' }).first().click();
+  await page.waitForTimeout(200);
+  await page.getByRole('button', { name: /导入选中|Import selected/ }).click();
+  await page.waitForTimeout(800);
+
+  const stored2 = await page.evaluate(async () => (await chrome.storage.local.get('ajaxDataList')).ajaxDataList);
+  const harGroup2 = (stored2 ?? []).find((g) => /HAR/.test(g.summaryText ?? ''));
+  check('导入到现有分组：分组数没变', (stored2 ?? []).filter((g) => /HAR/.test(g.summaryText ?? '')).length === 1, `HAR 分组 ${(stored2 ?? []).filter((g) => /HAR/.test(g.summaryText ?? '')).length} 个`);
+  check('导入到现有分组：规则叠加到 5 条', (harGroup2?.interfaceList ?? []).length === 5, `${(harGroup2?.interfaceList ?? []).length} 条`);
+
   await page.close();
 } finally {
   await ctx.close();

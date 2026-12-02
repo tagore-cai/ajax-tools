@@ -141,9 +141,9 @@ export function parseHar(input: unknown): HarParseResult {
   };
 }
 
-/** 把勾选的条目转成一个规则分组 */
-export function harEntriesToGroups(entries: HarEntryPreview[], groupName: string): AjaxDataListObject[] {
-  const list: DefaultInterfaceObject[] = entries.map((entry, index) => {
+/** 把勾选的条目转成规则（不含分组，调用方决定塞进哪个组） */
+export function harEntriesToRules(entries: HarEntryPreview[]): DefaultInterfaceObject[] {
+  return entries.map((entry, index) => {
     const base = defaultInterface();
     return {
       ...base,
@@ -161,6 +161,11 @@ export function harEntriesToGroups(entries: HarEntryPreview[], groupName: string
       language: entry.language,
     };
   });
+}
+
+/** 把勾选的条目转成一个新规则分组 */
+export function harEntriesToGroups(entries: HarEntryPreview[], groupName: string): AjaxDataListObject[] {
+  const list = harEntriesToRules(entries);
   if (!list.length) return [];
   return [{
     summaryText: groupName,

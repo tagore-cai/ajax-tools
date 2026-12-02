@@ -22,7 +22,7 @@ import {
 import type { AjaxDataListObject, DefaultInterfaceObject } from '../types';
 import { base64ToBlob } from '../lib/ajaxInterceptor/utils/encoding';
 import { captureInterceptor, captureStreamingSse, emit as emitCapture, startNetworkCapture, stopNetworkCapture } from '../lib/networkCapture';
-import { matchRuleUrl } from '../utils/match';
+import { matchPageUrl, matchRuleUrl } from '../utils/match';
 import { ruleKindOf, type RuleKind } from '../utils/ruleKind';
 
 interface FuncArgs {
@@ -198,16 +198,26 @@ function normalizeList(value: unknown): AjaxDataListObject[] {
   return Array.isArray(value) ? value as AjaxDataListObject[] : [];
 }
 
+/** 扁平化后的规则带上所属分组的页面过滤条件：匹配时要一起判 */
+interface FlatRule {
+  rule: DefaultInterfaceObject;
+  /** 组级「页面 URL」正则（空 = 不限） */
+  groupPageFilter?: string;
+}
+
 /** 分组 → 扁平规则列表（预取与匹配共用，避免两处各写一遍 flatMap） */
-function flattenRules(value: unknown): DefaultInterfaceObject[] {
-  return normalizeList(value)
-    .flatMap((group) => (Array.isArray(group?.interfaceList) ? group.interfaceList : []));
+function flattenRules(value: unknown): FlatRule[] {
+  return normalizeList(value).flatMap((group) => (
+    Array.isArray(group?.interfaceList)
+      ? group.interfaceList.map((rule) => ({ rule, groupPageFilter: group.pageUrlFilter }))
+      : []
+  ));
 }
 
 /** 预取规则里所有 binaryKey 到内存：请求拦截链是同步的，取不到就只能等下一次请求 */
 function prefetchBinaryRules(input: unknown): void {
   const keys = flattenRules(input)
-    .map((rule) => rule.binaryKey)
+    .map(({ rule }) => rule.binaryKey)
     .filter((key): key is string => !!key);
   pruneBlobCache(new Set(keys));
   for (const key of keys) ensureBlob(key);
@@ -215,9 +225,9 @@ function prefetchBinaryRules(input: unknown): void {
 
 /** 规则列表缓存：仅当 ajaxDataList 被替换时重建（引用变化即失效） */
 let cachedListRef: AjaxDataListObject[] | null = null;
-let cachedFlatList: DefaultInterfaceObject[] = [];
+let cachedFlatList: FlatRule[] = [];
 
-function getFlatRules(): DefaultInterfaceObject[] {
+function getFlatRules(): FlatRule[] {
   if (cachedListRef !== state.ajaxDataList) {
     cachedListRef = state.ajaxDataList;
     cachedFlatList = flattenRules(state.ajaxDataList);
@@ -231,15 +241,20 @@ function getFlatRules(): DefaultInterfaceObject[] {
  */
 function getMatchedInterface(url: string, method: string): DefaultInterfaceObject | undefined {
   try {
-    return getFlatRules().find((rule) => {
+    // 生效条件（缺一不可）：全局开关（上游已判） → 组页面正则 → 条目页面正则
+    //                     → request 命中被拦截的 URL → 方法命中
+    const pageUrl = location.href;
+    return getFlatRules().find(({ rule, groupPageFilter }) => {
       if (rule.open === false) return false;
+      if (!matchPageUrl(groupPageFilter, pageUrl)) return false;
+      if (!matchPageUrl(rule.pageUrlFilter, pageUrl)) return false;
       if (!matchRuleUrl(rule, url)) return false;
       // 流规则（sse/ws）没有 method 语义，不参与 matchMethod 过滤（二进制规则仍按 method 过滤）。
       // 判定统一走 ruleKindOf，和弹窗/徽标显示的类型永远一致。
       const kind = ruleKindOf(rule);
       if (kind === 'sse' || kind === 'ws') return true;
       return !rule.matchMethod || rule.matchMethod === method.toUpperCase();
-    });
+    })?.rule;
   } catch (error) {
     console.error('[Ajax Tools] getMatchedInterface error:', error, url, method);
     return undefined;

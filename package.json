@@ -15,7 +15,9 @@
     "test:e2e": "node mock/e2e.mjs",
     "test:unetwork": "node mock/e2e-unetwork.mjs",
     "postinstall": "wxt prepare",
-    "test:json": "node mock/verify-json.mjs"
+    "test:json": "node mock/verify-json.mjs",
+    "test:har": "node mock/verify-har.mjs",
+    "test:filter": "node mock/verify-filter.mjs"
   },
   "dependencies": {
     "idb": "^8.0.4",

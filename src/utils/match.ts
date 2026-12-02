@@ -30,3 +30,26 @@ export function matchRuleUrl(rule: { matchType?: string; request?: string }, url
     ? strToRegExp(request).test(url)
     : url.includes(request);
 }
+
+/**
+ * 页面 URL 过滤：分组 / 单条规则都可以限定「只在某些站点或路径的页面上生效」。
+ * 空值或纯空白表示不限；写法与 request 一致，支持 `/pattern/flags` 与裸正则。
+ */
+export function matchPageUrl(filter: string | undefined, pageUrl: string): boolean {
+  const src = filter?.trim();
+  if (!src) return true;
+  return strToRegExp(src).test(pageUrl);
+}
+
+/** 正则是否合法：用于输入框实时提示（strToRegExp 非法时会退化成永不匹配，不能用来判错） */
+export function isValidRegex(src: string): boolean {
+  if (!src.trim()) return true;
+  try {
+    const parts = src.trim().match(/^\/(.*?)\/([gimsuy]*)$/);
+    if (parts) new RegExp(parts[1]!, parts[2]);
+    else new RegExp(src.trim());
+    return true;
+  } catch {
+    return false;
+  }
+}

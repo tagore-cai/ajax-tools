@@ -8,6 +8,7 @@ import type { NetObservedRecord } from '../../utils/captureTypes';
 import { defaultInterface } from '../../utils/constants';
 import { getState, setState } from '../../utils/storage';
 import { prettyJsonIfValid } from '../../utils/jsonText';
+import { languageOfMime } from '../../utils/har';
 import RequestDrawer from './RequestDrawer.vue';
 import { t, initLocale } from '../../utils/i18n';
 import NetworkCharts from './NetworkCharts.vue';
@@ -357,6 +358,8 @@ const statusOptions = computed(() => [
 ]);
 
 const columns: DataTableColumns<Row> = [
+  // 批量添加用：勾选多行后一次性生成规则
+  { type: 'selection' },
   { title: '#', key: 'index', width: 60, align: 'center' },
   {
     title: 'Name', key: 'name', width: 200, ellipsis: true,
@@ -400,6 +403,77 @@ function clearRows() {
   // uNetwork 是 devtools 行 + 捕获行的合并结果，清空要清两个来源
   devtoolsRows.value = [];
   prefetchedBodies.clear();
+}
+
+/* ---------------- 批量添加 ---------------- */
+const batchKeys = ref<string[]>([]);
+const batchOpen = ref(false);
+const batchTarget = ref(-1);
+const batchNewName = ref('');
+const batchGroups = ref<{ label: string; value: number }[]>([]);
+
+/** 从一条记录里取出造规则需要的全部信息（body / mime / 匹配串），单条与批量共用 */
+function rulePartsOf(record: NetworkRecord) {
+  const requestUrl = record.request.url.split('?')[0];
+  const matchUrl = requestUrl.match('(?<=//.*/).+')?.[0] || '';
+  let hostname = '';
+  try { hostname = new URL(record.request.url).hostname; } catch { /* noop */ }
+  let isBase64 = false;
+  let mime = '';
+  let body = '';
+  if (typeof record.cachedContent === 'string') {
+    body = record.cachedContent;
+  } else {
+    const captured = findHttpBody(record.request.url);
+    if (captured) { body = captured.body; isBase64 = captured.isBase64; mime = captured.mime; }
+  }
+  return { matchUrl, hostname, body, isBase64, mime };
+}
+
+async function openBatchPicker(): Promise<void> {
+  if (!batchKeys.value.length) return;
+  const state = await getState(['ajaxDataList']);
+  batchGroups.value = (state.ajaxDataList ?? []).map((g, i) => ({ label: g.summaryText || `#${i + 1}`, value: i }));
+  batchTarget.value = batchGroups.value.length ? batchGroups.value[0]!.value : -1;
+  batchNewName.value = `${t('batchAdd')} ${new Date().toLocaleString()}`;
+  batchOpen.value = true;
+}
+
+/** 确认批量添加：选中行 → 规则，追加到指定分组或新建分组 */
+async function confirmBatchAdd(): Promise<void> {
+  const rows = filteredRows().filter((r) => batchKeys.value.includes(r.key));
+  batchOpen.value = false;
+  if (!rows.length) return;
+  const rules = rows.map((record, index) => {
+    const parts = rulePartsOf(record);
+    return {
+      ...defaultInterface(),
+      key: `batch-${Date.now()}-${index}`,
+      request: parts.matchUrl || record.request.url,
+      requestDes: `${record.request.method} ${parts.matchUrl}`.slice(0, 120),
+      // 与单条添加一致：合法 JSON 美化后再存
+      responseText: prettyJsonIfValid(parts.body),
+      language: languageOfMime(parts.mime),
+    };
+  });
+  const state = await getState(['ajaxDataList']);
+  const list: AjaxDataListObject[] = state.ajaxDataList ?? [];
+  const target = batchTarget.value;
+  if (target >= 0 && list[target]) {
+    list[target].interfaceList = [...(list[target].interfaceList ?? []), ...rules];
+    list[target].collapseActiveKeys = [...list[target].collapseActiveKeys, ...rules.map((v) => v.key)];
+  } else {
+    list.push({
+      summaryText: batchNewName.value.trim() || t('batchAdd'),
+      collapseActiveKeys: rules.map((v) => v.key),
+      headerClass: 'ajax-tools-color-blue',
+      interfaceList: rules,
+    });
+  }
+  await setState({ ajaxDataList: list });
+  batchKeys.value = [];
+  setSidePanelTip(t('batchAdded'));
+  void applySidePanel(true, false);
 }
 
 function onAddInterceptorClick(record: NetworkRecord) {
@@ -608,6 +682,9 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
       </span>
       <n-button quaternary circle :title="t('clear')" @click="clearRows(); clearCapture()">⏹</n-button>
       <n-button quaternary circle :title="t('openSidePanel')" @click="openSidePanel">◧</n-button>
+      <n-button size="tiny" :disabled="batchKeys.length === 0" :title="t('batchAddTitle')" @click="openBatchPicker">
+        {{ t('batchAdd') }}{{ batchKeys.length ? ` (${batchKeys.length})` : '' }}
+      </n-button>
       <span v-if="sidePanelTip" class="un-side-tip">{{ sidePanelTip }}</span>
       <n-popover trigger="click" placement="bottom-start" style="width:320px;">
         <template #trigger>
@@ -663,6 +740,7 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
       :columns="columns"
       :data="filteredRows()"
       :row-key="(row: Row) => row.key"
+      v-model:checked-row-keys="batchKeys"
       :bordered="false"
       size="small"
       :scroll-x="620"
@@ -761,6 +839,28 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
       @close="drawerOpen = false"
       @add-interceptor="onAddInterceptorClick"
     />
+    <n-modal v-model:show="batchOpen" preset="card" :title="t('batchAddTitle')" style="width:420px;">
+      <div class="un-batch-row">
+        <span>{{ t('chooseGroup') }}</span>
+        <n-select
+          v-model:value="batchTarget"
+          size="small"
+          style="flex:1;"
+          :options="[{ label: t('groupNew'), value: -1 }, ...batchGroups]"
+        />
+      </div>
+      <div v-if="batchTarget < 0" class="un-batch-row">
+        <span>{{ t('groupName') }}</span>
+        <n-input v-model:value="batchNewName" size="small" style="flex:1;" />
+      </div>
+      <div class="un-batch-hint">{{ batchKeys.length }} {{ t('batchSelected') }}</div>
+      <template #footer>
+        <div class="ajax-tools-modal-footer">
+          <n-button size="small" @click="batchOpen = false">{{ t('cancel') }}</n-button>
+          <n-button size="small" type="primary" @click="confirmBatchAdd">{{ t('ok') }}</n-button>
+        </div>
+      </template>
+    </n-modal>
   </div>
   </n-config-provider>
 </template>

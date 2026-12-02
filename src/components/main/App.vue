@@ -14,6 +14,7 @@ import ImportHarModal from '../ImportHarModal.vue';
 import { t, locale, setLocale, initLocale, type Locale } from '../../utils/i18n';
 import { removeByRuleKey, removeEntry, getEntry } from '../../utils/responseCache';
 import { ruleKindOf, RULE_KIND_LABEL, type RuleKind } from '../../utils/ruleKind';
+import { isValidRegex } from '../../utils/match';
 import { themeOverrides } from '../../utils/theme';
 import { initSkin, skin, isDark } from '../../utils/skin';
 import { darkTheme } from 'naive-ui';
@@ -111,6 +112,13 @@ function onGroupMove(index: number, placement: 'top' | 'bottom') {
   if (placement === 'top') list.unshift(item);
   else list.push(item);
   ajaxDataList.value = list;
+  persist();
+}
+/** 组级页面正则：只在这些页面上生效（空 = 不限站点） */
+function onGroupPageFilterChange(index: number, value: string) {
+  const group = ajaxDataList.value[index];
+  if (!group) return;
+  group.pageUrlFilter = value;
   persist();
 }
 function onGroupSummaryTextChange(index: number, value: string) {
@@ -284,6 +292,26 @@ function onImported(data: AjaxDataListObject[]) {
   persist();
   if (added === 0) window.alert(t('allDuplicated'));
 }
+/** HAR 导入到现有分组：按 key/URL 去重后追加，避免重复点两次导入出两条一样的规则 */
+function onImportedInto(payload: { groupIndex: number; rules: DefaultInterfaceObject[] }): void {
+  const group = ajaxDataList.value[payload.groupIndex];
+  if (!group) return;
+  const signature = (v: DefaultInterfaceObject) => `${v.matchType ?? ''}|${v.matchMethod ?? ''}|${v.request ?? ''}`;
+  const existing = new Set((group.interfaceList ?? []).map(signature));
+  const fresh = payload.rules.filter((rule) => {
+    const sig = signature(rule);
+    if (existing.has(sig)) return false;
+    existing.add(sig);
+    return true;
+  });
+  if (!fresh.length) {
+    window.alert(t('allDuplicated'));
+    return;
+  }
+  group.interfaceList = [...(group.interfaceList ?? []), ...fresh];
+  group.collapseActiveKeys = [...group.collapseActiveKeys, ...fresh.map((v) => v.key)];
+  persist();
+}
 function groupDropdownItems(index: number) {
   return [
     { label: t('enableAll'), key: 'enableAll' },
@@ -313,6 +341,8 @@ function onInterfaceSelect(groupIndex: number, interfaceIndex: number, key: stri
 }
 function addDropdownItems() {
   return [
+    { label: t('addGroup'), key: 'newGroup' },
+    { type: 'divider', key: 'd0' },
     { label: t('import'), key: 'import' },
     { label: t('importHar'), key: 'importHar' },
     { label: t('export'), key: 'export', disabled: ajaxDataList.value.length < 1 },
@@ -320,7 +350,8 @@ function addDropdownItems() {
 }
 function onLocaleChange(next: Locale) { setLocale(next); }
 function onAddSelect(key: string) {
-  if (key === 'import') importModalRef.value?.open();
+  if (key === 'newGroup') onGroupAdd();
+  else if (key === 'import') importModalRef.value?.open();
   else if (key === 'importHar') harModalRef.value?.open();
   else exportJSON(`AjaxInterceptorData_${JSON.stringify(new Date())}`, ajaxDataList.value);
 }
@@ -415,7 +446,7 @@ watch(
         <n-select size="tiny" :value="locale" :options="[{label:'EN',value:'en'},{label:'中文',value:'zh'}]"
           style="width:72px;" @update:value="(v:Locale) => onLocaleChange(v)" />
         <n-dropdown trigger="click" :options="addDropdownItems()" @select="onAddSelect">
-          <n-button size="small" type="primary" @click="onGroupAdd">＋ {{ t('addGroup') }} ▾</n-button>
+          <n-button size="small" type="primary">＋ {{ t('addGroup') }} ▾</n-button>
         </n-dropdown>
       </div>
       <div class="ajax-tools-action-settings">
@@ -442,6 +473,10 @@ watch(
             @click="collapseAll(index)">›</n-button>
           <n-input v-model:value="group.summaryText" size="small" class="ajax-tools-iframe-body-header-input"
             :placeholder="t('groupName')" @update:value="(v:string) => onGroupSummaryTextChange(index, v)" />
+          <n-input size="small" class="ajax-tools-group-filter" :value="group.pageUrlFilter ?? ''"
+            :placeholder="t('pageFilterPlaceholder')" :title="t('pageFilterTip')"
+            :status="group.pageUrlFilter && !isValidRegex(group.pageUrlFilter) ? 'error' : undefined"
+            @update:value="(v:string) => onGroupPageFilterChange(index, v)" />
           <span class="ajax-tools-group-count" :title="`${group.interfaceList.length} ${t('rulesUnit')}`">
             {{ group.interfaceList.length }} {{ t('rulesUnit') }}
           </span>
@@ -470,9 +505,15 @@ watch(
                     :placeholder="t('matchingUrl')"
                     @update:value="(v:string) => onRuleFieldChange(item.key, index, i, 'request', v)" />
                 </div>
-                <n-input size="small" class="ajax-tools-iframe-request-des-input" :value="item.requestDes"
-                  :placeholder="t('remark')"
-                  @update:value="(v:string) => onRuleFieldChange(item.key, index, i, 'requestDes', v)" />
+                <div class="ajax-tools-rule-row2">
+                  <n-input size="small" class="ajax-tools-rule-page-filter" :value="item.pageUrlFilter ?? ''"
+                    :placeholder="t('pageFilterPlaceholder')" :title="t('pageFilterTip')"
+                    :status="item.pageUrlFilter && !isValidRegex(item.pageUrlFilter) ? 'error' : undefined"
+                    @update:value="(v:string) => onRuleFieldChange(item.key, index, i, 'pageUrlFilter', v)" />
+                  <n-input size="small" class="ajax-tools-iframe-request-des-input" :value="item.requestDes"
+                    :placeholder="t('remark')"
+                    @update:value="(v:string) => onRuleFieldChange(item.key, index, i, 'requestDes', v)" />
+                </div>
               </div>
             </template>
             <template #header-extra>
@@ -544,7 +585,7 @@ watch(
 
     <ModifyDataModal ref="modifyModalRef" @save="onInterfaceListSave" />
     <ImportJsonModal ref="importModalRef" @imported="onImported" />
-    <ImportHarModal ref="harModalRef" @imported="onImported" />
+    <ImportHarModal ref="harModalRef" :groups="ajaxDataList" @imported="onImported" @imported-into="onImportedInto" />
   </div>
   </n-config-provider>
 </template>

@@ -544,6 +544,38 @@ async function main() {
     detail: `service worker 发消息：translateX ${txBeforeIcon} → ${txAfterIcon}（期望 非0 → 0）`,
   });
 
+  // 8) 批量添加：勾选两行 → 批量添加（可选目标分组）→ 规则落到分组里
+  const totalRules = async () => worker.evaluate(async () => {
+    const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
+    return (ajaxDataList ?? []).reduce((n, g) => n + (g.interfaceList?.length ?? 0), 0);
+  });
+  const beforeBatch = await totalRules();
+  const boxes = panel.locator('.n-data-table-tbody .n-checkbox');
+  const boxCount = await boxes.count();
+  await boxes.nth(0).click();
+  await boxes.nth(1).click();
+  await panel.waitForTimeout(300);
+  const batchBtn = panel.getByRole('button', { name: /批量添加/ });
+  const batchBtnText = await batchBtn.innerText();
+  await batchBtn.click();
+  await panel.waitForTimeout(500);
+  // 弹窗标题是「把选中的请求批量加为规则」，别按按钮文案匹配
+  const batchTitleReady = await panel.locator('.n-card-header__main', { hasText: /批量/ }).count();
+  const groupSelectOptions = await panel.locator('.un-batch-row .n-base-selection').count();
+  // 目标分组选「新建分组」，验证新建分支
+  await panel.locator('.un-batch-row .n-base-selection').first().click();
+  await panel.waitForTimeout(300);
+  await panel.locator('.n-base-select-option', { hasText: /新建分组|New group/ }).first().click();
+  await panel.waitForTimeout(200);
+  await panel.locator('.n-modal .ajax-tools-modal-footer button').last().click();
+  await panel.waitForTimeout(800);
+  const afterBatch = await totalRules();
+  settingsChecks.push({
+    id: 'batch-add-rules',
+    ok: boxCount >= 2 && /2/.test(batchBtnText) && batchTitleReady > 0 && groupSelectOptions > 0 && afterBatch === beforeBatch + 2,
+    detail: `可勾选 ${boxCount} 行 · 按钮「${batchBtnText.trim()}」· 分组选择器 ${groupSelectOptions} 个 · 规则 ${beforeBatch} → ${afterBatch}（期望 +2）`,
+  });
+
   for (const check of settingsChecks) {
     const color = check.ok ? C.green : C.red;
     console.log(`${color}${check.ok ? '✓' : '✗'}${C.reset} ${check.id.padEnd(29)} ${check.detail}`);

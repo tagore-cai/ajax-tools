@@ -45,6 +45,12 @@
 
 37、打开弹窗与保存都不再自动格式化：规则里存什么就显示什么、存什么就保存什么（`assignRuleField` 去掉隐式 `JSON.parse`+`stringify`，`openModal` 不再预美化）。格式化只剩两个显式入口：侧栏「≡ 格式化」、弹窗 Monaco 的 Format Document
 38、新增 `mock/verify-json.mjs`：6 组断言覆盖「注入页面的 body 与规则文本逐字节一致 / 打开不格式化 / 直接 Save 不改写 / 格式化按钮生效 / 内联输入原样 / 二次保存幂等」，用 `pnpm test:json` 可跑
+
+39、HAR 导入支持选择目标分组：可在预览弹窗里选「新建分组」或追加到任意现有分组（追加时按 matchType+method+request 去重）
+40、U-Network 列表新增批量选择：勾选多行后「批量添加」，可选择追加到现有分组或新建分组；单条 ⧉ 仍走原来的加规则逻辑
+41、新增「页面 URL 正则」过滤，组级与条目级各一个（输入框在组头 / 规则第二行，非法正则实时标红）。生效条件串联为：全局开关 → 组页面正则 → 条目页面正则 → request 命中请求 URL → 方法命中
+42、修复「＋ 加分组」按钮点一次既新建分组又展开下拉、导致每次打开菜单多一个空分组的问题：按钮只展开菜单，新建分组改为菜单里的显式项
+43、新增 `mock/verify-filter.mjs`（`pnpm test:filter`）与 `mock/verify-har.mjs`（`pnpm test:har`）：前者用 9 组场景验证页面正则与开关/request 的与关系，后者验证 HAR 解析各边界与「导入到现有分组」
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status
 2、新增绑定原生ajax属性（https://github.com/PengChen96/ajax-tools/pull/14）

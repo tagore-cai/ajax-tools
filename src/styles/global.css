@@ -1058,3 +1058,29 @@ html[data-at-skin='dark'] .ajax-tools-binary-card .n-button:hover {
 .at-har-method { font-weight: 600; }
 .at-har-path { font-size: 11.5px; }
 .at-har-skip { color: #d4380d; }
+
+/* ===== 页面正则过滤输入（组级 / 条目级）===== */
+.ajax-tools-group-filter {
+  width: 132px;
+  flex: none;
+  font-size: 12px;
+}
+.ajax-tools-rule-row2 { display: flex; gap: 8px; align-items: center; }
+.ajax-tools-rule-page-filter {
+  width: 150px;
+  flex: none;
+  font-size: 12px;
+}
+.at-har-target {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--at-text-2);
+}
+
+/* U-Network 批量添加弹窗 */
+.un-batch-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-size: 12px; }
+.un-batch-row > span { flex: none; width: 68px; color: var(--at-text-2); }
+.un-batch-hint { font-size: 12px; color: var(--at-muted); }

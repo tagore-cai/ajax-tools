@@ -20,6 +20,11 @@ export interface DefaultInterfaceObject {
   sseKeepOpen?: boolean;
   /** 二进制文件规则：指向 IDB entries store 里 type='blob' 的记录 key（不存 base64，避免膨胀） */
   binaryKey?: string;
+  /**
+   * 条目级「页面 URL」正则：只有当前**访问页面**的 URL 命中才拦截这条规则（空 = 不限）。
+   * 注意与 request 区分：request 匹配的是被拦截的**请求 URL**。
+   */
+  pageUrlFilter?: string;
   [key: string]: unknown;
 }
 
@@ -28,6 +33,11 @@ export interface AjaxDataListObject {
   collapseActiveKeys: string[];
   headerClass: string;
   interfaceList: DefaultInterfaceObject[];
+  /**
+   * 组级「页面 URL」正则：整组规则只在这些页面上生效（空 = 不限）。
+   * 生效条件 = 全局开关 && 组页面正则命中 && 条目页面正则命中 && request 命中请求 URL && 方法命中。
+   */
+  pageUrlFilter?: string;
 }
 
 export interface ExampleItem {
