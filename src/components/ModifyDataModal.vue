@@ -5,7 +5,6 @@ import { HTTP_METHOD_MAP } from '../utils/constants';
 import { putEntry, getEntry } from '../utils/responseCache';
 import { HEADERS_EXAMPLES, REQUEST_PAYLOAD_EXAMPLES, RESPONSE_EXAMPLES, SSE_EXAMPLES, WS_EXAMPLES } from '../utils/examples';
 import { ruleKindOf, languageToStreamKind, ruleKindToLanguage } from '../utils/ruleKind';
-import { prettyJsonIfValid } from '../utils/jsonText';
 
 export interface ModifyDataModalOnSave {
   groupIndex: number;
@@ -130,16 +129,16 @@ function openModal(p: OpenModalProps) {
   replacementMethod.value = p.replacementMethod;
   replacementUrl.value = p.replacementUrl;
   replacementStatusCode.value = p.replacementStatusCode;
-  // 捕获来的响应体大多是压缩成一行，直接丢进 Monaco 只有一行、没法看也没法改；
-  // 打开时先按 JSON 美化，SSE / WS 帧 / 纯文本 / JS 函数不受影响（只美化合法 JSON）
-  headersText.value = prettyJsonIfValid(p.headersText);
-  requestPayloadText.value = prettyJsonIfValid(p.requestPayloadText);
+  // 打开时不做任何自动格式化：规则里存的是什么就显示什么。
+  // 想美化就点编辑器工具栏的 ≡（Format Document），或者关掉弹窗在侧栏点「≡ 格式化」。
+  headersText.value = p.headersText;
+  requestPayloadText.value = p.requestPayloadText;
   // 显示的类型必须与引擎实际行为一致：旧数据/导入的 JSON 可能只有 streamKind，没有对应 language
   const kind = ruleKindOf({ streamKind: p.streamKind, language: p.responseLanguage, binaryKey: p.binaryKey });
   responseLanguage.value = (kind === 'sse' || kind === 'ws')
     ? ruleKindToLanguage(kind)
     : p.responseLanguage;
-  responseText.value = prettyJsonIfValid(p.responseText);
+  responseText.value = p.responseText;
   binaryKey.value = p.binaryKey;
   binaryFileName.value = p.binaryKey ? '(binary file)' : '';
   if (p.binaryKey) void loadBinaryFileName(p.binaryKey);

@@ -134,11 +134,13 @@ function findRuleByKey(ruleKey: string): { group: AjaxDataListObject; item: Defa
   }
   return undefined;
 }
-/** 写字段：headers/responseText 仅在合法 JSON 时格式化，SSE/纯文本原样保存 */
+/**
+ * 写字段：**原样保存**，不做任何压缩或重排。
+ * 过去这里会对 headers / responseText 无条件 `JSON.parse` + `stringify(…, 4)`，
+ * 保存即改变内容（也解释不清为什么"保存后格式变了"）；现在格式化只在两处显式发生：
+ * 侧栏的「≡ 格式化」按钮、弹窗里 Monaco 的 Format Document。
+ */
 function assignRuleField(item: DefaultInterfaceObject, key: string, value: string | boolean): void {
-  if (key === 'headers' || key === 'responseText') {
-    value = typeof value === 'string' ? prettyJsonIfValid(value) : value;
-  }
   (item as unknown as Record<string, string | boolean>)[key] = value;
 }
 /** 写字段（不格式化）：内联编辑器每敲一个字符都走这里，边输入边美化会让光标乱跳 */
