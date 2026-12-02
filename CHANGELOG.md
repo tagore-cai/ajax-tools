@@ -62,6 +62,8 @@
 50、`mock/verify-settings.mjs` 改为走备份包路径（只勾设置导出），并保留「直接导入设置 json」与「坏文件不改配置」两条断言
 
 51、补齐 SSE 两种连接行为的用例：`stream-sse-keep-open`（sseKeepOpen=true：帧发完后保持 OPEN、不重连）与 `stream-sse-close-after-send`（默认：帧发完即断开）。测试页的 EventSource 运行器现在会记录建连次数 / error 次数 / 多个时间点的 readyState，断言从「收到帧」升级为「连接行为正确」
+
+52、WS 用例补连接生命周期断言：运行器记录建连次数、400/900/1500ms 的 readyState、页面 close 后的收尾结果；`stream-ws` 与 `stream-ws-mock` 现在都会验证「一次建连 → 期间保持 OPEN → 页面 close 后 CLOSED」，不再只看收到几帧
 ## 0.0.10 (未发布)
 1、新增可以修改状态码status
 2、新增绑定原生ajax属性（https://github.com/PengChen96/ajax-tools/pull/14）

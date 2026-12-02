@@ -1306,7 +1306,12 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
       const messages = result.extra?.messages ?? [];
       if (!messages.some((m) => m.includes('connected'))) return fail('未收到服务端欢迎帧');
       if (!messages.some((m) => m.includes('[echo]'))) return fail('未收到 echo 帧');
-      return pass(`WS 收到 ${messages.length} 帧`);
+      // 连接生命周期：真实 WS 应一次建连、期间保持 OPEN、页面 close 后落到 CLOSED
+      const states = result.extra?.readyStates ?? [];
+      if ((result.extra?.openCount ?? 0) !== 1) return fail(`建连 ${result.extra?.openCount} 次（应 1 次）`);
+      if (!states.length || states.some((v) => v !== 1)) return fail(`readyState 采样 ${JSON.stringify(states)}（应全程 1=OPEN）`);
+      if (result.extra?.finalReadyState !== 3) return fail(`主动 close 后 readyState=${result.extra?.finalReadyState}（应 3=CLOSED）`);
+      return pass(`WS 收到 ${messages.length} 帧 · 连接 OPEN→CLOSED（采样 ${JSON.stringify(states)}）`);
     },
   },
   {
@@ -1328,7 +1333,11 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
       if (!messages.join('\n').includes('stream-ws-mock')) return fail(`下行帧不符：${messages.join(' | ')}`);
       if (!messages.join('\n').includes('pong-from-mock')) return fail('send 后未收到回帧');
       if (result.extra?.networkHit !== false) return fail('声明式 mock 却建立了真实连接');
-      return pass('WS mock 帧与回帧正常');
+      // mock WS 的语义是「连接保持到页面主动 close」，这里连状态一起断言
+      const states = result.extra?.readyStates ?? [];
+      if (!states.length || states.some((v) => v !== 1)) return fail(`mock 连接 readyState 采样 ${JSON.stringify(states)}（应保持 1=OPEN）`);
+      if (result.extra?.finalReadyState !== 3) return fail(`页面 close 后 readyState=${result.extra?.finalReadyState}（应 3=CLOSED）`);
+      return pass(`WS mock 帧与回帧正常 · 连接保持 OPEN 至页面 close`);
     },
   },
 

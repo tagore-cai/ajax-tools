@@ -457,17 +457,32 @@ function runWebSocket(item) {
       resolve(result);
       return;
     }
-    socket.onopen = () => { try { socket.send('ping'); } catch { /* ignore */ } };
+    // 记录连接生命周期：建连次数、多个时间点的 readyState、页面主动 close 后的收尾信息
+    // （0=CONNECTING 1=OPEN 2=CLOSING 3=CLOSED）
+    let openCount = 0;
+    let closeInfo = null;
+    const readyStates = [];
+    socket.onopen = () => { openCount += 1; try { socket.send('ping'); } catch { /* ignore */ } };
     socket.onmessage = (event) => messages.push(typeof event.data === 'string' ? event.data : '[binary frame]');
     socket.onerror = () => { result.error = result.error ?? 'WebSocket error 事件'; };
+    socket.onclose = (event) => { closeInfo = { code: event.code, wasClean: event.wasClean, reason: event.reason }; };
 
-    await sleep(1600);
+    for (const at of [400, 900, 1500]) {
+      const wait = at - (performance.now() - started);
+      if (wait > 0) await sleep(wait);
+      readyStates.push(socket.readyState);
+    }
     try { socket.close(); } catch { /* ignore */ }
+    await sleep(250);
 
     result.status = 200;
     result.ms = Math.round(performance.now() - started);
     result.extra.messages = messages;
     result.body = messages.join('\n');
+    result.extra.openCount = openCount;
+    result.extra.readyStates = readyStates;
+    result.extra.closeInfo = closeInfo;
+    result.extra.finalReadyState = socket.readyState;
     result.extra.networkHit = await networkHit(item);
     resolve(result);
   });
