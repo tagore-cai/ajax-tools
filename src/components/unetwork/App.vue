@@ -12,6 +12,7 @@ import { languageOfMime } from '../../utils/har';
 import RequestDrawer from './RequestDrawer.vue';
 import { t, initLocale } from '../../utils/i18n';
 import NetworkCharts from './NetworkCharts.vue';
+import AppIcon from '../AppIcon.vue';
 import { useCapture } from './useCapture';
 import { persistBody } from '../../utils/responseCache';
 import { strToRegExp } from '../../utils/match';
@@ -81,6 +82,17 @@ const mergeWindowOptions = [
   { label: '1.5s', value: 1500 },
   { label: '3s', value: 3000 },
 ];
+
+const hasFilters = computed(() => Boolean(
+  filterKey.value.trim() || filterDomain.value || filterType.value || filterStatus.value,
+));
+
+function clearFilters(): void {
+  filterKey.value = '';
+  filterDomain.value = null;
+  filterType.value = null;
+  filterStatus.value = null;
+}
 
 function onMetaSourceChange(value: 'auto' | 'capture'): void {
   metaSource.value = value;
@@ -357,36 +369,52 @@ const statusOptions = computed(() => [
   { label: t('status5xx'), value: '5xx' },
 ]);
 
-const columns: DataTableColumns<Row> = [
+/** 表格列依赖 t()，用 computed 才能在切换语言后立即更新 */
+const columns = computed<DataTableColumns<Row>>(() => [
   // 批量添加用：勾选多行后一次性生成规则
   { type: 'selection' },
-  { title: '#', key: 'index', width: 60, align: 'center' },
+  { title: '#', key: 'index', width: 56, align: 'center' },
   {
-    title: 'Name', key: 'name', width: 200, ellipsis: true,
+    title: t('colName'), key: 'name', minWidth: 280, ellipsis: true,
     render: (row) => h('span', {
-      class: 'ajax-tools-devtools-text-btn',
+      class: 'un-name-cell',
       title: row.request.url,
+      'data-testid': 'open-drawer',
       onClick: () => openDrawer(row),
-    }, row.request.url.match('[^/]+(?!.*/)')?.[0] || ''),
+    }, [
+      h('span', { class: 'un-name' }, nameOf(row.request.url)),
+      h('span', { class: 'un-name-host' }, hostOf(row.request.url)),
+    ]),
   },
   {
-    title: 'Method', key: 'method', width: 76, align: 'center',
+    title: t('colMethod'), key: 'method', width: 82, align: 'center',
     render: (row) => h('span', { class: `un-method un-method-${String(row.request.method || '').toLowerCase()}` }, row.request.method),
   },
   {
-    title: 'Status', key: 'status', width: 70, align: 'center',
+    title: t('colStatus'), key: 'status', width: 84, align: 'center',
     render: (row) => h('span', { class: `un-status un-status-${statusClass(row.response.status)}` }, String(row.response.status)),
   },
-  { title: 'Type', key: 'type', width: 70, align: 'center', render: (row) => row._resourceType || '' },
+  { title: t('colType'), key: 'type', width: 86, align: 'center', render: (row) => row._resourceType || '' },
   {
-    title: 'Action', key: 'action', width: 70, align: 'center',
+    title: t('colAction'), key: 'action', width: 72, align: 'center',
     render: (row) => h('span', {
-      class: 'ajax-tools-devtools-text-btn',
-      title: 'Add request to be intercepted',
+      class: 'ajax-tools-devtools-text-btn un-add-btn',
+      title: t('addToIntercept'),
+      'data-testid': 'add-rule',
       onClick: () => onAddInterceptorClick(row),
-    }, '⧉'),
+    }, [h(AppIcon, { name: 'plus', size: 14 })]),
   },
-];
+]);
+
+function nameOf(url: string): string {
+  try {
+    const u = new URL(url);
+    const last = u.pathname.split('/').filter(Boolean).pop();
+    return last ? `/${last}` : u.hostname;
+  } catch {
+    return url;
+  }
+}
 
 function openDrawer(record: NetworkRecord) {
   currRecord.value = record;
@@ -460,6 +488,7 @@ async function confirmBatchAdd(): Promise<void> {
   const list: AjaxDataListObject[] = state.ajaxDataList ?? [];
   const target = batchTarget.value;
   if (target >= 0 && list[target]) {
+    list[target].collapsed = false;
     list[target].interfaceList = [...(list[target].interfaceList ?? []), ...rules];
     list[target].collapseActiveKeys = [...list[target].collapseActiveKeys, ...rules.map((v) => v.key)];
   } else {
@@ -475,6 +504,23 @@ async function confirmBatchAdd(): Promise<void> {
   setSidePanelTip(t('batchAdded'));
   void applySidePanel(true, false);
 }
+
+/* ---------------- 单条添加 ---------------- */
+
+/** 待添加的规则内容 + 目标分组选择（用弹窗替代 window.prompt 的数字输入） */
+interface PendingRule {
+  request: string;
+  responseText: string;
+  hostname: string;
+  isBase64: boolean;
+  mime: string;
+  streamKind?: 'ws' | 'sse';
+}
+
+const pendingRule = ref<PendingRule | null>(null);
+const pickGroupOpen = ref(false);
+const pickGroupTarget = ref(0);
+const pickGroupOptions = ref<{ label: string; value: number }[]>([]);
 
 function onAddInterceptorClick(record: NetworkRecord) {
   const requestUrl = record.request.url.split('?')[0];
@@ -493,17 +539,95 @@ function onAddInterceptorClick(record: NetworkRecord) {
     isBase64 = captured.isBase64;
     mime = captured.mime;
   } else if (record.getContent) {
-    record.getContent((content) => handleAddInterceptor(matchUrl, content, hostname));
+    record.getContent((content) => { void startAddRule({ request: matchUrl, responseText: content, hostname, isBase64, mime }); });
     return;
   }
-  void handleAddInterceptor(matchUrl, body, hostname, isBase64, mime);
+  void startAddRule({ request: matchUrl, responseText: body, hostname, isBase64, mime });
 }
 
-/**
- * 手动驱动 mock 连接：面板 → 页面 MAIN world。
- * 走 devtools.inspectedWindow.eval —— mock 句柄只存在于页面上下文，
- * 没必要为一次点击新建 postMessage / port 通道。
- */
+/** 重复检查 → 只有一个分组就直接加，多个分组弹选择器 */
+async function startAddRule(payload: PendingRule): Promise<void> {
+  const state = await getState(['ajaxDataList']);
+  const list: AjaxDataListObject[] = state.ajaxDataList ?? [];
+  const allRules = list.flatMap(g => g.interfaceList || []);
+  if (allRules.some(v => v.request === payload.request)) {
+    // 与原逻辑一致：重复时仍允许添加（弹确认框）
+    const ok = window.confirm(t('duplicateConfirm'));
+    if (!ok) return;
+  }
+  if (list.length <= 1) {
+    await commitAddRule(payload, 0);
+    return;
+  }
+  pendingRule.value = payload;
+  pickGroupOptions.value = list.map((g, i) => ({ label: g.summaryText || `#${i + 1}`, value: i }));
+  pickGroupTarget.value = 0;
+  pickGroupOpen.value = true;
+}
+
+async function confirmAddRule(): Promise<void> {
+  const payload = pendingRule.value;
+  pickGroupOpen.value = false;
+  pendingRule.value = null;
+  if (!payload) return;
+  await commitAddRule(payload, pickGroupTarget.value);
+}
+
+/** 真正写入规则：新建分组（如需要）→ 展开 → 落库 → 打开侧栏 → 通知主面板 */
+async function commitAddRule(payload: PendingRule, groupIndex: number): Promise<void> {
+  const state = await getState(['ajaxDataList']);
+  const list: AjaxDataListObject[] = state.ajaxDataList ?? [];
+  if (list.length === 0) {
+    list.push({
+      summaryText: t('newGroupName'),
+      collapseActiveKeys: [],
+      headerClass: 'ajax-tools-color-volcano',
+      interfaceList: [],
+    });
+  }
+  const gi = Math.min(Math.max(groupIndex, 0), list.length - 1);
+  // 加完规则要把侧栏亮出来，否则用户看不到刚复制进去的规则。
+  // 这里无条件打开：按「当前是否可见」判断会让复制按钮在收起状态下静默失效。
+  void applySidePanel(true, false);
+  const key = String(Date.now());
+  // 从网络面板添加的规则要能立刻看到：目标分组若折叠着，先展开
+  list[gi].collapsed = false;
+  list[gi].collapseActiveKeys.push(key);
+  // language 与 streamKind 同步写：两者都参与规则类型判定，只写一个会让存储里留下自相矛盾的数据
+  const language = payload.streamKind === 'ws' ? 'websocket' : payload.streamKind === 'sse' ? 'sse' : 'json';
+  const storedResponse = prettyJsonIfValid(payload.responseText);
+  list[gi].interfaceList.push({
+    ...defaultInterface(),
+    key,
+    request: payload.request,
+    responseText: storedResponse,
+    streamKind: payload.streamKind,
+    language,
+  });
+  // 注册即持久化：把响应体写入 IDB，刷新侧栏后仍可用
+  if (storedResponse && payload.hostname) {
+    try {
+      await persistBody({
+        key: `${payload.hostname}::${key}`,
+        hostname: payload.hostname,
+        ruleKey: key,
+        body: storedResponse,
+        isBase64: payload.isBase64,
+        mime: payload.mime,
+        url: payload.request,
+      });
+    } catch { /* IDB 不可用时静默降级，规则本身仍保存在 storage */ }
+  }
+  const message: UpdatePageMessage = {
+    type: 'ajaxTools_updatePage',
+    to: 'mainSettingSidePage',
+    ajaxDataList: list,
+  };
+  browser.runtime.sendMessage(message);
+  setSidePanelTip(t('ruleAdded'));
+}
+
+/* ---------------- Mock 连接的手动收发 ---------------- */
 const mockInput = reactive<Record<string, string>>({});
 const mockTip = reactive<Record<string, string>>({});
 
@@ -528,7 +652,7 @@ function driveMock(g: WsGroup, mode: 'send' | 'push'): void {
     return b.${mode}(${JSON.stringify(g.id)}, ${JSON.stringify(data)}) ? 'OK' : 'NOT_MOCK';
   })()`;
   evalInPage(code, (result, err) => {
-    if (err) { setMockTip(g.id, '执行失败：' + String((err as { value?: string }).value ?? err)); return; }
+    if (err) { setMockTip(g.id, t('mockExecFailed') + String((err as { value?: string }).value ?? err)); return; }
     if (result === 'OK') { setMockTip(g.id, mode === 'send' ? t('mockSent') : t('mockPushed')); return; }
     if (result === 'NO_BRIDGE') { setMockTip(g.id, t('mockNoBridge')); return; }
     setMockTip(g.id, t('mockNotMock'));
@@ -550,77 +674,14 @@ function addStreamInterceptor(url: string, kind: 'ws' | 'sse', connectionId?: st
     : sseEvents.value
       .filter(e => (connectionId ? e.connectionId === connectionId : e.url === url))
       .flatMap(e => [`event: ${e.eventName}`, `data: ${e.body}`, '']); // 标准 SSE 格式，空行分隔事件
-  void handleAddInterceptor(
-    matchUrl,
-    lines.join('\n'),
+  void startAddRule({
+    request: matchUrl,
+    responseText: lines.join('\n'),
     hostname,
-    false,
-    kind === 'ws' ? 'websocket' : 'text/event-stream',
-    kind,
-  );
-}
-
-async function handleAddInterceptor(
-  request: string,
-  responseText: string,
-  hostname: string,
-  isBase64 = false,
-  mime = '',
-  streamKind?: 'ws' | 'sse',
-) {
-  // 捕获到的 body 常是压缩成一行，直接入库会让侧栏内联框、弹窗编辑器都只有一行；
-  // 合法 JSON 统一美化后再写（SSE / WS 帧 / 纯文本原样）
-  const storedResponse = prettyJsonIfValid(responseText);
-  const state = await getState(['ajaxDataList']);
-  const list: AjaxDataListObject[] = state.ajaxDataList;
-  const allInterfaces = list.flatMap(g => g.interfaceList || []);
-  if (allInterfaces.some(v => v.request === request)) {
-    // 与原逻辑一致：重复时仍允许添加（弹确认框）
-    const ok = window.confirm(t('duplicateConfirm'));
-    if (!ok) return;
-  }
-  if (list.length === 0) {
-    list.push({
-      summaryText: 'Group Name（Editable）',
-      collapseActiveKeys: [],
-      headerClass: 'ajax-tools-color-volcano',
-      interfaceList: [],
-    });
-  }
-  const groupIndex = list.length > 1
-    ? Number(window.prompt(t('selectGroup'), '1')) - 1
-    : 0;
-  const gi = Math.min(Math.max(groupIndex, 0), list.length - 1);
-  // 加完规则要把侧栏亮出来，否则用户看不到刚复制进去的规则。
-  // 这里原本是 showSidePage(state.iframeVisible)，看起来「只在已展开时保持展开」，
-  // 但 content 侧过去每次注入都无条件写 iframeVisible: true，那个条件恒为真；
-  // 一旦按真实可见性判断，复制按钮就会静默失效。所以直接无条件打开。
-  void applySidePanel(true, false);
-  const key = String(Date.now());
-  list[gi].collapseActiveKeys.push(key);
-  // language 与 streamKind 同步写：两者都参与规则类型判定，只写一个会让存储里留下自相矛盾的数据
-  const language = streamKind === 'ws' ? 'websocket' : streamKind === 'sse' ? 'sse' : 'json';
-  list[gi].interfaceList.push({ ...defaultInterface(), key, request, responseText: storedResponse, streamKind, language });
-  // 注册即持久化：把响应体写入 IDB，刷新侧栏后仍可用
-  if (storedResponse && hostname) {
-    try {
-      await persistBody({
-        key: `${hostname}::${key}`,
-        hostname,
-        ruleKey: key,
-        body: storedResponse,
-        isBase64,
-        mime,
-        url: request,
-      });
-    } catch { /* IDB 不可用时静默降级，规则本身仍保存在 storage */ }
-  }
-  const message: UpdatePageMessage = {
-    type: 'ajaxTools_updatePage',
-    to: 'mainSettingSidePage',
-    ajaxDataList: list,
-  };
-  browser.runtime.sendMessage(message);
+    isBase64: false,
+    mime: kind === 'ws' ? 'websocket' : 'text/event-stream',
+    streamKind: kind,
+  });
 }
 
 /** 面板里的短提示，2.5s 后自动消失 */
@@ -674,21 +735,41 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
   <n-config-provider :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides" style="height:100%;">
   <div class="un-panel">
     <div class="ajax-tools-devtools-action-bar">
-      <n-button quaternary circle :type="recording ? 'error' : 'default'"
+      <button
+        type="button"
+        class="un-toolbar-btn"
+        :class="{ 'is-record': recording }"
         :title="recording ? t('stopTooltip') : t('recordTooltip')"
-        @click="toggleRecording">{{ recording ? '⏸' : '▶' }}</n-button>
-      <span class="un-recording-status" :class="{ active: recording }">
-        {{ recording ? t('recording') : t('paused') }}
-      </span>
-      <n-button quaternary circle :title="t('clear')" @click="clearRows(); clearCapture()">⏹</n-button>
-      <n-button quaternary circle :title="t('openSidePanel')" @click="openSidePanel">◧</n-button>
-      <n-button size="tiny" :disabled="batchKeys.length === 0" :title="t('batchAddTitle')" @click="openBatchPicker">
-        {{ t('batchAdd') }}{{ batchKeys.length ? ` (${batchKeys.length})` : '' }}
-      </n-button>
+        data-testid="record"
+        @click="toggleRecording"
+      >
+        <AppIcon :name="recording ? 'pause' : 'play'" :size="13" />
+        <span>{{ recording ? t('stopRecording') : t('startRecording') }}</span>
+      </button>
+      <button type="button" class="un-toolbar-btn is-icon" :title="t('clear')" :aria-label="t('clear')"
+        data-testid="clear" @click="clearRows(); clearCapture()">
+        <AppIcon name="trash" :size="14" />
+      </button>
+      <button type="button" class="un-toolbar-btn is-icon" :title="t('openSidePanel')" :aria-label="t('openSidePanel')"
+        data-testid="open-side-panel" @click="openSidePanel">
+        <AppIcon name="panel-right" :size="14" />
+      </button>
+      <button type="button" class="un-toolbar-btn" :disabled="batchKeys.length === 0" :title="t('batchAddTitle')"
+        data-testid="batch" @click="openBatchPicker">
+        <AppIcon name="layers" :size="13" />
+        <span>{{ t('batchAdd') }}{{ batchKeys.length ? ` (${batchKeys.length})` : '' }}</span>
+      </button>
       <span v-if="sidePanelTip" class="un-side-tip">{{ sidePanelTip }}</span>
-      <n-popover trigger="click" placement="bottom-start" style="width:320px;">
+      <div class="un-toolbar-spacer" />
+      <span v-if="recording && connected" class="un-capture-badge" :title="t('captureHint')">
+        {{ t('capturing') }}
+      </span>
+      <n-popover trigger="click" placement="bottom-end" :show-arrow="false" style="width: 320px;">
         <template #trigger>
-          <n-button quaternary circle :title="t('unetworkSettings')">⚙</n-button>
+          <button type="button" class="un-toolbar-btn is-icon" :title="t('unetworkSettings')"
+            :aria-label="t('unetworkSettings')" data-testid="settings">
+            <AppIcon name="settings" :size="14" />
+          </button>
         </template>
         <div class="un-settings">
           <div class="un-settings-label">{{ t('metaSourceLabel') }}</div>
@@ -704,13 +785,13 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
             style="width:120px;" @update:value="onMergeWindowChange" />
         </div>
       </n-popover>
-      <span v-if="recording && connected" class="un-capture-badge" :title="t('captureHint')">
-        {{ t('capturing') }}
-      </span>
     </div>
+
     <div class="un-filter-bar">
       <n-input v-model:value="filterKey" size="small" class="un-filter-key"
-        :placeholder="t('filterPlaceholder')" clearable />
+        :placeholder="t('filterPlaceholder')" clearable>
+        <template #prefix><AppIcon name="search" :size="14" /></template>
+      </n-input>
       <span class="un-filter-sep"></span>
       <n-select v-model:value="filterDomain" size="small" :options="domainOptions" clearable
         :placeholder="t('filterDomain')" style="width:150px;" />
@@ -718,53 +799,62 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
         :placeholder="t('filterType')" style="width:110px;" />
       <n-select v-model:value="filterStatus" size="small" :options="statusOptions" clearable
         :placeholder="t('filterStatus')" style="width:130px;" />
+      <button v-if="hasFilters" type="button" class="un-filter-clear" @click="clearFilters">
+        <AppIcon name="close" :size="12" />{{ t('clearFilters') }}
+      </button>
       <span class="un-cap-badge" :title="sourceTip">{{ sourceLabel }}</span>
       <span class="un-filter-count">{{ t('showing') }} {{ filteredRows().length }} {{ t('of') }} {{ uNetwork.length }}</span>
     </div>
+
     <n-tabs v-model:value="activeView" type="line" size="small" class="un-tabs">
-      <n-tab-pane name="http" :tab="t('httpTab')">
-    <div class="un-http-pane">
-    <div v-if="!uNetwork.length" class="un-empty-guide">
-      <div class="un-empty-icon">🛰️</div>
-      <div class="un-empty-title">{{ t('noRequests') }}</div>
-      <div class="un-empty-sub">{{ t('emptyOrDevtools') }}</div>
-      <div v-if="missingSources.length" class="un-empty-warn">{{ missingSources.join('；') }}</div>
-      <n-button v-if="!recording" size="small" type="primary" @click="toggleRecording">
-        ▶ {{ t('recordTooltip') }}
-      </n-button>
-    </div>
-    <template v-else>
-    <NetworkCharts :records="uNetwork" />
-    <div class="un-table-wrap">
-    <n-data-table
-      :columns="columns"
-      :data="filteredRows()"
-      :row-key="(row: Row) => row.key"
-      v-model:checked-row-keys="batchKeys"
-      :bordered="false"
-      size="small"
-      :scroll-x="620"
-      virtual-scroll
-      flex-height
-      style="height:100%"
-      :row-height="24"
-    >
-      <template #empty>
-        <div style="text-align:center;padding:16px;">
-          <p>{{ t('recordTooltip') }}... </p>
-          <p>{{ t('emptyOrDevtools') }}</p>
+      <n-tab-pane name="http" :tab="`${t('httpTab')}${uNetwork.length ? ` · ${uNetwork.length}` : ''}`">
+        <div class="un-http-pane">
+          <div v-if="!uNetwork.length" class="un-empty-guide">
+            <div class="un-empty-icon"><AppIcon name="activity" :size="22" /></div>
+            <div class="un-empty-title">{{ t('noRequests') }}</div>
+            <div class="un-empty-sub">{{ t('emptyNetworkDesc') }}</div>
+            <div v-if="missingSources.length" class="un-empty-warn">{{ missingSources.join('；') }}</div>
+            <n-button v-if="!recording" size="small" type="primary" @click="toggleRecording">
+              <template #icon><AppIcon name="play" :size="14" /></template>
+              {{ t('startRecording') }}
+            </n-button>
+          </div>
+          <template v-else>
+            <NetworkCharts :records="uNetwork" />
+            <div class="un-table-wrap">
+              <n-data-table
+                :columns="columns"
+                :data="filteredRows()"
+                :row-key="(row: Row) => row.key"
+                v-model:checked-row-keys="batchKeys"
+                :bordered="false"
+                size="small"
+                :scroll-x="760"
+                virtual-scroll
+                flex-height
+                style="height:100%"
+                :row-height="28"
+              >
+                <template #empty>
+                  <div class="un-table-empty">
+                    <div class="un-empty-title">{{ t('noMatchRequests') }}</div>
+                    <div class="un-empty-sub">{{ t('noMatchDesc') }}</div>
+                    <n-button v-if="hasFilters" size="small" @click="clearFilters">{{ t('clearFilters') }}</n-button>
+                  </div>
+                </template>
+              </n-data-table>
+            </div>
+          </template>
         </div>
-      </template>
-    </n-data-table>
-    </div>
-    </template>
-    </div>
       </n-tab-pane>
 
-      <n-tab-pane name="websocket" :tab="t('websocket')">
+      <n-tab-pane name="websocket" :tab="`${t('websocket')}${wsGroups.length ? ` · ${wsGroups.length}` : ''}`">
         <div class="un-stream-panel">
           <div class="un-stream-hint">{{ t('captureHint') }}</div>
-          <div v-if="!wsGroups.length" class="un-stream-empty">{{ t('noFrames') }}</div>
+          <div v-if="!wsGroups.length" class="un-stream-empty">
+            <AppIcon name="activity" :size="18" />
+            <div>{{ t('noFrames') }}</div>
+          </div>
           <template v-else>
             <div class="un-stream-meta">{{ t('connections') }}: {{ filteredWsGroups.length }} · {{ t('frames') }}: {{ wsFrames.length }}</div>
             <n-collapse v-model:expanded-names="expandedWs">
@@ -775,8 +865,10 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
                     <span class="un-group-url" :title="g.url">{{ g.url }}</span>
                     <span class="un-group-badge">↑{{ g.sent }} ↓{{ g.received }}</span>
                     <span v-if="g.mock" class="un-group-mock" :title="t('mockTagTip')">MOCK</span>
-                    <span class="ajax-tools-devtools-text-btn un-group-add" title="Add to intercept"
-                      @click.stop="addStreamInterceptor(g.url, 'ws', g.id)">⧉</span>
+                    <span class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
+                      @click.stop="addStreamInterceptor(g.url, 'ws', g.id)">
+                      <AppIcon name="plus" :size="14" />
+                    </span>
                   </div>
                 </template>
                 <div v-if="g.mock" class="un-mock-send" @click.stop>
@@ -800,10 +892,13 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
         </div>
       </n-tab-pane>
 
-      <n-tab-pane name="sse" :tab="t('sse')">
+      <n-tab-pane name="sse" :tab="`${t('sse')}${sseGroups.length ? ` · ${sseGroups.length}` : ''}`">
         <div class="un-stream-panel">
           <div class="un-stream-hint">{{ t('captureHint') }}</div>
-          <div v-if="!sseGroups.length" class="un-stream-empty">{{ t('noEvents') }}</div>
+          <div v-if="!sseGroups.length" class="un-stream-empty">
+            <AppIcon name="activity" :size="18" />
+            <div>{{ t('noEvents') }}</div>
+          </div>
           <template v-else>
             <div class="un-stream-meta">{{ t('connections') }}: {{ filteredSseGroups.length }} · {{ t('frames') }}: {{ sseEventCount }}</div>
             <n-collapse v-model:expanded-names="expandedSse">
@@ -813,9 +908,11 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
                     <span class="un-group-status sse"></span>
                     <span class="un-group-url" :title="g.url">{{ g.url }}</span>
                     <span v-if="g.duplicated" class="un-group-conn" :title="t('connectionTip')">#{{ g.ordinal }}</span>
-                    <span class="un-group-badge">{{ g.events.length }} events</span>
-                    <span class="ajax-tools-devtools-text-btn un-group-add" title="Add to intercept"
-                      @click.stop="addStreamInterceptor(g.url, 'sse', g.connectionId)">⧉</span>
+                    <span class="un-group-badge">{{ g.events.length }} {{ t('events') }}</span>
+                    <span class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
+                      @click.stop="addStreamInterceptor(g.url, 'sse', g.connectionId)">
+                      <AppIcon name="plus" :size="14" />
+                    </span>
                   </div>
                 </template>
                 <n-virtual-list v-if="g.events.length" :items="g.events" :item-size="72" style="height:360px;max-width:100%;">
@@ -832,6 +929,7 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
         </div>
       </n-tab-pane>
     </n-tabs>
+
     <RequestDrawer
       :record="currRecord"
       :show="drawerOpen"
@@ -839,15 +937,12 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
       @close="drawerOpen = false"
       @add-interceptor="onAddInterceptorClick"
     />
-    <n-modal v-model:show="batchOpen" preset="card" :title="t('batchAddTitle')" style="width:420px;">
+
+    <n-modal v-model:show="batchOpen" preset="card" :title="t('batchAddTitle')" style="width:440px;">
       <div class="un-batch-row">
         <span>{{ t('chooseGroup') }}</span>
-        <n-select
-          v-model:value="batchTarget"
-          size="small"
-          style="flex:1;"
-          :options="[{ label: t('groupNew'), value: -1 }, ...batchGroups]"
-        />
+        <n-select v-model:value="batchTarget" size="small" style="flex:1;"
+          :options="[{ label: t('groupNew'), value: -1 }, ...batchGroups]" />
       </div>
       <div v-if="batchTarget < 0" class="un-batch-row">
         <span>{{ t('groupName') }}</span>
@@ -858,6 +953,17 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
         <div class="ajax-tools-modal-footer">
           <n-button size="small" @click="batchOpen = false">{{ t('cancel') }}</n-button>
           <n-button size="small" type="primary" @click="confirmBatchAdd">{{ t('ok') }}</n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <n-modal v-model:show="pickGroupOpen" preset="card" :title="t('chooseGroup')" style="width:420px;">
+      <p class="at-modal-hint">{{ t('chooseGroupHint') }}</p>
+      <n-select v-model:value="pickGroupTarget" size="small" :options="pickGroupOptions" />
+      <template #footer>
+        <div class="ajax-tools-modal-footer">
+          <n-button size="small" @click="pickGroupOpen = false; pendingRule = null">{{ t('cancel') }}</n-button>
+          <n-button size="small" type="primary" @click="confirmAddRule">{{ t('addToIntercept') }}</n-button>
         </div>
       </template>
     </n-modal>

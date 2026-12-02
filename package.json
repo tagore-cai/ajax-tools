@@ -19,7 +19,9 @@
     "test:har": "node mock/verify-har.mjs",
     "test:filter": "node mock/verify-filter.mjs",
     "test:settings": "node mock/verify-settings.mjs",
-    "test:backup": "node mock/verify-backup.mjs"
+    "test:backup": "node mock/verify-backup.mjs",
+    "test:layout": "node mock/verify-layout.mjs",
+    "capture:ui": "node mock/capture-ui.mjs"
   },
   "dependencies": {
     "idb": "^8.0.4",

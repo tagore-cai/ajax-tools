@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { NetworkRecord } from './types';
 import { t } from '../../utils/i18n';
 import { prettyJsonIfValid } from '../../utils/jsonText';
 import type { HttpCapture } from './useCapture';
+import AppIcon from '../AppIcon.vue';
 
 const props = defineProps<{
   record: NetworkRecord | null;
@@ -68,60 +69,96 @@ watch(
   { immediate: true },
 );
 
-function formatText(value: string): string {
-  return prettyJsonIfValid(value);
+const formattedResponse = computed(() => prettyJsonIfValid(responseText.value));
+const hasResponse = computed(() => formattedResponse.value.trim().length > 0);
+
+function statusClass(status: string | number): string {
+  const n = Number(status);
+  return n >= 500 ? '5xx' : n >= 400 ? '4xx' : n >= 300 ? '3xx' : n >= 200 ? '2xx' : 'other';
 }
-const title = () => props.record?.request.url.match('[^/]+(?!.*/)')?.[0] ?? '';
+function methodOf(): string {
+  return (props.record?.request.method || '').toUpperCase();
+}
+function requestId(): string {
+  return props.record?.request.url ?? '';
+}
+function addToRules(): void {
+  if (props.record) emit('addInterceptor', props.record);
+}
 </script>
 
 <template>
-  <n-drawer :show="show" :width="'80%'" placement="right" :mask="false" @update:show="(v:boolean) => !v && emit('close')">
-    <n-drawer-content :title="title()" closable>
-      <n-tabs size="small" type="line">
-        <template #suffix>
-          <span class="ajax-tools-devtools-text-btn" title="Add requests to be intercepted"
-            @click="record && emit('addInterceptor', record)">⧉</span>
-        </template>
+  <n-drawer :show="show" :width="'82%'" placement="right" :mask="false"
+    @update:show="(v: boolean) => !v && emit('close')">
+    <n-drawer-content closable class="un-drawer-content">
+      <template #header>
+        <div class="un-drawer-head">
+          <span v-if="record" class="un-method" :class="`un-method-${methodOf().toLowerCase()}`">{{ methodOf() }}</span>
+          <span class="un-drawer-url" :title="requestId()">{{ requestId() }}</span>
+          <span v-if="record" class="un-status" :class="`un-status-${statusClass(record.response.status)}`">
+            {{ record.response.status }}
+          </span>
+          <button type="button" class="at-editor-btn is-primary un-drawer-add" @click="addToRules">
+            <AppIcon name="plus" :size="13" />
+            <span>{{ t('addToIntercept') }}</span>
+          </button>
+        </div>
+      </template>
+
+      <n-tabs size="small" type="line" class="un-drawer-tabs">
         <n-tab-pane name="Headers" :tab="t('headers')">
-          <div style="height:calc(100vh - 160px);overflow:auto;" v-if="record">
-            <h4><strong>General</strong></h4>
-            <div class="ajax-tools-devtools-text"><strong>Request URL:&nbsp;</strong>{{ record.request.url }}</div>
-            <div class="ajax-tools-devtools-text"><strong>Request Method:&nbsp;</strong>{{ record.request.method }}</div>
-            <div class="ajax-tools-devtools-text"><strong>Status Code:&nbsp;</strong>{{ record.response.status }}</div>
-            <div v-if="record.time" class="ajax-tools-devtools-text"><strong>Duration:&nbsp;</strong>{{ Math.round(record.time) }} ms</div>
-            <div v-if="record.serverIPAddress" class="ajax-tools-devtools-text"><strong>Remote Address:&nbsp;</strong>{{ record.serverIPAddress }}</div>
-            <n-divider style="margin:12px 0 4px;" />
-            <h4><strong>Response Headers</strong></h4>
-            <div v-if="record.response.httpVersion" class="ajax-tools-devtools-text"><strong>Http Version:&nbsp;</strong>{{ record.response.httpVersion }}</div>
-            <div v-for="v in record.response.headers" :key="v.name" class="ajax-tools-devtools-text">
-              <strong>{{ v.name }}:&nbsp;</strong>{{ v.value }}
+          <div v-if="record" class="un-drawer-body">
+            <div class="un-kv-section">
+              <h4>{{ t('general') }}</h4>
+              <div class="un-kv"><span>{{ t('requestUrl') }}</span><code>{{ record.request.url }}</code></div>
+              <div class="un-kv"><span>{{ t('requestMethod') }}</span><code>{{ record.request.method }}</code></div>
+              <div class="un-kv"><span>{{ t('statusCode') }}</span><code>{{ record.response.status }}</code></div>
+              <div v-if="record.time" class="un-kv"><span>{{ t('duration') }}</span><code>{{ Math.round(record.time) }} ms</code></div>
+              <div v-if="record.serverIPAddress" class="un-kv"><span>{{ t('remoteAddress') }}</span><code>{{ record.serverIPAddress }}</code></div>
             </div>
-            <n-divider style="margin:12px 0 4px;" />
-            <h4><strong>Request Headers</strong></h4>
-            <div v-if="record.request.httpVersion" class="ajax-tools-devtools-text"><strong>Http Version:&nbsp;</strong>{{ record.request.httpVersion }}</div>
-            <div v-for="v in record.request.headers" :key="v.name" class="ajax-tools-devtools-text">
-              <strong>{{ v.name }}:&nbsp;</strong>{{ v.value }}
+
+            <div class="un-kv-section">
+              <h4>{{ t('responseHeaders') }}</h4>
+              <div v-if="record.response.httpVersion" class="un-kv"><span>{{ t('httpVersion') }}</span><code>{{ record.response.httpVersion }}</code></div>
+              <div v-for="v in record.response.headers" :key="`res-${v.name}`" class="un-kv">
+                <span>{{ v.name }}</span><code>{{ v.value }}</code>
+              </div>
+              <div v-if="!record.response.headers?.length" class="un-kv-empty">—</div>
+            </div>
+
+            <div class="un-kv-section">
+              <h4>{{ t('requestHeaders') }}</h4>
+              <div v-if="record.request.httpVersion" class="un-kv"><span>{{ t('httpVersion') }}</span><code>{{ record.request.httpVersion }}</code></div>
+              <div v-for="v in record.request.headers" :key="`req-${v.name}`" class="un-kv">
+                <span>{{ v.name }}</span><code>{{ v.value }}</code>
+              </div>
+              <div v-if="!record.request.headers?.length" class="un-kv-empty">—</div>
             </div>
           </div>
         </n-tab-pane>
+
         <n-tab-pane name="Payload" :tab="t('payload')">
-          <div style="height:calc(100vh - 160px);overflow:auto;" v-if="record">
-            <h4><strong>Query String Parameters</strong></h4>
-            <div v-for="v in record.request.queryString" :key="v.name" class="ajax-tools-devtools-text">
-              <strong>{{ v.name }}:&nbsp;</strong>{{ v.value }}
+          <div v-if="record" class="un-drawer-body">
+            <div class="un-kv-section">
+              <h4>{{ t('queryString') }}</h4>
+              <div v-for="v in record.request.queryString" :key="`q-${v.name}`" class="un-kv">
+                <span>{{ v.name }}</span><code>{{ v.value }}</code>
+              </div>
+              <div v-if="!record.request.queryString?.length" class="un-kv-empty">—</div>
             </div>
-            <n-divider style="margin:12px 0 4px;" />
-            <h4><strong>Request Payload</strong></h4>
-            <div class="ajax-tools-devtools-text"><strong>mimeType:&nbsp;</strong>{{ record.request.postData?.mimeType }}</div>
-            <div style="display:flex;"><strong style="flex:none;">text:&nbsp;</strong><pre>{{ formatText(record.request.postData?.text || '') }}</pre></div>
+            <div class="un-kv-section">
+              <h4>{{ t('requestPayload') }}</h4>
+              <div class="un-kv"><span>{{ t('mimeType') }}</span><code>{{ record.request.postData?.mimeType || '—' }}</code></div>
+              <pre v-if="record.request.postData?.text" class="un-drawer-pre">{{ prettyJsonIfValid(record.request.postData.text) }}</pre>
+              <div v-else class="un-kv-empty">—</div>
+            </div>
           </div>
         </n-tab-pane>
+
         <n-tab-pane name="Response" :tab="t('response')">
-          <div style="height:calc(100vh - 160px);overflow:auto;">
+          <div class="un-drawer-body">
             <div v-if="responseLoading" class="ajax-tools-response-state">{{ t('loadingResponse') }}</div>
-            <template v-else-if="responseLoaded && formatText(responseText)">
-              <pre>{{ formatText(responseText) }}</pre>
-            </template>
+            <pre v-else-if="responseLoaded && hasResponse" class="un-drawer-pre">{{ formattedResponse }}</pre>
             <div v-else class="ajax-tools-response-state">
               <div>{{ t('emptyResponse') }}</div>
               <div class="ajax-tools-response-tip">{{ t('emptyResponseTip') }}</div>

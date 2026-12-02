@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import MonacoEditor from './MonacoEditor.vue';
+import AppIcon from './AppIcon.vue';
 import { HTTP_METHOD_MAP } from '../utils/constants';
 import { putEntry, getEntry } from '../utils/responseCache';
 import { HEADERS_EXAMPLES, REQUEST_PAYLOAD_EXAMPLES, RESPONSE_EXAMPLES, SSE_EXAMPLES, WS_EXAMPLES } from '../utils/examples';
-import { ruleKindOf, languageToStreamKind, ruleKindToLanguage } from '../utils/ruleKind';
+import { ruleKindOf, languageToStreamKind, ruleKindToLanguage, RULE_KIND_LABEL } from '../utils/ruleKind';
+import { t } from '../utils/i18n';
 
 export interface ModifyDataModalOnSave {
   groupIndex: number;
@@ -76,6 +78,12 @@ const isBinaryRule = computed(() => currentRuleKind.value === 'binary');
 /** 选了 binary 类型但没挑文件：保存后没有 binaryKey，规则实际按普通 HTTP 处理，必须提示 */
 const binaryMissing = computed(() => responseLanguage.value === 'binary' && !binaryKey.value);
 
+const tabs = computed(() => [
+  { name: 'Response', label: t('responseTab') },
+  { name: 'Request', label: t('requestTab') },
+  { name: 'RequestPayload', label: t('payloadTab') },
+]);
+
 /**
  * 单一 Monaco 实例（避免多实例在扩展页创建 worker 时死锁主线程）。
  * 三个 tab 的文本分别保存在 refs，切 tab 时保存当前内容并切换编辑器显示的文本/语言。
@@ -130,7 +138,7 @@ function openModal(p: OpenModalProps) {
   replacementUrl.value = p.replacementUrl;
   replacementStatusCode.value = p.replacementStatusCode;
   // 打开时不做任何自动格式化：规则里存的是什么就显示什么。
-  // 想美化就点编辑器工具栏的 ≡（Format Document），或者关掉弹窗在侧栏点「≡ 格式化」。
+  // 想美化就点编辑器工具栏的「格式化」，或者关掉弹窗在侧栏点「≡ 格式化」。
   headersText.value = p.headersText;
   requestPayloadText.value = p.requestPayloadText;
   // 显示的类型必须与引擎实际行为一致：旧数据/导入的 JSON 可能只有 streamKind，没有对应 language
@@ -140,7 +148,7 @@ function openModal(p: OpenModalProps) {
     : p.responseLanguage;
   responseText.value = p.responseText;
   binaryKey.value = p.binaryKey;
-  binaryFileName.value = p.binaryKey ? '(binary file)' : '';
+  binaryFileName.value = p.binaryKey ? t('localFile') : '';
   if (p.binaryKey) void loadBinaryFileName(p.binaryKey);
   streamKind.value = p.streamKind;
   sseKeepOpen.value = p.sseKeepOpen ?? false;
@@ -154,7 +162,7 @@ async function loadBinaryFileName(key: string): Promise<void> {
     const entry = await getEntry('blob', key);
     const blob = entry?.blob as Blob | undefined;
     if (blob && binaryKey.value === key) {
-      binaryFileName.value = (blob as File).name || '本地文件';
+      binaryFileName.value = (blob as File).name || t('localFile');
     }
   } catch { /* 读不到就保留占位文本 */ }
 }
@@ -237,58 +245,57 @@ defineExpose({ openModal });
 </script>
 
 <template>
-  <n-modal v-model:show="visible" preset="card" title="Edit" style="width:98%;max-width:1080px;" :bordered="false">
+  <n-modal v-model:show="visible" preset="card" :title="t('editRule')" style="width:96%;max-width:1040px;" :bordered="false">
     <div class="ajax-tools-modal-urlbar">
-      <span class="ajax-tools-modal-kicker">Matched URL</span>
+      <span class="ajax-tools-modal-kicker">{{ t('matchedUrl') }}</span>
       <code class="ajax-tools-modal-url" :title="request">{{ request }}</code>
+      <span class="at-kind-badge" :class="`kind-${currentRuleKind === 'binary' ? 'bin' : currentRuleKind}`">
+        {{ RULE_KIND_LABEL[currentRuleKind] }}
+      </span>
     </div>
     <n-tabs :value="activeTab" size="small" type="line" @update:value="onTabChange">
-      <n-tab-pane name="Response" tab="Response">
-        <div class="ajax-tools-field">
-          <span class="ajax-tools-field-label">Status Code</span>
-          <n-input v-model:value="replacementStatusCode" class="ajax-tools-status-input" maxlength="3"
-            placeholder="200" />
-          <span class="ajax-tools-field-hint">留空表示不修改状态码</span>
-        </div>
-        <div class="ajax-tools-file-row">
-          <label class="ajax-tools-file-btn" title="Use a local file as binary response">
-            <span class="ajax-tools-file-btn-icon">📁</span> 选择本地文件
-            <input type="file" style="display:none;" @change="onSelectBinaryFile" />
-          </label>
-          <span v-if="binaryFileName" class="ajax-tools-file-name">{{ binaryFileName }}</span>
-          <n-button v-if="binaryKey" size="tiny" quaternary @click="binaryKey = undefined; binaryFileName = ''; displayText = ''">清除</n-button>
-        </div>
-        <div v-if="binaryMissing" style="font-size:12px;color:#d4380d;margin-bottom:8px;">
-          响应类型选了 binary，但还没选择文件 —— 保存后该规则会按普通 HTTP 规则处理。
-        </div>
-        <div v-if="isSseRule" style="display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:12px;">
-          <span>SSE 连接：</span>
-          <n-switch v-model:value="sseKeepOpen" size="small" />
-          <span>{{ sseKeepOpen ? '发完后保持长连接' : '发完即结束（默认）' }}</span>
-        </div>
-        <div v-if="isWsRule" style="font-size:12px;color:#999;margin-bottom:8px;line-height:1.6;">
-          WebSocket 规则：每行一帧，<code>&lt; 帧内容</code> 为下行帧，<code>&gt; 帧内容</code> 为「客户端发送后回帧」；
-          连接在页面主动 close 前保持打开。
-        </div>
-        <div v-if="isBinaryRule" style="font-size:12px;color:#999;margin-bottom:8px;">
-          二进制规则：响应体取自本地文件，编辑器中不保存文本内容。
-        </div>
-      </n-tab-pane>
-      <n-tab-pane name="Request" tab="Request">
-        <n-card title="Replacement Request URL" size="small" style="margin-bottom:8px;">
-          <div style="display:flex;gap:4px;">
-            <n-select
-              v-model:value="replacementMethod"
-              size="small"
-              style="width:120px;"
-              :options="[{ label: '*(same)', value: '' }, ...HTTP_METHOD_MAP.map(m => ({ label: m, value: m }))]"
-            />
-            <n-input v-model:value="replacementUrl" placeholder="URL to replace with" />
+      <n-tab-pane v-for="tab in tabs" :key="tab.name" :name="tab.name" :tab="tab.label">
+        <template v-if="tab.name === 'Response'">
+          <div class="ajax-tools-field">
+            <span class="ajax-tools-field-label">{{ t('statusCode') }}</span>
+            <n-input v-model:value="replacementStatusCode" class="ajax-tools-status-input" maxlength="3"
+              placeholder="200" />
+            <span class="ajax-tools-field-hint">{{ t('statusCodeHint') }}</span>
           </div>
-        </n-card>
-      </n-tab-pane>
-      <n-tab-pane name="RequestPayload" tab="Request Payload">
-        <div style="font-size:12px;color:#999;">编辑请求载荷（支持字符串函数 / Mock.js）</div>
+          <div class="ajax-tools-file-row">
+            <label class="ajax-tools-file-btn" :title="t('chooseLocalFile')">
+              <AppIcon name="file" :size="13" />
+              <span>{{ t('chooseLocalFile') }}</span>
+              <input type="file" style="display:none;" @change="onSelectBinaryFile" />
+            </label>
+            <span v-if="binaryFileName" class="ajax-tools-file-name">{{ binaryFileName }}</span>
+            <n-button v-if="binaryKey" size="tiny" quaternary @click="binaryKey = undefined; binaryFileName = ''; displayText = ''">
+              {{ t('clear') }}
+            </n-button>
+          </div>
+          <p v-if="binaryMissing" class="at-modal-hint is-danger">{{ t('binaryMissingHint') }}</p>
+          <div v-if="isSseRule" class="at-modal-behavior">
+            <span>{{ t('sseBehavior') }}</span>
+            <n-switch v-model:value="sseKeepOpen" size="small" />
+            <span class="at-modal-hint" style="margin:0;">{{ sseKeepOpen ? t('sseKeepOpenHint') : t('sseCloseHint') }}</span>
+          </div>
+          <p v-if="isWsRule" class="at-modal-hint">{{ t('wsRuleHint') }}</p>
+          <p v-if="isBinaryRule" class="at-modal-hint">{{ t('binaryRuleHint') }}</p>
+        </template>
+        <template v-else-if="tab.name === 'Request'">
+          <div class="ajax-tools-field">
+            <span class="ajax-tools-field-label">{{ t('methodLabel') }}</span>
+            <n-select v-model:value="replacementMethod" size="small" style="width:132px;"
+              :options="[{ label: t('anyMethod'), value: '' }, ...HTTP_METHOD_MAP.map(m => ({ label: m, value: m }))]" />
+          </div>
+          <div class="ajax-tools-field">
+            <span class="ajax-tools-field-label">{{ t('replacementUrl') }}</span>
+            <n-input v-model:value="replacementUrl" :placeholder="t('replaceUrlPlaceholder')" />
+          </div>
+        </template>
+        <template v-else>
+          <p class="at-modal-hint">{{ t('payloadHint') }}</p>
+        </template>
       </n-tab-pane>
     </n-tabs>
     <!-- 单一 Monaco 实例常驻：切 tab 只改 text/language props，不销毁重建 -->
@@ -297,14 +304,15 @@ defineExpose({ openModal });
       :language="currentLanguage"
       :language-select-options="currentLanguageOptions"
       :text="displayText"
-      @update:language="onEditorLanguageChange"
       :examples="currentExamples"
-      editor-height="calc(100vh - 380px)"
+      editor-height="calc(100vh - 400px)"
+      @update:language="onEditorLanguageChange"
+      @save="handleOk"
     />
     <template #footer>
       <div class="ajax-tools-modal-footer">
-        <n-button size="small" @click="visible = false">Cancel</n-button>
-        <n-button size="small" type="primary" @click="handleOk">Save</n-button>
+        <n-button size="small" @click="visible = false">{{ t('cancel') }}</n-button>
+        <n-button size="small" type="primary" @click="handleOk">{{ t('save') }}</n-button>
       </div>
     </template>
   </n-modal>

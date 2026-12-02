@@ -139,7 +139,7 @@ try {
   };
   const modalLines = () => panel.evaluate(() => document.querySelectorAll('.monaco-editor .line-numbers').length);
   const saveModal = async () => {
-    await panel.locator('.ajax-tools-modal-footer button', { hasText: 'Save' }).click();
+    await panel.locator('.ajax-tools-modal-footer button', { hasText: /Save|保存/ }).click();
     await panel.waitForTimeout(700);
   };
 

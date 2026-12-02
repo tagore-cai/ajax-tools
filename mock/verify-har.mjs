@@ -123,7 +123,7 @@ try {
   await page.waitForTimeout(1200);
 
   // 打开「＋ 加分组」下拉 → 导入 HAR
-  await page.locator('.ajax-tools-action-primary .n-button').first().click();
+  await page.locator('[data-testid="main-menu"]').click();
   await page.waitForTimeout(400);
   await page.getByText('导入 HAR', { exact: true }).click();
   await page.waitForTimeout(600);
@@ -171,7 +171,7 @@ try {
       ],
     },
   }));
-  await page.locator('.ajax-tools-action-primary .n-button').first().click();
+  await page.locator('[data-testid="main-menu"]').click();
   await page.waitForTimeout(400);
   await page.getByText('导入 HAR', { exact: true }).click();
   await page.waitForTimeout(500);

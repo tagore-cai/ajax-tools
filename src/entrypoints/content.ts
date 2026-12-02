@@ -11,59 +11,111 @@ function isRuntimeAlive(): boolean {
 
 /** 注入到宿主页面的面板样式（迁移自原项目 content 脚本，必须运行时注入而非扩展 CSS） */
 const ACTION_BAR_CSS = `
+/* 宿主页面上的右侧拦截面板：动作条 + iframe。
+   配色由容器上的 data-at-skin 驱动，iframe 内部自己渲染主题；不再对容器做 filter: invert()。 */
 .ajax-interceptor-container {
+  --abar-bg: #ffffff;
+  --abar-border: #e6e9ef;
+  --abar-text: #1b2330;
+  --abar-muted: #8a92a3;
+  --abar-hover: #f4f6f9;
+  --abar-green: #0f9d58;
+  --abar-green-soft: #eafaf1;
+  --abar-green-border: #b7ebd0;
   display: flex;
   flex-direction: column;
   height: 100% !important;
-  width: 580px !important;
+  width: min(580px, 100vw) !important;
   min-width: 1px !important;
   position: fixed !important;
   inset: 0px 0px auto auto !important;
   z-index: 2147483647 !important;
   transform: translateX(0px) !important;
-  transition: all 0.4s ease 0s !important;
-  box-shadow: rgba(0, 0, 0, 0.12) 0px 0px 15px 2px !important;
-  background: #fff;
+  transition: transform .28s ease, width .3s ease, height .3s ease !important;
+  box-shadow: rgba(15, 23, 42, .16) 0 0 0 1px, rgba(15, 23, 42, .18) 0 8px 32px !important;
+  background: var(--abar-bg);
+  color: var(--abar-text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 12px;
+  line-height: 1.5;
   overflow: hidden;
 }
+.ajax-interceptor-container[data-at-skin='dark'] {
+  --abar-bg: #161a21;
+  --abar-border: #272e39;
+  --abar-text: #e9ecf2;
+  --abar-muted: #8b94a4;
+  --abar-hover: #1c2531;
+  --abar-green: #4ade80;
+  --abar-green-soft: #10261a;
+  --abar-green-border: #1f5138;
+  box-shadow: rgba(0, 0, 0, .55) 0 0 0 1px, rgba(0, 0, 0, .6) 0 12px 40px !important;
+}
 .ajax-interceptor-action-bar {
-  height: 40px;
-  min-height: 40px;
-  padding: 0 12px 0 8px;
+  box-sizing: border-box;
+  flex: none;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 8px 0 10px;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  background: var(--abar-bg);
+  border-bottom: 1px solid var(--abar-border);
+  color: var(--abar-text);
 }
-.ajax-interceptor-iframe {
-  border: none;
-  height: calc(100% - 40px);
-  width: 100%;
-  border-top: 1px solid #d1d3d8;
+.abar-left, .abar-right { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.abar-left { flex: 1 1 auto; overflow: hidden; }
+.abar-right { flex: none; }
+.abar-brand { display: inline-flex; align-items: center; gap: 7px; margin-right: 6px; min-width: 0; }
+.abar-logo {
+  display: inline-flex; align-items: center; justify-content: center;
+  flex: none; width: 22px; height: 22px; border-radius: 6px;
+  background: linear-gradient(135deg, #3d91f2, #1a6fd0); color: #fff;
 }
-.ajax-interceptor-icon { cursor: pointer; position: relative; }
+.abar-title {
+  overflow: hidden; color: var(--abar-text); font-size: 12px; font-weight: 650;
+  white-space: nowrap; text-overflow: ellipsis;
+}
+.abar-toggle {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 22px; padding: 0 8px; border: 1px solid var(--abar-green-border); border-radius: 999px;
+  background: var(--abar-green-soft); color: var(--abar-green);
+  font-size: 10px; font-weight: 700; letter-spacing: .04em; white-space: nowrap; cursor: pointer;
+  transition: background-color .15s, border-color .15s, color .15s;
+}
+.abar-toggle:hover { border-color: var(--abar-green); }
+.abar-toggle.off { border-color: var(--abar-border); background: var(--abar-hover); color: var(--abar-muted); }
+.abar-toggle-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.abar-icon {
+  position: relative;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--abar-muted); cursor: pointer;
+  transition: background-color .15s, color .15s;
+}
+.abar-icon:hover { background: var(--abar-hover); color: var(--abar-text); }
+.abar-close:hover { background: rgba(208, 48, 80, .12); color: #d03050; }
 .ajax-interceptor-new::after {
   content: '';
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #ff0000;
-  position: absolute;
-  right: -2px;
-  top: -2px;
+  position: absolute; top: 3px; right: 3px;
+  width: 5px; height: 5px; border-radius: 50%; background: #f5222d;
+  box-shadow: 0 0 0 1px var(--abar-bg);
 }
-.ajax-interceptor-mr-8 { margin-right: 8px; }
-.ajax-interceptor-toggle {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 10px;
-  font-size: 11px;
-  line-height: 16px;
-  cursor: pointer;
-  user-select: none;
-  color: #fff;
-  background: #18a058;
+.ajax-interceptor-iframe {
+  display: block;
+  flex: 1 1 auto;
+  border: 0;
+  width: 100%;
+  height: calc(100% - 38px);
+  min-height: 0;
+  background: var(--abar-bg);
 }
-.ajax-interceptor-toggle.off { background: #9aa0a6; }
+.at-icon { display: inline-block; vertical-align: -.15em; }
+.ajax-interceptor-action-bar.is-mini .ajax-interceptor-hide-mini { display: none !important; }
+.ajax-interceptor-action-bar.is-mini .abar-secondary { display: none !important; }
+.ajax-interceptor-action-bar.is-mini .abar-brand { margin-right: 0; }
 `;
 
 /** 读取"仅顶层注入"开关 */
@@ -83,14 +135,6 @@ async function injectScript(
   script.src = assetUrl(path);
   (root.head ?? root.documentElement).appendChild(script);
   return script;
-}
-
-async function injectCss(path: string, root: Document = document, win: Window = window): Promise<void> {
-  if (win.self !== win.top && (await isTopLevelOnly())) return;
-  const link = root.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = assetUrl(path);
-  (root.head ?? root.documentElement).appendChild(link);
 }
 
 function injectStyle(css: string, root: Document = document, win: Window = window): void {
@@ -140,18 +184,24 @@ function syncIframeVisible(visible: boolean): void {
 }
 
 function onZoom(container: HTMLElement, small: boolean): void {
+  // 先改宽度再改高度：收缩/展开时动作条会重排，两个方向都留出过渡时间
   if (small) {
-    container.style.setProperty('height', '40px', 'important');
-    setTimeout(() => container.style.setProperty('width', '180px', 'important'), 400);
+    container.style.setProperty('height', '38px', 'important');
+    setTimeout(() => container.style.setProperty('width', '180px', 'important'), 300);
   } else {
-    container.style.setProperty('width', '580px', 'important');
-    setTimeout(() => container.style.setProperty('height', '100%', 'important'), 400);
+    container.style.setProperty('width', 'min(580px, 100vw)', 'important');
+    setTimeout(() => container.style.setProperty('height', '100%', 'important'), 300);
   }
 }
 
+/**
+ * 主题只写 data-at-skin，由 CSS 变量切换动作条配色。
+ * iframe 里的主面板自己监听 storage 换主题 —— 不能在这里对容器做 filter: invert()，
+ * 否则等于把已经反过一次色的面板再翻回去（深色变成"反相浅色"）。
+ */
 function onTheme(container: HTMLElement, mode: 'light' | 'dark'): void {
-  container.style.setProperty('filter', mode === 'dark' ? 'invert(1)' : 'none');
-  browser.storage.local.set({ [StorageKey.ajaxToolsSkin]: mode });
+  // 落库由 ActionBar 负责；这里只把皮肤挂到宿主容器上，避免一次切换写两次 storage
+  container.dataset.atSkin = mode;
 }
 
 /** 画中画：把 iframe 搬移到 Document PiP 窗口，关闭时再搬回容器 */
@@ -163,7 +213,6 @@ async function openPictureInPicture(container: HTMLElement, iframe: HTMLIFrameEl
     alert('Your browser does not currently support documentPictureInPicture. Enable it at chrome://flags/#document-picture-in-picture-api and use HTTPS/localhost.');
     return;
   }
-  browser.storage.local.set({ [StorageKey.ajaxToolsPipBtnNewHideFlag]: true });
   const pipWindow = await pip.requestWindow({ width: 580, height: 680 });
   const allCSS = [...document.styleSheets]
     .map((sheet) => {
@@ -191,10 +240,13 @@ async function openPictureInPicture(container: HTMLElement, iframe: HTMLIFrameEl
   pipWindow.document.body.append(iframe);
   setContainerTransform(container, false);
   iframe.style.setProperty('height', '100%');
+  // iframe 里的主面板据此切回"独立形态"：显示品牌 / 总开关 / 主题（PiP 窗口里没有宿主动作条）
+  iframe.contentWindow?.postMessage({ type: 'ajaxTools_pip', on: true }, '*');
   pipWindow.addEventListener('pagehide', () => {
     setContainerTransform(container, true);
-    iframe.style.setProperty('height', 'calc(100% - 40px)');
+    iframe.style.setProperty('height', 'calc(100% - 38px)');
     container.appendChild(iframe);
+    iframe.contentWindow?.postMessage({ type: 'ajaxTools_pip', on: false }, '*');
   });
 }
 
@@ -210,7 +262,6 @@ function mountActionBar(header: HTMLElement, container: HTMLElement, iframe: HTM
     onDiscussions: () => window.open('https://github.com/PengChen96/ajax-tools/discussions'),
     onCodenet: () => {
       window.open(assetUrl('dnr.html'));
-      browser.storage.local.set({ [StorageKey.ajaxToolsCodeNetBtnNewHideFlag]: true });
     },
     onNewtab: () => window.open(assetUrl('main.html')),
   }).mount(header);
@@ -227,7 +278,6 @@ export default defineContentScript({
 
     async function injectContent(): Promise<void> {
       injectStyle(ACTION_BAR_CSS);
-      await injectCss('icons/iconfont/iconfont.css');
       await injectScript('mock.js');
       const pageScript = await injectScript('pageScript.js');
       onPageScriptLoaded(pageScript, window);

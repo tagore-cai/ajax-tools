@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue';
 import type { AjaxDataListObject } from '../types';
 import { t, initLocale } from '../utils/i18n';
 import { parseHar, harEntriesToGroups, harEntriesToRules, type HarEntryPreview, type HarSkipReason } from '../utils/har';
+import AppIcon from './AppIcon.vue';
 
 /**
  * HAR 导入：选文件 → 解析预览 → 勾选 → 生成规则分组交给主面板合并。
@@ -111,7 +112,7 @@ defineExpose({ open });
   <n-modal v-model:show="visible" preset="card" :title="t('harTitle')" style="width:820px;max-width:96vw;">
     <label class="at-har-drop">
       <input type="file" accept=".har,application/json" @change="onFileChange" />
-      <span class="at-har-drop-icon">⬆</span>
+      <span class="at-har-drop-icon"><AppIcon name="inbox" :size="20" /></span>
       <span>{{ t('harUploadHint') }}</span>
       <span class="at-har-drop-desc">{{ t('harUploadDesc') }}</span>
     </label>
@@ -139,11 +140,11 @@ defineExpose({ open });
             <th style="width:34px;">
               <input type="checkbox" :checked="allSelected" @change="selectAll(!allSelected)" />
             </th>
-            <th style="width:66px;">Method</th>
-            <th>Path</th>
-            <th style="width:64px;">Status</th>
-            <th style="width:150px;">Type</th>
-            <th style="width:82px;">Size</th>
+            <th style="width:76px;">{{ t('harColMethod') }}</th>
+            <th>{{ t('harColPath') }}</th>
+            <th style="width:76px;">{{ t('harColStatus') }}</th>
+            <th style="width:160px;">{{ t('harColType') }}</th>
+            <th style="width:84px;">{{ t('harColSize') }}</th>
           </tr>
         </thead>
         <tbody>

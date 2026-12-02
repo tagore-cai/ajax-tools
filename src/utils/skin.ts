@@ -24,7 +24,19 @@ function apply(next: Skin): void {
   document.documentElement.dataset.atSkin = next;
 }
 
+/** 切换皮肤：先更新界面再落库，避免 storage 往返造成闪烁 */
+export async function setSkin(next: Skin): Promise<void> {
+  apply(next);
+  try {
+    await browser.storage.local.set({ [STORAGE_KEY]: next });
+  } catch {
+    // storage 不可用时至少本次会话已生效
+  }
+}
+
 /** 在页面挂载时调用一次；重复调用只多挂一个监听，行为仍然幂等 */
+let listening = false;
+
 export async function initSkin(): Promise<void> {
   try {
     const raw = (await browser.storage.local.get(STORAGE_KEY)) as Record<string, unknown>;
@@ -32,8 +44,12 @@ export async function initSkin(): Promise<void> {
   } catch {
     apply('light');
   }
-  browser.storage.onChanged.addListener((changes, namespace) => {
-    if (namespace !== 'local' || !changes[STORAGE_KEY]) return;
-    apply((changes[STORAGE_KEY].newValue as Skin) ?? 'light');
-  });
+  // refreshFromStorage / 多个入口都会调用 initSkin：监听只挂一次，避免重复回调
+  if (!listening) {
+    listening = true;
+    browser.storage.onChanged.addListener((changes, namespace) => {
+      if (namespace !== 'local' || !changes[STORAGE_KEY]) return;
+      apply((changes[STORAGE_KEY].newValue as Skin) ?? 'light');
+    });
+  }
 }

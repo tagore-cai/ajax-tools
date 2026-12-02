@@ -65,7 +65,7 @@ try {
   const openMenu = async (pattern) => {
     const opt = page.locator('.n-dropdown-option-body__label').filter({ hasText: pattern }).first();
     for (let i = 0; i < 4; i++) {
-      await page.locator('.ajax-tools-action-primary .n-button').first().click();
+      await page.locator('[data-testid="main-menu"]').click();
       try {
         await opt.waitFor({ state: 'visible', timeout: 1500 });
         await opt.click();

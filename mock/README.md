@@ -112,6 +112,30 @@ EventSource 记录 `openCount / errorCount / readyStates`，WebSocket 记录
 - 「同一 URL 连两次 SSE」必须分成两个分组（#1 / #2），不能被合并；
 - HTTP 表格的两个来源：`fetch-json` / `xhr-json` 故意**不喂 devtools 记录**，必须仍能出行（证明面板不在 DevTools 时可用）；`fetch-ndjson` 两源都有，必须合并成 1 行。
 
+## 视觉截图台
+
+```bash
+pnpm build
+pnpm capture:ui                 # 全部界面
+pnpm capture:ui --only main     # main | unetwork | dnr | side | modal
+HEADLESS=0 pnpm capture:ui      # 有头浏览器
+```
+
+用真实扩展 + 真实 Chromium 打开各界面，产出到 `.shots/`（已 gitignore）：
+
+| 文件 | 内容 |
+| --- | --- |
+| `main-light-580/1280/420.png` | 主面板三档宽度（浅色） |
+| `main-dark-580/1280.png` | 主面板深色 |
+| `main-settings.png` / `main-scope.png` / `main-search.png` | 设置弹层 / 页面范围弹层 / 搜索命中态 |
+| `main-modal.png` | 编辑规则弹窗（Monaco） |
+| `side-light.png` / `side-dark.png` | 真实网页右侧拦截面板（浅色 / 深色） |
+| `unetwork-empty(-dark).png` | U-Network 空态 |
+| `unetwork-data.png` / `unetwork-drawer.png` | U-Network 有数据 / 请求抽屉（stub devtools 记录） |
+| `dnr.png` | DNR 编辑页 |
+
+`side` 需要 mock 服务在跑（`pnpm mock`）；其余界面直接开扩展页。
+
 ## 自动化脚本参数
 
 ```bash

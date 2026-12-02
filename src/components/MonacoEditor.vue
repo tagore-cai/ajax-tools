@@ -15,6 +15,8 @@ import 'monaco-editor/editor/contrib/comment/browser/comment.js';
 import 'monaco-editor/editor/contrib/find/browser/findController.js';
 import type { ExampleItem } from '../types';
 import { isDark } from '../utils/skin';
+import { initLocale, t } from '../utils/i18n';
+import AppIcon from './AppIcon.vue';
 
 (self as unknown as { MonacoEnvironment: monaco.Environment }).MonacoEnvironment = {
   getWorker(_id: string, label: string) {
@@ -92,6 +94,7 @@ function onWindowResize() {
 const effectiveTheme = computed(() => (props.theme === 'vs' && isDark.value ? 'vs-dark' : props.theme));
 
 onMounted(() => {
+  void initLocale();
   if (!containerRef.value) return;
   monaco.editor.setTheme(effectiveTheme.value);
   const inst = monaco.editor.create(containerRef.value, {
@@ -101,6 +104,8 @@ onMounted(() => {
     scrollBeyondLastLine: false,
     tabSize: 2,
     automaticLayout: false,
+    // 弹窗里的编辑器只有 500px 高，minimap 只会增加噪音与渲染开销
+    minimap: { enabled: false },
   });
   inst.addAction({
     id: 'save',
@@ -173,7 +178,7 @@ defineExpose({ getValue, getLanguageId, formatDocument, layout: layoutEditor });
 <template>
   <div class="ajax-tools-monaco-editor-container">
     <header class="ajax-tools-monaco-editor-header">
-      <div style="display:flex;align-items:center;gap:8px;">
+      <div class="at-editor-left">
         <slot name="left" />
         <n-select
           v-if="languageSelectOptions.length > 0"
@@ -184,18 +189,29 @@ defineExpose({ getValue, getLanguageId, formatDocument, layout: layoutEditor });
           @update:value="changeLanguage"
         />
       </div>
-      <div style="display:flex;align-items:center;gap:12px;">
+      <div class="at-editor-right">
         <slot name="right" />
         <n-dropdown
           v-if="examples.length > 1"
           trigger="click"
-          :options="examples.map((eg, i) => ({ label: eg.egTitle || `Example ${i + 1}`, key: String(i) }))"
+          placement="bottom-end"
+          :options="examples.map((eg, i) => ({ label: eg.egTitle || `${t('examples')} ${i + 1}`, key: String(i) }))"
           @select="(key: string) => addExample(examples[Number(key)])"
         >
-          <a href="javascript:;" style="color:inherit;display:flex;align-items:center;gap:2px;">Example ▾</a>
+          <button type="button" class="at-editor-btn" :title="t('examples')">
+            <AppIcon name="book" :size="13" />
+            <span class="at-editor-btn-label">{{ t('examples') }}</span>
+            <AppIcon name="chevron-down" :size="11" />
+          </button>
         </n-dropdown>
-        <a v-else href="javascript:;" title="Example Case" style="color:inherit;" @click="addExample(examples[0])">Example</a>
-        <span title="Format Document" style="cursor:pointer;" @click="formatDocument">≡</span>
+        <button v-else type="button" class="at-editor-btn" :title="t('examples')" @click="addExample(examples[0])">
+          <AppIcon name="book" :size="13" />
+          <span class="at-editor-btn-label">{{ t('examples') }}</span>
+        </button>
+        <button type="button" class="at-editor-btn" :title="t('formatDoc')" @click="formatDocument">
+          <AppIcon name="format" :size="13" />
+          <span class="at-editor-btn-label">{{ t('formatDoc') }}</span>
+        </button>
         <slot name="right-most" />
       </div>
     </header>

@@ -19,7 +19,8 @@ export async function popupWindow(url: string): Promise<void> {
   pipDoc.body.style.setProperty('overflow', 'hidden');
 
   const iframe = pipDoc.createElement('iframe');
-  iframe.src = url;
+  // 直接打开的 PiP 也是 iframe，用查询参数告诉 main.html "这是独立形态"
+  iframe.src = /main\.html/.test(url) ? `${url}${url.includes('?') ? '&' : '?'}pip=1` : url;
   iframe.style.setProperty('display', 'block');
   iframe.style.setProperty('width', '100%');
   iframe.style.setProperty('height', '100%');

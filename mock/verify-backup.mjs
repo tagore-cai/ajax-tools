@@ -98,7 +98,7 @@ try {
   const openMenuTo = async (pattern) => {
     const opt = page.locator('.n-dropdown-option-body__label').filter({ hasText: pattern }).first();
     for (let i = 0; i < 4; i++) {
-      await page.locator('.ajax-tools-action-primary .n-button').first().click();
+      await page.locator('[data-testid="main-menu"]').click();
       try {
         await opt.waitFor({ state: 'visible', timeout: 1500 });
         await opt.click();
@@ -157,7 +157,8 @@ try {
   check('包里有 manifest.json', asText.includes('manifest.json'), '');
   check('包里有 rules.json / settings.json', asText.includes('rules.json') && asText.includes('settings.json'), '');
   check('包里有二进制条目', asText.includes('binaries/'), '');
-  check('导出提示包含内容摘要', dialogs.some((m) => /备份已导出|Backup exported/.test(m)), dialogs.at(-1) ?? '');
+  const exportToast = await page.locator('.at-toast').first().innerText().catch(() => '');
+  check('导出提示包含内容摘要', /备份已导出|Backup exported/.test(exportToast), exportToast);
 
   // ---- 清空后再导入 ----
   await worker.evaluate(async (s) => chrome.storage.local.set({ ajaxDataList: [], ...s }), SETTINGS_B);
@@ -171,11 +172,11 @@ try {
     db.close();
   }, DB_NAME);
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('.ajax-tools-action-primary', { timeout: 10000 });
+  await page.waitForSelector('.at-topbar', { timeout: 10000 });
   await page.waitForTimeout(1500);
 
   // 规则清空后处于空状态，直接用空状态里的「导入」按钮（比走下拉菜单稳定）
-  await page.locator('.ajax-tools-empty-hint .n-button', { hasText: /导入|Import/ }).first().click();
+  await page.locator('.at-empty .n-button', { hasText: /导入|Import/ }).first().click();
   await page.waitForTimeout(600);
   await page.locator('.at-har-drop input[type=file]').setInputFiles(zipPath);
   await page.waitForTimeout(300);
@@ -211,7 +212,8 @@ try {
     return rec ? { size: rec.blob?.size ?? 0, type: rec.type } : null;
   }, [DB_NAME, BIN_KEY]);
   check('二进制回到 IDB（5 字节）', blobBack?.size === 5 && blobBack?.type === 'blob', JSON.stringify(blobBack));
-  check('恢复提示出现', dialogs.some((m) => /备份已恢复|Backup restored/.test(m)), dialogs.at(-1) ?? '');
+  const restoreToast = await page.locator('.at-toast').first().innerText().catch(() => '');
+  check('恢复提示出现', /备份已恢复|Backup restored/.test(restoreToast), restoreToast);
 
   await page.close();
   // ---- 导入的规则是否真的能拦截（不是"只进了 storage"）----

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, computed, watch, reactive } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed, watch, reactive, h } from 'vue';
 import type { AjaxDataListObject, DefaultInterfaceObject, UpdatePageMessage } from '../../types';
 import { defaultAjaxDataList, defaultInterface, COLOR_MAP, HTTP_METHOD_MAP } from '../../utils/constants';
 import { getState, setState, StorageKey, normalizeAjaxDataList } from '../../utils/storage';
 import { prettyJsonIfValid } from '../../utils/jsonText';
-import { popupWindow } from '../../utils/pictureInPicture';
 import { assetUrl } from '../../utils/runtime';
+import { popupWindow } from '../../utils/pictureInPicture';
 import ModifyDataModal, { type ModifyDataModalOnSave } from '../ModifyDataModal.vue';
 import CodeEditor from '../CodeEditor.vue';
 import ImportJsonModal from '../ImportJsonModal.vue';
@@ -15,8 +15,13 @@ import { removeByRuleKey, removeEntry, getEntry } from '../../utils/responseCach
 import { ruleKindOf, RULE_KIND_LABEL, type RuleKind } from '../../utils/ruleKind';
 import { isValidRegex } from '../../utils/match';
 import ExportBackupModal from '../ExportBackupModal.vue';
+import AppIcon from '../AppIcon.vue';
+import ToastHost from '../ToastHost.vue';
+import { showToast } from '../../utils/toast';
 import { themeOverrides } from '../../utils/theme';
-import { initSkin, skin, isDark } from '../../utils/skin';
+import { initSkin, setSkin, isDark } from '../../utils/skin';
+import { collectSettings, buildSettingsFile } from '../../utils/settingsFile';
+import { exportJSON } from '../../utils/exportJson';
 import { darkTheme } from 'naive-ui';
 
 const ajaxDataList = ref<AjaxDataListObject[]>(defaultAjaxDataList());
@@ -28,8 +33,16 @@ const importModalRef = ref<InstanceType<typeof ImportJsonModal> | null>(null);
 const harModalRef = ref<InstanceType<typeof ImportHarModal> | null>(null);
 const backupModalRef = ref<InstanceType<typeof ExportBackupModal> | null>(null);
 const searchText = ref('');
+const searchRef = ref<HTMLInputElement | null>(null);
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
-const inIframe = computed(() => top?.location !== self.location);
+/** 是否在 iframe 里（宿主侧栏 / PiP），用于隐藏"打开画中画"入口 */
+const inIframe = computed(() => window.self !== window.top);
+/** PiP：直接打开带 ?pip=1；宿主侧栏搬进 PiP 时由 content script postMessage 通知 */
+const pipMode = ref(new URLSearchParams(location.search).has('pip'));
+/** 嵌在网页右侧栏：品牌、总开关、主题都交给宿主动作条，避免两层工具栏重复 */
+const embedded = computed(() => inIframe.value && !pipMode.value);
+const version = '0.0.11';
 
 /** 搜索过滤（仅作用于展示，不改变数据索引，避免 index 错位误操作） */
 function matchesSearch(item: DefaultInterfaceObject): boolean {
@@ -37,6 +50,32 @@ function matchesSearch(item: DefaultInterfaceObject): boolean {
   if (!keyword) return true;
   return [item.request, item.requestDes, item.matchMethod, item.responseText]
     .some((v) => String(v ?? '').toLowerCase().includes(keyword));
+}
+
+const totalRuleCount = computed(() => ajaxDataList.value
+  .reduce((sum, group) => sum + (group.interfaceList?.length ?? 0), 0));
+const matchedRuleCount = computed(() => ajaxDataList.value
+  .reduce((sum, group) => sum + (group.interfaceList ?? []).filter(matchesSearch).length, 0));
+const hasSearch = computed(() => searchText.value.trim().length > 0);
+
+function groupHasMatches(group: AjaxDataListObject): boolean {
+  return !hasSearch.value || (group.interfaceList ?? []).some(matchesSearch);
+}
+function enabledCountOf(group: AjaxDataListObject): number {
+  return (group.interfaceList ?? []).filter((rule) => rule.open).length;
+}
+/** 搜索时组头显示的是「命中数 / 总数」，而不是总数 */
+function matchedCountOf(group: AjaxDataListObject): number {
+  return (group.interfaceList ?? []).filter(matchesSearch).length;
+}
+/** 搜索时强制展开命中的规则，避免"搜到了但藏在折叠项里" */
+function expandedOf(group: AjaxDataListObject): string[] {
+  if (!hasSearch.value) return group.collapseActiveKeys;
+  return (group.interfaceList ?? []).filter(matchesSearch).map((rule) => rule.key);
+}
+function onCollapseChangeGuarded(index: number, names: string[]): void {
+  if (hasSearch.value) return;
+  onCollapseChange(index, names);
 }
 
 /** 本地写入计数：本页自己写 storage 时不再用 onChanged 覆盖列表，避免输入框失焦 / 下标失效 */
@@ -86,17 +125,75 @@ onMounted(async () => {
       ajaxDataList.value.splice(0, ajaxDataList.value.length, ...incoming);
     }
   });
+
+  document.addEventListener('keydown', onGlobalKeydown);
+  window.addEventListener('message', onWindowMessage);
 });
+
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onGlobalKeydown);
+  window.removeEventListener('message', onWindowMessage);
+});
+
+/** content script 把 iframe 搬进 / 搬出 Document PiP 时通知本页切换"独立/嵌入"形态 */
+function onWindowMessage(event: MessageEvent): void {
+  const data = event.data as { type?: string; on?: boolean } | null;
+  if (data?.type !== 'ajaxTools_pip') return;
+  pipMode.value = !!data.on;
+}
+
+/** ⌘/Ctrl+K 聚焦搜索；不带修饰键的 "/" 也可以；Esc 清空 */
+function isTypingTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  return Boolean(el.closest('input, textarea, select, [contenteditable="true"]'));
+}
+function onGlobalKeydown(event: KeyboardEvent): void {
+  // 弹窗 / 抽屉打开时不抢快捷键：搜索框在遮罩后面，聚焦过去反而会让人以为失焦
+  if (document.querySelector('.n-modal-container, .n-drawer-container')) return;
+  const key = event.key.toLowerCase();
+  if ((event.metaKey || event.ctrlKey) && key === 'k') {
+    event.preventDefault();
+    searchRef.value?.focus();
+    searchRef.value?.select();
+    return;
+  }
+  if (key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !isTypingTarget(event.target)) {
+    event.preventDefault();
+    searchRef.value?.focus();
+    return;
+  }
+  if (event.key === 'Escape' && document.activeElement === searchRef.value && searchText.value) {
+    searchText.value = '';
+  }
+}
+
+function toggleMaster(): void {
+  ajaxToolsSwitchOn.value = !ajaxToolsSwitchOn.value;
+  void setState({ ajaxToolsSwitchOn: ajaxToolsSwitchOn.value });
+}
+function onTopLevelOnlyChange(value: boolean): void {
+  ajaxToolsTopLevelOnly.value = value;
+  void setState({ ajaxToolsTopLevelOnly: value });
+}
+function onNon200Change(value: boolean): void {
+  ajaxToolsSwitchOnNot200.value = value;
+  void setState({ ajaxToolsSwitchOnNot200: value });
+}
+function toggleSkin(): void {
+  void setSkin(isDark.value ? 'light' : 'dark');
+}
 
 function onGroupAdd() {
   const list = ajaxDataList.value;
   ajaxDataList.value = [...list, {
-    summaryText: 'Group Name (Editable)',
+    summaryText: t('newGroupName'),
     collapseActiveKeys: [],
-    headerClass: COLOR_MAP[list.length % 9],
+    headerClass: COLOR_MAP[list.length % COLOR_MAP.length],
     interfaceList: [{ ...defaultInterface() }],
   }];
   persist();
+  showToast(t('groupAdded'), 'success');
 }
 function onGroupDelete(index: number) {
   // 删除该组所有规则的持久化 body
@@ -106,6 +203,7 @@ function onGroupDelete(index: number) {
   }
   ajaxDataList.value = ajaxDataList.value.filter((_, i) => i !== index);
   persist();
+  showToast(t('groupDeleted'), 'info');
 }
 function onGroupMove(index: number, placement: 'top' | 'bottom') {
   const list = ajaxDataList.value.slice();
@@ -198,9 +296,13 @@ function onRuleFieldChange(
   void persist();
 }
 function onInterfaceListAdd(index: number) {
+  const group = ajaxDataList.value[index];
+  if (!group) return;
   const key = String(Date.now());
-  ajaxDataList.value[index].collapseActiveKeys.push(key);
-  ajaxDataList.value[index].interfaceList.push({ ...defaultInterface(), key });
+  // 新规则要能立刻看到：如果分组是折叠的，先展开
+  group.collapsed = false;
+  group.collapseActiveKeys.push(key);
+  group.interfaceList.push({ ...defaultInterface(), key });
   persist();
 }
 function onInterfaceListDelete(index: number, key: string) {
@@ -211,6 +313,7 @@ function onInterfaceListDelete(index: number, key: string) {
   group.collapseActiveKeys = group.collapseActiveKeys.filter(k => k !== key);
   group.interfaceList = group.interfaceList.filter(v => v.key !== key);
   persist();
+  showToast(t('ruleDeleted'), 'info');
 }
 function onInterfaceListSave(p: ModifyDataModalOnSave) {
   // 优先用 key 定位；旧数据没有 key 时才退回数字下标（并做越界保护）
@@ -245,6 +348,7 @@ function onInterfaceListSave(p: ModifyDataModalOnSave) {
     delete item.streamKind;
   }
   void persist();
+  showToast(t('ruleSaved'), 'success');
 }
 function onInterfaceMove(index: number, i: number, placement: 'top' | 'bottom') {
   if (!ajaxDataList.value[index]?.interfaceList?.[i]) return;
@@ -291,7 +395,8 @@ function onImported(data: AjaxDataListObject[]) {
   }
   ajaxDataList.value = merged;
   persist();
-  if (added === 0) window.alert(t('allDuplicated'));
+  if (added === 0) showToast(t('allDuplicated'), 'info');
+  else showToast(`${t('importDone')} · ${added}`, 'success');
 }
 /** HAR 导入到现有分组：按 key/URL 去重后追加，避免重复点两次导入出两条一样的规则 */
 function onImportedInto(payload: { groupIndex: number; rules: DefaultInterfaceObject[] }): void {
@@ -306,99 +411,145 @@ function onImportedInto(payload: { groupIndex: number; rules: DefaultInterfaceOb
     return true;
   });
   if (!fresh.length) {
-    window.alert(t('allDuplicated'));
+    showToast(t('allDuplicated'), 'info');
     return;
   }
+  group.collapsed = false;
   group.interfaceList = [...(group.interfaceList ?? []), ...fresh];
   group.collapseActiveKeys = [...group.collapseActiveKeys, ...fresh.map((v) => v.key)];
   persist();
+  showToast(`${t('importDone')} · ${fresh.length}`, 'success');
+}
+function iconOf(name: string) {
+  return () => h(AppIcon, { name, size: 15 });
 }
 function groupDropdownItems(index: number) {
   return [
-    { label: t('enableAll'), key: 'enableAll' },
-    { label: t('disableAll'), key: 'disableAll' },
+    { label: t('enableAll'), key: 'enableAll', icon: iconOf('check') },
+    { label: t('disableAll'), key: 'disableAll', icon: iconOf('pause') },
+    { type: 'divider', key: 'd0' },
+    { label: t('expandAllRules'), key: 'expandAllRules', icon: iconOf('chevron-down'), disabled: isGroupCollapsed(ajaxDataList.value[index]) },
+    { label: t('collapseAllRules'), key: 'collapseAllRules', icon: iconOf('chevron-right'), disabled: isGroupCollapsed(ajaxDataList.value[index]) },
     { type: 'divider', key: 'd1' },
-    { label: t('moveTop'), key: 'top', disabled: index === 0 },
-    { label: t('moveBottom'), key: 'bottom', disabled: index === ajaxDataList.value.length - 1 },
-    { label: t('deleteGroup'), key: 'delete' },
+    { label: t('moveTop'), key: 'top', icon: iconOf('arrow-up'), disabled: index === 0 },
+    { label: t('moveBottom'), key: 'bottom', icon: iconOf('arrow-down'), disabled: index === ajaxDataList.value.length - 1 },
+    { type: 'divider', key: 'd2' },
+    { label: t('deleteGroup'), key: 'delete', icon: iconOf('trash') },
   ];
 }
 function onGroupSelect(index: number, key: string) {
   if (key === 'delete') onGroupDelete(index);
   else if (key === 'enableAll' || key === 'disableAll') onGroupOpenChange(index, key === 'enableAll');
+  else if (key === 'expandAllRules') setAllRulesExpanded(index, true);
+  else if (key === 'collapseAllRules') setAllRulesExpanded(index, false);
   else if (key === 'top' || key === 'bottom') onGroupMove(index, key);
 }
 function interfaceDropdownItems(index: number, i: number) {
   const len = ajaxDataList.value[index].interfaceList.length;
   return [
-    { label: t('editData'), key: 'edit' },
-    { label: t('moveTop'), key: 'top', disabled: i === 0 },
-    { label: t('moveBottom'), key: 'bottom', disabled: i === len - 1 },
+    { label: t('editData'), key: 'edit', icon: iconOf('pencil') },
+    { label: t('moveTop'), key: 'top', icon: iconOf('arrow-up'), disabled: i === 0 },
+    { label: t('moveBottom'), key: 'bottom', icon: iconOf('arrow-down'), disabled: i === len - 1 },
+    { type: 'divider', key: 'd3' },
+    { label: t('deleteRule'), key: 'delete', icon: iconOf('trash') },
   ];
 }
 function onInterfaceSelect(groupIndex: number, interfaceIndex: number, key: string) {
   if (key === 'edit') openEdit(groupIndex, interfaceIndex, ajaxDataList.value[groupIndex].interfaceList[interfaceIndex]);
+  else if (key === 'delete') onInterfaceListDelete(groupIndex, ajaxDataList.value[groupIndex].interfaceList[interfaceIndex].key);
   else onInterfaceMove(groupIndex, interfaceIndex, key as 'top' | 'bottom');
 }
-function addDropdownItems() {
-  return [
-    { label: t('addGroup'), key: 'newGroup' },
-    { type: 'divider', key: 'd0' },
-    { label: t('import'), key: 'import' },
-    { label: t('importHar'), key: 'importHar' },
-    { type: 'divider', key: 'd1' },
-    { label: t('exportBackup'), key: 'exportBackup' },
-  ];
-}
-function onLocaleChange(next: Locale) { setLocale(next); }
-function onAddSelect(key: string) {
-  if (key === 'newGroup') onGroupAdd();
-  else if (key === 'import') importModalRef.value?.open();
+function runMenu(key: string) {
+  if (key === 'import' || key === 'importSettings') importModalRef.value?.open();
   else if (key === 'importHar') harModalRef.value?.open();
   else if (key === 'exportBackup') backupModalRef.value?.open();
+  else if (key === 'exportSettings') void onExportSettings();
+  else if (key === 'collapseAllGroups') setAllGroupsCollapsed(true);
+  else if (key === 'expandAllGroups') setAllGroupsCollapsed(false);
+  else if (key === 'dnr') window.open(assetUrl('dnr.html'), '_blank');
+  else if (key === 'newtab') window.open(assetUrl('main.html'), '_blank');
 }
+function mainMenuItems() {
+  return [
+    { label: t('import'), key: 'import', icon: iconOf('inbox') },
+    { label: t('importHar'), key: 'importHar', icon: iconOf('file') },
+    { label: t('exportBackup'), key: 'exportBackup', icon: iconOf('download') },
+    { type: 'divider', key: 'd1' },
+    { label: t('importSettings'), key: 'importSettings', icon: iconOf('settings') },
+    { label: t('exportSettings'), key: 'exportSettings', icon: iconOf('download') },
+    { type: 'divider', key: 'd2' },
+    { label: t('collapseAllGroups'), key: 'collapseAllGroups', icon: iconOf('chevron-right') },
+    { label: t('expandAllGroups'), key: 'expandAllGroups', icon: iconOf('chevron-down') },
+    { type: 'divider', key: 'd3' },
+    { label: t('dnrPage'), key: 'dnr', icon: iconOf('layers') },
+    { label: t('newTab'), key: 'newtab', icon: iconOf('external') },
+  ];
+}
+async function onExportSettings(): Promise<void> {
+  const settings = await collectSettings();
+  const stamp = new Date().toISOString().slice(0, 10);
+  exportJSON(`AjaxInterceptorSettings_${stamp}`, buildSettingsFile(settings));
+  showToast(t('settingsExported'), 'success');
+}
+function onLocaleChange(next: Locale) { setLocale(next); }
 
 /** 备份导出完成：告诉用户包里都有什么 */
-function onBackupExported(summary: { rules: number; settings: boolean; binaries: number; bodies: number }): void {
-  const parts = [
+function backupSummaryParts(summary: { rules: number; settings: boolean; binaries: number; bodies: number }): string[] {
+  return [
     summary.rules ? `${t('backupRules')} ${summary.rules}` : '',
     summary.settings ? t('backupSettings') : '',
     summary.binaries ? `${t('backupBinaries')} ${summary.binaries}` : '',
     summary.bodies ? `${t('backupBodies')} ${summary.bodies}` : '',
   ].filter(Boolean);
-  window.alert(`${t('backupExported')}\n${parts.join(' · ')}`);
+}
+function onBackupExported(summary: { rules: number; settings: boolean; binaries: number; bodies: number }): void {
+  showToast(`${t('backupExported')} ${backupSummaryParts(summary).join(' · ')}`, 'success', 4200);
 }
 
 /** 恢复备份 / 导入设置后，把界面状态重新对齐（否则会出现「导入了但开关没变」） */
 async function refreshFromStorage(): Promise<void> {
-  const state = await getState(['ajaxToolsSwitchOn', 'ajaxToolsSwitchOnNot200', 'ajaxToolsTopLevelOnly', 'ajaxToolsSkin', 'ajaxDataList']);
+  // 导入的设置可能包含语言：只在 storage 里改值不会更新内存里的 locale
+  await initLocale();
+  const state = await getState(['ajaxToolsSwitchOn', 'ajaxToolsSwitchOnNot200', 'ajaxToolsTopLevelOnly', 'ajaxDataList']);
   ajaxToolsSwitchOn.value = state.ajaxToolsSwitchOn;
   ajaxToolsSwitchOnNot200.value = state.ajaxToolsSwitchOnNot200;
   ajaxToolsTopLevelOnly.value = state.ajaxToolsTopLevelOnly;
   if (state.ajaxDataList) ajaxDataList.value = state.ajaxDataList;
   await initSkin();
 }
-
 function onBackupRestored(summary: { rules: number; settings: boolean; binaries: number; bodies: number }): void {
   void refreshFromStorage().then(() => {
-    const parts = [
-      summary.rules ? `${t('backupRules')} ${summary.rules}` : '',
-      summary.settings ? t('backupSettings') : '',
-      summary.binaries ? `${t('backupBinaries')} ${summary.binaries}` : '',
-      summary.bodies ? `${t('backupBodies')} ${summary.bodies}` : '',
-    ].filter(Boolean);
-    window.alert(`${t('restoreDone')}\n${parts.join(' · ')}`);
+    showToast(`${t('restoreDone')} ${backupSummaryParts(summary).join(' · ')}`, 'success', 4200);
   });
 }
 
-
-function collapseAll(index: number) {
-  const group = ajaxDataList.value[index];
-  const fold = group.collapseActiveKeys.length < 1;
-  onCollapseChange(index, fold ? group.interfaceList.map(v => v.key) : []);
-}
-function isGroupOpen(group: AjaxDataListObject): boolean {
+/** 组开关展示的是「是否有规则启用」，与「是否展开」是两件事 */
+function isGroupEnabled(group: AjaxDataListObject): boolean {
   return !!group.interfaceList.find(v => v.open);
+}
+/** 分组级折叠：折叠后只保留组头，不再渲染规则行（否则组多时永远找不到下一组） */
+function isGroupCollapsed(group: AjaxDataListObject): boolean {
+  return group.collapsed === true;
+}
+function onGroupCollapseToggle(index: number): void {
+  if (hasSearch.value) return;
+  const group = ajaxDataList.value[index];
+  if (!group) return;
+  group.collapsed = !group.collapsed;
+  void persist();
+}
+/** 全局折叠 / 展开：组多时先看目录，再按需展开 */
+function setAllGroupsCollapsed(collapsed: boolean): void {
+  if (hasSearch.value) searchText.value = '';
+  for (const group of ajaxDataList.value) group.collapsed = collapsed;
+  void persist();
+}
+/** 分组仍展开时，批量展开 / 折叠组内所有规则的编辑器 */
+function setAllRulesExpanded(index: number, expanded: boolean): void {
+  const group = ajaxDataList.value[index];
+  if (!group) return;
+  group.collapseActiveKeys = expanded ? group.interfaceList.map(v => v.key) : [];
+  void persist();
 }
 
 /**
@@ -411,14 +562,14 @@ function ruleKind(item: DefaultInterfaceObject): RuleKind {
 }
 function ruleKindTitle(item: DefaultInterfaceObject): string {
   const kind = ruleKindOf(item);
-  if (kind === 'sse') {
-    return item.sseKeepOpen
-      ? 'SSE 规则（发完后保持长连接）— 点击切换为发完即结束'
-      : 'SSE 规则（发完即结束，默认）— 点击切换为保持长连接';
-  }
-  if (kind === 'ws') return 'WebSocket 规则（帧 mock，连接保持到页面 close）— 点击编辑';
-  if (kind === 'binary') return '响应体为本地二进制文件（内容不在列表里展示）— 点击替换文件';
-  return '普通 HTTP 规则';
+  if (kind === 'sse') return item.sseKeepOpen ? t('kindSseKeepTip') : t('kindSseCloseTip');
+  if (kind === 'ws') return t('kindWsTip');
+  if (kind === 'binary') return t('kindBinaryTip');
+  return t('kindHttpTip');
+}
+function ruleKindSub(item: DefaultInterfaceObject): string {
+  if (ruleKindOf(item) !== 'sse') return '';
+  return item.sseKeepOpen ? t('sseKeepOpen') : t('sseCloseAfterSend');
 }
 /** SSE 徽标点击即切 keepOpen：这是最常调的一个开关，不该每次都开弹窗 */
 function onToggleSseKeepOpen(item: DefaultInterfaceObject): void {
@@ -442,18 +593,18 @@ function formatBytes(size: number): string {
 
 async function loadBinaryMeta(key: string): Promise<void> {
   if (!key || binaryMeta[key]) return;
-  binaryMeta[key] = '读取中…';
+  binaryMeta[key] = t('fileReading');
   try {
     const entry = await getEntry('blob', key);
     const blob = entry?.blob as Blob | undefined;
     if (!blob) {
-      binaryMeta[key] = '文件已失效，请重新选择';
+      binaryMeta[key] = t('fileMissing');
       return;
     }
-    const name = (blob as File).name || '未命名文件';
+    const name = (blob as File).name || t('untitledFile');
     binaryMeta[key] = [name, formatBytes(blob.size), entry?.mime || blob.type].filter(Boolean).join(' · ');
   } catch {
-    binaryMeta[key] = '文件信息读取失败';
+    binaryMeta[key] = t('fileReadFailed');
   }
 }
 
@@ -475,118 +626,336 @@ watch(
   <n-config-provider :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides" style="height:100%;">
   <div class="ajax-tools-iframe-container">
     <nav class="ajax-tools-iframe-action">
-      <div class="ajax-tools-action-primary">
-        <span class="ajax-tools-action-brand">
-          <span class="brand-dot" :class="{ 'is-off': !ajaxToolsSwitchOn }"></span>{{ t('brand') }}
-        </span>
-        <n-select size="tiny" :value="locale" :options="[{label:'EN',value:'en'},{label:'中文',value:'zh'}]"
-          style="width:72px;" @update:value="(v:Locale) => onLocaleChange(v)" />
-        <n-dropdown trigger="click" :options="addDropdownItems()" @select="onAddSelect">
-          <n-button size="small" type="primary">＋ {{ t('addGroup') }} ▾</n-button>
-        </n-dropdown>
-      </div>
-      <div class="ajax-tools-action-settings">
-        <n-input v-model:value="searchText" size="small" class="ajax-tools-search" :placeholder="t('searchRules')" clearable />
-        <span class="ajax-tools-action-sep"></span>
-        <n-checkbox v-model:checked="ajaxToolsTopLevelOnly" @update:checked="(v:boolean) => setState({ ajaxToolsTopLevelOnly: v })">
-          <span :title="t('topLevelOnlyTip')">{{ t('topLevelOnly') }}</span>
-        </n-checkbox>
-        <n-checkbox v-model:checked="ajaxToolsSwitchOnNot200" @update:checked="(v:boolean) => setState({ ajaxToolsSwitchOnNot200: v })">
-          <span :title="t('non200Tip')">{{ t('non200') }}</span>
-        </n-checkbox>
-        <n-switch v-model:value="ajaxToolsSwitchOn" :checked-children="t('turnOn')" :un-checked-children="t('turnOff')"
-          @update:value="(v:boolean) => setState({ ajaxToolsSwitchOn: v })" />
-        <i v-if="!inIframe" class="c-iconfont c-icon-zoomout" title="Picture in picture"
-          style="margin-left:auto;cursor:pointer;" @click="popupWindow(assetUrl('main.html'))" />
+      <div class="at-topbar">
+        <div v-if="!embedded" class="at-brand">
+          <span class="at-brand-mark" :class="{ 'is-off': !ajaxToolsSwitchOn }">
+            <AppIcon name="zap" :size="15" />
+          </span>
+          <span class="at-brand-name">{{ t('brand') }}</span>
+        </div>
+
+        <button
+          v-if="!embedded"
+          type="button"
+          class="at-status-pill"
+          :class="{ 'is-off': !ajaxToolsSwitchOn }"
+          :title="t('interceptToggleTip')"
+          :aria-label="t('interceptToggleTip')"
+          @click="toggleMaster"
+        >
+          <span class="at-status-dot" />
+          <span>{{ ajaxToolsSwitchOn ? t('interceptOn') : t('interceptOff') }}</span>
+        </button>
+
+        <div class="at-search" :class="{ 'is-active': hasSearch }">
+          <AppIcon name="search" :size="15" class="at-search-icon" />
+          <input
+            ref="searchRef"
+            v-model="searchText"
+            class="at-search-input"
+            type="text"
+            spellcheck="false"
+            autocomplete="off"
+            :placeholder="t('searchRules')"
+            :aria-label="t('searchRules')"
+          />
+          <span v-if="hasSearch" class="at-search-count" :title="`${matchedRuleCount} / ${totalRuleCount}`">
+            {{ matchedRuleCount }}/{{ totalRuleCount }}
+          </span>
+          <button v-if="hasSearch" type="button" class="at-search-clear" :title="t('clear')" @click="searchText = ''">
+            <AppIcon name="close" :size="13" />
+          </button>
+          <kbd v-else class="at-kbd">{{ isMac ? '⌘K' : 'Ctrl K' }}</kbd>
+        </div>
+
+        <div class="at-topbar-actions">
+          <n-popover trigger="click" placement="bottom-end" :show-arrow="false" style="width: 312px;">
+            <template #trigger>
+              <button type="button" class="at-icon-btn" :title="t('settings')" :aria-label="t('settings')">
+                <AppIcon name="settings" />
+              </button>
+            </template>
+            <div class="at-settings">
+              <div class="at-settings-title">{{ t('settingsInterception') }}</div>
+              <label class="at-setting-row">
+                <span class="at-setting-text">
+                  <span class="at-setting-name">{{ t('topLevelOnly') }}</span>
+                  <span class="at-setting-desc">{{ t('topLevelOnlyTip') }}</span>
+                </span>
+                <n-switch size="small" :value="ajaxToolsTopLevelOnly" @update:value="onTopLevelOnlyChange" />
+              </label>
+              <label class="at-setting-row">
+                <span class="at-setting-text">
+                  <span class="at-setting-name">{{ t('non200') }}</span>
+                  <span class="at-setting-desc">{{ t('non200Tip') }}</span>
+                </span>
+                <n-switch size="small" :value="ajaxToolsSwitchOnNot200" @update:value="onNon200Change" />
+              </label>
+              <div class="at-settings-sep" />
+              <div class="at-settings-title">{{ t('language') }}</div>
+              <n-radio-group :value="locale" size="small" class="at-lang-group" @update:value="(v: Locale) => onLocaleChange(v)">
+                <n-radio value="zh">中文</n-radio>
+                <n-radio value="en">English</n-radio>
+              </n-radio-group>
+              <div class="at-settings-sep" />
+              <div class="at-settings-about">
+                <span class="at-settings-version">{{ t('version') }} {{ version }}</span>
+                <a href="https://github.com/PengChen96/ajax-tools" target="_blank" rel="noreferrer">
+                  <AppIcon name="github" :size="14" /> GitHub
+                </a>
+                <a href="https://github.com/PengChen96/ajax-tools/discussions" target="_blank" rel="noreferrer">
+                  {{ t('discussions') }}
+                </a>
+              </div>
+            </div>
+          </n-popover>
+
+          <button
+            v-if="!embedded"
+            type="button"
+            class="at-icon-btn"
+            :title="isDark ? t('themeLight') : t('themeDark')"
+            :aria-label="isDark ? t('themeLight') : t('themeDark')"
+            @click="toggleSkin"
+          >
+            <AppIcon :name="isDark ? 'sun' : 'moon'" />
+          </button>
+
+          <button
+            v-if="!inIframe"
+            type="button"
+            class="at-icon-btn at-pip-btn"
+            :title="t('pictureInPicture')"
+            :aria-label="t('pictureInPicture')"
+            @click="popupWindow(assetUrl('main.html'))"
+          >
+            <AppIcon name="pip" />
+          </button>
+
+          <button type="button" class="at-primary-btn" :title="t('addGroup')" @click="onGroupAdd">
+            <AppIcon name="plus" :size="15" />
+            <span>{{ t('addGroup') }}</span>
+          </button>
+
+          <n-dropdown trigger="click" :options="mainMenuItems()" @select="runMenu">
+            <button type="button" class="at-icon-btn" :title="t('moreActions')" :aria-label="t('moreActions')" data-testid="main-menu">
+              <AppIcon name="more" />
+            </button>
+          </n-dropdown>
+        </div>
       </div>
     </nav>
 
-    <main class="ajax-tools-iframe-body" :style="{ opacity: ajaxToolsSwitchOn ? undefined : 0.5 }">
-      <div v-for="(group, index) in ajaxDataList" :key="index" class="ajax-tools-group">
+    <main class="ajax-tools-iframe-body" :class="{ 'is-paused': !ajaxToolsSwitchOn }">
+      <div v-if="!ajaxToolsSwitchOn" class="at-paused-banner">
+        <AppIcon name="pause" :size="14" />
+        <span>{{ t('interceptPausedHint') }}</span>
+        <button type="button" @click="toggleMaster">{{ t('resume') }}</button>
+      </div>
+
+      <div v-if="ajaxDataList.length < 1" class="at-empty">
+        <div class="at-empty-icon"><AppIcon name="zap" :size="22" /></div>
+        <h3>{{ t('emptyTitle') }}</h3>
+        <p>{{ t('emptyDesc') }}</p>
+        <div class="at-empty-actions">
+          <n-button type="primary" size="small" @click="onGroupAdd">
+            <template #icon><AppIcon name="plus" :size="15" /></template>
+            {{ t('addGroup') }}
+          </n-button>
+          <n-button size="small" @click="importModalRef?.open()">
+            <template #icon><AppIcon name="inbox" :size="15" /></template>
+            {{ t('import') }}
+          </n-button>
+        </div>
+        <p class="at-empty-foot">{{ t('emptyOrDevtools') }}</p>
+      </div>
+
+      <div v-else-if="hasSearch && matchedRuleCount === 0" class="at-empty at-empty-search">
+        <div class="at-empty-icon"><AppIcon name="search" :size="22" /></div>
+        <h3>{{ t('searchNoResultTitle') }}</h3>
+        <p>{{ t('searchNoResultDesc') }}</p>
+        <div class="at-empty-actions">
+          <n-button size="small" @click="searchText = ''">{{ t('clearSearch') }}</n-button>
+        </div>
+      </div>
+
+      <div v-for="(group, index) in ajaxDataList" v-show="groupHasMatches(group)" :key="index"
+        class="ajax-tools-group" :class="{ 'is-collapsed': isGroupCollapsed(group) }">
         <div class="ajax-tools-iframe-body-header" :class="group.headerClass">
-          <n-button size="small" quaternary circle class="ajax-tools-collapse-btn"
-            :title="group.collapseActiveKeys.length < 1 ? t('expandAll') : t('collapseAll')"
-            @click="collapseAll(index)">›</n-button>
-          <n-input v-model:value="group.summaryText" size="small" class="ajax-tools-iframe-body-header-input"
-            :placeholder="t('groupName')" @update:value="(v:string) => onGroupSummaryTextChange(index, v)" />
-          <n-input size="small" class="ajax-tools-group-filter" :value="group.pageUrlFilter ?? ''"
-            :placeholder="t('pageFilterPlaceholder')" :title="t('pageFilterTip')"
-            :status="group.pageUrlFilter && !isValidRegex(group.pageUrlFilter) ? 'error' : undefined"
-            @update:value="(v:string) => onGroupPageFilterChange(index, v)" />
-          <span class="ajax-tools-group-count" :title="`${group.interfaceList.length} ${t('rulesUnit')}`">
-            {{ group.interfaceList.length }} {{ t('rulesUnit') }}
+          <button
+            type="button"
+            class="at-group-toggle"
+            :class="{ 'is-open': !isGroupCollapsed(group) }"
+            :title="hasSearch ? t('collapseWhileSearching') : isGroupCollapsed(group) ? t('expandGroup') : t('collapseGroup')"
+            :aria-label="hasSearch ? t('collapseWhileSearching') : isGroupCollapsed(group) ? t('expandGroup') : t('collapseGroup')"
+            :aria-expanded="!isGroupCollapsed(group)"
+            :disabled="hasSearch"
+            @click="onGroupCollapseToggle(index)"
+          >
+            <AppIcon name="chevron-right" :size="15" />
+          </button>
+
+          <n-input
+            v-model:value="group.summaryText"
+            size="small"
+            class="ajax-tools-iframe-body-header-input at-group-name"
+            :placeholder="t('groupName')"
+            @update:value="(v: string) => onGroupSummaryTextChange(index, v)"
+          />
+
+          <span class="ajax-tools-group-count"
+            :title="hasSearch ? `${matchedCountOf(group)} / ${group.interfaceList.length} ${t('rulesUnit')}` : `${group.interfaceList.length} ${t('rulesUnit')}`">
+            <strong>{{ hasSearch ? matchedCountOf(group) : group.interfaceList.length }}</strong><span class="at-count-label"> {{ t('rulesUnit') }}</span>
           </span>
-          <n-switch size="small" :value="isGroupOpen(group)"
-            @update:value="(v:boolean) => onGroupOpenChange(index, v)" />
-          <n-dropdown trigger="click" :options="groupDropdownItems(index)" @select="(k:string) => onGroupSelect(index, k)">
-            <n-button size="small" quaternary circle :title="t('more')">⋯</n-button>
+          <span v-if="enabledCountOf(group) < group.interfaceList.length" class="at-group-disabled-count"
+            :title="t('enabledRules')">
+            {{ enabledCountOf(group) }}/{{ group.interfaceList.length }}
+          </span>
+
+          <n-popover trigger="click" placement="bottom-end" :show-arrow="false" style="width: 320px;">
+            <template #trigger>
+              <button
+                type="button"
+                class="at-scope-chip"
+                :class="{ 'is-on': !!group.pageUrlFilter, 'is-invalid': !!group.pageUrlFilter && !isValidRegex(group.pageUrlFilter) }"
+                :title="group.pageUrlFilter || t('pageFilterTip')"
+                :aria-label="t('pageScope')"
+              >
+                <AppIcon name="filter" :size="13" />
+                <span v-if="group.pageUrlFilter" class="at-scope-label">{{ t('pageScopeOn') }}</span>
+              </button>
+            </template>
+            <div class="at-scope-panel">
+              <div class="at-scope-head">
+                <AppIcon name="scope" :size="14" />
+                <strong>{{ t('pageScope') }}</strong>
+              </div>
+              <p class="at-scope-hint">{{ t('pageFilterTip') }}</p>
+              <n-input
+                size="small"
+                :value="group.pageUrlFilter ?? ''"
+                :placeholder="t('pageFilterPlaceholder')"
+                :status="group.pageUrlFilter && !isValidRegex(group.pageUrlFilter) ? 'error' : undefined"
+                @update:value="(v: string) => onGroupPageFilterChange(index, v)"
+              />
+              <div class="at-scope-footer">
+                <span v-if="group.pageUrlFilter && !isValidRegex(group.pageUrlFilter)" class="at-scope-error">{{ t('scopeInvalid') }}</span>
+                <button v-if="group.pageUrlFilter" type="button" class="at-link-btn" @click="onGroupPageFilterChange(index, '')">
+                  {{ t('clear') }}
+                </button>
+              </div>
+            </div>
+          </n-popover>
+
+          <n-switch size="small" :value="isGroupEnabled(group)" :title="t('groupEnableToggle')"
+            @update:value="(v: boolean) => onGroupOpenChange(index, v)" />
+          <n-dropdown trigger="click" :options="groupDropdownItems(index)" @select="(k: string) => onGroupSelect(index, k)">
+            <button type="button" class="at-icon-btn" :title="t('more')" :aria-label="t('more')">
+              <AppIcon name="more" />
+            </button>
           </n-dropdown>
         </div>
 
-        <n-collapse :key="index" :expanded-names="group.collapseActiveKeys"
-          @update:expanded-names="(names:string[]) => onCollapseChange(index, names)">
+        <div v-if="!isGroupCollapsed(group) || hasSearch" class="at-group-content">
+        <n-collapse :key="index" :expanded-names="expandedOf(group)" @update:expanded-names="(names: string[]) => onCollapseChangeGuarded(index, names)">
           <template v-for="(item, i) in group.interfaceList" :key="item.key">
           <n-collapse-item v-if="matchesSearch(item)" :name="item.key">
             <template #header>
               <div class="ajax-tools-rule-header" @click.stop>
                 <div class="ajax-tools-rule-row1">
-                  <n-select size="small" style="width:90px;" :value="item.matchType"
-                    :options="[{label:t('normal'),value:'normal'},{label:t('regex'),value:'regex'}]"
-                    @update:value="(v:string) => onRuleFieldChange(item.key, index, i, 'matchType', v)" />
-                  <n-select size="small" style="width:92px;" :value="item.matchMethod"
-                    :class="['ajax-tools-method', `method-${(item.matchMethod || 'any').toLowerCase()}`]"
+                  <n-select size="small" class="at-match-method ajax-tools-method"
+                    :class="`method-${(item.matchMethod || 'any').toLowerCase()}`"
+                    :value="item.matchMethod"
                     :options="[{label:t('anyMethod'),value:''}, ...HTTP_METHOD_MAP.map(m => ({label:m,value:m}))]"
-                    @update:value="(v:string) => onRuleFieldChange(item.key, index, i, 'matchMethod', v)" />
+                    :title="t('methodLabel')"
+                    @update:value="(v: string) => onRuleFieldChange(item.key, index, i, 'matchMethod', v)" />
                   <n-input size="small" class="ajax-tools-rule-url" :value="item.request"
-                    :placeholder="t('matchingUrl')"
-                    @update:value="(v:string) => onRuleFieldChange(item.key, index, i, 'request', v)" />
+                    :placeholder="t('matchingUrl')" spellcheck="false"
+                    @update:value="(v: string) => onRuleFieldChange(item.key, index, i, 'request', v)" />
                 </div>
                 <div class="ajax-tools-rule-row2">
-                  <n-input size="small" class="ajax-tools-rule-page-filter" :value="item.pageUrlFilter ?? ''"
-                    :placeholder="t('pageFilterPlaceholder')" :title="t('pageFilterTip')"
-                    :status="item.pageUrlFilter && !isValidRegex(item.pageUrlFilter) ? 'error' : undefined"
-                    @update:value="(v:string) => onRuleFieldChange(item.key, index, i, 'pageUrlFilter', v)" />
+                  <n-select size="small" class="at-match-type" :value="item.matchType"
+                    :options="[{label:t('normal'),value:'normal'},{label:t('regex'),value:'regex'}]"
+                    :title="t('matchTypeLabel')"
+                    @update:value="(v: string) => onRuleFieldChange(item.key, index, i, 'matchType', v)" />
+                  <n-popover trigger="click" placement="bottom-start" :show-arrow="false" style="width: 320px;">
+                    <template #trigger>
+                      <button
+                        type="button"
+                        class="at-scope-chip at-scope-chip-sm"
+                        :class="{ 'is-on': !!item.pageUrlFilter, 'is-invalid': !!item.pageUrlFilter && !isValidRegex(item.pageUrlFilter) }"
+                        :title="item.pageUrlFilter || t('pageFilterTip')"
+                        @click.stop
+                      >
+                        <AppIcon name="filter" :size="12" />
+                        <span v-if="item.pageUrlFilter" class="at-scope-label">{{ t('pageScopeOn') }}</span>
+                      </button>
+                    </template>
+                    <div class="at-scope-panel">
+                      <div class="at-scope-head">
+                        <AppIcon name="scope" :size="14" />
+                        <strong>{{ t('pageScope') }}</strong>
+                      </div>
+                      <p class="at-scope-hint">{{ t('pageFilterTip') }}</p>
+                      <n-input
+                        size="small"
+                        :value="item.pageUrlFilter ?? ''"
+                        :placeholder="t('pageFilterPlaceholder')"
+                        :status="item.pageUrlFilter && !isValidRegex(item.pageUrlFilter) ? 'error' : undefined"
+                        @update:value="(v: string) => onRuleFieldChange(item.key, index, i, 'pageUrlFilter', v)"
+                      />
+                      <div class="at-scope-footer">
+                        <span v-if="item.pageUrlFilter && !isValidRegex(item.pageUrlFilter)" class="at-scope-error">{{ t('scopeInvalid') }}</span>
+                        <button v-if="item.pageUrlFilter" type="button" class="at-link-btn"
+                          @click="onRuleFieldChange(item.key, index, i, 'pageUrlFilter', '')">{{ t('clear') }}</button>
+                      </div>
+                    </div>
+                  </n-popover>
                   <n-input size="small" class="ajax-tools-iframe-request-des-input" :value="item.requestDes"
                     :placeholder="t('remark')"
-                    @update:value="(v:string) => onRuleFieldChange(item.key, index, i, 'requestDes', v)" />
+                    @update:value="(v: string) => onRuleFieldChange(item.key, index, i, 'requestDes', v)" />
                 </div>
               </div>
             </template>
             <template #header-extra>
-              <div style="display:flex;align-items:center;gap:4px;" @click.stop>
+              <div class="at-rule-actions" @click.stop>
                 <button v-if="ruleKind(item) !== 'http'" type="button"
-                  class="ajax-tools-rule-kind" :class="`kind-${ruleKind(item)}`"
+                  class="at-kind-badge" :class="`kind-${ruleKind(item)}`"
                   :title="ruleKindTitle(item)"
                   @click="onRuleKindClick(index, i, item)">
-                  {{ RULE_KIND_LABEL[ruleKind(item)] }}{{ ruleKind(item) === 'sse' ? (item.sseKeepOpen ? ' · 长连接' : ' · 发完结束') : '' }}
+                  {{ RULE_KIND_LABEL[ruleKind(item)] }}<span v-if="ruleKindSub(item)" class="at-kind-sub"> · {{ ruleKindSub(item) }}</span>
                 </button>
-                <n-switch size="small" :value="item.open"
-                  @update:value="(v:boolean) => onRuleFieldChange(item.key, index, i, 'open', v)" />
-                <n-button size="small" circle :title="t('deleteInterface')" class="ajax-tools-rule-delete"
-                  @click="onInterfaceListDelete(index, item.key)">−</n-button>
+                <n-switch size="small" :value="item.open" :title="t('enableRule')"
+                  @update:value="(v: boolean) => onRuleFieldChange(item.key, index, i, 'open', v)" />
                 <n-dropdown trigger="click" :options="interfaceDropdownItems(index, i)"
-                  @select="(k:string) => onInterfaceSelect(index, i, k)">
-                  <n-button size="small" quaternary circle :title="t('more')">⋯</n-button>
+                  @select="(k: string) => onInterfaceSelect(index, i, k)">
+                  <button type="button" class="at-icon-btn" :title="t('more')" :aria-label="t('more')">
+                    <AppIcon name="more" />
+                  </button>
                 </n-dropdown>
               </div>
             </template>
-            <div style="position:relative;">
+            <div class="at-rule-body">
               <!-- 二进制规则的响应体在 IDB 里，textarea 展示不出来（之前是一块空框，像“忘了填”） -->
               <div v-if="ruleKind(item) === 'binary'" class="ajax-tools-binary-card">
-                <span class="ajax-tools-binary-icon">🗂</span>
+                <span class="at-binary-icon"><AppIcon name="file" :size="18" /></span>
                 <div class="ajax-tools-binary-meta">
-                  <div class="ajax-tools-binary-title">响应体：本地二进制文件</div>
-                  <div class="ajax-tools-binary-sub">{{ binaryMeta[item.binaryKey as string] ?? '本地文件' }}</div>
+                  <div class="ajax-tools-binary-title">{{ t('binaryBodyTitle') }}</div>
+                  <div class="ajax-tools-binary-sub">{{ binaryMeta[item.binaryKey as string] ?? t('localFile') }}</div>
                 </div>
-                <n-button size="tiny" @click="openEdit(index, i, item)">替换文件</n-button>
+                <n-button size="tiny" @click="openEdit(index, i, item)">{{ t('replaceFile') }}</n-button>
               </div>
               <template v-else>
                 <CodeEditor :model-value="item.responseText" :language="item.language === 'json' ? 'json' : 'text'"
                   :height="112" :placeholder="t('responsePlaceholder')"
                   :formatable="item.language === 'json'"
-                  @update:model-value="(v:string) => onRuleFieldChangeRaw(item.key, index, i, 'responseText', v)"
+                  @update:model-value="(v: string) => onRuleFieldChangeRaw(item.key, index, i, 'responseText', v)"
                   @format="onRuleResponseFormat(item.key, index, i)" />
-                <span class="ajax-tools-textarea-edit" title="Edit" @click="openEdit(index, i, item)">✎</span>
+                <div v-if="!item.responseText" class="at-rule-empty">{{ t('emptyResponseBody') }}</div>
+                <button type="button" class="ajax-tools-textarea-edit" :title="t('editRule')" :aria-label="t('editRule')"
+                  @click="openEdit(index, i, item)">
+                  <AppIcon name="pencil" :size="13" />
+                </button>
               </template>
             </div>
           </n-collapse-item>
@@ -595,34 +964,19 @@ watch(
 
         <div class="ajax-tools-iframe-body-footer">
           <button type="button" class="ajax-tools-add-rule" @click="onInterfaceListAdd(index)">
-            ＋ {{ t('addInterface') }}
+            <AppIcon name="plus" :size="14" />
+            <span>{{ t('addInterface') }}</span>
           </button>
         </div>
+        </div>
       </div>
-
-      <n-empty v-if="ajaxDataList.length < 1" :description="t('emptyTitle')">
-        <template #extra>
-          <div class="ajax-tools-empty-hint">
-            {{ t('emptyCreate') }} <n-button size="small" type="primary" @click="onGroupAdd">{{ t('addGroup') }}</n-button><br/>
-            {{ t('emptyOrImport') }} <strong>.json</strong> <n-button size="small" @click="importModalRef?.open()">{{ t('import') }}</n-button><br/>
-            {{ t('emptyOrDevtools') }}
-          </div>
-        </template>
-      </n-empty>
     </main>
-
-    <footer class="ajax-tools-iframe-footer">
-      Copyright © 2022-{{ new Date().getFullYear() }}
-      <a href="https://github.com/PengChen96/ajax-tools" target="_blank" rel="noreferrer" style="color:#666;">&nbsp;Ajax Interceptor Tools&nbsp;</a>
-      ( 🌟 if helpful, star on
-      <a href="https://github.com/PengChen96/ajax-tools" target="_blank" rel="noreferrer" style="margin:0 4px;">GitHub</a>
-      )
-    </footer>
 
     <ModifyDataModal ref="modifyModalRef" @save="onInterfaceListSave" />
     <ImportJsonModal ref="importModalRef" @imported="onImported" @restored="onBackupRestored" @settings-imported="onBackupRestored" />
     <ExportBackupModal ref="backupModalRef" @exported="onBackupExported" />
     <ImportHarModal ref="harModalRef" :groups="ajaxDataList" @imported="onImported" @imported-into="onImportedInto" />
+    <ToastHost />
   </div>
   </n-config-provider>
 </template>

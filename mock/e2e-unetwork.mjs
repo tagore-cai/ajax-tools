@@ -441,7 +441,7 @@ async function main() {
   }
 
   // 3) 侧栏按钮：在 U-Network 里直接打开被检查页右侧的规则面板
-  await panel.locator('.ajax-tools-devtools-action-bar button', { hasText: '◧' }).click();
+  await panel.locator('[data-testid="open-side-panel"]').click();
   await panel.waitForTimeout(600);
   const sideState = await appPage.evaluate(() => {
     const el = document.querySelector('.ajax-interceptor-container');
@@ -471,7 +471,7 @@ async function main() {
   await standalone.goto(`chrome-extension://${extensionId}/unetwork.html?tabId=${tabId}`, { waitUntil: 'domcontentloaded' });
   await standalone.waitForSelector('.ajax-tools-devtools-action-bar', { timeout: 10000 });
   const standaloneDevtoolsApi = await standalone.evaluate(() => typeof chrome.devtools);
-  await standalone.locator('.ajax-tools-devtools-action-bar button', { hasText: '◧' }).click();
+  await standalone.locator('[data-testid="open-side-panel"]').click();
   await standalone.waitForTimeout(700);
   const standaloneTip = await standalone.evaluate(() => document.querySelector('.un-side-tip')?.textContent?.trim() ?? '');
   const reopenedTx = await appPage.evaluate(() => {
@@ -521,7 +521,7 @@ async function main() {
 
   // 6) 列表里的复制按钮（⧉）：侧栏收起状态下加规则，也要把侧栏亮出来
   //    Name 列也用同一个 class（点击是打开抽屉），这里必须按 Action 列的 title 定位
-  await panel.locator('[title="Add request to be intercepted"]').first().click();
+  await panel.locator('[data-testid="add-rule"]').first().click();
   await panel.waitForTimeout(1000);
   const txAfterCopy = await txOf(appPage);
   settingsChecks.push({

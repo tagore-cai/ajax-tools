@@ -6,6 +6,7 @@ import { exportJSON } from '../utils/exportJson';
 import { t, initLocale } from '../utils/i18n';
 import { restoreBackup, type BackupSummary } from '../utils/backup';
 import { parseSettingsFile, applySettings } from '../utils/settingsFile';
+import AppIcon from './AppIcon.vue';
 
 const emit = defineEmits<{
   (e: 'imported', data: AjaxDataListObject[]): void;
@@ -99,17 +100,15 @@ defineExpose({ open });
     <div style="min-height:210px;margin-top:12px;">
       <label class="at-har-drop">
         <input type="file" accept=".json,.zip,application/json,application/zip" @change="onFilePicked" />
-        <span class="at-har-drop-icon">⬆</span>
+        <span class="at-har-drop-icon"><AppIcon name="inbox" :size="20" /></span>
         <span>{{ t('uploadHint') }}</span>
         <span class="at-har-drop-desc">
           {{ t('uploadDesc') }} <strong>.json / .zip</strong> {{ t('uploadDescTail') }}
           <a href="javascript:;" @click.stop.prevent="downloadTemplate">&nbsp;AjaxInterceptor&nbsp;</a>
         </span>
       </label>
-      <div style="background:#f5f5f5;line-height:22px;padding:0 12px;margin-top:8px;">
-        {{ file?.name }}
-      </div>
-      <div style="color:#ff4d4f;">{{ warnMsg }}</div>
+      <div v-if="file?.name" class="at-import-file">{{ file.name }}</div>
+      <div v-if="warnMsg" class="at-import-warn">{{ warnMsg }}</div>
     </div>
     <template #footer>
       <div style="display:flex;justify-content:flex-end;gap:8px;">

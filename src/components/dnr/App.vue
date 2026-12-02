@@ -1,19 +1,23 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue';
+import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import MonacoEditor from '../MonacoEditor.vue';
+import AppIcon from '../AppIcon.vue';
 import { DECLARATIVE_NET_REQUEST_EXAMPLES } from '../../utils/examples';
 import { popupWindow } from '../../utils/pictureInPicture';
 
 import { assetUrl } from '../../utils/runtime';
-import { initSkin, isDark } from '../../utils/skin';
+import { initSkin, isDark, setSkin } from '../../utils/skin';
 import { darkTheme } from 'naive-ui';
 import { t, initLocale } from '../../utils/i18n';
 
 const text = ref('[]');
-const tip = ref('');
+const loadError = ref('');
 /** 说明面板：用 overlay 而不是占位块，避免压缩编辑区高度（verify-layout 有高度断言） */
 const showHelp = ref(false);
-const loadError = ref('');
+type SaveState = 'idle' | 'saving' | 'saved' | 'unsaved' | 'error';
+const saveState = ref<SaveState>('idle');
+const saveError = ref('');
+
 /** 官方参考：写规则时的字段语义都在这些页面里 */
 const REFS = [
   { label: 'declarativeNetRequest API', url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest' },
@@ -25,96 +29,135 @@ const REFS = [
   { label: 'testMatchOutcome（哪条规则命中了）', url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#method-testMatchOutcome' },
 ];
 const editorRef = ref<InstanceType<typeof MonacoEditor> | null>(null);
-let updateTimer: ReturnType<typeof setTimeout> | null = null;
-let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+let changeTimer: ReturnType<typeof setTimeout> | null = null;
+let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+
+const statusText = computed(() => {
+  if (loadError.value) return t('dnrLoadFailed');
+  if (saveState.value === 'saving') return t('saving');
+  if (saveState.value === 'saved') return t('saved');
+  if (saveState.value === 'unsaved') return t('unsaved');
+  if (saveState.value === 'error') return t('saveFailed');
+  return '';
+});
+const statusClass = computed(() => {
+  if (loadError.value || saveState.value === 'error') return 'is-error';
+  if (saveState.value === 'saving') return 'is-busy';
+  if (saveState.value === 'saved') return 'is-ok';
+  return '';
+});
+
+function clearTimers(): void {
+  if (changeTimer) clearTimeout(changeTimer);
+  if (autoSaveTimer) clearTimeout(autoSaveTimer);
+  changeTimer = null;
+  autoSaveTimer = null;
+}
+
+async function loadRules(): Promise<void> {
+  try {
+    const rules = await browser.declarativeNetRequest.getDynamicRules();
+    text.value = JSON.stringify(rules, null, 2);
+    loadError.value = '';
+    saveState.value = 'saved';
+  } catch (error) {
+    loadError.value = error instanceof Error ? error.message : String(error);
+    saveState.value = 'error';
+    text.value = '[]';
+  }
+}
 
 onMounted(() => {
   void initSkin();
   void initLocale();
-  // 读不到要能看出来：之前没有 catch，API 不可用时页面会静默显示 []，像「规则全丢了」
-  browser.declarativeNetRequest.getDynamicRules()
-    .then((rules) => {
-      text.value = JSON.stringify(rules, null, 2);
-      loadError.value = '';
-    })
-    .catch((error: unknown) => {
-      loadError.value = error instanceof Error ? error.message : String(error);
-      tip.value = t('dnrLoadFailed');
-    });
+  void loadRules();
 });
-onBeforeUnmount(() => {
-  if (updateTimer) clearTimeout(updateTimer);
-  if (debounceTimer) clearTimeout(debounceTimer);
-});
+onBeforeUnmount(clearTimers);
 
-function updateRules(rulesStr: string) {
+async function updateRules(rulesStr: string): Promise<void> {
+  clearTimers();
+  saveState.value = 'saving';
   try {
-    tip.value = 'Saving ...';
     const rules = JSON.parse(rulesStr);
-    browser.declarativeNetRequest.getDynamicRules().then(async (rulesList) => {
-      try {
-        await browser.declarativeNetRequest.updateDynamicRules({
-          removeRuleIds: rulesList.map(v => v.id),
-          addRules: rules,
-        });
-        tip.value = 'Saved success !';
-      } catch (e) {
-        console.error(e);
-        tip.value = 'Save failed !';
-      }
+    if (!Array.isArray(rules)) throw new Error(t('invalidRules'));
+    const current = await browser.declarativeNetRequest.getDynamicRules();
+    await browser.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds: current.map((rule) => rule.id),
+      addRules: rules,
     });
-  } catch {
-    tip.value = 'Save failed !';
+    saveState.value = 'saved';
+    saveError.value = '';
+  } catch (error) {
+    saveState.value = 'error';
+    saveError.value = error instanceof Error ? error.message : String(error);
+    console.error('[Ajax Tools] DNR save failed', error);
   }
 }
 
-function onDidChange(value: string) {
-  if (updateTimer) clearTimeout(updateTimer);
-  if (debounceTimer) clearTimeout(debounceTimer);
-  tip.value = 'Content is changed.';
-  debounceTimer = setTimeout(() => {
-    tip.value = 'Save in 6 seconds.';
-    updateTimer = setTimeout(() => updateRules(value), 6000);
+function onDidChange(value: string): void {
+  clearTimers();
+  saveState.value = 'unsaved';
+  // 停手 1 秒后再开始 6 秒倒计时，避免边输入边保存把规则写坏
+  changeTimer = setTimeout(() => {
+    autoSaveTimer = setTimeout(() => { void updateRules(value); }, 6000);
   }, 1000);
 }
 
-function onSave() {
-  if (updateTimer) clearTimeout(updateTimer);
-  updateRules(editorRef.value?.getValue() ?? text.value);
+function onSave(): void {
+  void updateRules(editorRef.value?.getValue() ?? text.value);
 }
 </script>
 
 <template>
   <n-config-provider class="dnr-config" :theme="isDark ? darkTheme : null">
   <div class="dnr-page">
-  <MonacoEditor
-    ref="editorRef"
-    :theme="isDark ? 'vs-dark' : 'vs'"
-    language="json"
-    :language-select-options="[]"
-    :text="text"
-    :examples="DECLARATIVE_NET_REQUEST_EXAMPLES"
-    fill
-    @did-change-content="onDidChange"
-    @save="onSave"
-  >
-    <template #left>
-      <span title="save" style="cursor:pointer;font-size:18px;" @click="onSave">💾</span>
-      <span :style="{ color: tip.startsWith('Save failed') ? 'red' : '#999' }">{{ tip }}</span>
-    </template>
-    <template #right>
-      <span class="dnr-help-btn" :class="{ 'is-open': showHelp }" :title="t('dnrHelp')" @click="showHelp = !showHelp">?</span>
-    </template>
-    <template #right-most>
-      <i class="c-iconfont c-icon-zoomout" title="Picture in picture"
-        style="cursor:pointer;" @click="popupWindow(assetUrl('dnr.html'))" />
-    </template>
-  </MonacoEditor>
+    <MonacoEditor
+      ref="editorRef"
+      :theme="isDark ? 'vs-dark' : 'vs'"
+      language="json"
+      :language-select-options="[]"
+      :text="text"
+      :examples="DECLARATIVE_NET_REQUEST_EXAMPLES"
+      fill
+      @did-change-content="onDidChange"
+      @save="onSave"
+    >
+      <template #left>
+        <div class="dnr-heading">
+          <span class="at-editor-title">{{ t('dnrTitle') }}</span>
+          <span class="at-editor-subtitle">{{ t('dnrSubtitle') }}</span>
+        </div>
+        <button type="button" class="at-editor-btn is-primary" data-testid="dnr-save" @click="onSave">
+          <AppIcon name="save" :size="13" />
+          <span>{{ t('save') }}</span>
+        </button>
+        <span v-if="statusText" class="at-editor-status" :class="statusClass" :title="saveError || statusText">
+          <span class="at-status-dot" />
+          {{ statusText }}
+        </span>
+      </template>
+      <template #right>
+        <button type="button" class="dnr-help-btn" :class="{ 'is-open': showHelp }" :title="t('dnrHelp')"
+          :aria-label="t('dnrHelp')" data-testid="dnr-help" @click="showHelp = !showHelp">
+          <AppIcon name="help" :size="14" />
+        </button>
+      </template>
+      <template #right-most>
+        <button type="button" class="at-editor-btn at-editor-btn-icon" :title="isDark ? t('themeLight') : t('themeDark')"
+          :aria-label="isDark ? t('themeLight') : t('themeDark')" @click="setSkin(isDark ? 'light' : 'dark')">
+          <AppIcon :name="isDark ? 'sun' : 'moon'" :size="14" />
+        </button>
+        <button type="button" class="at-editor-btn at-editor-btn-icon" :title="t('pictureInPicture')"
+          :aria-label="t('pictureInPicture')" data-testid="pip" @click="popupWindow(assetUrl('dnr.html'))">
+          <AppIcon name="pip" :size="14" />
+        </button>
+      </template>
+    </MonacoEditor>
     <div v-if="showHelp" class="dnr-help-mask" @click="showHelp = false" />
     <aside v-if="showHelp" class="dnr-help-panel">
       <header class="dnr-help-head">
         <strong>{{ t('dnrWhat') }}</strong>
-        <span class="dnr-help-close" @click="showHelp = false">×</span>
+        <button type="button" class="dnr-help-close" :title="t('closePanel')" @click="showHelp = false">×</button>
       </header>
       <p class="dnr-help-p"><strong>DNR</strong> · {{ t('dnrWhatBody') }}</p>
       <p class="dnr-help-p dnr-help-diff">{{ t('dnrDiffBody') }}</p>

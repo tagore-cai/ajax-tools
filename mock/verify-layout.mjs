@@ -172,7 +172,7 @@ try {
     if (!api) return { ok: false, reason: '不支持 documentPictureInPicture' };
     const orig = api.requestWindow.bind(api);
     api.requestWindow = async (o) => { const w = await orig(o); window.__pip = w; return w; };
-    document.querySelector('i.c-icon-zoomout')?.click();
+    document.querySelector('[data-testid="pip"]')?.click();
     await new Promise((r) => setTimeout(r, 2200));
     const w = window.__pip;
     if (!w) return { ok: false, reason: '点了 ⧉ 但没拿到 PiP 窗口' };
@@ -233,6 +233,43 @@ try {
   equal('文档没有跟着滚', navEnd.docOver, 0);
   equal('window.scrollY', navEnd.winScrollY, 0);
   await main.close();
+
+  // ---------- 5. 分组级折叠：折叠后只保留组头，状态跨刷新持久化 ----------
+  console.log('\n[5] 分组级折叠');
+  // 先通过 service worker 写 storage，再开页面：避免页面 onMounted 的迁移写回
+  // 与测试写入竞态（先读旧列表、再覆盖新列表）。
+  const sw = ctx.serviceWorkers()[0];
+  await sw.evaluate(async (list) => chrome.storage.local.set({ ajaxDataList: list }), mockGroups(3, 4));
+  const groupPage = await ctx.newPage();
+  await groupPage.setViewportSize({ width: 900, height: 620 });
+  await groupPage.goto(MAIN_URL, { waitUntil: 'domcontentloaded' });
+  await groupPage.waitForTimeout(1000);
+
+  equal('分组数', await groupPage.locator('.at-group-toggle').count(), 3);
+  await groupPage.locator('.at-group-toggle').evaluateAll((els) => els.forEach((el) => el.click()));
+  await groupPage.waitForTimeout(500);
+  const collapsedView = await groupPage.evaluate(() => ({
+    rows: document.querySelectorAll('.ajax-tools-rule-row1').length,
+    headers: document.querySelectorAll('.ajax-tools-iframe-body-header').length,
+    allCollapsed: [...document.querySelectorAll('.ajax-tools-group')].every((el) => el.classList.contains('is-collapsed')),
+  }));
+  equal('折叠后规则行数量', collapsedView.rows, 0);
+  equal('折叠后组头数量', collapsedView.headers, 3);
+  equal('分组均带 is-collapsed', collapsedView.allCollapsed, true);
+
+  const collapsedStored = await groupPage.evaluate(async () => {
+    const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
+    return (ajaxDataList ?? []).every((g) => g.collapsed === true);
+  });
+  equal('折叠状态已落库', collapsedStored, true);
+
+  await groupPage.reload({ waitUntil: 'domcontentloaded' });
+  await groupPage.waitForTimeout(900);
+  equal('刷新后仍只显示组头', await groupPage.locator('.ajax-tools-rule-row1').count(), 0);
+  await groupPage.locator('.at-group-toggle').first().click();
+  await groupPage.waitForTimeout(500);
+  equal('展开首组后规则行数量', await groupPage.locator('.ajax-tools-rule-row1').count(), 4);
+  await groupPage.close();
 } finally {
   await ctx.close();
   server.close();

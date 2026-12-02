@@ -12,4 +12,7 @@ stats.html
 mock/report.json
 mock/report-unetwork.json
 
+# 视觉截图台产物
+.shots/
+
 .workbuddy/

@@ -30,7 +30,10 @@ export interface DefaultInterfaceObject {
 
 export interface AjaxDataListObject {
   summaryText: string;
+  /** 组内规则编辑器的展开状态（规则级，不是分组级） */
   collapseActiveKeys: string[];
+  /** 分组级折叠：true 时整组只显示组头，规则行全部隐藏 */
+  collapsed?: boolean;
   headerClass: string;
   interfaceList: DefaultInterfaceObject[];
   /**
