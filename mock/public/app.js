@@ -413,16 +413,30 @@ function runEventSource(item) {
       resolve(result);
       return;
     }
+    // 记录连接行为：open 次数 = 建连次数（自动重连会 +1），error 次数 = 断流次数，
+    // readyStates 是若干时间点上的 readyState（1=OPEN / 0=CONNECTING / 2=CLOSED）
+    let openCount = 0;
+    let errorCount = 0;
+    const readyStates = [];
+    source.onopen = () => { openCount += 1; };
     source.onmessage = (event) => messages.push(event.data);
-    source.onerror = () => { /* 默认发完即关，error 属正常收尾 */ };
+    source.onerror = () => { errorCount += 1; };
 
-    await sleep(2600);
+    const sample = () => readyStates.push(source.readyState);
+    for (const at of [600, 1200, 2000, 2600]) {
+      const wait = at - (performance.now() - started);
+      if (wait > 0) await sleep(wait);
+      sample();
+    }
     try { source.close(); } catch { /* ignore */ }
 
     result.status = 200;
     result.ms = Math.round(performance.now() - started);
     result.extra.messages = messages;
     result.body = messages.join('\n');
+    result.extra.openCount = openCount;
+    result.extra.errorCount = errorCount;
+    result.extra.readyStates = readyStates;
     result.extra.networkHit = await networkHit(item);
     resolve(result);
   });

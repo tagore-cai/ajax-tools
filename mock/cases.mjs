@@ -1208,6 +1208,64 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     },
   },
   {
+    id: 'stream-sse-keep-open',
+    group: 'stream',
+    title: 'SSE 发完保持长连接',
+    desc: '规则 sseKeepOpen=true：帧发完后连接不关闭，EventSource 应一直 OPEN 且不重连',
+    method: 'GET',
+    path: '/api/sse-keep?case=stream-sse-keep-open',
+    transports: ['eventsource'],
+    rule: makeRule(
+      'stream-sse-keep-open',
+      '/api/sse-keep?case=stream-sse-keep-open',
+      'data: {"__mock":"sse-keep","seq":1}\n\ndata: {"seq":2}\n\n',
+      { streamKind: 'sse', language: 'json', sseKeepOpen: true },
+    ),
+    verify: (result) => {
+      if (result.error) return fail(`SSE 长连接失败：${result.error}`);
+      const messages = result.extra?.messages ?? [];
+      if (messages.length < 2) return fail(`只收到 ${messages.length} 条帧`);
+      if (result.extra?.networkHit !== false) return fail('声明式 mock 却打了真实网络');
+      const openCount = result.extra?.openCount ?? 0;
+      const errorCount = result.extra?.errorCount ?? 0;
+      const states = result.extra?.readyStates ?? [];
+      if (openCount !== 1) return fail(`建连 ${openCount} 次（长连接应只建 1 次，出现重连说明被断开了）`);
+      if (errorCount > 0) return fail(`出现 ${errorCount} 次 error（长连接不应断流）`);
+      if (!states.length || states.some((s) => s !== 1)) return fail(`readyState 采样 ${JSON.stringify(states)}（应全程 1=OPEN）`);
+      return pass(`2 条帧 + 连接持续 OPEN（采样 ${JSON.stringify(states)}，未重连）`);
+    },
+  },
+  {
+    id: 'stream-sse-close-after-send',
+    group: 'stream',
+    title: 'SSE 发完即断开',
+    desc: '规则 sseKeepOpen=false（默认）：帧发完后流结束，EventSource 应离开 OPEN 状态',
+    method: 'GET',
+    path: '/api/sse-close?case=stream-sse-close-after-send',
+    transports: ['eventsource'],
+    rule: makeRule(
+      'stream-sse-close-after-send',
+      '/api/sse-close?case=stream-sse-close-after-send',
+      'data: {"__mock":"sse-close","seq":1}\n\ndata: {"seq":2}\n\n',
+      { streamKind: 'sse', language: 'json', sseKeepOpen: false },
+    ),
+    verify: (result) => {
+      if (result.error) return fail(`SSE 发完断开失败：${result.error}`);
+      const messages = result.extra?.messages ?? [];
+      if (messages.length < 2) return fail(`只收到 ${messages.length} 条帧`);
+      if (result.extra?.networkHit !== false) return fail('声明式 mock 却打了真实网络');
+      const states = result.extra?.readyStates ?? [];
+      const errorCount = result.extra?.errorCount ?? 0;
+      const openCount = result.extra?.openCount ?? 0;
+      // 断流的判据：任一采样点已不是 OPEN，或收到过 error，或已经重连过
+      const leftOpen = states.some((s) => s !== 1);
+      if (!leftOpen && errorCount === 0 && openCount < 2) {
+        return fail(`连接始终 OPEN（采样 ${JSON.stringify(states)}），说明发完没有断开`);
+      }
+      return pass(`2 条帧后断开（采样 ${JSON.stringify(states)} · error ${errorCount} · 建连 ${openCount} 次）`);
+    },
+  },
+  {
     id: 'stream-ndjson',
     group: 'stream',
     title: 'NDJSON 流',
