@@ -270,6 +270,52 @@ try {
   await groupPage.waitForTimeout(500);
   equal('展开首组后规则行数量', await groupPage.locator('.ajax-tools-rule-row1').count(), 4);
   await groupPage.close();
+
+  // ---------- 6. Document PiP（独立窗口）：不能把宿主页样式搬进去 ----------
+  console.log('\n[6] Document PiP 独立窗口');
+  const pipHost = await ctx.newPage();
+  await pipHost.setViewportSize({ width: 1200, height: 800 });
+  await pipHost.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded' });
+  // 模拟"重样式站点"：旧实现会把宿主页的 html/body 规则一起抄进 PiP，
+  // 于是 iframe 被 min-width 撑到 980px，右对齐的按钮全部被裁掉。
+  await pipHost.addStyleTag({ content: 'html, body { min-width: 980px !important; }' });
+  await pipHost.waitForSelector('.ajax-interceptor-container', { timeout: 10000 });
+  const worker = ctx.serviceWorkers()[0];
+  const tabId = await worker.evaluate(async () => {
+    const tabs = await chrome.tabs.query({ url: 'http://127.0.0.1:5199/*' });
+    return tabs[0]?.id ?? null;
+  });
+  if (tabId) {
+    await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: true }), tabId);
+    await pipHost.waitForTimeout(600);
+  }
+  // 动作条按钮顺序：缩放 / 画中画 / 主题 / DNR / 新标签页 / 讨论区 / 关闭
+  await pipHost.locator('.abar-icon').nth(1).click();
+  await pipHost.waitForTimeout(2600);
+  const pipInfo = await pipHost.evaluate(() => {
+    const api = window.documentPictureInPicture;
+    const w = api && api.window;
+    if (!w) return { error: 'no-pip-window' };
+    const ifr = w.document.querySelector('iframe');
+    const r = ifr?.getBoundingClientRect();
+    return {
+      pipW: w.innerWidth, pipH: w.innerHeight,
+      ifrW: r ? Math.round(r.width) : -1, ifrH: r ? Math.round(r.height) : -1,
+      src: ifr?.src ?? '',
+      styles: w.document.querySelectorAll('link[rel=stylesheet], style').length,
+      bodyMinWidth: getComputedStyle(w.document.body).minWidth,
+    };
+  });
+  if (pipInfo.error) {
+    console.log(`✘ PiP: 打不开（${pipInfo.error}）`);
+    failed++;
+  } else {
+    check('PiP 内 iframe 宽度 = 窗口宽度', pipInfo.ifrW, pipInfo.pipW, 1);
+    check('PiP 内 iframe 高度 = 窗口高度', pipInfo.ifrH, pipInfo.pipH, 1);
+    equal('iframe 带 pip=1（重载后也能判定独立窗口）', /pip=1/.test(pipInfo.src), true);
+    equal('没有把宿主页样式搬进 PiP', pipInfo.bodyMinWidth === '0px' && pipInfo.styles <= 2, true);
+  }
+  await pipHost.close();
 } finally {
   await ctx.close();
   server.close();

@@ -204,7 +204,18 @@ function onTheme(container: HTMLElement, mode: 'light' | 'dark'): void {
   container.dataset.atSkin = mode;
 }
 
-/** 画中画：把 iframe 搬移到 Document PiP 窗口，关闭时再搬回容器 */
+/**
+ * 画中画（独立窗口）：把规则面板搬到 Document PiP 窗口，关闭时搬回宿主页。
+ *
+ * 两个坑（都踩过）：
+ *  1. **不要复制宿主页面的样式表**。过去为了"让 iframe 还是那个 iframe"把 document.styleSheets
+ *     全抄进 PiP，结果把站点自己的 html/body 规则（min-width: 980px 之类）也搬了进去：
+ *     PiP 窗口只有 580px，iframe 却被拉到 980px，右对齐的工具栏按钮、组头开关、暂停条按钮
+ *     全被裁到可视区外，看起来就是"按钮消失了 / 内容高度不对"。
+ *     iframe 自己的面板自带完整样式，PiP 文档只需要"撑满 + 不滚动"这几条。
+ *  2. iframe 跨文档移动会**重新加载**，postMessage 通知 PiP 形态必然抢跑。改成给 URL 带上
+ *     `?pip=1`，重新加载后主面板自己就能判定"我是独立窗口"，不依赖消息时序。
+ */
 async function openPictureInPicture(container: HTMLElement, iframe: HTMLIFrameElement): Promise<void> {
   const pip = (window as unknown as {
     documentPictureInPicture?: { requestWindow: (o: object) => Promise<Window> };
@@ -214,39 +225,28 @@ async function openPictureInPicture(container: HTMLElement, iframe: HTMLIFrameEl
     return;
   }
   const pipWindow = await pip.requestWindow({ width: 580, height: 680 });
-  const allCSS = [...document.styleSheets]
-    .map((sheet) => {
-      try {
-        return [...sheet.cssRules].map((r) => r.cssText).join('');
-      } catch {
-        const link = document.createElement('link');
-        link.rel = 'stylesheet';
-        link.href = sheet.href ?? '';
-        pipWindow.document.head.appendChild(link);
-        return '';
-      }
-    })
-    .filter(Boolean)
-    .join('\n');
-  const style = pipWindow.document.createElement('style');
-  style.textContent = allCSS;
-  pipWindow.document.head.appendChild(style);
-  [...document.scripts].forEach((v) => {
-    const script = pipWindow.document.createElement('script');
-    script.src = v.src;
-    script.type = v.type;
-    pipWindow.document.head.appendChild(script);
-  });
-  pipWindow.document.body.append(iframe);
+  const doc = pipWindow.document;
+
+  // PiP 文档只负责铺满：不注入宿主样式，也不引用宿主脚本
+  const style = doc.createElement('style');
+  style.textContent = `
+    html, body { margin: 0 !important; padding: 0 !important; width: 100%; height: 100%; overflow: hidden !important; }
+    body { background: #fff; }
+    iframe { display: block !important; width: 100% !important; height: 100% !important; border: 0 !important; }
+  `;
+  doc.head.appendChild(style);
+
+  // 先带 pip=1 再搬过去：跨文档移动会重载，重载后主面板按查询参数切到"独立窗口"形态
+  iframe.src = `${assetUrl('main.html')}?pip=1`;
+  doc.body.append(iframe);
   setContainerTransform(container, false);
-  iframe.style.setProperty('height', '100%');
-  // iframe 里的主面板据此切回"独立形态"：显示品牌 / 总开关 / 主题（PiP 窗口里没有宿主动作条）
-  iframe.contentWindow?.postMessage({ type: 'ajaxTools_pip', on: true }, '*');
+
   pipWindow.addEventListener('pagehide', () => {
     setContainerTransform(container, true);
-    iframe.style.setProperty('height', 'calc(100% - 38px)');
+    // 搬回宿主页：去掉 pip 标记并恢复"动作条 + 内容"的高度
+    iframe.src = assetUrl('main.html');
+    iframe.style.removeProperty('height');
     container.appendChild(iframe);
-    iframe.contentWindow?.postMessage({ type: 'ajaxTools_pip', on: false }, '*');
   });
 }
 

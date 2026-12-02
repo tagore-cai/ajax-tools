@@ -260,6 +260,11 @@ async function main() {
     });
   }
 
+  if (want('pip')) {
+    const pipUrl = mainUrl + '?pip=1';
+    await shot(pipUrl, 'main-pip-580', { width: 580, height: 680 });
+    await shot(pipUrl, 'main-pip-420', { width: 420, height: 620 });
+  }
   if (want('modal')) {
     await shot(mainUrl, 'main-modal', {
       width: 1280,

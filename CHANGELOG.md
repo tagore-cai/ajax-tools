@@ -16,6 +16,8 @@
 15、新增轻量 toast（替代 `window.alert`）与设置文件导出入口；`＋ 添加分组` 改为直接新建，导入 / 导出 / DNR / 新标签页收进 `⋯` 菜单
 16、新增 `mock/capture-ui.mjs` + `pnpm capture:ui`：真实扩展、多尺寸、明暗色、侧栏、弹窗、U-Network、DNR 截图；新增 `pnpm test:layout`；测试选择器改用 `data-testid`，适配 i18n
 17、新增 `docs/ui-ux-refresh.md`：审计证据、设计原则、分步方案与验收标准
+18、修复 Document PiP（独立窗口）把宿主页全部样式表抄进 PiP 的问题：站点自己的 `html/body` 规则（如 `min-width: 980px`）会把 iframe 撑到窗口之外，表现为右对齐的工具栏按钮、组头开关、暂停条「恢复」按钮全部消失、内容区高度异常；现在 PiP 文档只注入「铺满 + 不滚动」几行样式，iframe 严格等于窗口尺寸
+19、PiP 形态判定不再依赖 postMessage（iframe 跨文档移动会重新加载，消息必然抢跑）：改为给 URL 带上 `?pip=1`，重载后主面板自己进入独立窗口形态（显示品牌 / 总开关 / 主题）；`verify-layout` 增加 PiP 回归断言（iframe = 窗口尺寸、URL 带 pip=1、没有搬宿主样式）
 
 ## 0.0.11
 1、新增 `mock/` 测试台：82 个用例 / 138 次断言，覆盖 fetch 与 XHR 的编码、二进制、状态码、请求改写、流式、异常链路，支持一键导入规则与 `pnpm test:e2e` 全量回归

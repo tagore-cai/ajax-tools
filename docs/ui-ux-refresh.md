@@ -161,3 +161,9 @@
 - 拖拽排序：仍用 `⋯` 菜单的移顶 / 移底；要做拖拽需引入 DnD 依赖并处理触屏。
 - 超大列表虚拟化：组折叠后已显著降低渲染量；如果单组 500+ 条再考虑虚拟滚动。
 - Firefox 实机视觉验证：构建产物已包含 firefox-mv3，但本轮只在 Chromium 内核（Brave）上截图与回归。
+### 后续修复：Document PiP 独立窗口
+
+- 现象：PiP 窗口里右对齐的按钮全部消失、内容区高度异常（截图复现）。
+- 根因：`openPictureInPicture` 把宿主页 `document.styleSheets` 全量抄进 PiP 文档，站点自己的 `html/body{min-width:980px}` 之类规则把 iframe 撑到窗口之外，超出部分被裁掉。
+- 修复：PiP 文档只注入 `html,body{margin:0;height:100%;overflow:hidden}` + `iframe{width:100%;height:100%}`；形态判定改由 `?pip=1` 查询参数决定（iframe 跨文档移动会重载，postMessage 必然抢跑）。
+- 回归：`pnpm test:layout` 新增第 6 节，断言「PiP 内 iframe = 窗口尺寸 / URL 带 pip=1 / 没有搬宿主样式」。
