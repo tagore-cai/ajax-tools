@@ -1,3 +1,58 @@
+<template>
+  <div class="un-charts">
+    <div class="un-cards">
+      <div class="un-card">
+        <div class="un-card-label">{{ t('total').toUpperCase() }}</div>
+        <div class="un-card-value">{{ total }}</div>
+      </div>
+      <div class="un-card">
+        <div class="un-card-label">{{ t('success').toUpperCase() }}</div>
+        <div class="un-card-value ok">{{ success }}</div>
+      </div>
+      <div class="un-card">
+        <div class="un-card-label">{{ t('failed').toUpperCase() }}</div>
+        <div class="un-card-value bad">{{ failed }}</div>
+      </div>
+      <div class="un-card">
+        <div class="un-card-label">{{ t('avgTime').toUpperCase() }}</div>
+        <div class="un-card-value">{{ fmtTime(avgTime) }}</div>
+      </div>
+    </div>
+
+    <div class="un-charts-body">
+      <div class="un-chart-block">
+        <div class="un-chart-title">{{ t('timeline').toUpperCase() }} <span class="un-chart-sub">{{ t('peak') }} {{ timeline.max }}</span></div>
+        <svg viewBox="0 0 300 56" preserveAspectRatio="none" class="un-svg">
+          <defs>
+            <linearGradient id="unGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#2080f0" stop-opacity="0.45" />
+              <stop offset="100%" stop-color="#2080f0" stop-opacity="0.02" />
+            </linearGradient>
+          </defs>
+          <polygon v-if="timeline.area" :points="timeline.area" fill="url(#unGrad)" />
+          <polyline v-if="timeline.points" :points="timeline.points" fill="none"
+                    stroke="#2080f0" stroke-width="1.5" stroke-linejoin="round"
+          />
+          <text v-if="total === 0" x="150" y="34" text-anchor="middle" class="un-svg-empty">{{ t('noRequests') }}</text>
+        </svg>
+      </div>
+
+      <div class="un-chart-block">
+        <div class="un-chart-title">{{ t('statusDist').toUpperCase() }}</div>
+        <div class="un-bars">
+          <div v-for="b in statusBuckets" :key="b.label" class="un-bar-row">
+            <span class="un-bar-label" :style="{ color: b.color }">{{ b.label }}</span>
+            <div class="un-bar-track">
+              <div class="un-bar-fill" :style="{ width: b.pct + '%', background: b.color }"></div>
+            </div>
+            <span class="un-bar-count">{{ b.count }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
 <script setup lang="ts">
 /**
  * U-Network DevTools 面板的可视化统计区。
@@ -71,61 +126,7 @@ function fmtTime(ms: number): string {
 }
 </script>
 
-<template>
-  <div class="un-charts">
-    <div class="un-cards">
-      <div class="un-card">
-        <div class="un-card-label">{{ t('total').toUpperCase() }}</div>
-        <div class="un-card-value">{{ total }}</div>
-      </div>
-      <div class="un-card">
-        <div class="un-card-label">{{ t('success').toUpperCase() }}</div>
-        <div class="un-card-value ok">{{ success }}</div>
-      </div>
-      <div class="un-card">
-        <div class="un-card-label">{{ t('failed').toUpperCase() }}</div>
-        <div class="un-card-value bad">{{ failed }}</div>
-      </div>
-      <div class="un-card">
-        <div class="un-card-label">{{ t('avgTime').toUpperCase() }}</div>
-        <div class="un-card-value">{{ fmtTime(avgTime) }}</div>
-      </div>
-    </div>
-
-    <div class="un-charts-body">
-      <div class="un-chart-block">
-        <div class="un-chart-title">{{ t('timeline').toUpperCase() }} <span class="un-chart-sub">{{ t('peak') }} {{ timeline.max }}</span></div>
-        <svg viewBox="0 0 300 56" preserveAspectRatio="none" class="un-svg">
-          <defs>
-            <linearGradient id="unGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#2080f0" stop-opacity="0.45" />
-              <stop offset="100%" stop-color="#2080f0" stop-opacity="0.02" />
-            </linearGradient>
-          </defs>
-          <polygon v-if="timeline.area" :points="timeline.area" fill="url(#unGrad)" />
-          <polyline v-if="timeline.points" :points="timeline.points" fill="none"
-            stroke="#2080f0" stroke-width="1.5" stroke-linejoin="round" />
-          <text v-if="total === 0" x="150" y="34" text-anchor="middle" class="un-svg-empty">{{ t('noRequests') }}</text>
-        </svg>
-      </div>
-
-      <div class="un-chart-block">
-        <div class="un-chart-title">{{ t('statusDist').toUpperCase() }}</div>
-        <div class="un-bars">
-          <div v-for="b in statusBuckets" :key="b.label" class="un-bar-row">
-            <span class="un-bar-label" :style="{ color: b.color }">{{ b.label }}</span>
-            <div class="un-bar-track">
-              <div class="un-bar-fill" :style="{ width: b.pct + '%', background: b.color }" />
-            </div>
-            <span class="un-bar-count">{{ b.count }}</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-</template>
-
-<style scoped>
+<style scoped lang="scss">
 .un-charts { background: transparent; padding: 10px 12px 4px; }
 .un-cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .un-card {

@@ -3,7 +3,9 @@
    ========================================================================== */
 
 /* 1) 空态：不要被 .ajax-tools-iframe-body > .at-empty 的 1120px 撑满整行 */
-.ajax-tools-iframe-body > .at-empty { max-width: 560px; }
+.ajax-tools-iframe-body > .at-empty {
+  max-width: 560px;
+}
 
 /* 2) 未匹配分组：用琥珀色「越界」语义替代整体降透明度，
       降透明度会让组名掉到 3:1 以下（不可读），而且读起来像「坏了」而不是「不在本页」 */
@@ -16,23 +18,34 @@
   opacity: 1;
   background: var(--at-amber-soft);
 }
-.ajax-tools-group.is-unmatched .ajax-tools-iframe-body-header::before { background: var(--at-amber); }
-.ajax-tools-group.is-unmatched .at-group-content { opacity: 1; }
+.ajax-tools-group.is-unmatched .ajax-tools-iframe-body-header::before {
+  background: var(--at-amber);
+}
+.ajax-tools-group.is-unmatched .at-group-content {
+  opacity: 1;
+}
 /* 组名保持可读（≥4.5:1），只靠琥珀底色与徽标表达只读 */
 .ajax-tools-group.is-unmatched .ajax-tools-iframe-body-header-input.at-group-name .n-input__input-el,
 .ajax-tools-group.is-unmatched .ajax-tools-iframe-body-header-input.at-group-name input {
   color: var(--at-text-2);
 }
 /* 只读分组里的开关：视觉上也必须是「不可操作」，不能还是亮蓝 */
-.ajax-tools-group.is-unmatched .n-switch { opacity: .55; }
+.ajax-tools-group.is-unmatched .n-switch {
+  opacity: 0.55;
+}
 .ajax-tools-group.is-unmatched .at-scope-chip.is-on {
   border-color: var(--at-amber-border);
   background: var(--at-surface);
   color: var(--at-amber);
 }
 /* 只读规则行：内容可读，但所有交互控件都不给「可点」的暗示 */
-.at-rule-item.is-readonly .at-drag-handle { opacity: .1; cursor: default; }
-.at-rule-item.is-readonly .at-filter-chip { cursor: default; }
+.at-rule-item.is-readonly .at-drag-handle {
+  opacity: 0.1;
+  cursor: default;
+}
+.at-rule-item.is-readonly .at-filter-chip {
+  cursor: default;
+}
 .at-rule-item.is-readonly .at-filter-chip:hover {
   border-color: var(--at-border);
   background: transparent;
@@ -46,24 +59,43 @@
 }
 
 /* 4) 拖拽落点：拖拽中把「添加规则」按钮淡出，避免和 dropzone 抢注意力 */
-.at-group-dropzone { animation: at-dropzone-in .14s ease-out; }
+.at-group-dropzone {
+  animation: at-dropzone-in 0.14s ease-out;
+}
 @keyframes at-dropzone-in {
-  from { opacity: 0; transform: translateY(-2px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* 5) 规则展开区：给编辑器一点内缩，和行头左对齐更整齐 */
-.at-rule-body { padding: 2px 0 2px 20px; }
-.at-rule-item.is-readonly .at-rule-body { padding-left: 20px; }
+.at-rule-body {
+  padding: 2px 0 2px 20px;
+}
+.at-rule-item.is-readonly .at-rule-body {
+  padding-left: 20px;
+}
 
 /* 6) 帧预览与编辑器之间的呼吸 */
-.at-frames + .at-code { margin-top: 0; }
+.at-frames + .at-code {
+  margin-top: 0;
+}
 
 /* 7) 搜索无结果 / 全部未匹配 空态：图标底色用中性色，和「真的没有数据」区分 */
 .at-empty-filtered .at-empty-icon,
-.at-empty-search .at-empty-icon { background: var(--at-surface-3); color: var(--at-muted); }
+.at-empty-search .at-empty-icon {
+  background: var(--at-surface-3);
+  color: var(--at-muted);
+}
 
 /* 8) 减少动效：落点动画也一起关掉 */
 @media (prefers-reduced-motion: reduce) {
-  .at-group-dropzone { animation: none; }
+  .at-group-dropzone {
+    animation: none;
+  }
 }

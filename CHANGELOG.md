@@ -68,6 +68,12 @@
 66、**修复 `return null` 静默失效**：`if (returnText)` 把 `null`/`0`/`''` 当成「没返回」，回落成函数源码字符串。改用 `!== undefined` 判断
 67、新增 `docs/headers-semantics.md`：记录 `rule.headers`（请求头覆写）与 `variant.responseHeaders`（响应头覆写）的语义歧义，按决定只留文档说明、不动存量数据
 68、新增 6 个测试套件：`verify-response-headers`（2 项）、`verify-fn-args`（9 项）、`verify-sse`（2 项）、`verify-variant-editor`（15 项）、`verify-identity`（13 项）、`verify-inline-edit`（13 项）。全量 18 套件 210s 通过
+69、统一 `.vue` 顶层块顺序为 `<template>` → `<script>` → `<style>`（此前 25 个文件全部是 `<script>` 在前）：新增 `scripts/sort-sfc-blocks.mjs` 与 `pnpm fmt:sfc` / `pnpm fmt:sfc:check`，脚本只搬块不动块内代码，同类块保持相对顺序；约定写入 `docs/project-structure.md`，本次 25 个文件纯位置调整，`vue-tsc` 与 `pnpm build` 均通过
+
+70、接入 ESLint 9（flat config）+ @stylistic + eslint-plugin-vue + @vue/eslint-config-typescript：`pnpm lint` / `pnpm lint:fix`；全量 `--fix` 统一 65 个文件的排版（2 空格 / 单引号 / 分号 / 尾逗号 / 箭头括号），SFC 块顺序由 `vue/block-order` 强制；`.vscode/settings.json` 配好保存自动格式化（ESLint 为唯一格式化器，不引入 Prettier）；顺手清掉拆分遗留的 20 处死导入与 mock 死变量。存量 unused-vars / any 保持 warn 作清理清单，`vue-tsc`、`pnpm build`、`pnpm fmt:sfc:check` 全绿
+
+71、接入 SCSS：`sass` 编译进 Vite（WXT 零配置支持），`src/styles/` 16 个 `.css` 全量改名 `.scss` 并切到 `@use` 汇总（sass 已弃用 `@import`），入口 import 与组件 `<style scoped lang="scss">` 同步；`vue/block-lang` 强制 style 块必须 `lang="scss"`。Prettier 定位为**仅样式文件**的格式化器（`pnpm fmt:style` / `fmt:style:check`，`.prettierignore` 屏蔽其它语言，ESLint 不碰 scss，两套格式化器按类型分工不打架）；`.vscode` 配好保存即格式化。编译产物做了逐字符比对：除引号风格、前导零、隐式 `calc()`（CSS 规范允许省略）外与迁移前完全一致
+
 ## 0.0.11
 1、新增 `mock/` 测试台：82 个用例 / 138 次断言，覆盖 fetch 与 XHR 的编码、二进制、状态码、请求改写、流式、异常链路，支持一键导入规则与 `pnpm test:e2e` 全量回归
 2、修复 fetch 响应硬按 UTF-8 解码的问题：现在按响应头 charset 解码，GBK / Big5 接口不再乱码

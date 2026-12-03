@@ -25,12 +25,12 @@ src/
     ui/               UI 支撑：skin / theme / toast / sidePanel / pictureInPicture
     i18n.ts           入口；文案在 i18n/en.ts 与 i18n/zh.ts
   styles/
-    global.css        入口，只做 @import
-    parts/01..15      按域拆分的样式（tokens / main-panel / rules / binary / ...）
+    global.scss       入口（SCSS），只做 @use 汇总，新增分片要同步加一行
+    parts/01..15.scss 按域拆分的样式（tokens / main-panel / rules / binary / ...）
   lib/ajaxInterceptor/  注入页面的拦截引擎（与扩展 UI 无关，保持独立）
 ```
 
-## 2. 三条规则
+## 2. 四条规则
 
 **① 按消费者分目录，不按类型分。**
 `components/` 顶层原本散落 9 个 `.vue`，看不出谁属于谁。现在 `ui/` 是通用件、`modals/` 是跨面板弹窗、`main/` 与 `unetwork/` 各自成套。新增组件时先问「谁会 import 它」，再决定放哪。
@@ -43,6 +43,19 @@ src/
 - `utils/rules/filter.ts`、`textKind.ts` 等被 `mock/verify-filters.mjs` 直接 import，80+ 条断言不需要浏览器；
 - `unetwork/useRuleBuilder.ts` 是「捕获记录 → 规则」的转换，抽出来后可单测；
 - `main/useRuleDrag.ts` 是拖拽状态机（6 个入口函数围绕 2 个 ref），和 App 其余逻辑无耦合。
+
+**④ `.vue` 顶层块顺序：`<template>` → `<script>` → `<style>`。**
+同一文件里有多个 `<script>`（如 `<script setup>` + 普通 `<script>`）或多个 `<style>` 时，同类块保持原有相对顺序；块内代码一字不改，块间恰好一个空行。这条由 ESLint 的 `vue/block-order` 强制（`pnpm lint` 报错、`--fix` 自动搬块）；独立工具 `pnpm fmt:sfc` / `pnpm fmt:sfc:check`（`scripts/sort-sfc-blocks.mjs`）结果与此完全一致。
+
+## 2.5 代码风格与保存自动格式化
+
+- **按文件类型分工，互不重叠**：JS / TS / Vue 的唯一格式化器是 **ESLint 9**（flat config：`eslint.config.mjs`，排版规则来自 `@stylistic/eslint-plugin` + `eslint-plugin-vue`）；CSS / SCSS 的唯一格式化器是 **Prettier**（只喂 `src/**/*.scss`，见 `.prettierignore` 与 `pnpm fmt:style`）。两边永远不碰同一类文件，不会打架。
+- **样式语言是 SCSS**（`sass` 包，Vite 原生支持）：全局样式在 `src/styles/**/*.scss`（入口 `global.scss` 用 `@use` 汇总，sass 已弃用 `@import`）；组件内样式块必须写 `<style scoped lang="scss">`（`vue/block-lang` 强制，`pnpm lint` 把关）。新样式可直接用嵌套、`&`、变量等 SCSS 语法；已有 CSS 原样合法。
+- 核心约定：2 空格缩进、单引号、语句加分号、多行结构带尾逗号、箭头函数单参数也加括号、interface 成员分号结尾、模板缩进 2。
+- `src/lib/ajaxInterceptor/` 是 vendored 拦截引擎，ESLint 只跑正确性规则，不套本项目排版风格。
+- 命令：`pnpm lint`（检查）/ `pnpm lint:fix`（自动修复）。
+- 编辑器：`.vscode/settings.json` 已配好保存时自动 `eslint --fix` + ESLint 作为默认格式化器（需装 `dbaeumer.vscode-eslint` 扩展，`.vscode/extensions.json` 会提示）；非 VS Code 编辑器由 `.editorconfig` 兜底基础风格。
+- 现状：存量代码里还有 `no-unused-vars` 与 `no-explicit-any` 警告（组件拆分遗留的死代码 + 拦截器的 `any`），均为 **warn 级，不阻塞 lint 通过**，清理时从 `pnpm lint` 输出倒着删即可。
 
 ## 3. 大文件拆分记录
 

@@ -3,9 +3,14 @@
    ========================================================================== */
 
 .n-modal .n-tabs .n-tabs-bar,
-.n-drawer .n-tabs .n-tabs-bar { background-color: var(--at-accent); }
+.n-drawer .n-tabs .n-tabs-bar {
+  background-color: var(--at-accent);
+}
 .n-modal .n-tabs .n-tabs-tab.n-tabs-tab--active,
-.n-drawer .n-tabs .n-tabs-tab.n-tabs-tab--active { color: var(--at-accent); font-weight: 600; }
+.n-drawer .n-tabs .n-tabs-tab.n-tabs-tab--active {
+  color: var(--at-accent);
+  font-weight: 600;
+}
 
 .ajax-tools-modal-urlbar {
   display: flex;
@@ -24,7 +29,7 @@
   color: var(--at-accent);
   font-size: 10px;
   font-weight: 650;
-  letter-spacing: .05em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
 }
 .ajax-tools-modal-url {
@@ -38,15 +43,43 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.ajax-tools-modal-footer { display: flex; justify-content: flex-end; gap: 8px; }
-.ajax-tools-modal-footer .n-button { min-width: 76px; }
+.ajax-tools-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ajax-tools-modal-footer .n-button {
+  min-width: 76px;
+}
 
-.ajax-tools-field { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
-.ajax-tools-field-label { flex: none; width: 88px; color: var(--at-text-2); font-size: 12px; }
-.ajax-tools-field-hint { color: var(--at-muted); font-size: 11px; }
-.ajax-tools-field .ajax-tools-status-input { width: 120px !important; flex: 0 0 auto; }
+.ajax-tools-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.ajax-tools-field-label {
+  flex: none;
+  width: 88px;
+  color: var(--at-text-2);
+  font-size: 12px;
+}
+.ajax-tools-field-hint {
+  color: var(--at-muted);
+  font-size: 11px;
+}
+.ajax-tools-field .ajax-tools-status-input {
+  width: 120px !important;
+  flex: 0 0 auto;
+}
 
-.ajax-tools-file-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.ajax-tools-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
 .ajax-tools-file-btn {
   display: inline-flex;
   align-items: center;
@@ -59,9 +92,16 @@
   color: var(--at-text-2);
   font-size: 12px;
   cursor: pointer;
-  transition: color .15s, border-color .15s, background-color .15s;
+  transition:
+    color 0.15s,
+    border-color 0.15s,
+    background-color 0.15s;
 }
-.ajax-tools-file-btn:hover { border-color: var(--at-accent); background: var(--at-accent-soft); color: var(--at-accent); }
+.ajax-tools-file-btn:hover {
+  border-color: var(--at-accent);
+  background: var(--at-accent-soft);
+  color: var(--at-accent);
+}
 .ajax-tools-file-name {
   padding: 1px 8px;
   border: 1px solid var(--at-cyan-border);
@@ -70,8 +110,15 @@
   color: var(--at-cyan);
   font-size: 11px;
 }
-.at-modal-hint { margin: -2px 0 10px; color: var(--at-muted); font-size: 11.5px; line-height: 1.6; }
-.at-modal-hint.is-danger { color: var(--at-red); }
+.at-modal-hint {
+  margin: -2px 0 10px;
+  color: var(--at-muted);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+.at-modal-hint.is-danger {
+  color: var(--at-red);
+}
 .at-modal-behavior {
   display: flex;
   align-items: center;
@@ -109,19 +156,44 @@
   gap: 8px;
   min-width: 0;
 }
-.at-editor-left { flex: 1 1 auto; }
-.at-editor-right { flex: none; gap: 4px !important; }
-.at-editor-btn-icon { width: 26px; padding: 0; justify-content: center; }
-.dnr-heading { display: flex; flex-direction: column; gap: 0; margin-right: 6px; line-height: 1.25; }
-.dnr-heading .at-editor-title { white-space: nowrap; }
-.dnr-heading .at-editor-subtitle { white-space: nowrap; }
+.at-editor-left {
+  flex: 1 1 auto;
+}
+.at-editor-right {
+  flex: none;
+  gap: 4px !important;
+}
+.at-editor-btn-icon {
+  width: 26px;
+  padding: 0;
+  justify-content: center;
+}
+.dnr-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin-right: 6px;
+  line-height: 1.25;
+}
+.dnr-heading .at-editor-title {
+  white-space: nowrap;
+}
+.dnr-heading .at-editor-subtitle {
+  white-space: nowrap;
+}
 @media (max-width: 900px) {
-  .dnr-heading .at-editor-subtitle { display: none; }
+  .dnr-heading .at-editor-subtitle {
+    display: none;
+  }
 }
 @media (max-width: 640px) {
-  .at-editor-btn-label { display: none; }
+  .at-editor-btn-label {
+    display: none;
+  }
 }
-.ajax-tools-monaco-language-select { width: 126px; }
+.ajax-tools-monaco-language-select {
+  width: 126px;
+}
 .ajax-tools-monaco-language-select .n-base-selection {
   background: var(--at-surface) !important;
   color: var(--at-text-2);
@@ -139,25 +211,61 @@
   font-size: 11.5px;
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color .15s, border-color .15s, color .15s;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s,
+    color 0.15s;
 }
-.at-editor-btn:hover { border-color: var(--at-border); background: var(--at-surface); color: var(--at-accent); }
-.at-editor-btn:focus-visible { outline: none; box-shadow: var(--at-ring); }
+.at-editor-btn:hover {
+  border-color: var(--at-border);
+  background: var(--at-surface);
+  color: var(--at-accent);
+}
+.at-editor-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--at-ring);
+}
 .at-editor-btn.is-primary {
   border-color: var(--at-accent);
   background: var(--at-accent);
   color: #fff;
   font-weight: 600;
 }
-.at-editor-btn.is-primary:hover { background: var(--at-accent-hover); border-color: var(--at-accent-hover); color: #fff; }
-.at-editor-status { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--at-muted); white-space: nowrap; }
-.at-editor-status .at-status-dot { background: currentColor; box-shadow: none; }
-.at-editor-status.is-ok { color: var(--at-green); }
-.at-editor-status.is-busy { color: var(--at-amber); }
-.at-editor-status.is-error { color: var(--at-red); }
-.at-editor-title { font-size: 12px; font-weight: 650; color: var(--at-text); }
-.at-editor-subtitle { font-size: 11px; color: var(--at-muted); }
-
+.at-editor-btn.is-primary:hover {
+  background: var(--at-accent-hover);
+  border-color: var(--at-accent-hover);
+  color: #fff;
+}
+.at-editor-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--at-muted);
+  white-space: nowrap;
+}
+.at-editor-status .at-status-dot {
+  background: currentColor;
+  box-shadow: none;
+}
+.at-editor-status.is-ok {
+  color: var(--at-green);
+}
+.at-editor-status.is-busy {
+  color: var(--at-amber);
+}
+.at-editor-status.is-error {
+  color: var(--at-red);
+}
+.at-editor-title {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--at-text);
+}
+.at-editor-subtitle {
+  font-size: 11px;
+  color: var(--at-muted);
+}
 
 /* 规则的标识（别名 + 匹配 URL）：放在弹窗顶部直接可改，不进标签页 */
 .ajax-tools-modal-identity {
@@ -168,9 +276,17 @@
   padding-bottom: 12px;
   border-bottom: 1px solid var(--at-border);
 }
-.at-identity-alias { flex: 0 0 190px; }
-.at-identity-url { flex: 1 1 auto; min-width: 0; }
-.at-identity-url .n-input__input-el { font-family: var(--at-mono); font-size: 11.5px; }
+.at-identity-alias {
+  flex: 0 0 190px;
+}
+.at-identity-url {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.at-identity-url .n-input__input-el {
+  font-family: var(--at-mono);
+  font-size: 11.5px;
+}
 .at-identity-kicker {
   flex: none;
   padding: 1px 6px;
@@ -184,9 +300,15 @@
   white-space: nowrap;
 }
 @media (max-width: 560px) {
-  .ajax-tools-modal-identity { flex-wrap: wrap; }
-  .at-identity-alias { flex: 1 1 100%; }
-  .at-identity-url { flex: 1 1 100%; }
+  .ajax-tools-modal-identity {
+    flex-wrap: wrap;
+  }
+  .at-identity-alias {
+    flex: 1 1 100%;
+  }
+  .at-identity-url {
+    flex: 1 1 100%;
+  }
 }
 
 /* ==========================================================================
@@ -207,7 +329,9 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.at-ve-section { margin-bottom: 14px; }
+.at-ve-section {
+  margin-bottom: 14px;
+}
 .at-ve-label {
   display: flex;
   align-items: center;
@@ -234,10 +358,22 @@
   font-size: 10.5px;
   cursor: pointer;
 }
-.at-ve-format:hover { border-color: var(--at-accent); color: var(--at-accent); }
-.at-ve-row { display: flex; gap: 12px; align-items: flex-start; }
-.at-ve-headers { flex: 1 1 auto; min-width: 0; }
-.at-ve-status { flex: 0 0 96px; }
+.at-ve-format:hover {
+  border-color: var(--at-accent);
+  color: var(--at-accent);
+}
+.at-ve-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+.at-ve-headers {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.at-ve-status {
+  flex: 0 0 96px;
+}
 .at-ve-headers-input {
   width: 100%;
   padding: 4px 8px;
@@ -253,24 +389,48 @@
   min-height: 34px;
   max-height: 108px;
 }
-.at-ve-headers-input:focus { outline: none; border-color: var(--at-accent); box-shadow: var(--at-ring); }
+.at-ve-headers-input:focus {
+  outline: none;
+  border-color: var(--at-accent);
+  box-shadow: var(--at-ring);
+}
 @media (max-width: 560px) {
-  .at-ve-row { flex-direction: column; }
-  .at-ve-status { flex: 1 1 100%; width: 100%; }
+  .at-ve-row {
+    flex-direction: column;
+  }
+  .at-ve-status {
+    flex: 1 1 100%;
+    width: 100%;
+  }
 }
 
 /* 变体编辑器布局修正：
    1. textarea 默认 content-box，width:100% + padding 会横向溢出
    2. 条件行在弹窗里需要完整三列（字段 / 键 / 值） */
-.at-ve-headers-input { box-sizing: border-box; }
+.at-ve-headers-input {
+  box-sizing: border-box;
+}
 /* 条件行沿用 FilterListEditor 的单行 flex 布局（不要加 wrap，否则四列各占一行） */
-.at-ve-section .at-code { margin-top: 0; }
-.at-ve-section .monaco-editor { min-height: 160px; }
+.at-ve-section .at-code {
+  margin-top: 0;
+}
+.at-ve-section .monaco-editor {
+  min-height: 160px;
+}
 /* 变体编辑器里的条件行：naive-ui 的 .n-input:not(.n-input--autosize){width:100%}
    特异性 0,2,0 会压过 .at-filter-key{width:164px}（0,1,0），
    导致 key 输入框撑满整行、把运算符和值挤出可视区。
    这里用 .at-filter-row 前缀把特异性提到 0,2,0 以上。 */
-.at-ve-section .at-filter-row .at-filter-key { width: 164px; }
-.at-ve-section .at-filter-row .at-filter-field { width: 112px; }
-.at-ve-section .at-filter-row .at-filter-op { width: 104px; }
-.at-ve-section .at-filter-row .at-filter-value { flex: 1 1 auto; min-width: 80px; }
+.at-ve-section .at-filter-row .at-filter-key {
+  width: 164px;
+}
+.at-ve-section .at-filter-row .at-filter-field {
+  width: 112px;
+}
+.at-ve-section .at-filter-row .at-filter-op {
+  width: 104px;
+}
+.at-ve-section .at-filter-row .at-filter-value {
+  flex: 1 1 auto;
+  min-width: 80px;
+}

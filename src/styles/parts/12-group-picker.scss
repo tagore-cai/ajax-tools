@@ -1,0 +1,29 @@
+/* ==========================================================================
+   目标分组选择器
+   ========================================================================== */
+.at-group-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.at-group-picker-select {
+  width: 100%;
+}
+.at-group-picker-name {
+  width: 100%;
+}
+.at-import-target {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+  min-width: 0;
+}
+.at-import-target > span {
+  flex: none;
+  padding-top: 4px;
+  color: var(--at-text-2);
+  font-size: 12px;
+}

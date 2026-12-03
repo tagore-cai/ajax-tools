@@ -1,0 +1,114 @@
+/* ==========================================================================
+   窄屏（宿主侧栏 420px 起）
+   ========================================================================== */
+@media (max-width: 520px) {
+  .at-rule-alias {
+    display: none;
+  }
+  .at-rule-path {
+    font-size: 11px;
+  }
+  .at-type-hint {
+    display: none;
+  }
+  .at-filter-field {
+    width: 92px;
+  }
+  .at-filter-key {
+    width: 108px;
+  }
+  .at-filter-op {
+    width: 88px;
+  }
+  .at-filter-row {
+    flex-wrap: wrap;
+  }
+  .at-filter-value {
+    flex: 1 1 100%;
+  }
+}
+@media (max-width: 420px) {
+  .at-type-chip {
+    display: none;
+  }
+  .at-rule-method {
+    min-width: 34px;
+  }
+}
+
+/* 尊重系统「减少动态效果」 */
+@media (prefers-reduced-motion: reduce) {
+  .at-drag-handle,
+  .at-filter-chip,
+  .at-filter-add,
+  .at-binary-drop,
+  .at-unmatched-toggle,
+  .at-filter-remove {
+    transition: none;
+  }
+}
+
+/* --- 行头信息层级修正：路径与别名相邻，剩余空间交给 spacer --- */
+.at-rule-path {
+  flex: 0 1 auto;
+  max-width: 60%;
+}
+.at-rule-alias {
+  flex: 0 1 auto;
+  max-width: 26%;
+  padding-left: 7px;
+  border-left: 1px solid var(--at-border);
+  color: var(--at-muted);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.at-rule-spacer {
+  flex: 1 1 auto;
+}
+
+/* 展开态：给一个明确的行级锚点，而不是只靠箭头旋转 */
+.at-rule-item.n-collapse-item--active > .n-collapse-item__header {
+  background: var(--at-surface-2);
+}
+.at-rule-item.n-collapse-item--active {
+  box-shadow: inset 2px 0 0 var(--at-accent);
+}
+
+/* 行 hover 时让操作区更清楚 */
+.at-rule-item:hover .at-type-chip,
+.at-rule-item:hover .at-filter-chip {
+  border-color: var(--at-border-strong);
+}
+
+/* 禁用规则：整行降饱和，但仍可读（不能只是开关变灰） */
+.at-rule-item.is-disabled .at-rule-path,
+.at-rule-item.is-disabled .at-rule-alias {
+  color: var(--at-muted);
+}
+.at-rule-item.is-disabled .at-rule-method {
+  opacity: 0.6;
+}
+
+/* --- 筛选大列表弹窗：条件行需要横向空间，行内三段固定宽 + 弹性值 --- */
+.at-filters-modal .n-card__content {
+  padding: 4px 18px 8px;
+}
+.at-filters-modal .at-filter-row {
+  gap: 8px;
+}
+.at-filters-modal .at-filter-field {
+  width: 118px;
+}
+.at-filters-modal .at-filter-key {
+  width: 190px;
+}
+.at-filters-modal .at-filter-op {
+  width: 112px;
+}
+.at-filters-modal .at-filter-foot {
+  gap: 12px;
+  margin-top: 2px;
+}
+.at-filters-modal .n-card__footer {
+  padding: 12px 18px 16px;
+}

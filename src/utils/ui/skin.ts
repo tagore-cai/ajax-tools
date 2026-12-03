@@ -3,7 +3,7 @@
  *
  * 三个界面（主面板 / U-Network / DNR）都调用 `initSkin()`：
  * 读 storage → 写 `document.documentElement[data-at-skin]` → 监听变化。
- * 具体配色由 CSS 变量承载（见 global.css 顶部），naive 组件则切 `darkTheme`。
+ * 具体配色由 CSS 变量承载（见 global.scss 顶部），naive 组件则切 `darkTheme`。
  *
  * 为什么不用 `filter: invert()`：那会把 emoji、图片、语义色（绿/红/青）一起翻转，
  * 深色下"成功"变粉、"SSE 青"变红，且无法局部修正。

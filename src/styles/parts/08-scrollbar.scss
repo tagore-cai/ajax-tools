@@ -1,0 +1,100 @@
+/* ==========================================================================
+   滚动条与窄屏
+   ========================================================================== */
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 8px;
+  background: var(--at-border-strong);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--at-muted);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@media (max-width: 520px) {
+  .ajax-tools-iframe-action {
+    padding: 8px 8px;
+  }
+  .at-topbar {
+    gap: 6px;
+  }
+  .at-brand-name {
+    display: none;
+  }
+  .at-brand {
+    gap: 0;
+  }
+  .at-status-pill {
+    padding: 0 7px;
+  }
+  .at-kbd,
+  .at-search-count {
+    display: none;
+  }
+  .ajax-tools-group-count .at-count-label {
+    display: none;
+  }
+  .at-group-disabled-count {
+    display: none;
+  }
+  .at-scope-label {
+    display: none;
+  }
+  .at-kind-sub {
+    display: none;
+  }
+  .ajax-tools-iframe-body {
+    padding: 8px 8px 20px;
+  }
+  .ajax-tools-iframe-body-header {
+    gap: 5px;
+    padding: 7px 8px 7px 10px;
+  }
+  .ajax-tools-iframe-body-header-input.at-group-name {
+    min-width: 60px;
+  }
+  .at-match-method {
+    width: 76px;
+  }
+  .at-match-type {
+    width: 64px;
+  }
+  .ajax-tools-rule-row1,
+  .ajax-tools-rule-row2 {
+    gap: 4px;
+  }
+}
+
+@media (max-width: 480px) {
+  .at-pip-btn {
+    display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .at-primary-btn span {
+    display: none;
+  }
+  .at-primary-btn {
+    width: 30px;
+    padding: 0;
+    justify-content: center;
+  }
+  .at-status-pill span:last-child {
+    display: none;
+  }
+  .at-status-pill {
+    width: 26px;
+    justify-content: center;
+    padding: 0;
+  }
+}
