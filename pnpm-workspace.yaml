@@ -1,0 +1,5 @@
+# pnpm 12 默认禁止依赖运行安装脚本。
+# @parcel/watcher 是 sass 的 --watch 文件监听器，postinstall 用于在无预编译产物时从源码构建；
+# （本机的 darwin-x64 预编译包已可直接工作，批准它只是为了让 pnpm install 不再报错。）
+allowBuilds:
+  '@parcel/watcher': true

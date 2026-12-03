@@ -1,0 +1,15 @@
+# 约定：Prettier 只格式化样式文件（见 package.json 的 fmt:style，只喂 src/**/*.scss|css）。
+# JS/TS/Vue 的唯一格式化器是 ESLint，两边永远不碰同一类文件。
+# 这里再兜一层，防止误用裸 prettier . 时改动非样式文件：
+*.js
+*.mjs
+*.cjs
+*.ts
+*.tsx
+*.vue
+*.json
+*.md
+node_modules
+.output
+.wxt
+.shots
