@@ -13,6 +13,7 @@
  */
 
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 
 const SUITES = [
   { name: 'filters', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-filters.mjs'], pure: true },
@@ -42,7 +43,15 @@ if (!suites.length) {
   process.exit(1);
 }
 
-const BROWSER = process.env.BROWSER_BIN ?? '/usr/bin/chromium';
+// 浏览器解析顺序：显式 BROWSER_BIN → 常见安装位置探测（chromium / Brave / Chrome）。
+// 之前写死 /usr/bin/chromium，把各套件自带的 Brave 默认值覆盖成了不存在的路径。
+const CANDIDATES = [
+  '/usr/bin/chromium',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+];
+const BROWSER = process.env.BROWSER_BIN ?? CANDIDATES.find((p) => existsSync(p)) ?? '';
 const started = Date.now();
 const results = [];
 
@@ -51,7 +60,7 @@ function run(suite) {
     const args = suite.cmd ?? [suite.file];
     const child = spawn(process.execPath, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, BROWSER_BIN: BROWSER },
+      env: { ...process.env, ...(BROWSER ? { BROWSER_BIN: BROWSER } : {}) },
     });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
