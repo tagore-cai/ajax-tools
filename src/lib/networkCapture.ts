@@ -6,7 +6,7 @@
  *
  * 所有事件通过 window.postMessage 发给 content script，再经 background 转发 devtools 面板。
  */
-import type { CaptureEvent } from '../utils/captureTypes';
+import type { CaptureEvent } from '../utils/capture/types';
 import type { AjaxRequest, AjaxResponse, Interceptor } from './ajaxInterceptor/types';
 import { parseSseEvents } from './ajaxInterceptor/utils/stream';
 import { encodeBody } from './ajaxInterceptor/utils/encoding';
@@ -25,10 +25,21 @@ export function emit(partial: Omit<CaptureEvent, 'type' | 'tabHost' | 'timestamp
   window.postMessage(event, '*');
 }
 
-/** SSE 文本 → 按帧 emit 到 SSE tab（解析复用库内唯一实现，避免第三份 SSE 解析漂移） */
+/** 非流式 SSE 的连接序号：与流式路径分开计数，避免同一次请求的两条链路撞号 */
+let sseBufferedSeq = 0;
+
+/**
+ * SSE 文本 → 按帧 emit 到 SSE tab（解析复用库内唯一实现，避免第三份 SSE 解析漂移）。
+ *
+ * connectionId 必须给：分组键是「URL::connectionId」，缺了它会退化成纯 URL，
+ * 和流式路径（有 id）分成两组，界面上表现为同一接口忽而一行忽而两行。
+ */
 function emitSseEvents(url: string, text: string): void {
-  for (const frame of parseSseEvents(text)) {
-    emit({ kind: 'sse', url, eventName: frame.event, body: frame.data });
+  const frames = parseSseEvents(text);
+  if (!frames.length) return;
+  const connectionId = `sse-buffered-${++sseBufferedSeq}`;
+  for (const frame of frames) {
+    emit({ kind: 'sse', url, connectionId, eventName: frame.event, body: frame.data });
   }
 }
 
@@ -68,7 +79,11 @@ export function captureStreamingSse(response: Response, url: string): void {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, '\n');
+        // 先拼接再统一换行：如果对每个 chunk 单独 replace，
+        // \r 落在 chunk 末尾、\n 落在下一个 chunk 开头时会漏替换，
+        // 导致 \n\n 边界找不到，整帧被推迟（顺序错乱 / 丢帧）。
+        buffer += decoder.decode(value, { stream: true });
+        buffer = buffer.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
         let index = buffer.indexOf('\n\n');
         while (index >= 0) {
           flushBlock(buffer.slice(0, index));

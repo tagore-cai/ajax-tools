@@ -18,7 +18,56 @@
 17、新增 `docs/ui-ux-refresh.md`：审计证据、设计原则、分步方案与验收标准
 18、修复 Document PiP（独立窗口）把宿主页全部样式表抄进 PiP 的问题：站点自己的 `html/body` 规则（如 `min-width: 980px`）会把 iframe 撑到窗口之外，表现为右对齐的工具栏按钮、组头开关、暂停条「恢复」按钮全部消失、内容区高度异常；现在 PiP 文档只注入「铺满 + 不滚动」几行样式，iframe 严格等于窗口尺寸
 19、PiP 形态判定不再依赖 postMessage（iframe 跨文档移动会重新加载，消息必然抢跑）：改为给 URL 带上 `?pip=1`，重载后主面板自己进入独立窗口形态（显示品牌 / 总开关 / 主题）；`verify-layout` 增加 PiP 回归断言（iframe = 窗口尺寸、URL 带 pip=1、没有搬宿主样式）
+20、规则行重做：收起态只展示「方法 + 捕获时的完整路径（含查询串）+ 别名」，URL / 备注不再占用输入框；其余匹配信息收进「筛选」大列表（协议 / 方法 / URL / header / query / body / status × 等于 / 不等于 / 包含 / 不包含 / 大于 / 小于 / 正则），支持 jq 风格 `a.b[0].c` 取值与 AND / OR 组合，正则写错时禁止保存
+21、组规则：分组支持「页面范围正则 + 组级筛选」，与 pageScript 共用同一份 `groupMatchesPage` 实现；未匹配当前页面的分组默认不显示，顶部按钮可切换显示（只读：组名 / 开关 / 添加 / 菜单全部禁用，虚线样式区分）
+22、规则 item 支持拖拽：组内排序、拖到其他分组（含拖到分组空白处追加）、按住 Alt / ⌘ / Ctrl 拖拽复制；只读分组拒绝拖入；`⋯` 菜单补齐上移 / 下移 / 置顶 / 置底 / 复制规则
+23、二进制规则与文本规则分流：行头显示圆形「2」标记与 BIN 徽标；展开后是上传区（拖放 / 选择文件）而不是编辑框，按图片 / 视频 / 音频 / PDF / 压缩包给出对应预览，文件存 IndexedDB；复制规则时连 Blob 一起复制，删除前检查是否还有其它规则引用同一 key
+24、文本规则按类型区分 SSE / WebSocket / 文本 / JS / JSON（含 HTML / XML / CSS / Markdown）：不同着色与语言模式，SSE / WS 额外提供帧预览与「规范帧」格式化，编辑弹窗里同样按类型切换编辑器或上传区
+25、U-Network 录制不再依赖拦截开关：点「开始录制」立即生效（不需要刷新页面），录制意愿写入 `ajaxToolsCaptureOn`，面板重开 / 页面刷新后自动恢复；`pageScript` 在「拦截开关或录制开关任一开启」时保持引擎运行
+26、侧栏开关统一：U-Network 工具栏按钮与扩展图标都按「当前是否可见」取反（`utils/sidePanel.ts#nextIframeVisible` 是唯一决策点），提示文案随状态变化；此前图标入口写死 `visible: true`，第二次点击关不掉
+27、导入到分组：新增 `GroupPicker`（已有分组下拉 + 「＋ 新建分组」+ 就地命名），规则 JSON / HAR / U-Network 单条与批量添加统一复用；单条添加不再依赖分组数量判断，一律先选目标分组
+28、新增回归：`pnpm test:filters`（约 80 条纯逻辑断言：取值 / 关系矩阵 / 组合 / 组范围 / 文本类型 / 二进制类型 / 侧栏开关 / URL 匹配）与 `pnpm test:sidebar`（浏览器端：行头、筛选、类型与格式化、组内与跨组拖拽、Alt 复制、菜单复制、未匹配分组只读、二进制上传与预览、录制即时生效、侧栏二次点击关闭、导入到已有 / 新建分组）；测试里的扩展 ID 改为从 service worker URL 取，不再写死
+29、新增 `docs/sidebar-network-redesign.md`：9 条需求到实现的映射、数据模型、视觉与交互规格、测试矩阵与已知取舍
 
+30、规则行视觉重做：收起态单行「方法徽标 · 完整路径（含查询串）· 别名（竖线分隔、最大 26%）· 筛选计数 · 类型胶囊 · 开关 · 菜单」，行高 34px；拖拽把手默认 28% 不透明、行 hover 升到 80%；展开态行背景转 surface-2 + 左侧 2px 强调色内阴影；禁用态整行降饱和
+31、未匹配分组视觉重做：从「整体降透明度 + 灰虚线」（组名对比度掉到 3:1 以下、读起来像数据损坏）改为琥珀色语义——组头 amber-soft 底 + 琥珀竖条 + 虚线边框 + 「未匹配 · 只读」徽标，组名保持 text-2 可读，只读开关降到 55% 不透明且禁用
+32、二进制规则只保留圆形「2」标记，去掉重复的 BIN 文字徽标；筛选弹窗加宽到 880px 并收紧内边距，条件行（字段 / key / 关系 / 值）不再挤到换行；空态卡片从 1120px 收回到 560px
+33、修复 `global.css` 在追加样式时被整文件覆盖截断的问题（113 行样式丢失、文件末尾断在半截规则上，表现为规则行竖排居中、所有徽标无样式）；改为独立文件 + `cat >>` 追加，并在追加后校验花括号配平
+34、新增 `docs/sidebar-visual-interaction.md`：设计定位、规则行/未匹配分组/拖拽/类型与二进制/空态的视觉与交互规格、无障碍与动效约定、验收清单，附 8 张实拍截图（明暗两套 + 窄侧栏 + 拖拽 + 只读 + 二进制 + 筛选弹窗 + 空态）
+35、新增 `pnpm test:all`（`mock/run-all.mjs`）：10 个套件串行执行并汇总，每套件独立计时与结果；此前并行跑多个浏览器套件会抢同一端口与同一扩展加载目录，表现为「某几个套件莫名崩溃、单独跑又全过」的假失败。各套件端口同时改为可用 `PORT` 环境变量覆盖（默认值不变）
+36、runner 摘要输出先剥离 ANSI 颜色码：e2e 用 chalk 打印，带码的正则匹配不到 `pass 140` 这类摘要，汇总行会显示「无摘要」
+37、拆分 `styles/global.css`（2228 行）为 `styles/parts/01..15`，按域分为 tokens / 主面板 / 编辑器 / 弹窗 / DNR / U-Network / 导入导出 / 滚动条 / 规则行 / 筛选 / 二进制 / 分组选择器 / 代码 token / 窄屏 / 打磨；`global.css` 只保留 `@import`。拆分后用脚本比对去注释去空白的字符数（62104 = 62104），样式零差异
+38、重排 `components/`：顶层 9 个散落文件归入 `ui/`（AppIcon / ToastHost / GroupPicker）、`editor/`（CodeEditor / MonacoEditor）、`modals/`（ModifyData / ImportJson / ImportHar / ExportBackup），顶层不再有散落组件
+39、重排 `utils/`：26 个平铺文件按域归入 `storage/`(8) / `rules/`(10) / `capture/`(4) / `ui/`(5)，顶层只留 `i18n.ts` 入口
+40、拆分 `main/App.vue`（1242 → 924 行）：抽出 `TopBar.vue`（顶部工具栏，213 行）、`GroupCard.vue`（分组卡片，256 行）、`useRuleDrag.ts`（拖拽状态机，190 行）。`GroupCard` 不读 storage，只接收分组数据与只读态、写操作以事件上抛，可整体搬走复用
+41、拆分 `unetwork/App.vue`（1080 → 866 行）：抽出 `CaptureToolbar.vue`（动作栏 + 筛选条，150 行）、`useRuleBuilder.ts`（捕获记录 → 规则的转换与落库，212 行）
+42、拆分 `utils/i18n.ts`（849 行）为入口 + `i18n/en.ts` + `i18n/zh.ts`；两侧 key 数量与集合完全一致（399/399），类型检查保证新增文案不会只写一边
+43、新增 `docs/project-structure.md`：分层约定、「按消费者分目录 / 组件自治 / 纯逻辑进 utils」三条规则、大文件拆分记录、**什么不该拆**的边界（拦截引擎、注入脚本、拦截器保持原样），以及本次拆分踩到的两个只在真实渲染时暴露的坑
+44、修复拆分引入的两处渲染缺陷：`GroupCard` 用了 naive-ui 全局组件却未 import（`createApp().use(naive)` 只在 App 作用域注册），整块渲染成未知元素；`RuleItem` 的 `open-editor` 事件不带参数，`GroupCard` 按 `item` 转发导致 `indexOf(undefined) === -1`，编辑器打不开。两者 `vue-tsc` 与构建均通过，只有真实渲染才暴露
+45、修复未匹配分组被整体锁死：`isGroupReadOnly()` 把「当前页不匹配」当成了「无权限」，改名、页面范围、组规则、开关、`⋯` 菜单（含删除）、加规则、拖拽全部被禁用。现在 `GroupCard` 把 `unmatched`（仅视觉标记）与 `readOnly`（真正的锁定）拆成两个独立 prop，未匹配组的所有操作全部放开，琥珀底色 + 「当前页不匹配」徽标只表达状态
+46、组匹配收窄为纯 URL 维度：新增 `host` / `path` / `hash` 字段，移除 `method` / `header` / `body` / `status`。原先这几个字段虽然可选，但 `groupMatchesPage` 传入的是写死的 `{ method:'GET', protocol:'http' }`，选了永远不可能命中——属于会误导人的死选项。老数据里的非页面字段读取时由 `sanitizePageFilters` 剔除，不会把整组藏起来
+47、新增关系运算「开头是 / 结尾是 / 存在 / 不存在」：`path` 前缀匹配避免「包含」误伤（`/order/` 不会命中 `/my-order/`）；`query` 的存在性判断用于 `?debug` 这类无值参数。存在性关系不渲染值输入框
+48、页面范围弹层合并：条件列表为主，整串 URL 正则降级为「高级」折叠项，避免两套语义并存
+49、**响应变体**：一条 URL 现在可以有 N 个响应变体，按顺序取第一个条件满足的生效，无条件的变体是兜底。条件从规则级下沉到变体级，同一接口按参数返回不同结果不必再复制多条规则
+50、数据模型新增 `ResponseVariant`（条件 / 响应体 / 类型 / 响应头 / 状态码 / 二进制引用 / 启停）。采用**读时归一化**而非一次性迁移：`normalizeRule()` 把老数据的扁平字段包装成 `responses[0]`，老数据零迁移即可用，写回时同步镜像扁平字段供旧路径读取——避免批量改写 storage 带来的不可逆风险
+51、引擎侧 `applyVariant()`：命中规则后挑选变体，把变体字段铺回规则对象，下游（流 mock / 二进制 / 响应体 / 状态码）一行未改，避免漏改某条链路
+52、新增 `VariantList.vue`：每个变体独立显示名称、条件胶囊、类型下拉、启停开关、`⋯` 菜单（复制 / 上移 / 下移 / 删除），响应头与状态码在变体底部。行头改为「N 响应」胶囊，多变体且类型不同时显示 `MIX`
+53、**修复二进制切不回去**：类型下拉过去只在「非二进制」分支渲染，一旦切成二进制就永久卡死，没有任何入口能改回 JSON/SSE。现在类型下拉常驻在每个变体头部，二进制变体也能直接切回；切换时清空二进制引用，并检查 IDB 记录是否还有别处引用才删除，避免孤儿 blob
+54、新增 `mock/verify-unmatched-editable.mjs`（16 项）与 `mock/verify-variants.mjs`（14 项）两个回归套件，接入 `pnpm test:all`；全量 12 套件通过
+55、**修复 URL 与别名无法修改**：两者原本埋在弹窗的「筛选」标签页里，而弹窗默认停在「响应」页，用户改 URL 得先猜到去筛选页找——实际用起来就是「不能改」。现在行头的路径与别名改为**就地可编辑**（点击即输入，回车/失焦提交，Esc 取消），视觉上仍是文本，聚焦才显出边框
+56、弹窗顶部新增标识栏：别名 + 匹配 URL 直接可改，不再需要切标签页；「筛选」页里的重复字段移除，避免两处都能改造成不一致
+57、行头路径优先展示 `sourceUrl`（捕获时的完整 URL，带查询串）；用户改过 `request` 后自动清空 `sourceUrl`，回落到手写值——否则改完 URL 行头还显示旧路径，看起来像没生效
+58、新增 `mock/verify-inline-edit.mjs`（13 项）与 `mock/verify-identity.mjs`（12 项）：覆盖就地编辑落库、`requestDes` 旧字段同步、Esc 取消不写库、点击输入框不误触折叠。全量 14 套件通过
+59、**拆分变体编辑器**：点变体铅笔进入的弹窗只含变体字段（条件 / 响应体 / 响应头 / 状态码 / 类型）。此前复用规则弹窗，URL、别名、匹配方式、页面范围、替换 URL、请求体全堆在里面，同一条 URL 下所有变体共享这些字段，在变体编辑器里改它们是概念错位
+60、**响应头改多行自动换行**：单行输入框换成 textarea + `field-sizing: content`，初始渲染即按内容撑高（最多 6 行）。修掉原 `.at-variant-headers` 的固定 `height: 22px`——它会压制自动增高
+61、**修复 SSE 捕获不稳定**（三个独立根因）：① 非流式 SSE 事件没带 `connectionId`，分组键退化成纯 URL，与流式路径分成两组；② CRLF 归一化按 chunk 单独做，`\r` 与 `\n` 跨 chunk 时边界找不到导致丢帧/乱序；③ 只有 `open`/`error` 控制事件的连接会建出空组
+62、**修复响应头覆写完全不生效**：`getResponseHeader` 直接透传真实 XHR（mock 时真实请求没发出，永远拿 `null`），且 `response()` 阶段从不处理 `matched.headers`。现在 wrapper 上放合成结果，读取时优先用它
+63、**修复空状态文字竖排**：`.un-stream-empty` 有重复定义，后一份 `display:flex` 覆盖了前一份；文字块又被 `.un-empty-icon`（`width:44px;height:44px`）命中，长中文被压成一列
+64、**修复行头 URL 与别名无法修改**：两者埋在弹窗「筛选」标签页里，而弹窗默认停在「响应」页。现在行头就地可编辑（回车/失焦提交，Esc 取消），弹窗顶部也有标识栏
+65、**响应体函数补齐请求上下文**：`args` 新增 `url`（完整含查询串）与 `headers`（归一化小写键，大小写不敏感查找）。此前只有 method / query / body / originalResponse，拿不到 URL 和请求头
+66、**修复 `return null` 静默失效**：`if (returnText)` 把 `null`/`0`/`''` 当成「没返回」，回落成函数源码字符串。改用 `!== undefined` 判断
+67、新增 `docs/headers-semantics.md`：记录 `rule.headers`（请求头覆写）与 `variant.responseHeaders`（响应头覆写）的语义歧义，按决定只留文档说明、不动存量数据
+68、新增 6 个测试套件：`verify-response-headers`（2 项）、`verify-fn-args`（9 项）、`verify-sse`（2 项）、`verify-variant-editor`（15 项）、`verify-identity`（13 项）、`verify-inline-edit`（13 项）。全量 18 套件 210s 通过
 ## 0.0.11
 1、新增 `mock/` 测试台：82 个用例 / 138 次断言，覆盖 fetch 与 XHR 的编码、二进制、状态码、请求改写、流式、异常链路，支持一键导入规则与 `pnpm test:e2e` 全量回归
 2、修复 fetch 响应硬按 UTF-8 解码的问题：现在按响应头 charset 解码，GBK / Big5 接口不再乱码
@@ -43,19 +92,19 @@
 19、U-Network 新增设置弹层：可切换「自动 / 仅页面注入」（关掉 webRequest 观察以省 service worker 唤醒），并可选择 0.5s / 1.5s / 3s 多源合并时间窗
 20、修复 content script 的 runtime 消息回包：Chrome 必须用 sendResponse，「返回值即响应」只在 Firefox 生效（iframeToggle 之前靠调用方兜底才没暴露）
 
-21、修复直接打开 dnr.html 时 Monaco 编辑器塌成 5px 的问题：Monaco 会改写传入容器节点的 style，高度改由外层 wrapper 持有；dnr 页改为 flex 列布局（头部固定、编辑器区 flex:1 自适应并自己滚动）
+20、修复直接打开 dnr.html 时 Monaco 编辑器塌成 5px 的问题：Monaco 会改写传入容器节点的 style，高度改由外层 wrapper 持有；dnr 页改为 flex 列布局（头部固定、编辑器区 flex:1 自适应并自己滚动）
 
-22、U-Network 工具栏新增「打开规则侧栏」按钮，可直接在被检查页打开右侧配置面板；同时修正 showSidePage 使用 tabs.query({active:true}) 在 DevTools 面板里可能取错标签页的问题
+21、U-Network 工具栏新增「打开规则侧栏」按钮，可直接在被检查页打开右侧配置面板；同时修正 showSidePage 使用 tabs.query({active:true}) 在 DevTools 面板里可能取错标签页的问题
 
-23、修复主面板顶部 nav 跟着内容一起滚的问题：`.ajax-tools-iframe-body` 一直用 `calc(100vh - 60px)` 手算高度，但 nav 实际约 94px，差值一错整页就多出滚动、nav 被顶走；改为整页 flex 列（nav 固定 `flex:0 0 auto`，只有内容区 `overflow:auto` 自己滚）
-24、修复 Document PiP 里打开的 dnr.html 只有 150px 高：PiP 窗口的 html/body 默认没有高度，iframe 的 `height:100%` 会退化成默认值；现在先把 PiP 根节点撑满再放 iframe
-25、dnr.html 的高度链改为 html → body → #app 逐级 100% 并在 body 上禁滚，文档层锁死后头部不可能被内容带走
-26、新增 `mock/verify-layout.mjs` 布局回归：用 40 条 mock 规则灌进编辑器，逐个校验「直接打开 / 网页 window.open / Document PiP / 主面板 nav」四处的高度、滚动与头部固定
-27、修复 U-Network「打开规则侧栏」按钮在非 DevTools 上下文（手动打开 unetwork.html / 未来做 PiP）点击即抛 `TypeError: ... inspectedWindow` 的问题：tabId 优先取 `inspectedWindow`，回退 URL 的 `?tabId=`，两者都没有时提示「找不到被检查页」，不再让异常逃逸到控制台
-28、统一 `iframeVisible` 的语义为「面板容器当前是否可见」：此前关闭侧栏写 true、打开侧栏写 false（存的是「下次切换的目标值」），而且这个键全仓只写不读；现在所有写入都收敛到 `setContainerTransform`，storage 默认值也改成 false 与容器初始隐藏一致
-29、侧栏按钮的失败提示按原因区分（页面不接受注入 / 找不到被检查页）；提示文本在窄面板下用省略号收缩，不再挤压工具栏右侧的 ⚙ 与筛选控件；`mock/e2e-unetwork.mjs` 增加「独立打开、无 chrome.devtools」的断言
-30、`iframeVisible` 从「只写不读」改成真正生效：content script 挂载面板时读取上次状态，从 U-Network 打开过侧栏后刷新 / 换页仍然展开，关掉之后也不会自己弹回来（默认仍是收起，不改变首次使用体验）；e2e 增加「打开后刷新仍展开 / 关闭后刷新保持收起」两条断言
-31、点击扩展图标改为在当前页展开右侧规则侧栏；页面不接受注入（chrome://、扩展商店、PDF 阅读器、content script 未注入）时自动退回打开完整配置页，侧栏里「打开新标签页」图标仍可进配置页
+22、修复主面板顶部 nav 跟着内容一起滚的问题：`.ajax-tools-iframe-body` 一直用 `calc(100vh - 60px)` 手算高度，但 nav 实际约 94px，差值一错整页就多出滚动、nav 被顶走；改为整页 flex 列（nav 固定 `flex:0 0 auto`，只有内容区 `overflow:auto` 自己滚）
+23、修复 Document PiP 里打开的 dnr.html 只有 150px 高：PiP 窗口的 html/body 默认没有高度，iframe 的 `height:100%` 会退化成默认值；现在先把 PiP 根节点撑满再放 iframe
+24、dnr.html 的高度链改为 html → body → #app 逐级 100% 并在 body 上禁滚，文档层锁死后头部不可能被内容带走
+25、新增 `mock/verify-layout.mjs` 布局回归：用 40 条 mock 规则灌进编辑器，逐个校验「直接打开 / 网页 window.open / Document PiP / 主面板 nav」四处的高度、滚动与头部固定
+26、修复 U-Network「打开规则侧栏」按钮在非 DevTools 上下文（手动打开 unetwork.html / 未来做 PiP）点击即抛 `TypeError: ... inspectedWindow` 的问题：tabId 优先取 `inspectedWindow`，回退 URL 的 `?tabId=`，两者都没有时提示「找不到被检查页」，不再让异常逃逸到控制台
+27、统一 `iframeVisible` 的语义为「面板容器当前是否可见」：此前关闭侧栏写 true、打开侧栏写 false（存的是「下次切换的目标值」），而且这个键全仓只写不读；现在所有写入都收敛到 `setContainerTransform`，storage 默认值也改成 false 与容器初始隐藏一致
+28、侧栏按钮的失败提示按原因区分（页面不接受注入 / 找不到被检查页）；提示文本在窄面板下用省略号收缩，不再挤压工具栏右侧的 ⚙ 与筛选控件；`mock/e2e-unetwork.mjs` 增加「独立打开、无 chrome.devtools」的断言
+29、`iframeVisible` 从「只写不读」改成真正生效：content script 挂载面板时读取上次状态，从 U-Network 打开过侧栏后刷新 / 换页仍然展开，关掉之后也不会自己弹回来（默认仍是收起，不改变首次使用体验）；e2e 增加「打开后刷新仍展开 / 关闭后刷新保持收起」两条断言
+30、点击扩展图标改为在当前页展开右侧规则侧栏；页面不接受注入（chrome://、扩展商店、PDF 阅读器、content script 未注入）时自动退回打开完整配置页，侧栏里「打开新标签页」图标仍可进配置页
 32、修复 U-Network 列表复制按钮（⧉）在侧栏收起时静默失效：`showSidePage(state.iframeVisible)` 过去靠 content 无条件写入的 true 才恒成立，纠正写入后条件变假；现在加完规则无条件展开侧栏
 
 33、JSON 不再出现「打开大编辑器只有一行」：**捕获/复制规则入库时**把合法 JSON 美化成多行（只此一处自动发生）；SSE、WebSocket 帧、纯文本、JS 函数、Mock.js 模板一律原样保留，超过 20 万字符的响应体跳过美化

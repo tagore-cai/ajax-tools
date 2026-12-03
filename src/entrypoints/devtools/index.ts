@@ -1,4 +1,4 @@
-import { assetUrl } from '../../utils/runtime';
+import { assetUrl } from '../../utils/storage/runtime';
 
 /**
  * 创建 DevTools 面板 —— U-Network。

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
-import MonacoEditor from '../MonacoEditor.vue';
-import AppIcon from '../AppIcon.vue';
-import { DECLARATIVE_NET_REQUEST_EXAMPLES } from '../../utils/examples';
-import { popupWindow } from '../../utils/pictureInPicture';
+import MonacoEditor from '../editor/MonacoEditor.vue';
+import AppIcon from '../ui/AppIcon.vue';
+import { DECLARATIVE_NET_REQUEST_EXAMPLES } from '../../utils/rules/examples';
+import { popupWindow } from '../../utils/ui/pictureInPicture';
 
-import { assetUrl } from '../../utils/runtime';
-import { initSkin, isDark, setSkin } from '../../utils/skin';
+import { assetUrl } from '../../utils/storage/runtime';
+import { initSkin, isDark, setSkin } from '../../utils/ui/skin';
 import { darkTheme } from 'naive-ui';
 import { t, initLocale } from '../../utils/i18n';
 

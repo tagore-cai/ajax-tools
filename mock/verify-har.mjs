@@ -81,7 +81,8 @@ function makeHar() {
   };
 }
 
-const PORT = 5194;
+// 端口可由环境变量覆盖：并行跑多个套件时避免抢占（默认值保持不变）
+const PORT = Number(process.env.PORT || 5194);
 
 /** HAR 里的路径是 /api/har/json，本地起个同路径服务，验证导入后的规则真能拦截 */
 function startServer() {
@@ -120,6 +121,9 @@ try {
   const page = await ctx.newPage();
   await page.setViewportSize({ width: 1200, height: 820 });
   await page.goto(`chrome-extension://${extId}/main.html`, { waitUntil: 'domcontentloaded' });
+  // 用例按中文文案定位菜单：先把界面语言固定成 zh，避免受浏览器语言影响
+  await worker.evaluate(async () => chrome.storage.local.set({ ajaxToolsLocale: 'zh' }));
+  await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
 
   // 打开「＋ 加分组」下拉 → 导入 HAR
@@ -180,7 +184,9 @@ try {
   // 目标分组下拉按名字选第一个 HAR 分组（不要用序号：列表里可能还有别的分组）
   await page.locator('.at-har-target .n-base-selection').click();
   await page.waitForTimeout(300);
-  await page.locator('.n-base-select-option', { hasText: harGroup?.summaryText ?? 'HAR' }).first().click();
+  // 分组名带时间戳（HAR 导入 <日期>），下拉里可能被截断/格式化，
+  // 所以按「HAR」前缀匹配而不是完整名
+  await page.locator('.n-base-select-option').filter({ hasText: 'HAR' }).first().click();
   await page.waitForTimeout(200);
   await page.getByRole('button', { name: /导入选中|Import selected/ }).click();
   await page.waitForTimeout(800);

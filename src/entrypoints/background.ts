@@ -1,7 +1,8 @@
 import { StorageKey, getState, migrateLegacyStorage } from '../utils/storage';
-import { setupCaptureBus } from '../utils/captureBus';
-import { setupNetObserver } from '../utils/netObserver';
+import { setupCaptureBus } from '../utils/capture/bus';
+import { setupNetObserver } from '../utils/capture/netObserver';
 import { bytesToBase64 } from '../lib/ajaxInterceptor/utils/encoding';
+import { nextIframeVisible } from '../utils/ui/sidePanel';
 
 /** 设置工具栏徽标（ON/OFF） */
 function setSwitchBadge(on: boolean): void {
@@ -45,16 +46,22 @@ export default defineBackground(() => {
     });
   });
 
-  // 点击图标：在当前页展开右侧规则侧栏（最常用的入口）。
+  // 点击图标：切换右侧规则侧栏（需求 #4：点开、再点关）。
+  // 可见性以 storage.iframeVisible 为准（content 每次开合都会写），
   // 页面不接受注入（chrome://、扩展商店、PDF 阅读器、content script 尚未注入等）时，
   // 退回打开完整配置页 —— 侧栏里的「打开新标签页」图标也仍然指向 main.html。
   browser.action.onClicked.addListener((tab) => {
     const tabId = tab.id;
     if (tabId === undefined) return;
-    void browser.tabs.sendMessage(tabId, { type: 'iframeToggle', iframeVisible: true })
-      .catch(() => {
+    void (async () => {
+      const current = (await browser.storage.local.get(StorageKey.iframeVisible)) as { iframeVisible?: boolean };
+      const next = nextIframeVisible(current.iframeVisible);
+      try {
+        await browser.tabs.sendMessage(tabId, { type: 'iframeToggle', iframeVisible: next });
+      } catch {
         void browser.tabs.create({ url: browser.runtime.getURL('/main.html') });
-      });
+      }
+    })();
   });
 
   // 初始化徽标

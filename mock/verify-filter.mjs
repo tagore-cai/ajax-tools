@@ -20,7 +20,8 @@ import { chromium } from 'playwright';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
-const PORT = 5196;
+// 端口可由环境变量覆盖：并行跑多个套件时避免抢占（默认值保持不变）
+const PORT = Number(process.env.PORT || 5196);
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const SERVER_BODY = '{"from":"server"}';
 const RULE_BODY = '{"from":"rule"}';

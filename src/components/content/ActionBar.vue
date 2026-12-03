@@ -8,7 +8,7 @@
  * 3 个字体文件，且基线/颜色和按钮里的文本对不齐。
  */
 import { onBeforeUnmount, onMounted, ref } from 'vue';
-import AppIcon from '../AppIcon.vue';
+import AppIcon from '../ui/AppIcon.vue';
 import { initLocale, t } from '../../utils/i18n';
 
 const emit = defineEmits<{

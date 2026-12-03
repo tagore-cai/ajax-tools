@@ -2,22 +2,33 @@
 import { ref, computed, watch, onBeforeUnmount, onMounted, h, reactive } from 'vue';
 import type { DataTableColumns } from 'naive-ui';
 import type { NetworkRecord } from './types';
-import type { AjaxDataListObject, UpdatePageMessage } from '../../types';
+import type { AjaxDataListObject, BinaryMetaInfo, DefaultInterfaceObject, UpdatePageMessage } from '../../types';
 import type { HttpCapture, WsGroup } from './useCapture';
-import type { NetObservedRecord } from '../../utils/captureTypes';
-import { defaultInterface } from '../../utils/constants';
+import type { NetObservedRecord } from '../../utils/capture/types';
+import { defaultInterface } from '../../utils/rules/constants';
 import { getState, setState } from '../../utils/storage';
-import { prettyJsonIfValid } from '../../utils/jsonText';
-import { languageOfMime } from '../../utils/har';
+import { prettyJsonIfValid } from '../../utils/rules/jsonText';
+import { languageOfMime } from '../../utils/rules/har';
+import { detectTextKind } from '../../utils/rules/textKind';
+import { nextIframeVisible } from '../../utils/ui/sidePanel';
+import { base64ToBlob } from '../../lib/ajaxInterceptor/utils/encoding';
 import RequestDrawer from './RequestDrawer.vue';
 import { t, initLocale } from '../../utils/i18n';
 import NetworkCharts from './NetworkCharts.vue';
-import AppIcon from '../AppIcon.vue';
+import CaptureToolbar from './CaptureToolbar.vue';
+import {
+  pathOfUrl,
+  commitBatchAdd,
+  commitAddRule,
+  type PendingRule,
+} from './useRuleBuilder';
+import AppIcon from '../ui/AppIcon.vue';
 import { useCapture } from './useCapture';
-import { persistBody } from '../../utils/responseCache';
-import { strToRegExp } from '../../utils/match';
-import { themeOverrides } from '../../utils/theme';
-import { initSkin, isDark } from '../../utils/skin';
+import { persistBody, putEntry } from '../../utils/storage/responseCache';
+import GroupPicker, { type GroupTarget } from '../ui/GroupPicker.vue';
+import { strToRegExp } from '../../utils/rules/match';
+import { themeOverrides } from '../../utils/ui/theme';
+import { initSkin, isDark } from '../../utils/ui/skin';
 import { darkTheme } from 'naive-ui';
 
 const { wsFrames, sseEvents, httpCaptures, netRecords, capabilities, wsGroups, sseGroups, connected, findHttpBody, clearAll: clearCapture, setCapture } = useCapture();
@@ -61,6 +72,8 @@ type Row = NetworkRecord & {
 /** 主视图 tab：默认 HTTP（第一个 pane） */
 const activeView = ref('http');
 const recording = ref(false);
+/** 被检查页右侧栏当前是否可见：由 storage.iframeVisible 驱动（content 每次开合都会写） */
+const sidePanelVisible = ref(false);
 /** devtools 记录（onRequestFinished 推入）与页面捕获合并后的列表 */
 const devtoolsRows = ref<Row[]>([]);
 /** devtools 预取的响应体：异步到达，放 reactive Map 里才能让合并结果重算 */
@@ -306,17 +319,25 @@ function detachListener() {
 onMounted(() => {
   void initLocale();
   void initSkin();
-  void getState(['unetworkMetaSource', 'unetworkMergeWindow']).then((state) => {
+  void getState(['unetworkMetaSource', 'unetworkMergeWindow', 'ajaxToolsCaptureOn', 'iframeVisible']).then((state) => {
     metaSource.value = state.unetworkMetaSource === 'capture' ? 'capture' : 'auto';
     mergeWindow.value = Number(state.unetworkMergeWindow) || 1500;
+    sidePanelVisible.value = state.iframeVisible === true;
+    // 录制状态跨面板重开保持：上次在录 → 直接恢复监听与捕获，不用再点一次
+    if (state.ajaxToolsCaptureOn === true) {
+      recording.value = true;
+      attachListener();
+      setCapture(true);
+    }
   });
   // 多个面板同时开着时保持一致
   browser.storage.onChanged.addListener((changes, namespace) => {
     if (namespace !== 'local') return;
     if (changes.unetworkMetaSource) metaSource.value = changes.unetworkMetaSource.newValue === 'capture' ? 'capture' : 'auto';
     if (changes.unetworkMergeWindow) mergeWindow.value = Number(changes.unetworkMergeWindow.newValue) || 1500;
+    if (changes.iframeVisible) sidePanelVisible.value = changes.iframeVisible.newValue === true;
   });
-  // 面板打开默认暂停录制，等用户点录制按钮再 attachListener + setCapture
+  // 录制状态不在打开面板时自动开启；但上次已录制会恢复（见 getState 分支）
 });
 onBeforeUnmount(() => {
   detachListener();
@@ -426,6 +447,10 @@ function toggleRecording() {
   else detachListener();
   // HTTP 与 SSE/WS 捕获一起暂停/继续（SSE/WS 经 port → background → content → pageScript）
   setCapture(recording.value);
+  // 关键：录制意愿写进 storage。即使 port/页面 hook 还没就绪，
+  // content 的 storage 监听也会把 ajaxToolsCaptureOn 同步给 pageScript，
+  // 并且页面刷新 / 面板重开后仍能恢复录制（需求 #1）。
+  void setState({ ajaxToolsCaptureOn: recording.value });
 }
 function clearRows() {
   // uNetwork 是 devtools 行 + 捕获行的合并结果，清空要清两个来源
@@ -433,105 +458,61 @@ function clearRows() {
   prefetchedBodies.clear();
 }
 
-/* ---------------- 批量添加 ---------------- */
+/* ---------------- 批量添加 / 单条添加 ---------------- */
+
 const batchKeys = ref<string[]>([]);
 const batchOpen = ref(false);
-const batchTarget = ref(-1);
-const batchNewName = ref('');
-const batchGroups = ref<{ label: string; value: number }[]>([]);
-
-/** 从一条记录里取出造规则需要的全部信息（body / mime / 匹配串），单条与批量共用 */
-function rulePartsOf(record: NetworkRecord) {
-  const requestUrl = record.request.url.split('?')[0];
-  const matchUrl = requestUrl.match('(?<=//.*/).+')?.[0] || '';
-  let hostname = '';
-  try { hostname = new URL(record.request.url).hostname; } catch { /* noop */ }
-  let isBase64 = false;
-  let mime = '';
-  let body = '';
-  if (typeof record.cachedContent === 'string') {
-    body = record.cachedContent;
-  } else {
-    const captured = findHttpBody(record.request.url);
-    if (captured) { body = captured.body; isBase64 = captured.isBase64; mime = captured.mime; }
-  }
-  return { matchUrl, hostname, body, isBase64, mime };
-}
+const batchTarget = ref<GroupTarget>({ target: 0, name: '' });
+const batchGroups = ref<AjaxDataListObject[]>([]);
 
 async function openBatchPicker(): Promise<void> {
   if (!batchKeys.value.length) return;
   const state = await getState(['ajaxDataList']);
-  batchGroups.value = (state.ajaxDataList ?? []).map((g, i) => ({ label: g.summaryText || `#${i + 1}`, value: i }));
-  batchTarget.value = batchGroups.value.length ? batchGroups.value[0]!.value : -1;
-  batchNewName.value = `${t('batchAdd')} ${new Date().toLocaleString()}`;
+  batchGroups.value = state.ajaxDataList ?? [];
+  batchTarget.value = {
+    target: batchGroups.value.length ? 0 : -1,
+    name: `${t('batchAdd')} ${new Date().toLocaleString()}`,
+  };
   batchOpen.value = true;
 }
 
 /** 确认批量添加：选中行 → 规则，追加到指定分组或新建分组 */
 async function confirmBatchAdd(): Promise<void> {
   const rows = filteredRows().filter((r) => batchKeys.value.includes(r.key));
+  const target = batchTarget.value;
   batchOpen.value = false;
   if (!rows.length) return;
-  const rules = rows.map((record, index) => {
-    const parts = rulePartsOf(record);
-    return {
-      ...defaultInterface(),
-      key: `batch-${Date.now()}-${index}`,
-      request: parts.matchUrl || record.request.url,
-      requestDes: `${record.request.method} ${parts.matchUrl}`.slice(0, 120),
-      // 与单条添加一致：合法 JSON 美化后再存
-      responseText: prettyJsonIfValid(parts.body),
-      language: languageOfMime(parts.mime),
-    };
-  });
-  const state = await getState(['ajaxDataList']);
-  const list: AjaxDataListObject[] = state.ajaxDataList ?? [];
-  const target = batchTarget.value;
-  if (target >= 0 && list[target]) {
-    list[target].collapsed = false;
-    list[target].interfaceList = [...(list[target].interfaceList ?? []), ...rules];
-    list[target].collapseActiveKeys = [...list[target].collapseActiveKeys, ...rules.map((v) => v.key)];
-  } else {
-    list.push({
-      summaryText: batchNewName.value.trim() || t('batchAdd'),
-      collapseActiveKeys: rules.map((v) => v.key),
-      headerClass: 'ajax-tools-color-blue',
-      interfaceList: rules,
-    });
-  }
-  await setState({ ajaxDataList: list });
+  await commitBatchAdd(rows, target, findHttpBody);
   batchKeys.value = [];
   setSidePanelTip(t('batchAdded'));
   void applySidePanel(true, false);
 }
 
-/* ---------------- 单条添加 ---------------- */
-
-/** 待添加的规则内容 + 目标分组选择（用弹窗替代 window.prompt 的数字输入） */
-interface PendingRule {
-  request: string;
-  responseText: string;
-  hostname: string;
-  isBase64: boolean;
-  mime: string;
-  streamKind?: 'ws' | 'sse';
-}
-
 const pendingRule = ref<PendingRule | null>(null);
 const pickGroupOpen = ref(false);
-const pickGroupTarget = ref(0);
-const pickGroupOptions = ref<{ label: string; value: number }[]>([]);
+const pickGroupTarget = ref<GroupTarget>({ target: 0, name: '' });
+const pickGroups = ref<AjaxDataListObject[]>([]);
 
 function onAddInterceptorClick(record: NetworkRecord) {
-  const requestUrl = record.request.url.split('?')[0];
-  const matchUrl = requestUrl.match('(?<=//.*/).+')?.[0] || '';
+  const fullUrl = record.request.url;
+  const path = pathOfUrl(fullUrl);
+  const method = (record.request.method || 'GET').toUpperCase();
   let hostname = '';
-  try { hostname = new URL(record.request.url).hostname; } catch { /* noop */ }
+  try { hostname = new URL(fullUrl).hostname; } catch { /* noop */ }
   let isBase64 = false;
   let mime = '';
   // body 优先级：预取缓存 > 页面侧捕获 > getContent
-  const captured = findHttpBody(record.request.url);
+  const captured = findHttpBody(fullUrl);
   let body = '';
+  const payloadFor = (content: string): PendingRule => ({
+    request: path,
+    sourceUrl: fullUrl,
+    alias: (method + ' ' + path).slice(0, 160),
+    responseText: content,
+    hostname,
+    isBase64,
+    mime,
+  });
   if (typeof record.cachedContent === 'string') {
     body = record.cachedContent;
   } else if (captured) {
@@ -539,13 +520,13 @@ function onAddInterceptorClick(record: NetworkRecord) {
     isBase64 = captured.isBase64;
     mime = captured.mime;
   } else if (record.getContent) {
-    record.getContent((content) => { void startAddRule({ request: matchUrl, responseText: content, hostname, isBase64, mime }); });
+    record.getContent((content) => { void startAddRule(payloadFor(content)); });
     return;
   }
-  void startAddRule({ request: matchUrl, responseText: body, hostname, isBase64, mime });
+  void startAddRule(payloadFor(body));
 }
 
-/** 重复检查 → 只有一个分组就直接加，多个分组弹选择器 */
+/** 重复检查 → 让用户选目标分组（已有分组下拉 + 新建分组，需求 #2） */
 async function startAddRule(payload: PendingRule): Promise<void> {
   const state = await getState(['ajaxDataList']);
   const list: AjaxDataListObject[] = state.ajaxDataList ?? [];
@@ -555,75 +536,30 @@ async function startAddRule(payload: PendingRule): Promise<void> {
     const ok = window.confirm(t('duplicateConfirm'));
     if (!ok) return;
   }
-  if (list.length <= 1) {
-    await commitAddRule(payload, 0);
-    return;
-  }
   pendingRule.value = payload;
-  pickGroupOptions.value = list.map((g, i) => ({ label: g.summaryText || `#${i + 1}`, value: i }));
-  pickGroupTarget.value = 0;
+  pickGroups.value = list;
+  pickGroupTarget.value = {
+    target: list.length ? 0 : -1,
+    name: `${t('import')} ${new Date().toLocaleString()}`,
+  };
   pickGroupOpen.value = true;
 }
 
 async function confirmAddRule(): Promise<void> {
   const payload = pendingRule.value;
+  const target = pickGroupTarget.value;
   pickGroupOpen.value = false;
   pendingRule.value = null;
   if (!payload) return;
-  await commitAddRule(payload, pickGroupTarget.value);
-}
-
-/** 真正写入规则：新建分组（如需要）→ 展开 → 落库 → 打开侧栏 → 通知主面板 */
-async function commitAddRule(payload: PendingRule, groupIndex: number): Promise<void> {
-  const state = await getState(['ajaxDataList']);
-  const list: AjaxDataListObject[] = state.ajaxDataList ?? [];
-  if (list.length === 0) {
-    list.push({
-      summaryText: t('newGroupName'),
-      collapseActiveKeys: [],
-      headerClass: 'ajax-tools-color-volcano',
-      interfaceList: [],
-    });
-  }
-  const gi = Math.min(Math.max(groupIndex, 0), list.length - 1);
   // 加完规则要把侧栏亮出来，否则用户看不到刚复制进去的规则。
   // 这里无条件打开：按「当前是否可见」判断会让复制按钮在收起状态下静默失效。
   void applySidePanel(true, false);
-  const key = String(Date.now());
-  // 从网络面板添加的规则要能立刻看到：目标分组若折叠着，先展开
-  list[gi].collapsed = false;
-  list[gi].collapseActiveKeys.push(key);
-  // language 与 streamKind 同步写：两者都参与规则类型判定，只写一个会让存储里留下自相矛盾的数据
-  const language = payload.streamKind === 'ws' ? 'websocket' : payload.streamKind === 'sse' ? 'sse' : 'json';
-  const storedResponse = prettyJsonIfValid(payload.responseText);
-  list[gi].interfaceList.push({
-    ...defaultInterface(),
-    key,
-    request: payload.request,
-    responseText: storedResponse,
-    streamKind: payload.streamKind,
-    language,
-  });
-  // 注册即持久化：把响应体写入 IDB，刷新侧栏后仍可用
-  if (storedResponse && payload.hostname) {
-    try {
-      await persistBody({
-        key: `${payload.hostname}::${key}`,
-        hostname: payload.hostname,
-        ruleKey: key,
-        body: storedResponse,
-        isBase64: payload.isBase64,
-        mime: payload.mime,
-        url: payload.request,
-      });
-    } catch { /* IDB 不可用时静默降级，规则本身仍保存在 storage */ }
-  }
-  const message: UpdatePageMessage = {
+  const list = await commitAddRule(payload, target.target, target.name);
+  browser.runtime.sendMessage({
     type: 'ajaxTools_updatePage',
     to: 'mainSettingSidePage',
     ajaxDataList: list,
-  };
-  browser.runtime.sendMessage(message);
+  } satisfies UpdatePageMessage);
   setSidePanelTip(t('ruleAdded'));
 }
 
@@ -661,9 +597,8 @@ function driveMock(g: WsGroup, mode: 'send' | 'push'): void {
 
 /** 把 WS/SSE 连接添加为拦截规则：URL 作为匹配项，帧/事件序列作为 mock body */
 function addStreamInterceptor(url: string, kind: 'ws' | 'sse', connectionId?: string) {
-  // 与 HTTP 版 onAddInterceptorClick 完全一致的匹配项提取（去掉查询参数，取 URL 主体）
-  const requestUrl = url.split('?')[0];
-  const matchUrl = requestUrl.match('(?<=//.*/).+')?.[0] || requestUrl;
+  // 与 HTTP 版 onAddInterceptorClick 完全一致的匹配项提取（匹配用 pathname，展示用完整 URL）
+  const matchUrl = pathOfUrl(url);
   let hostname = '';
   try { hostname = new URL(url).hostname; } catch { /* noop */ }
   // 有 connectionId 时只取该连接的帧：同一 URL 的多条连接不该混进同一条规则
@@ -676,6 +611,8 @@ function addStreamInterceptor(url: string, kind: 'ws' | 'sse', connectionId?: st
       .flatMap(e => [`event: ${e.eventName}`, `data: ${e.body}`, '']); // 标准 SSE 格式，空行分隔事件
   void startAddRule({
     request: matchUrl,
+    sourceUrl: url,
+    alias: (kind === 'ws' ? 'WS ' : 'SSE ') + matchUrl,
     responseText: lines.join('\n'),
     hostname,
     isBase64: false,
@@ -693,9 +630,9 @@ function setSidePanelTip(text: string): void {
   sidePanelTimer = setTimeout(() => { sidePanelTip.value = ''; }, 2500);
 }
 
-/** 在 U-Network 面板里直接打开被检查页右侧的规则侧栏 */
+/** 在 U-Network 面板里切换被检查页右侧的规则侧栏（需求 #3：点开、再点关） */
 async function openSidePanel(): Promise<void> {
-  await applySidePanel(true, true);
+  await applySidePanel(nextIframeVisible(sidePanelVisible.value), true);
 }
 
 /**
@@ -726,85 +663,48 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
     return;
   }
   // 落库与提示分开：storage 写失败不该把「已经打开成功」报成失败
+  sidePanelVisible.value = visible;
   void setState({ iframeVisible: visible });
-  if (withTip) setSidePanelTip(t('sidePanelOpened'));
+  if (withTip) setSidePanelTip(visible ? t('sidePanelOpened') : t('sidePanelClosed'));
 }
 </script>
 
 <template>
   <n-config-provider :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides" style="height:100%;">
   <div class="un-panel">
-    <div class="ajax-tools-devtools-action-bar">
-      <button
-        type="button"
-        class="un-toolbar-btn"
-        :class="{ 'is-record': recording }"
-        :title="recording ? t('stopTooltip') : t('recordTooltip')"
-        data-testid="record"
-        @click="toggleRecording"
-      >
-        <AppIcon :name="recording ? 'pause' : 'play'" :size="13" />
-        <span>{{ recording ? t('stopRecording') : t('startRecording') }}</span>
-      </button>
-      <button type="button" class="un-toolbar-btn is-icon" :title="t('clear')" :aria-label="t('clear')"
-        data-testid="clear" @click="clearRows(); clearCapture()">
-        <AppIcon name="trash" :size="14" />
-      </button>
-      <button type="button" class="un-toolbar-btn is-icon" :title="t('openSidePanel')" :aria-label="t('openSidePanel')"
-        data-testid="open-side-panel" @click="openSidePanel">
-        <AppIcon name="panel-right" :size="14" />
-      </button>
-      <button type="button" class="un-toolbar-btn" :disabled="batchKeys.length === 0" :title="t('batchAddTitle')"
-        data-testid="batch" @click="openBatchPicker">
-        <AppIcon name="layers" :size="13" />
-        <span>{{ t('batchAdd') }}{{ batchKeys.length ? ` (${batchKeys.length})` : '' }}</span>
-      </button>
-      <span v-if="sidePanelTip" class="un-side-tip">{{ sidePanelTip }}</span>
-      <div class="un-toolbar-spacer" />
-      <span v-if="recording && connected" class="un-capture-badge" :title="t('captureHint')">
-        {{ t('capturing') }}
-      </span>
-      <n-popover trigger="click" placement="bottom-end" :show-arrow="false" style="width: 320px;">
-        <template #trigger>
-          <button type="button" class="un-toolbar-btn is-icon" :title="t('unetworkSettings')"
-            :aria-label="t('unetworkSettings')" data-testid="settings">
-            <AppIcon name="settings" :size="14" />
-          </button>
-        </template>
-        <div class="un-settings">
-          <div class="un-settings-label">{{ t('metaSourceLabel') }}</div>
-          <div class="un-settings-tip">{{ t('metaSourceTip') }}</div>
-          <n-radio-group :value="metaSource" size="small" @update:value="onMetaSourceChange">
-            <n-radio value="auto">{{ t('metaSourceAuto') }}</n-radio>
-            <n-radio value="capture">{{ t('metaSourceCapture') }}</n-radio>
-          </n-radio-group>
-          <div class="un-settings-sep"></div>
-          <div class="un-settings-label">{{ t('mergeWindowLabel') }}</div>
-          <div class="un-settings-tip">{{ t('mergeWindowTip') }}</div>
-          <n-select :value="mergeWindow" :options="mergeWindowOptions" size="small"
-            style="width:120px;" @update:value="onMergeWindowChange" />
-        </div>
-      </n-popover>
-    </div>
-
-    <div class="un-filter-bar">
-      <n-input v-model:value="filterKey" size="small" class="un-filter-key"
-        :placeholder="t('filterPlaceholder')" clearable>
-        <template #prefix><AppIcon name="search" :size="14" /></template>
-      </n-input>
-      <span class="un-filter-sep"></span>
-      <n-select v-model:value="filterDomain" size="small" :options="domainOptions" clearable
-        :placeholder="t('filterDomain')" style="width:150px;" />
-      <n-select v-model:value="filterType" size="small" :options="typeOptions" clearable
-        :placeholder="t('filterType')" style="width:110px;" />
-      <n-select v-model:value="filterStatus" size="small" :options="statusOptions" clearable
-        :placeholder="t('filterStatus')" style="width:130px;" />
-      <button v-if="hasFilters" type="button" class="un-filter-clear" @click="clearFilters">
-        <AppIcon name="close" :size="12" />{{ t('clearFilters') }}
-      </button>
-      <span class="un-cap-badge" :title="sourceTip">{{ sourceLabel }}</span>
-      <span class="un-filter-count">{{ t('showing') }} {{ filteredRows().length }} {{ t('of') }} {{ uNetwork.length }}</span>
-    </div>
+    <CaptureToolbar
+      :recording="recording"
+      :connected="connected"
+      :side-panel-visible="sidePanelVisible"
+      :side-panel-tip="sidePanelTip"
+      :batch-count="batchKeys.length"
+      :filter-key="filterKey"
+      :filter-domain="filterDomain"
+      :filter-type="filterType"
+      :filter-status="filterStatus"
+      :domain-options="domainOptions"
+      :type-options="typeOptions"
+      :status-options="statusOptions"
+      :has-filters="hasFilters"
+      :source-label="sourceLabel"
+      :source-tip="sourceTip"
+      :shown-count="filteredRows().length"
+      :total-count="uNetwork.length"
+      :meta-source="metaSource"
+      :merge-window="mergeWindow"
+      :merge-window-options="mergeWindowOptions"
+      @toggle-recording="toggleRecording"
+      @clear="clearRows(); clearCapture()"
+      @toggle-side-panel="openSidePanel"
+      @batch="openBatchPicker"
+      @update:filter-key="(v: string) => (filterKey = v)"
+      @update:filter-domain="(v: string | null) => (filterDomain = v)"
+      @update:filter-type="(v: string | null) => (filterType = v)"
+      @update:filter-status="(v: string | null) => (filterStatus = v)"
+      @clear-filters="clearFilters"
+      @update:meta-source="onMetaSourceChange"
+      @update:merge-window="onMergeWindowChange"
+    />
 
     <n-tabs v-model:value="activeView" type="line" size="small" class="un-tabs">
       <n-tab-pane name="http" :tab="`${t('httpTab')}${uNetwork.length ? ` · ${uNetwork.length}` : ''}`">
@@ -938,15 +838,10 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
       @add-interceptor="onAddInterceptorClick"
     />
 
-    <n-modal v-model:show="batchOpen" preset="card" :title="t('batchAddTitle')" style="width:440px;">
+    <n-modal v-model:show="batchOpen" preset="card" :title="t('batchAddTitle')" style="width:460px;">
       <div class="un-batch-row">
         <span>{{ t('chooseGroup') }}</span>
-        <n-select v-model:value="batchTarget" size="small" style="flex:1;"
-          :options="[{ label: t('groupNew'), value: -1 }, ...batchGroups]" />
-      </div>
-      <div v-if="batchTarget < 0" class="un-batch-row">
-        <span>{{ t('groupName') }}</span>
-        <n-input v-model:value="batchNewName" size="small" style="flex:1;" />
+        <GroupPicker v-model="batchTarget" :groups="batchGroups" />
       </div>
       <div class="un-batch-hint">{{ batchKeys.length }} {{ t('batchSelected') }}</div>
       <template #footer>
@@ -957,9 +852,9 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
       </template>
     </n-modal>
 
-    <n-modal v-model:show="pickGroupOpen" preset="card" :title="t('chooseGroup')" style="width:420px;">
+    <n-modal v-model:show="pickGroupOpen" preset="card" :title="t('chooseGroup')" style="width:460px;">
       <p class="at-modal-hint">{{ t('chooseGroupHint') }}</p>
-      <n-select v-model:value="pickGroupTarget" size="small" :options="pickGroupOptions" />
+      <GroupPicker v-model="pickGroupTarget" :groups="pickGroups" />
       <template #footer>
         <div class="ajax-tools-modal-footer">
           <n-button size="small" @click="pickGroupOpen = false; pendingRule = null">{{ t('cancel') }}</n-button>

@@ -1,0 +1,89 @@
+#!/usr/bin/env node
+/**
+ * 全量回归串行 runner。
+ *
+ * 为什么必须串行：每个套件都会启动一个本地 HTTP 服务并拉起带扩展的 Chromium，
+ * 并行跑会抢同一个端口 / 抢同一个扩展加载目录，表现为「某几个套件莫名崩溃」，
+ * 而单独跑又全过 —— 这种假失败比真失败更费时间。
+ *
+ * 用法：
+ *   node mock/run-all.mjs            # 全部套件
+ *   node mock/run-all.mjs sidebar    # 只跑名字匹配的套件
+ * 前置：pnpm build（产物在 .output/chrome-mv3）
+ */
+
+import { spawn } from 'node:child_process';
+import path from 'node:path';
+
+const SUITES = [
+  { name: 'filters', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-filters.mjs'], pure: true },
+  { name: 'filter', file: 'mock/verify-filter.mjs' },
+  { name: 'json', file: 'mock/verify-json.mjs' },
+  { name: 'har', file: 'mock/verify-har.mjs' },
+  { name: 'settings', file: 'mock/verify-settings.mjs' },
+  { name: 'backup', file: 'mock/verify-backup.mjs' },
+  { name: 'layout', file: 'mock/verify-layout.mjs' },
+  { name: 'sidebar', file: 'mock/verify-sidebar.mjs' },
+  { name: 'unmatched', file: 'mock/verify-unmatched-editable.mjs' },
+  { name: 'variants', file: 'mock/verify-variants.mjs' },
+  { name: 'identity', file: 'mock/verify-identity.mjs' },
+  { name: 'inline', file: 'mock/verify-inline-edit.mjs' },
+  { name: 'headers', file: 'mock/verify-response-headers.mjs' },
+  { name: 'fnargs', file: 'mock/verify-fn-args.mjs' },
+  { name: 'sse', file: 'mock/verify-sse.mjs' },
+  { name: 'veditor', file: 'mock/verify-variant-editor.mjs' },
+  { name: 'e2e', file: 'mock/e2e.mjs' },
+  { name: 'unetwork', file: 'mock/e2e-unetwork.mjs' },
+];
+
+const filter = process.argv[2];
+const suites = filter ? SUITES.filter((s) => s.name.includes(filter)) : SUITES;
+if (!suites.length) {
+  console.error('没有匹配的套件：' + filter);
+  process.exit(1);
+}
+
+const BROWSER = process.env.BROWSER_BIN ?? '/usr/bin/chromium';
+const started = Date.now();
+const results = [];
+
+function run(suite) {
+  return new Promise((resolve) => {
+    const args = suite.cmd ?? [suite.file];
+    const child = spawn(process.execPath, args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, BROWSER_BIN: BROWSER },
+    });
+    let out = '';
+    child.stdout.on('data', (d) => { out += d; });
+    child.stderr.on('data', (d) => { out += d; });
+    child.on('close', (code) => {
+      // 去掉 ANSI 颜色码：e2e 用 chalk 输出，带码的正则匹配不到摘要
+      const clean = out.replace(/\u001b\[[0-9;]*m/g, '');
+      const lines = clean.trim().split('\n');
+      const summary = lines
+        .filter((l) => /全部通过|全部检查通过|项失败|个问题|^\s*pass\s+\d+|fail\s+\d+/.test(l))
+        .slice(-2)
+        .map((l) => l.trim());
+      resolve({ name: suite.name, code, summary, tail: lines.slice(-6) });
+    });
+  });
+}
+
+for (const suite of suites) {
+  process.stdout.write(('▶ ' + suite.name).padEnd(14));
+  const t0 = Date.now();
+  const result = await run(suite);
+  const ms = ((Date.now() - t0) / 1000).toFixed(1);
+  const ok = result.code === 0;
+  results.push({ ...result, ok, ms });
+  console.log((ok ? '✔' : '✘') + ' ' + ms + 's  ' + (result.summary.join(' | ') || '(无摘要)'));
+  if (!ok) for (const line of result.tail) console.log('    ' + line);
+}
+
+const failed = results.filter((r) => !r.ok);
+const total = ((Date.now() - started) / 1000).toFixed(0);
+console.log('\n' + (failed.length === 0
+  ? '全部通过 · ' + results.length + ' 个套件 · ' + total + 's'
+  : failed.length + ' 个套件失败：' + failed.map((r) => r.name).join(', ')));
+process.exit(failed.length === 0 ? 0 : 1);

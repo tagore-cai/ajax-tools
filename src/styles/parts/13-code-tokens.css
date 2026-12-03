@@ -1,0 +1,12 @@
+/* ==========================================================================
+   代码着色新增 token（SSE / WS / 注释 / 属性）
+   ========================================================================== */
+.at-code-com { color: #8a92a3; font-style: italic; }
+.at-code-attr { color: #722ed1; }
+.at-code-ws-send { color: #c77700; font-weight: 700; }
+.at-code-ws-recv { color: #08979c; font-weight: 700; }
+html[data-at-skin='dark'] .at-code-com { color: #7d8798; }
+html[data-at-skin='dark'] .at-code-attr { color: #b79bff; }
+html[data-at-skin='dark'] .at-code-ws-send { color: #f0b45f; }
+html[data-at-skin='dark'] .at-code-ws-recv { color: #4fd1c5; }
+

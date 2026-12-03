@@ -42,7 +42,8 @@ const rules = [{
 const SETTINGS_A = { ajaxToolsSwitchOn: false, ajaxToolsSkin: 'dark', unetworkMergeWindow: 3000, ajaxToolsLocale: 'zh' };
 const SETTINGS_B = { ajaxToolsSwitchOn: true, ajaxToolsSkin: 'light', unetworkMergeWindow: 1500, ajaxToolsLocale: 'en' };
 
-const PORT = 5195;
+// 端口可由环境变量覆盖：并行跑多个套件时避免抢占（默认值保持不变）
+const PORT = Number(process.env.PORT || 5195);
 const SERVER_JSON = '{"from":"server"}';
 
 /** 导入之后要真的发一次请求，确认规则不是「只是存进了 storage」 */

@@ -1,0 +1,228 @@
+#!/usr/bin/env node
+/**
+ * 筛选条件 / 文本类型 / 二进制分类 / 组规则 的逻辑回归。
+ *
+ * 直接 import src 下的 TS（Node 26 原生剥离类型 + mock/ts-loader.mjs 补扩展名），
+ * 不依赖构建产物，跑得比浏览器用例快一个数量级。
+ *
+ * 用法：node --import ./mock/ts-loader.mjs mock/verify-filters.mjs
+ */
+
+import { parsePath, getByPath, normalizeBody, queryOf, headerOf, matchesFilter, matchFilters, splitFilters, hasInvalidRegex } from '../src/utils/rules/filter.ts';
+import { groupMatchesPage } from '../src/utils/rules/groupScope.ts';
+import { detectTextKind, formatTextByKind, parseStreamFrames, textKindOf } from '../src/utils/rules/textKind.ts';
+import { binaryKindOf, formatBytes } from '../src/utils/rules/binaryKind.ts';
+import { nextIframeVisible } from '../src/utils/ui/sidePanel.ts';
+import { normalizeRule, flattenRule, isFallbackVariant, binaryKeysOf } from '../src/utils/rules/variant.ts';
+import { pickVariant, hasConditionalVariants } from '../src/utils/rules/variantPick.ts';
+import { matchRuleUrl } from '../src/utils/rules/match.ts';
+
+let failed = 0;
+function check(label, ok, detail = '') {
+  if (!ok) failed += 1;
+  console.log((ok ? '✔' : '✘') + ' ' + label + (detail ? '：' + detail : ''));
+}
+const eq = (label, actual, expected) => check(label, JSON.stringify(actual) === JSON.stringify(expected),
+  JSON.stringify(actual) + ' ≠ ' + JSON.stringify(expected));
+const f = (field, op, value, key) => ({ id: field + '-' + op, field, op, value, key });
+
+/* ---------- 1. jq 风格路径 ---------- */
+console.log('\n[1] 路径取值');
+eq('a.b', parsePath('a.b'), ['a', 'b']);
+eq('a.b[0].c', parsePath('a.b[0].c'), ['a', 'b', 0, 'c']);
+eq('a[0].b', parsePath('a[0].b'), ['a', 0, 'b']);
+eq('$.a.b', parsePath('$.a.b'), ['a', 'b']);
+eq('["a.b"]', parsePath('["a.b"].c'), ['a.b', 'c']);
+eq('空路径', parsePath(''), []);
+const data = { a: { b: [{ c: 42 }] }, list: [10, 20], 'x.y': 1 };
+eq('取值 a.b[0].c', getByPath(data, 'a.b[0].c'), 42);
+eq('取值 list[1]', getByPath(data, 'list[1]'), 20);
+eq('取值 ["x.y"]', getByPath(data, '["x.y"]'), 1);
+eq('缺失返回 undefined', getByPath(data, 'a.nope.c'), undefined);
+eq('根路径返回自身', getByPath(data, ''), data);
+
+/* ---------- 2. 请求体归一化 ---------- */
+console.log('\n[2] 请求体归一化');
+eq('JSON 字符串', normalizeBody('{"a":{"b":1}}'), { a: { b: 1 } });
+eq('表单字符串', normalizeBody('x=1&y=2'), { x: '1', y: '2' });
+eq('纯文本', normalizeBody('hello world'), 'hello world');
+eq('URLSearchParams', normalizeBody(new URLSearchParams('k=v')), { k: 'v' });
+eq('对象原样', normalizeBody({ z: 1 }), { z: 1 });
+
+/* ---------- 3. query / header ---------- */
+console.log('\n[3] query / header');
+eq('query 解析', queryOf('https://a.com/x?page=2&q=hi'), { page: '2', q: 'hi' });
+eq('query 无问号', queryOf('https://a.com/x'), {});
+eq('header 大小写不敏感', headerOf({ headers: { 'Content-Type': 'application/json' } }, 'content-type'), 'application/json');
+eq('header 数组形式', headerOf({ headers: [['X-A', '1']] }, 'x-a'), '1');
+eq('header 缺失', headerOf({ headers: {} }, 'x-b'), undefined);
+
+/* ---------- 4. 操作符矩阵 ---------- */
+console.log('\n[4] 操作符');
+const subject = {
+  url: 'https://api.example.com/order/create?from=web',
+  method: 'POST',
+  protocol: 'fetch',
+  headers: { 'Content-Type': 'application/json', 'X-Trace': 'abc-123' },
+  body: '{"a":{"b":[{"c":42}]},"n":10,"list":[1,2,3],"name":"hello world"}',
+};
+check('url eq', matchesFilter(f('url', 'eq', subject.url), subject));
+check('url neq', matchesFilter(f('url', 'neq', 'https://other'), subject));
+check('url contains', matchesFilter(f('url', 'contains', '/order/'), subject));
+check('url ncontains', matchesFilter(f('url', 'ncontains', '/cart/'), subject));
+check('url regex', matchesFilter(f('url', 'regex', '/order\\/create/'), subject));
+check('method eq', matchesFilter(f('method', 'eq', 'POST'), subject));
+check('method neq', matchesFilter(f('method', 'neq', 'GET'), subject));
+check('protocol eq', matchesFilter(f('protocol', 'eq', 'fetch'), subject));
+check('header eq', matchesFilter(f('header', 'eq', 'application/json', 'content-type'), subject));
+check('header contains', matchesFilter(f('header', 'contains', 'abc', 'x-trace'), subject));
+check('header regex', matchesFilter(f('header', 'regex', '/^abc-\\d+$/', 'X-Trace'), subject));
+check('query eq', matchesFilter(f('query', 'eq', 'web', 'from'), subject));
+check('query 缺失 neq 命中', matchesFilter(f('query', 'neq', 'x', 'nope'), subject));
+check('body 路径 eq 数字', matchesFilter(f('body', 'eq', '42', 'a.b[0].c'), subject));
+check('body 路径 contains', matchesFilter(f('body', 'contains', 'hello', 'name'), subject));
+check('body 路径 gt', matchesFilter(f('body', 'gt', '9', 'n'), subject));
+check('body 路径 lt', matchesFilter(f('body', 'lt', '11', 'n'), subject));
+check('body 路径 regex', matchesFilter(f('body', 'regex', '/^hello/', 'name'), subject));
+check('body 数组下标', matchesFilter(f('body', 'eq', '3', 'list[2]'), subject));
+check('缺失 eq 不命中', !matchesFilter(f('body', 'eq', 'x', 'none.deep'), subject));
+check('缺失 ncontains 命中', matchesFilter(f('body', 'ncontains', 'x', 'none.deep'), subject));
+check('status gt', matchesFilter(f('status', 'gt', '200'), { ...subject, status: 500 }));
+check('status lt', !matchesFilter(f('status', 'lt', '200'), { ...subject, status: 500 }));
+check('非法正则不命中', !matchesFilter(f('url', 'regex', '/[/'), subject));
+
+/* ---------- 5. 组合 / 拆分 ---------- */
+console.log('\n[5] 组合与拆分');
+const filters = [f('method', 'eq', 'POST'), f('body', 'contains', 'hello', 'name')];
+check('全部满足', matchFilters(filters, subject, 'all'));
+check('任一满足', matchFilters([f('method', 'eq', 'GET'), f('body', 'contains', 'hello', 'name')], subject, 'any'));
+check('任一不满足', !matchFilters([f('method', 'eq', 'GET'), f('body', 'contains', 'nope', 'name')], subject, 'any'));
+check('空条件恒真', matchFilters([], subject));
+const split = splitFilters([f('method', 'eq', 'POST'), f('status', 'gt', '200'), f('body', 'eq', '1')]);
+eq('拆出请求侧', split.request.length, 2);
+eq('拆出响应侧', split.response.length, 1);
+check('非法正则检测', hasInvalidRegex([f('url', 'regex', '/[/')]));
+check('合法正则检测', !hasInvalidRegex([f('url', 'regex', '/ok/')]));
+
+/* ---------- 6. 组规则（页面 URL） ---------- */
+console.log('\n[6] 组规则');
+const page = 'https://shop.example.com/order/list';
+check('无组规则=命中', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [] }, page));
+check('页面 URL 正则命中', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], pageUrlFilter: '/order/' }, page));
+check('页面 URL 正则不命中', !groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], pageUrlFilter: '/cart/' }, page));
+check('组筛选命中（path 前缀）', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'starts', '/order')] }, page));
+check('组筛选不命中（path 前缀）', !groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'starts', '/cart')] }, page));
+check('组筛选不命中（host 不符）', !groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('host', 'eq', 'other.com')] }, page));
+check('页面未知时全部命中', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'starts', '/cart')] }, ''));
+// 组匹配只认 URL 维度：老数据里的非页面字段必须被忽略，否则会把整组藏起来
+check('老数据 method 字段被忽略', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('method', 'eq', 'POST')] }, page));
+check('老数据 status 字段被忽略', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('status', 'eq', '500')] }, page));
+check('host 包含', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('host', 'contains', 'shop')] }, page));
+check('path 开头是不误伤 /my-order/', !groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'starts', '/order')] }, 'https://x.com/my-order/list'));
+check('path 结尾是', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'ends', '/list')] }, page));
+check('hash 不带 #', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('hash', 'eq', '/route')] }, 'https://x.com/a#/route'));
+check('query 存在', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('query', 'exists', '', 'debug')] }, 'https://x.com/a?debug=1'));
+check('query 不存在', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('query', 'nexists', '', 'debug')] }, 'https://x.com/a'));
+check('AND 组合全满足', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('host', 'contains', 'shop'), f('path', 'starts', '/order')], filterMode: 'all' }, page));
+check('AND 有一条不满足即不命中', !groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('host', 'contains', 'shop'), f('path', 'starts', '/cart')], filterMode: 'all' }, page));
+check('OR 任一满足', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'starts', '/cart'), f('path', 'starts', '/order')], filterMode: 'any' }, page));
+
+/* ---------- 7. 文本类型与格式化 ---------- */
+console.log('\n[7] 文本类型');
+eq('mime JSON', detectTextKind('{}', 'application/json'), 'json');
+eq('mime SSE', detectTextKind('event: message\ndata: 1\n\n', 'text/event-stream'), 'sse');
+eq('内容 JSON', detectTextKind('{"a":1}'), 'json');
+eq('内容 SSE', detectTextKind('event: message\ndata: {"a":1}\n\n'), 'sse');
+eq('内容 WS', detectTextKind('< {"a":1}\n> {"b":2}\n'), 'websocket');
+eq('内容 JS', detectTextKind('return { ok: true }'), 'javascript');
+eq('内容文本', detectTextKind('hello world'), 'text');
+eq('规则类型：binaryKey', textKindOf({ binaryKey: 'k' }), 'binary');
+eq('规则类型：sse', textKindOf({ language: 'sse' }), 'sse');
+eq('规则类型：ws', textKindOf({ language: 'websocket' }), 'websocket');
+eq('规则类型：js', textKindOf({ language: 'javascript' }), 'javascript');
+eq('规则类型：默认 text', textKindOf({ language: 'text/plain' }), 'text');
+eq('JSON 美化', formatTextByKind('{"a":1}', 'json'), '{\n    "a": 1\n}');
+const sseIn = 'event: message\ndata: {"n":1}\n\ndata: [DONE]';
+const sseOut = formatTextByKind(sseIn, 'sse');
+check('SSE 规范帧：事件间空行', sseOut.includes('event: message\ndata: {\ndata:     "n": 1\ndata: }\n\ndata: [DONE]'), sseOut);
+const wsIn = '<{"a":1}\n>  {"b":2}\n';
+const wsOut = formatTextByKind(wsIn, 'websocket');
+eq('WS 规范帧', wsOut, '< {"a":1}\n> {"b":2}\n');
+eq('纯文本不变', formatTextByKind('  x  ', 'text'), '  x  ');
+const frames = parseStreamFrames('event: tick\ndata: 1\n\ndata: 2\n\n', 'sse');
+eq('SSE 帧数', frames.length, 2);
+eq('SSE 帧名', frames[0].label, 'tick');
+const wf = parseStreamFrames('< one\n> two\n', 'websocket');
+eq('WS 帧方向', wf.map((x) => x.direction), ['recv', 'send']);
+
+/* ---------- 8. 二进制分类 ---------- */
+console.log('\n[8] 二进制分类');
+eq('图片', binaryKindOf('image/png'), 'image');
+eq('视频', binaryKindOf('video/mp4'), 'video');
+eq('音频', binaryKindOf('audio/mpeg'), 'audio');
+eq('PDF', binaryKindOf('application/pdf'), 'pdf');
+eq('压缩包 mime', binaryKindOf('application/zip'), 'archive');
+eq('压缩包扩展名', binaryKindOf('', 'a.7z'), 'archive');
+eq('未知', binaryKindOf('application/octet-stream', 'a.bin'), 'other');
+eq('大小格式', formatBytes(2048), '2.0 KB');
+
+/* ---------- 9. 侧栏开关 / URL 匹配语义 ---------- */
+console.log('\n[9] 侧栏开关与 URL 匹配');
+eq('收起 → 展开', nextIframeVisible(false), true);
+eq('展开 → 收起', nextIframeVisible(true), false);
+eq('未设置 → 展开', nextIframeVisible(undefined), true);
+check('normal=包含', matchRuleUrl({ matchType: 'normal', request: '/api/' }, 'https://a.com/api/x'));
+check('eq=完整相等', matchRuleUrl({ matchType: 'eq', request: 'https://a.com/api/x' }, 'https://a.com/api/x'));
+check('eq 不等不命中', !matchRuleUrl({ matchType: 'eq', request: 'https://a.com/api/x' }, 'https://a.com/api/x?q=1'));
+check('neq', matchRuleUrl({ matchType: 'neq', request: 'https://a.com/api/x' }, 'https://a.com/api/y'));
+check('ncontains', matchRuleUrl({ matchType: 'ncontains', request: '/cart/' }, 'https://a.com/api/x'));
+check('regex', matchRuleUrl({ matchType: 'regex', request: '/x$/' }, 'https://a.com/api/x'));
+
+
+/* ---------- 10. 响应变体 ---------- */
+console.log('\n[10] 响应变体');
+const legacy = { key: 'r1', responseText: '{"a":1}', language: 'json' };
+const n1 = normalizeRule(legacy);
+check('老数据归一化出 1 个变体', n1.responses.length === 1, JSON.stringify(n1.responses.length));
+check('老数据响应体进变体', n1.responses[0].responseText === '{"a":1}');
+check('老数据语言进变体', n1.responses[0].language === 'json');
+check('默认变体无条件是兜底', isFallbackVariant(n1.responses[0]));
+check('归一化幂等', normalizeRule(n1).responses.length === 1);
+
+const legacyWithFilter = {
+  key: 'r2', responseText: 'x', language: 'json',
+  filters: [{ id: 'f1', field: 'query', key: 'id', op: 'eq', value: '9' }],
+  filterMode: 'any',
+};
+const n2 = normalizeRule(legacyWithFilter);
+check('老数据规则级条件进变体', n2.responses[0].conditions.length === 1);
+check('老数据条件组合方式保留', n2.responses[0].conditionMode === 'any');
+
+const v = (id, conditions, text, open = true) => ({ id, open, conditions, responseText: text, language: 'json' });
+const variants = [
+  v('a', [{ id: 'c1', field: 'query', key: 'id', op: 'eq', value: '999' }], 'A'),
+  v('b', [{ id: 'c2', field: 'query', key: 'amount', op: 'gt', value: '100' }], 'B'),
+  v('c', [], 'C'),
+];
+const subj = (url) => ({ url, method: 'GET', protocol: 'http' });
+check('第一个满足的生效（命中 a）', pickVariant(variants, subj('https://x.com/a?id=999'))?.id === 'a');
+check('第一个不满足则往下（命中 b）', pickVariant(variants, subj('https://x.com/a?amount=200'))?.id === 'b');
+check('都不满足则兜底', pickVariant(variants, subj('https://x.com/a'))?.id === 'c');
+check('顺序优先：a 与 c 都满足时取 a', pickVariant(variants, subj('https://x.com/a?id=999'))?.id === 'a');
+check('关掉的变体跳过', pickVariant([v('a', [], 'A', false), v('c', [], 'C')], subj('https://x.com/a'))?.id === 'c');
+check('全关掉返回 undefined', pickVariant([v('a', [], 'A', false)], subj('https://x.com/a')) === undefined);
+check('空数组返回 undefined', pickVariant([], subj('https://x.com/a')) === undefined);
+check('有条件变体判定', hasConditionalVariants(variants) === true);
+check('全兜底判定', hasConditionalVariants([v('c', [], 'C')]) === false);
+
+const flat = flattenRule({ ...legacy, responses: [v('x', [], 'NEW', true)] });
+check('收敛回写 responseText', flat.responseText === 'NEW');
+
+const keys = binaryKeysOf({
+  responses: [v('a', [], '', true), { ...v('b', [], '', true), binaryKey: 'bin-1' }],
+  binaryKey: 'bin-legacy',
+});
+check('收集全部 binaryKey', keys.length === 2 && keys.includes('bin-1') && keys.includes('bin-legacy'), JSON.stringify(keys));
+
+console.log(failed === 0 ? '\n全部通过' : '\n' + failed + ' 项失败');
+process.exit(failed === 0 ? 0 : 1);

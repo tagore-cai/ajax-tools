@@ -1,0 +1,278 @@
+<script setup lang="ts">
+import { computed, h } from 'vue';
+import type { DefaultInterfaceObject, ResponseVariant } from '../../types';
+import { textKindOf, type TextKind } from '../../utils/rules/textKind';
+import { normalizeRule } from '../../utils/rules/variant';
+import { t, type MessageKey } from '../../utils/i18n';
+import AppIcon from '../ui/AppIcon.vue';
+
+import VariantList from './VariantList.vue';
+
+
+/**
+ * 侧栏单条规则。
+ *
+ * 收起态只展示「method + 捕获时的完整路径 + 别名」，其余匹配信息都在筛选大列表里；
+ * 展开后按响应体类型切换编辑方式：文本 / SSE / WS / 二进制。
+ * 组件只发事件，不直接改存储（数据写入由 App.vue 统一负责）。
+ */
+const props = withDefaults(defineProps<{
+  item: DefaultInterfaceObject;
+  groupIndex: number;
+  index: number;
+  readOnly?: boolean;
+  dragging?: boolean;
+  /** 搜索时该行是否命中（父级统一判定） */
+  visible?: boolean;
+  dropIndicator?: 'before' | 'after' | null;
+}>(), { readOnly: false, dragging: false, dropIndicator: null, visible: true });
+
+const emit = defineEmits<{
+  (e: 'update-field', key: string, value: string | boolean): void;
+  (e: 'open-editor'): void;
+  (e: 'open-filters'): void;
+  (e: 'delete'): void;
+  (e: 'duplicate'): void;
+  (e: 'move', placement: 'up' | 'down' | 'top' | 'bottom'): void;
+  (e: 'add-variant'): void;
+  (e: 'remove-variant', id: string): void;
+  (e: 'duplicate-variant', id: string): void;
+  (e: 'move-variant', id: string, placement: 'up' | 'down'): void;
+  (e: 'update-variant', id: string, patch: Partial<ResponseVariant>): void;
+  (e: 'update-variant-binary', id: string, payload: { binaryKey: string; binaryMeta: { name: string; size: number; mime: string } }): void;
+  (e: 'clear-variant-binary', id: string): void;
+  (e: 'format-variant', id: string): void;
+  (e: 'open-variant-editor', item: DefaultInterfaceObject, id: string): void;
+  (e: 'drag-start', event: DragEvent): void;
+  (e: 'drag-over', position: 'before' | 'after'): void;
+  (e: 'drop', position: 'before' | 'after', copy: boolean): void;
+  (e: 'drag-end'): void;
+}>();
+
+const TYPE_LABEL: Record<TextKind, MessageKey> = {
+  json: 'typeJson', javascript: 'typeJs', sse: 'typeSse', websocket: 'typeWs',
+  text: 'typeText', html: 'typeHtml', xml: 'typeXml', css: 'typeCss', markdown: 'typeMd', binary: 'typeBinary',
+};
+const TYPE_HINT: Record<TextKind, MessageKey> = {
+  json: 'typeHintJson', javascript: 'typeHintJs', sse: 'typeHintSse', websocket: 'typeHintWs',
+  text: 'typeHintText', html: 'typeHintMarkup', xml: 'typeHintMarkup', css: 'typeHintMarkup',
+  markdown: 'typeHintMarkup', binary: 'binaryDropDesc',
+};
+
+/** 变体列表：读时归一化，保证老数据也至少有一个变体 */
+const variants = computed<ResponseVariant[]>(() => normalizeRule(props.item).responses);
+
+/** 行头徽标用的类型：只有一个变体时显示它的类型，多个变体且类型不同则显示 MIX */
+const kinds = computed(() => new Set(variants.value.map((v) => textKindOf({ ...v } as Partial<DefaultInterfaceObject>))));
+const kind = computed<TextKind>(() => textKindOf(props.item));
+const mixedKinds = computed(() => kinds.value.size > 1);
+const typeLabel = computed(() => t(TYPE_LABEL[kind.value]));
+const typeHint = computed(() => t(TYPE_HINT[kind.value]));
+
+const method = computed(() => props.item.matchMethod || '*');
+const methodClass = computed(() => ('method-' + (props.item.matchMethod || 'any')).toLowerCase());
+const alias = computed(() => props.item.alias || props.item.requestDes || '');
+/**
+ * 行头展示的路径：优先 sourceUrl（捕获时的完整 URL，带查询串），
+ * 它比手写的 request 更完整。用户改过 request 后 sourceUrl 会被清空，
+ * 那时自然回落到 request —— 不会出现「改完还显示旧路径」。
+ */
+const pathText = computed(() => {
+  const raw = props.item.sourceUrl || props.item.request || '';
+  try {
+    const url = new URL(raw);
+    return url.pathname + url.search;
+  } catch { return raw; }
+});
+
+/** 输入框失焦/回车提交；提交的是用户在框里看到的那个值（可能是路径，也可能是完整 URL） */
+function onPathCommit(event: Event): void {
+  const next = (event.target as HTMLInputElement).value.trim();
+  if (next === pathText.value) return;
+  emit('update-field', 'request', next);
+}
+function onPathEscape(event: KeyboardEvent): void {
+  const input = event.target as HTMLInputElement;
+  input.value = pathText.value;
+  input.blur();
+}
+function onAliasCommit(event: Event): void {
+  const next = (event.target as HTMLInputElement).value.trim();
+  if (next === alias.value) return;
+  emit('update-field', 'alias', next);
+  // 别名同步旧字段，保证导出/旧版本导入仍可读
+  emit('update-field', 'requestDes', next);
+}
+function onAliasEscape(event: KeyboardEvent): void {
+  const input = event.target as HTMLInputElement;
+  input.value = alias.value;
+  input.blur();
+}
+
+const menuItems = computed(() => {
+  if (props.readOnly) return [];
+  return [
+    { label: t('editRule'), key: 'edit', icon: () => h(AppIcon, { name: 'pencil', size: 14 }) },
+    { label: t('copyRule'), key: 'duplicate', icon: () => h(AppIcon, { name: 'copy', size: 14 }) },
+    { type: 'divider', key: 'd0' },
+    { label: t('moveUp'), key: 'up', icon: () => h(AppIcon, { name: 'arrow-up', size: 14 }) },
+    { label: t('moveDown'), key: 'down', icon: () => h(AppIcon, { name: 'arrow-down', size: 14 }) },
+    { label: t('moveTop'), key: 'top', icon: () => h(AppIcon, { name: 'chevron-up', size: 14 }) },
+    { label: t('moveBottom'), key: 'bottom', icon: () => h(AppIcon, { name: 'chevron-down', size: 14 }) },
+    { type: 'divider', key: 'd1' },
+    { label: t('deleteRule'), key: 'delete', icon: () => h(AppIcon, { name: 'trash', size: 14 }) },
+  ];
+});
+
+function onSelect(key: string): void {
+  if (key === 'edit') emit('open-editor');
+  else if (key === 'duplicate') emit('duplicate');
+  else if (key === 'delete') emit('delete');
+  else emit('move', key as 'up' | 'down' | 'top' | 'bottom');
+}
+
+function onDragStart(event: DragEvent): void {
+  if (props.readOnly) return;
+  emit('drag-start', event);
+}
+
+function positionOf(event: DragEvent): 'before' | 'after' {
+  const el = event.currentTarget as HTMLElement | null;
+  if (!el) return 'after';
+  const rect = el.getBoundingClientRect();
+  return event.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+}
+
+function onDragOver(event: DragEvent): void {
+  if (props.readOnly) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = (event.altKey || event.metaKey || event.ctrlKey) ? 'copy' : 'move';
+  emit('drag-over', positionOf(event));
+}
+
+function onDrop(event: DragEvent): void {
+  if (props.readOnly) return;
+  event.preventDefault();
+  emit('drop', positionOf(event), !!(event.altKey || event.metaKey || event.ctrlKey));
+}
+
+</script>
+
+<template>
+  <n-collapse-item
+    :name="item.key"
+    :data-rule-key="item.key"
+    v-show="visible"
+    class="at-rule-item"
+    :class="{
+      'is-dragging': dragging,
+      'is-drop-before': dropIndicator === 'before',
+      'is-drop-after': dropIndicator === 'after',
+      'is-readonly': readOnly,
+      'is-disabled': item.open === false,
+    }"
+  >
+    <template #header>
+      <div
+        class="ajax-tools-rule-row1 at-rule-header"
+        @dragover="onDragOver"
+        @drop="onDrop"
+      >
+        <span
+          class="at-drag-handle"
+          :class="{ 'is-disabled': readOnly }"
+          :draggable="!readOnly"
+          :title="t('dragHandle')"
+          :aria-label="t('dragHandle')"
+          @dragstart="onDragStart"
+          @dragend="emit('drag-end')"
+          @click.stop
+        >
+          <AppIcon name="grip" :size="12" />
+        </span>
+        <span class="at-rule-method" :class="methodClass">{{ method }}</span>
+        <!--
+          路径与别名就地可编辑：它们是最常改的两个字段，过去只有只读文本，
+          要改必须打开弹窗再翻到「筛选」页，实际用起来就像「不能改」。
+        -->
+        <input
+          v-if="!readOnly"
+          class="at-rule-path at-inline-edit"
+          :value="pathText"
+          :title="t('matchingUrl')"
+          :placeholder="t('matchingUrl')"
+          spellcheck="false"
+          @click.stop
+          @keydown.enter="($event.target as HTMLInputElement).blur()"
+          @keydown.esc="onPathEscape"
+          @change="onPathCommit"
+        />
+        <span v-else class="at-rule-path" :title="item.sourceUrl || item.request">{{ pathText || '—' }}</span>
+        <input
+          v-if="!readOnly"
+          class="at-rule-alias at-inline-edit"
+          :value="alias"
+          :title="t('aliasLabel')"
+          :placeholder="t('aliasPlaceholder')"
+          spellcheck="false"
+          @click.stop
+          @keydown.enter="($event.target as HTMLInputElement).blur()"
+          @keydown.esc="onAliasEscape"
+          @change="onAliasCommit"
+        />
+        <span class="at-rule-spacer" />
+        <span class="at-variant-count" :title="t('variantCountTip')">
+          <AppIcon name="layers" :size="11" />
+          <span>{{ variants.length }}</span>
+        </span>
+        <span
+          v-if="kind === 'binary'"
+          class="at-bin-dot"
+          :title="t('binaryBadge')"
+          :aria-label="t('binaryBadge')"
+        >2</span>
+        <span v-else-if="mixedKinds" class="at-type-chip type-mixed" :title="t('variantMixedTip')">MIX</span>
+        <span v-else class="at-type-chip" :class="'type-' + kind" :title="typeHint">{{ typeLabel }}</span>
+      </div>
+    </template>
+
+    <template #header-extra>
+      <div class="at-rule-actions" @click.stop>
+        <n-switch
+          size="small"
+          :value="item.open !== false"
+          :disabled="readOnly"
+          :title="t('enableRule')"
+          @update:value="(value: boolean) => emit('update-field', 'open', value)"
+        />
+        <n-dropdown
+          v-if="!readOnly"
+          trigger="click"
+          :options="menuItems"
+          @select="onSelect"
+        >
+          <button type="button" class="at-icon-btn" :title="t('more')" :aria-label="t('more')">
+            <AppIcon name="more" />
+          </button>
+        </n-dropdown>
+      </div>
+    </template>
+
+    <div class="at-rule-body">
+      <VariantList
+        :item="item"
+        :variants="variants"
+        :readonly="readOnly"
+        @add="emit('add-variant')"
+        @remove="(id: string) => emit('remove-variant', id)"
+        @duplicate="(id: string) => emit('duplicate-variant', id)"
+        @move="(id: string, placement: 'up' | 'down') => emit('move-variant', id, placement)"
+        @update-variant="(id: string, patch) => emit('update-variant', id, patch)"
+        @update-binary="(id: string, payload) => emit('update-variant-binary', id, payload)"
+        @clear-binary="(id: string) => emit('clear-variant-binary', id)"
+        @format="(id: string) => emit('format-variant', id)"
+        @open-variant-editor="(id: string) => emit('open-variant-editor', item, id)"
+      />
+    </div>
+  </n-collapse-item>
+</template>

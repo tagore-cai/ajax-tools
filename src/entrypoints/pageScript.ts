@@ -22,15 +22,24 @@ import {
 import type { AjaxDataListObject, DefaultInterfaceObject } from '../types';
 import { base64ToBlob } from '../lib/ajaxInterceptor/utils/encoding';
 import { captureInterceptor, captureStreamingSse, emit as emitCapture, startNetworkCapture, stopNetworkCapture } from '../lib/networkCapture';
-import { matchPageUrl, matchRuleUrl } from '../utils/match';
-import { ruleKindOf, type RuleKind } from '../utils/ruleKind';
+import { matchPageUrl, matchRuleUrl } from '../utils/rules/match';
+import { matchFilters, queryOf, splitFilters, type FilterSubject } from '../utils/rules/filter';
+import { groupMatchesPage } from '../utils/rules/groupScope';
+import { ruleKindOf, type RuleKind } from '../utils/rules/kind';
+import { normalizeRule } from '../utils/rules/variant';
+import { pickVariant } from '../utils/rules/variantPick';
 
 interface FuncArgs {
   method?: string;
+  /** 被拦截请求的完整 URL（含查询串）：mock 数据常按 id 之类生成，必须能拿到 */
+  url?: string;
+  /** 请求头（大小写保留原样，另提供小写查找函数） */
+  headers?: Record<string, string>;
   payload?: {
     queryStringParameters: Record<string, string>;
     requestPayload: unknown;
   };
+  /** 真实响应原文（改写前），可用于「在真实数据上加工」 */
   originalResponse?: string;
   [key: string]: unknown;
 }
@@ -45,6 +54,7 @@ interface RuleContext {
 const state = {
   ajaxToolsSwitchOn: true,
   ajaxToolsSwitchOnNot200: true,
+  ajaxToolsCaptureOn: false,
   ajaxDataList: [] as AjaxDataListObject[],
 };
 
@@ -106,7 +116,9 @@ function getOverrideText(responseText: string, args: FuncArgs, toJson = false): 
   } catch {
     try {
       const returnText = compileFn(responseText)(args);
-      if (returnText) {
+      // 用 undefined 判断而不是真假值：return null / return 0 / return '' 都是合法返回值，
+      // 用 if (returnText) 会把它们当成「没返回」，静默回落成函数源码字符串。
+      if (returnText !== undefined) {
         overrideText = typeof returnText === 'object'
           ? JSON.stringify(returnText)
           : String(returnText);
@@ -198,18 +210,17 @@ function normalizeList(value: unknown): AjaxDataListObject[] {
   return Array.isArray(value) ? value as AjaxDataListObject[] : [];
 }
 
-/** 扁平化后的规则带上所属分组的页面过滤条件：匹配时要一起判 */
+/** 扁平化后的规则带上所属分组：组规则（页面范围 / 页面筛选）要与引擎共用同一份判定 */
 interface FlatRule {
   rule: DefaultInterfaceObject;
-  /** 组级「页面 URL」正则（空 = 不限） */
-  groupPageFilter?: string;
+  group: AjaxDataListObject;
 }
 
 /** 分组 → 扁平规则列表（预取与匹配共用，避免两处各写一遍 flatMap） */
 function flattenRules(value: unknown): FlatRule[] {
   return normalizeList(value).flatMap((group) => (
     Array.isArray(group?.interfaceList)
-      ? group.interfaceList.map((rule) => ({ rule, groupPageFilter: group.pageUrlFilter }))
+      ? group.interfaceList.map((rule) => ({ rule, group }))
       : []
   ));
 }
@@ -235,30 +246,137 @@ function getFlatRules(): FlatRule[] {
   return cachedFlatList;
 }
 
+/** 传输层 → 筛选条件里的「协议」值 */
+function protocolOf(request: AjaxRequest): string {
+  const transport = (request.meta as RuleContext | undefined)?.transport;
+  if (transport === 'websocket') return 'ws';
+  if (transport === 'eventsource') return 'sse';
+  if (transport === 'xhr') return 'xhr';
+  if (transport === 'fetch') return 'fetch';
+  return 'http';
+}
+
+/** 请求上下文 → 筛选求值 subject */
+function subjectOfRequest(request: AjaxRequest): FilterSubject {
+  return {
+    url: request.url,
+    method: request.method,
+    protocol: protocolOf(request),
+    headers: request.headers,
+    body: request.body,
+    query: (request.params as Record<string, unknown> | undefined) ?? queryOf(request.url),
+  };
+}
+
 /**
  * 统一的规则匹配：HTTP 规则与 sse/ws 流规则走同一份匹配逻辑。
- * 之前流规则另有一套 getMatchedStreamRule，两处匹配语义容易漂移，这里合并为一份。
+ * 生效条件（缺一不可）：
+ *   全局开关（上游已判）
+ *   → 组页面正则 + 组级筛选（页面 URL）
+ *   → 条目页面正则
+ *   → request 命中被拦截的 URL
+ *   → 方法命中
+ *   → 条目筛选条件（请求侧；status 条件在响应阶段判）
  */
-function getMatchedInterface(url: string, method: string): DefaultInterfaceObject | undefined {
+function getMatchedInterface(request: AjaxRequest): DefaultInterfaceObject | undefined {
   try {
-    // 生效条件（缺一不可）：全局开关（上游已判） → 组页面正则 → 条目页面正则
-    //                     → request 命中被拦截的 URL → 方法命中
     const pageUrl = location.href;
-    return getFlatRules().find(({ rule, groupPageFilter }) => {
+    const subject = subjectOfRequest(request);
+    const hit = getFlatRules().find(({ rule, group }) => {
       if (rule.open === false) return false;
-      if (!matchPageUrl(groupPageFilter, pageUrl)) return false;
+      // 组规则：页面正则 + 组级筛选（与主面板「未匹配分组」共用 groupMatchesPage）
+      if (!groupMatchesPage(group, pageUrl)) return false;
       if (!matchPageUrl(rule.pageUrlFilter, pageUrl)) return false;
-      if (!matchRuleUrl(rule, url)) return false;
+      if (!matchRuleUrl(rule, request.url)) return false;
+      const requestFilters = splitFilters(rule.filters).request;
+      if (requestFilters.length && !matchFilters(requestFilters, subject, rule.filterMode)) return false;
       // 流规则（sse/ws）没有 method 语义，不参与 matchMethod 过滤（二进制规则仍按 method 过滤）。
       // 判定统一走 ruleKindOf，和弹窗/徽标显示的类型永远一致。
       const kind = ruleKindOf(rule);
       if (kind === 'sse' || kind === 'ws') return true;
-      return !rule.matchMethod || rule.matchMethod === method.toUpperCase();
-    })?.rule;
+      return !rule.matchMethod || rule.matchMethod === request.method.toUpperCase();
+    });
+    if (!hit) return undefined;
+    return applyVariant(hit.rule, subject);
   } catch (error) {
-    console.error('[Ajax Tools] getMatchedInterface error:', error, url, method);
+    console.error('[Ajax Tools] getMatchedInterface error:', error, request.url, request.method);
     return undefined;
   }
+}
+
+/**
+ * 把选中的响应变体铺回规则对象。
+ *
+ * 为什么不改造下游：下游（流 mock / 二进制 / 响应体 / 状态码）都读规则的扁平字段，
+ * 在这里一次性覆盖成变体的值，下游一行都不用动，也就不会漏改某条链路。
+ * 变体全部不命中时返回 undefined，等价于「这条规则这次不生效」。
+ */
+function applyVariant(
+  rule: DefaultInterfaceObject,
+  subject: ReturnType<typeof subjectOfRequest>,
+): DefaultInterfaceObject | undefined {
+  const normalized = normalizeRule(rule);
+  const variant = pickVariant(normalized.responses, subject);
+  if (!variant) return undefined;
+  return {
+    ...rule,
+    responseText: variant.responseText,
+    language: variant.language,
+    streamKind: variant.streamKind,
+    sseKeepOpen: variant.sseKeepOpen,
+    binaryKey: variant.binaryKey,
+    binaryMeta: variant.binaryMeta,
+    // 变体级状态码优先，未设置则沿用规则级（兼容老数据）
+    replacementStatusCode: variant.statusCode || rule.replacementStatusCode,
+    // 响应头覆写：变体没写就沿用规则级
+    headers: variant.responseHeaders || rule.headers,
+  };
+}
+
+/**
+ * 解析 "k: v" 多行文本为对象。
+ * 用换行分隔（不是逗号）：header 值里可能含逗号（Accept、Cookie）。
+ */
+function parseHeaderText(text: string | undefined): Record<string, string> | null {
+  if (!text || !text.trim()) return null;
+  const out: Record<string, string> = {};
+  for (const line of text.split(/\r?\n/)) {
+    const index = line.indexOf(':');
+    if (index <= 0) continue;
+    const key = line.slice(0, index).trim();
+    const value = line.slice(index + 1).trim();
+    if (key) out[key] = value;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * 请求头归一化：引擎里 headers 可能是对象、数组或 Headers 实例，统一成小写键的对象。
+ * 函数体里写 args.headers['x-token'] 必须稳定可用，不能因大小写不同取不到。
+ */
+function normalizeHeaders(headers: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!headers) return out;
+  if (Array.isArray(headers)) {
+    for (const entry of headers) {
+      if (Array.isArray(entry)) out[String(entry[0]).toLowerCase()] = String(entry[1] ?? '');
+      else if (entry && typeof entry === 'object') {
+        const name = (entry as { name?: string }).name;
+        if (name) out[name.toLowerCase()] = String((entry as { value?: unknown }).value ?? '');
+      }
+    }
+    return out;
+  }
+  if (typeof (headers as Headers).forEach === 'function') {
+    try {
+      (headers as Headers).forEach((value, key) => { out[String(key).toLowerCase()] = String(value); });
+      return out;
+    } catch { /* 非 Headers，按普通对象处理 */ }
+  }
+  for (const [key, value] of Object.entries(headers as Record<string, unknown>)) {
+    out[key.toLowerCase()] = String(value ?? '');
+  }
+  return out;
 }
 
 function kindToMethod(direction?: 'send' | 'recv'): string {
@@ -347,7 +465,7 @@ const rulesInterceptor: Interceptor = {
     const context: RuleContext = { ...(request.meta as RuleContext), matched: undefined };
     request.meta = context;
 
-    const matched = getMatchedInterface(request.url, request.method);
+    const matched = getMatchedInterface(request);
     if (!matched) return request;
     context.matched = matched;
 
@@ -432,6 +550,17 @@ const rulesInterceptor: Interceptor = {
 
     if (!matched) return response;
 
+    // status 筛选只能在拿到响应后判定：不满足则整条规则放行（不改状态码也不改 body）
+    const statusFilters = splitFilters(matched.filters).response;
+    if (statusFilters.length && !matchFilters(statusFilters, {
+      url: response.url,
+      method: originRequest?.method,
+      status: Number(response.status),
+      protocol: 'http',
+    }, matched.filterMode)) {
+      return response;
+    }
+
     // 状态码改写独立于响应体：即使 responseText 为空（纯改 status / Non-200 场景）也要生效
     if (state.ajaxToolsSwitchOnNot200 && response.status !== 200) {
       response.status = 200;
@@ -443,6 +572,12 @@ const rulesInterceptor: Interceptor = {
     // 二进制规则命中时已在请求阶段声明 mock，这里走不到；缓存未命中则放行真实响应，只改状态码
     if (matched.binaryKey) return response;
 
+    // 响应头覆写：变体的 responseHeaders 形如 "content-type: application/json"
+    const overrideHeaders = parseHeaderText(matched.headers);
+    if (overrideHeaders) {
+      response.headers = { ...response.headers, ...overrideHeaders };
+    }
+
     // 没有响应体内容时，只改状态码，不动 body
     if (!matched.responseText) return response;
 
@@ -451,6 +586,9 @@ const rulesInterceptor: Interceptor = {
       : JSON.stringify(response.data ?? '');
     const funcArgs: FuncArgs = {
       method: originRequest?.method,
+      // 函数体里没有 location 语义：把被拦截的请求 URL 明确传进去
+      url: response.url || originRequest?.url,
+      headers: normalizeHeaders(originRequest?.headers),
       payload: {
         queryStringParameters: originRequest?.params ?? parseUrlParams(response.url),
         requestPayload: originRequest?.body,
@@ -484,8 +622,11 @@ ajaxInterceptor.addInterceptor(rulesInterceptor);
 /* ---------------- 生命周期 ---------------- */
 
 function applyHook(): void {
-  // 一个开关统一控制四条链路：fetch / XHR / EventSource / WebSocket
-  if (state.ajaxToolsSwitchOn) {
+  // 一个开关统一控制四条链路：fetch / XHR / EventSource / WebSocket。
+  // 关键：U-Network 录制与「拦截开关」解耦 —— 只要任一开启就保持引擎运行，
+  // 否则关掉拦截后录制会一起失效（U-Network 里表现为“点了录制却抓不到”）。
+  const captureOn = state.ajaxToolsCaptureOn === true;
+  if (state.ajaxToolsSwitchOn || captureOn) {
     if (!ajaxInterceptor.isStarted()) ajaxInterceptor.start();
   } else if (ajaxInterceptor.isStarted()) {
     ajaxInterceptor.stop();
@@ -500,8 +641,11 @@ function onPageMessage(event: MessageEvent): void {
       prefetchBinaryRules(data.value as AjaxDataListObject[]);
     }
     if (data.key === 'ajaxToolsCaptureOn') {
-      if (data.value) startNetworkCapture(location.hostname);
+      const on = data.value === true;
+      if (on) startNetworkCapture(location.hostname);
       else stopNetworkCapture();
+      // 捕获开关也可能独立于拦截开关切换：同步引擎启停
+      applyHook();
     }
   }
   applyHook();

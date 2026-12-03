@@ -22,7 +22,8 @@ import { chromium } from 'playwright';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
-const PORT = 5197;
+// 端口可由环境变量覆盖：并行跑多个套件时避免抢占（默认值保持不变）
+const PORT = Number(process.env.PORT || 5197);
 
 let failed = 0;
 function check(label, ok, detail = '') {
@@ -133,8 +134,12 @@ try {
   await panel.waitForTimeout(1200);
 
   const readStored = () => panel.evaluate(async () => (await chrome.storage.local.get('ajaxDataList')).ajaxDataList[0].interfaceList[0].responseText);
+  // 规则编辑器入口：规则行「⋯」→ 编辑
+  // （变体铅笔现在打开的是变体编辑器，只有变体字段，不含规则级响应体）
   const openModal = async () => {
-    await panel.locator('.ajax-tools-textarea-edit').first().click();
+    await panel.locator('.at-rule-item').first().locator('.at-rule-actions .at-icon-btn').click();
+    await panel.waitForTimeout(400);
+    await panel.locator('.n-dropdown-option', { hasText: /编辑|Edit/ }).first().click();
     await panel.waitForTimeout(1500);
   };
   const modalLines = () => panel.evaluate(() => document.querySelectorAll('.monaco-editor .line-numbers').length);
@@ -161,7 +166,8 @@ try {
   const typed = '{"a":1,  "b":[2,3]}';
   const ta = panel.locator('.at-code textarea').first();
   await ta.click();
-  await panel.keyboard.press('Meta+A');
+  // Linux/Windows 用 Control，macOS 用 Meta：写死 Meta 在 CI 上等于没全选
+  await panel.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
   await panel.keyboard.insertText(typed);
   await panel.waitForTimeout(600);
   eq('输入内容原样落库（多余空格不丢）', await readStored(), typed);

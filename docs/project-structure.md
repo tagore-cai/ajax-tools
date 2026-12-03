@@ -1,0 +1,83 @@
+# 目录结构与组件划分约定
+
+> 配合 `docs/sidebar-network-redesign.md`（需求）与 `docs/sidebar-visual-interaction.md`（视觉）。
+> 本文只回答一个问题：**新代码该放哪，旧代码为什么这样分**。
+
+## 1. 分层
+
+```
+src/
+  entrypoints/        入口（WXT 约定，不可挪动）
+    main/ unetwork/ dnr/ devtools/   ← 每个入口一个目录：index.html + index.ts
+    background.ts content.ts pageScript.ts   ← 无 UI 的注入脚本
+  components/         UI（按「谁在用」分目录）
+    main/             主面板：App + TopBar + GroupCard + useRuleDrag
+    unetwork/         U-Network：App + CaptureToolbar + NetworkCharts + RequestDrawer + useCapture + useRuleBuilder
+    rules/            规则领域组件：RuleItem / FilterListEditor / RuleFiltersModal / StreamFrames / BinaryRuleEditor
+    modals/           跨面板共用的弹窗：ModifyData / ImportJson / ImportHar / ExportBackup
+    editor/           代码编辑器：CodeEditor（轻量高亮）+ MonacoEditor（完整 Monaco）
+    ui/               无业务语义的通用件：AppIcon / ToastHost / GroupPicker
+    content/ dnr/     其余入口的页面组件
+  utils/             纯逻辑（无 Vue 组件，可被测试直接 import）
+    storage/          持久化：storage 门面 / IDB 缓存 / 导入导出 / 备份 / zip
+    rules/            规则领域纯函数：filter / match / kind / textKind / binaryKind / har / groupScope
+    capture/          捕获链路：bus / types / netObserver / capabilities
+    ui/               UI 支撑：skin / theme / toast / sidePanel / pictureInPicture
+    i18n.ts           入口；文案在 i18n/en.ts 与 i18n/zh.ts
+  styles/
+    global.css        入口，只做 @import
+    parts/01..15      按域拆分的样式（tokens / main-panel / rules / binary / ...）
+  lib/ajaxInterceptor/  注入页面的拦截引擎（与扩展 UI 无关，保持独立）
+```
+
+## 2. 三条规则
+
+**① 按消费者分目录，不按类型分。**
+`components/` 顶层原本散落 9 个 `.vue`，看不出谁属于谁。现在 `ui/` 是通用件、`modals/` 是跨面板弹窗、`main/` 与 `unetwork/` 各自成套。新增组件时先问「谁会 import 它」，再决定放哪。
+
+**② 组件自治：一个目录能整体搬走。**
+`main/` 与 `unetwork/` 下的组件只依赖 `ui/`、`rules/`、`utils/`，不互相 import。`GroupCard` 不读 storage，只接收 `group` 与只读态、把写操作以事件上抛——这样它可以在别处复用，也容易单独渲染测试。
+
+**③ 纯逻辑进 `utils/` 或同目录 `.ts`，不留在组件里。**
+判定标准：**能不能脱离 Vue 独立验证**。
+- `utils/rules/filter.ts`、`textKind.ts` 等被 `mock/verify-filters.mjs` 直接 import，80+ 条断言不需要浏览器；
+- `unetwork/useRuleBuilder.ts` 是「捕获记录 → 规则」的转换，抽出来后可单测；
+- `main/useRuleDrag.ts` 是拖拽状态机（6 个入口函数围绕 2 个 ref），和 App 其余逻辑无耦合。
+
+## 3. 大文件拆分记录
+
+| 原文件 | 行数 | 拆分结果 |
+| --- | --- | --- |
+| `styles/global.css` | 2228 | → `styles/parts/01..15`（tokens / 主面板 / 编辑器 / 弹窗 / DNR / U-Network / 导入导出 / 滚动条 / 规则行 / 筛选 / 二进制 / 分组选择器 / 代码 token / 窄屏 / 打磨），入口只剩 `@import`。拆分后用脚本比对去注释去空白的字符数：62104 = 62104，零差异 |
+| `components/main/App.vue` | 1242 | → 924 + `TopBar.vue`(213) + `GroupCard.vue`(256) + `useRuleDrag.ts`(190) |
+| `components/unetwork/App.vue` | 1080 | → 866 + `CaptureToolbar.vue`(150) + `useRuleBuilder.ts`(212) |
+| `utils/i18n.ts` | 849 | → 入口 40 行 + `i18n/en.ts`(405) + `i18n/zh.ts`(405)；两侧 key 数量与集合完全一致（399/399），类型检查保证新增文案不会只写一边 |
+| `utils/` 26 个平铺文件 | — | → `storage/`(8) + `rules/`(10) + `capture/`(4) + `ui/`(5) + `i18n.ts` |
+
+## 4. 拆分的边界：什么**不**拆
+
+拆太碎同样是负担。以下保持原样：
+
+- `lib/ajaxInterceptor/` 不动：它是注入页面的独立引擎，有自己的 core / interceptors / utils 分层，与扩展 UI 无耦合，按自身职责组织更合理。
+- `entrypoints/pageScript.ts`(579) / `content.ts`(462) 不拆：单个注入脚本的生命周期是一体的（安装 hook → 监听消息 → 清理），拆成多文件反而要在模块间传一堆状态。
+- `xhrInterceptor.ts`(458) / `streamInterceptor.ts`(378) 不拆：拦截器各自处理一种请求类型，内部是线性的 patch 流程。
+- `utils/rules/filter.ts`(278) 不拆：筛选条件解析、取值、匹配是一个整体概念。
+
+## 5. 验证
+
+拆分期间每完成一步就跑一次完整回归（`pnpm test:all`，10 套件串行约 155s），而不是最后一次性跑。原因：拆组件最容易出的错是**事件参数丢失**与**作用域失效**，这两种都只在真实渲染时暴露——本次就踩到两个：
+
+1. `GroupCard` 里用了 `n-collapse` / `n-input` / `n-popover`，但忘了 import naive-ui 组件（`createApp().use(naive)` 只在 App 的作用域注册全局组件），整块渲染成未知元素 `<topbar>`。
+2. `RuleItem` 的 `open-editor` 事件不带参数，`GroupCard` 却按 `item` 转发，导致 `indexOf(undefined) === -1`，编辑器打不开。
+
+两次都是 `vue-tsc` 干净、构建成功，但浏览器里是空的。**所以拆分后的验收必须包含真实渲染断言，不能只靠类型检查和构建。**
+
+## 6. 现状
+
+| 指标 | 拆分前 | 拆分后 |
+| --- | --- | --- |
+| 最大源文件 | 2228 行（global.css） | 924 行（main/App.vue） |
+| 超 800 行的文件 | 4 个 | 0 个 |
+| `components/` 顶层散落文件 | 9 个 | 0 个 |
+| `utils/` 顶层平铺文件 | 26 个 | 1 个（i18n 入口） |
+| 回归 | 10 套件通过 | 10 套件通过 |

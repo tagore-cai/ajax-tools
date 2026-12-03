@@ -25,10 +25,12 @@ import { chromium } from 'playwright';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
-const PORT = 5199;
-const EXT_ID = 'gjiamkmgejjpcolmoelmbgflmcapafmn';
-const DNR_URL = `chrome-extension://${EXT_ID}/dnr.html`;
-const MAIN_URL = `chrome-extension://${EXT_ID}/main.html`;
+// 端口可由环境变量覆盖：并行跑多个套件时避免抢占（默认值保持不变）
+const PORT = Number(process.env.PORT || 5199);
+// 扩展 ID 随「未打包扩展的加载路径」变化：从 service worker URL 取，别写死
+let EXT_ID = '';
+let DNR_URL = '';
+let MAIN_URL = '';
 const TOL = 4;
 
 let failed = 0;
@@ -105,6 +107,10 @@ const ctx = await chromium.launchPersistentContext(tmp, {
 
 try {
   // ---------- 准备：写入 40 条 mock DNR 规则 ----------
+  const extWorker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
+  EXT_ID = new URL(extWorker.url()).host;
+  DNR_URL = `chrome-extension://${EXT_ID}/dnr.html`;
+  MAIN_URL = `chrome-extension://${EXT_ID}/main.html`;
   const seeder = await ctx.newPage();
   await seeder.goto(DNR_URL, { waitUntil: 'domcontentloaded' });
   await seeder.waitForTimeout(900);

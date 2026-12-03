@@ -378,6 +378,8 @@ async function main() {
     .map((el) => el.textContent?.trim() ?? ''));
 
   const settingsChecks = [];
+  // 本段用文案定位控件：固定中文界面，避免受浏览器语言影响
+  await setSetting('ajaxToolsLocale', 'zh');
 
   // 1) 关掉 webRequest 观察：行仍要出现（页面捕获在），但没有耗时，徽标也不再显示 webRequest
   await setSetting('unetworkMetaSource', 'capture');
@@ -457,14 +459,27 @@ async function main() {
     detail: `容器 ${sideState.hasContainer ? '有' : '无'} · translateX ${tx} · storage ${iframeVisible} · 提示「${sideTip}」`,
   });
 
+  /** 等容器动画落定：transform 有 0.28s 过渡，固定 sleep 会在中途读到 370 这种中间值 */
+  const waitTx = async (page, predicate, timeout = 4000) => {
+    const start = Date.now();
+    let value = NaN;
+    while (Date.now() - start < timeout) {
+      value = await page.evaluate(() => {
+        const el = document.querySelector('.ajax-interceptor-container');
+        if (!el) return NaN;
+        const m = /matrix(([^)]+))/.exec(getComputedStyle(el).transform);
+        return m ? Number(m[1].split(',')[4]) : (getComputedStyle(el).transform === 'none' ? 0 : NaN);
+      });
+      if (predicate(value)) return value;
+      await page.waitForTimeout(120);
+    }
+    return value;
+  };
+
   // 4) 独立打开（没有 chrome.devtools 的上下文）：必须回退 URL 的 ?tabId=，不能抛异常
   await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: false }), tabId);
   await appPage.waitForTimeout(500);
-  const hiddenTx = await appPage.evaluate(() => {
-    const el = document.querySelector('.ajax-interceptor-container');
-    const m = el ? /matrix\(([^)]+)\)/.exec(getComputedStyle(el).transform) : null;
-    return el ? (m ? Number(m[1].split(',')[4]) : (getComputedStyle(el).transform === 'none' ? 0 : NaN)) : NaN;
-  });
+  const hiddenTx = await waitTx(appPage, (v) => v !== 0);
   const standalone = await context.newPage();
   const standaloneErrors = [];
   standalone.on('pageerror', (e) => standaloneErrors.push(String(e).split('\n')[0]));
@@ -473,6 +488,7 @@ async function main() {
   const standaloneDevtoolsApi = await standalone.evaluate(() => typeof chrome.devtools);
   await standalone.locator('[data-testid="open-side-panel"]').click();
   await standalone.waitForTimeout(700);
+  await waitTx(appPage, (v) => v === 0);
   const standaloneTip = await standalone.evaluate(() => document.querySelector('.un-side-tip')?.textContent?.trim() ?? '');
   const reopenedTx = await appPage.evaluate(() => {
     const el = document.querySelector('.ajax-interceptor-container');
@@ -500,7 +516,7 @@ async function main() {
   await appPage.reload({ waitUntil: 'domcontentloaded' });
   await appPage.waitForSelector('.ajax-interceptor-container', { timeout: 10000 });
   await appPage.waitForTimeout(600);
-  const txAfterReloadOpen = await txOf(appPage);
+  const txAfterReloadOpen = await waitTx(appPage, (v) => v === 0);
   settingsChecks.push({
     id: 'side-panel-persist-open',
     ok: txAfterReloadOpen === 0,
@@ -512,7 +528,7 @@ async function main() {
   await appPage.reload({ waitUntil: 'domcontentloaded' });
   await appPage.waitForSelector('.ajax-interceptor-container', { timeout: 10000 });
   await appPage.waitForTimeout(600);
-  const txAfterReloadClosed = await txOf(appPage);
+  const txAfterReloadClosed = await waitTx(appPage, (v) => v !== 0);
   settingsChecks.push({
     id: 'side-panel-persist-closed',
     ok: txAfterReloadClosed !== 0,
@@ -522,11 +538,18 @@ async function main() {
   // 6) 列表里的复制按钮（⧉）：侧栏收起状态下加规则，也要把侧栏亮出来
   //    Name 列也用同一个 class（点击是打开抽屉），这里必须按 Action 列的 title 定位
   await panel.locator('[data-testid="add-rule"]').first().click();
-  await panel.waitForTimeout(1000);
-  const txAfterCopy = await txOf(appPage);
+  await panel.waitForTimeout(700);
+  // 单条添加现在一律先弹「目标分组」选择器（已有分组下拉 + 新建分组），必须先确认
+  const pickerReady = await panel.locator('.n-modal .at-group-picker').count();
+  const pickerOptions = await panel.locator('.n-modal .at-group-picker-select').count();
+  if (pickerReady) {
+    await panel.locator('.n-modal .n-card__footer button').last().click();
+  }
+  await panel.waitForTimeout(300);
+  const txAfterCopy = await waitTx(appPage, (v) => v === 0);
   settingsChecks.push({
     id: 'copy-opens-side-panel',
-    ok: txAfterCopy === 0,
+    ok: txAfterCopy === 0 && pickerReady > 0 && pickerOptions > 0,
     detail: `收起状态下点复制：translateX ${txAfterCopy}（期望 0，自动展开）`,
   });
 
@@ -534,10 +557,9 @@ async function main() {
   //    这里打不到工具栏图标，但可以验证同一条链路（worker 侧 sendMessage）确实能开合侧栏
   await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: false }), tabId);
   await appPage.waitForTimeout(400);
-  const txBeforeIcon = await txOf(appPage);
+  const txBeforeIcon = await waitTx(appPage, (v) => v !== 0);
   await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: true }), tabId);
-  await appPage.waitForTimeout(600);
-  const txAfterIcon = await txOf(appPage);
+  const txAfterIcon = await waitTx(appPage, (v) => v === 0);
   settingsChecks.push({
     id: 'icon-opens-side-panel',
     ok: txBeforeIcon !== 0 && txAfterIcon === 0,
@@ -555,7 +577,8 @@ async function main() {
   await boxes.nth(0).click();
   await boxes.nth(1).click();
   await panel.waitForTimeout(300);
-  const batchBtn = panel.getByRole('button', { name: /批量添加/ });
+  // 用 testid 定位：按钮文案随语言变化，按中文/英文正则都不可靠
+  const batchBtn = panel.locator('[data-testid="batch"]');
   const batchBtnText = await batchBtn.innerText();
   await batchBtn.click();
   await panel.waitForTimeout(500);
@@ -567,7 +590,7 @@ async function main() {
   await panel.waitForTimeout(300);
   await panel.locator('.n-base-select-option', { hasText: /新建分组|New group/ }).first().click();
   await panel.waitForTimeout(200);
-  await panel.locator('.n-modal .ajax-tools-modal-footer button').last().click();
+  await panel.locator('.n-modal .n-card__footer button').last().click();
   await panel.waitForTimeout(800);
   const afterBatch = await totalRules();
   settingsChecks.push({

@@ -1,7 +1,7 @@
 /** U-Network 面板的捕获事件管理：连接 background port，接收 WS/SSE/HTTP 捕获事件 */
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { browser } from 'wxt/browser';
-import type { CaptureEvent, NetObservedRecord } from '../../utils/captureTypes';
+import type { CaptureEvent, NetObservedRecord } from '../../utils/capture/types';
 
 export interface WsFrame {
   id: string;
@@ -180,13 +180,17 @@ export function useCapture() {
         };
         map.set(key, g);
       }
-      // 过滤掉 open / error 这类没有 data 的控制事件；自定义事件名的空帧要保留
-      if (e.body || !['open', 'error'].includes(e.eventName ?? '')) g.events.push(e);
+      // 过滤掉 open / error 这类没有 data 的控制事件；自定义事件名的空帧要保留。
+      // 但这类事件仍用于建组（连接确实存在），组本身要标记出来，
+      // 否则界面会显示「还没有捕获到事件」却又多出一个空组。
+      const isControl = !e.body && ['open', 'error'].includes(e.eventName ?? '');
+      if (!isControl) g.events.push(e);
       g.lastAt = e.timestamp;
     }
 
-    // 同一 URL 出现多条连接时，按出现顺序编号，界面上用 #1 / #2 区分
-    const groups = [...map.values()];
+    // 只有控制事件（open/error 无 body）的连接不算有效分组：
+    // 连接确实建立过，但没有可展示的帧，留着只会制造一个点不开的空组。
+    const groups = [...map.values()].filter((g) => g.events.length > 0);
     const counts = new Map<string, number>();
     for (const g of groups) counts.set(g.url, (counts.get(g.url) ?? 0) + 1);
     const seen = new Map<string, number>();

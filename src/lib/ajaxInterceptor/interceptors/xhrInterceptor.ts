@@ -187,12 +187,6 @@ export class XhrInterceptor {
           define('send', {
             value: (...args: any[]) => {
               const processed = ctx.processed;
-              // 声明式 mock：不发真实请求，直接合成完整响应生命周期
-              if (processed?.mock) {
-                self.serveMockXhr(wrapper, real, ctx, processed.mock);
-                return;
-              }
-
               const method = String(ctx.method).toUpperCase();
               const hasBodyMethod = !['GET', 'HEAD'].includes(method);
               let final = processed;
@@ -203,14 +197,24 @@ export class XhrInterceptor {
               // 这里带上真实 body 再跑一次链，只取 body / headers / url。
               if (processed && hasBodyMethod && args[0] !== undefined) {
                 try {
-                  const refined = chain.request({ ...processed, body: args[0] });
-                  if (refined && !refined.mock) {
+                  // 带上 setRequestHeader 收集的请求头：筛选条件里的 header/body
+                  // 只有在 send 阶段才能拿到；重新跑一遍链，匹配结果以这一次为准。
+                  const refined = chain.request({ ...processed, headers: { ...ctx.headers }, body: args[0] });
+                  if (refined) {
                     final = refined;
+                    ctx.processed = refined;
                     if (refined.body !== undefined) finalBody = refined.body;
                   }
                 } catch (error) {
                   console.error('[ajaxInterceptor] XHR 请求体改写失败:', error);
                 }
+              }
+
+              // 声明式 mock：重新求值后仍命中才短路（避免 open 阶段命中、send 阶段
+              // 因 header/body 条件不满足却继续返回旧 mock）
+              if (final?.mock) {
+                self.serveMockXhr(wrapper, real, ctx, final.mock);
+                return;
               }
 
               // 先 reopen（open 会清空请求头），再写 header，否则改 URL 时请求头会全部丢失
@@ -250,6 +254,35 @@ export class XhrInterceptor {
               wrapper.__statusText = '';
               self.syncToReal(wrapper, real);
               return result;
+            },
+            writable: true,
+          });
+          continue;
+        }
+
+        // 响应头读取：mock 时真实请求没发出，透传给 real 只会拿到 null。
+        // 这里优先用 mock 合成的 __headers，没有才回落到真实 XHR。
+        if (attr === 'getResponseHeader') {
+          define('getResponseHeader', {
+            value: (name: string) => {
+              const headers = wrapper.__headers as Record<string, string> | undefined;
+              if (!headers) return (real as any).getResponseHeader(name);
+              const lower = String(name).toLowerCase();
+              for (const [key, value] of Object.entries(headers)) {
+                if (key.toLowerCase() === lower) return value;
+              }
+              return null;
+            },
+            writable: true,
+          });
+          continue;
+        }
+        if (attr === 'getAllResponseHeaders') {
+          define('getAllResponseHeaders', {
+            value: () => {
+              const headers = wrapper.__headers as Record<string, string> | undefined;
+              if (!headers) return (real as any).getAllResponseHeaders();
+              return Object.entries(headers).map(([k, v]) => k + ': ' + v).join('\r\n');
             },
             writable: true,
           });
@@ -332,6 +365,8 @@ export class XhrInterceptor {
       wrapper.__responseURL = ctx.url;
       wrapper.__status = status;
       wrapper.__statusText = mock.statusText ?? 'OK';
+      // 记录合成出来的响应头：mock 不发真实请求，真实 XHR 上没有任何响应头可读
+      wrapper.__headers = headers;
       const responseType = real.responseType;
       if (binary) {
         applyBinaryResponse(wrapper, mock.data as Blob | ArrayBuffer | ArrayBufferView, responseType);
@@ -394,6 +429,11 @@ export class XhrInterceptor {
 
     wrapper.__status = status;
     wrapper.__statusText = processed.statusText ?? real.statusText;
+    // 规则可以覆写响应头：真实 XHR 的响应头已经定死改不了，
+    // 所以在 wrapper 上放一份合成结果，getResponseHeader 优先读它。
+    if (processed.headers && processed.headers !== response.headers) {
+      wrapper.__headers = { ...processed.headers };
+    }
 
     if (NULL_BODY_STATUS.includes(status)) {
       // 204/205/304 规范上无 body：不清理会让页面读到本不该存在的文本

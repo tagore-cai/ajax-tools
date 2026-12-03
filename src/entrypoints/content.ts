@@ -1,8 +1,8 @@
 import { createApp } from 'vue';
 import ActionBar from '../components/content/ActionBar.vue';
 import { PAGE_SYNC_KEYS, StorageKey, getState } from '../utils/storage';
-import { broadcastPageStateFromStorage, postToPageScript } from '../utils/messaging';
-import { assetUrl } from '../utils/runtime';
+import { broadcastPageStateFromStorage, postToPageScript } from '../utils/storage/messaging';
+import { assetUrl } from '../utils/storage/runtime';
 
 /** 扩展重载后旧 content script 的 runtime 会失效；访问 .id 会抛错，用它探测 */
 function isRuntimeAlive(): boolean {
@@ -267,6 +267,39 @@ function mountActionBar(header: HTMLElement, container: HTMLElement, iframe: HTM
   }).mount(header);
 }
 
+/**
+ * 当前页面 URL 落库：主面板按它判定「组规则是否匹配当前页面」。
+ * 只在顶层页面写（iframe 里的 URL 会让分组显示错乱），SPA 路由变化也要更新。
+ */
+function syncPageUrl(): void {
+  if (window.self !== window.top) return;
+  if (!isRuntimeAlive()) return;
+  const url = location.href;
+  void browser.storage.local.get(StorageKey.ajaxToolsPageUrl)
+    .then((raw) => {
+      if ((raw as Record<string, unknown>)[StorageKey.ajaxToolsPageUrl] === url) return;
+      return browser.storage.local.set({ [StorageKey.ajaxToolsPageUrl]: url });
+    })
+    .catch(() => { /* 扩展上下文失效，忽略 */ });
+}
+
+/** 监听 SPA 路由（pushState / replaceState / popstate / hashchange） */
+function watchPageUrl(): void {
+  if (window.self !== window.top) return;
+  syncPageUrl();
+  for (const method of ['pushState', 'replaceState'] as const) {
+    const original = history[method];
+    if (typeof original !== 'function') continue;
+    history[method] = function patched(this: History, ...args: Parameters<History['pushState']>) {
+      const result = original.apply(this, args);
+      syncPageUrl();
+      return result;
+    } as History['pushState'];
+  }
+  window.addEventListener('popstate', syncPageUrl);
+  window.addEventListener('hashchange', syncPageUrl);
+}
+
 export default defineContentScript({
   matches: ['<all_urls>'],
   runAt: 'document_start',
@@ -283,6 +316,7 @@ export default defineContentScript({
       onPageScriptLoaded(pageScript, window);
     }
     void injectContent();
+    watchPageUrl();
 
     // 监听动态插入的 iframe，向其中注入拦截脚本
     const observer = new MutationObserver((mutations) => {
@@ -367,6 +401,8 @@ export default defineContentScript({
       }
       if (msg?.type !== 'ajaxTools_capture_control') return undefined;
       postToPageScript('ajaxToolsCaptureOn', !!msg.on);
+      // 录制意愿同步落库：页面后注入的 pageScript、其它面板都靠它恢复
+      void browser.storage.local.set({ [StorageKey.ajaxToolsCaptureOn]: !!msg.on });
       return undefined;
     });
 

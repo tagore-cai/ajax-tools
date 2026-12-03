@@ -2,9 +2,9 @@
 import { computed, ref, watch } from 'vue';
 import type { NetworkRecord } from './types';
 import { t } from '../../utils/i18n';
-import { prettyJsonIfValid } from '../../utils/jsonText';
+import { prettyJsonIfValid } from '../../utils/rules/jsonText';
 import type { HttpCapture } from './useCapture';
-import AppIcon from '../AppIcon.vue';
+import AppIcon from '../ui/AppIcon.vue';
 
 const props = defineProps<{
   record: NetworkRecord | null;
