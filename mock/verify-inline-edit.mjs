@@ -78,7 +78,6 @@ console.log('\n[4] 行头立即反映');
 check('行头别名输入框已更新', (await aliasInput.inputValue()) === '采集上报', await aliasInput.inputValue());
 check('行头路径输入框已更新', (await pathInput.inputValue()) === '/collect/v2', await pathInput.inputValue());
 
-
 console.log('\n[5] Esc 取消不写库');
 await aliasInput.fill('不该保存');
 await aliasInput.press('Escape');

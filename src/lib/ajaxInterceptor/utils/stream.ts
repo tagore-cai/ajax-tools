@@ -33,8 +33,7 @@ export function parseSseEvents(text: string): SseEvent[] {
     const value = (colon === -1 ? '' : line.slice(colon + 1)).trim();
     if (field === 'event') eventName = value || 'message';
     else if (field === 'data') dataLines.push(value);
-    else if (field === 'id' || field === 'retry') { /* 协议字段，忽略 */ }
-    else dataLines.push(line);
+    else if (field === 'id' || field === 'retry') { /* 协议字段，忽略 */ } else dataLines.push(line);
   }
   flush();
   return out;

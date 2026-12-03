@@ -1,3 +1,53 @@
+<template>
+  <div class="ajax-tools-monaco-editor-container">
+    <header class="ajax-tools-monaco-editor-header">
+      <div class="at-editor-left">
+        <slot name="left" />
+        <n-select
+          v-if="languageSelectOptions.length > 0"
+          v-model:value="currentLang"
+          size="small"
+          class="ajax-tools-monaco-language-select"
+          :options="languageSelectOptions.map(l => ({ label: l, value: l }))"
+          @update:value="changeLanguage"
+        />
+      </div>
+      <div class="at-editor-right">
+        <slot name="right" />
+        <n-dropdown
+          v-if="examples.length > 1"
+          trigger="click"
+          placement="bottom-end"
+          :options="examples.map((eg, i) => ({ label: eg.egTitle || `${t('examples')} ${i + 1}`, key: String(i) }))"
+          @select="(key: string) => addExample(examples[Number(key)])"
+        >
+          <button type="button" class="at-editor-btn" :title="t('examples')">
+            <AppIcon name="book" :size="13" />
+            <span class="at-editor-btn-label">{{ t('examples') }}</span>
+            <AppIcon name="chevron-down" :size="11" />
+          </button>
+        </n-dropdown>
+        <button v-else type="button" class="at-editor-btn" :title="t('examples')" @click="addExample(examples[0])">
+          <AppIcon name="book" :size="13" />
+          <span class="at-editor-btn-label">{{ t('examples') }}</span>
+        </button>
+        <button type="button" class="at-editor-btn" :title="t('formatDoc')" @click="formatDocument">
+          <AppIcon name="format" :size="13" />
+          <span class="at-editor-btn-label">{{ t('formatDoc') }}</span>
+        </button>
+        <slot name="right-most" />
+      </div>
+    </header>
+    <!-- 高度放在外层 wrapper：monaco.editor.create 会改写传入容器节点的 style，
+         直接把 height 绑在 containerRef 上会被它冲掉（编辑器塌成 5px）。容器自身用 CSS 类撑满。 -->
+    <div class="ajax-tools-monaco-editor-wrap" :class="{ 'is-fill': fill }"
+         :style="fill ? undefined : { height: editorHeight as any, minHeight: 100 }"
+    >
+      <div ref="containerRef" class="ajax-tools-monaco-editor-host"></div>
+    </div>
+  </div>
+</template>
+
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import * as monaco from 'monaco-editor/editor/editor.api';
@@ -174,52 +224,3 @@ function getLanguageId(): string {
 
 defineExpose({ getValue, getLanguageId, formatDocument, layout: layoutEditor });
 </script>
-
-<template>
-  <div class="ajax-tools-monaco-editor-container">
-    <header class="ajax-tools-monaco-editor-header">
-      <div class="at-editor-left">
-        <slot name="left" />
-        <n-select
-          v-if="languageSelectOptions.length > 0"
-          v-model:value="currentLang"
-          size="small"
-          class="ajax-tools-monaco-language-select"
-          :options="languageSelectOptions.map(l => ({ label: l, value: l }))"
-          @update:value="changeLanguage"
-        />
-      </div>
-      <div class="at-editor-right">
-        <slot name="right" />
-        <n-dropdown
-          v-if="examples.length > 1"
-          trigger="click"
-          placement="bottom-end"
-          :options="examples.map((eg, i) => ({ label: eg.egTitle || `${t('examples')} ${i + 1}`, key: String(i) }))"
-          @select="(key: string) => addExample(examples[Number(key)])"
-        >
-          <button type="button" class="at-editor-btn" :title="t('examples')">
-            <AppIcon name="book" :size="13" />
-            <span class="at-editor-btn-label">{{ t('examples') }}</span>
-            <AppIcon name="chevron-down" :size="11" />
-          </button>
-        </n-dropdown>
-        <button v-else type="button" class="at-editor-btn" :title="t('examples')" @click="addExample(examples[0])">
-          <AppIcon name="book" :size="13" />
-          <span class="at-editor-btn-label">{{ t('examples') }}</span>
-        </button>
-        <button type="button" class="at-editor-btn" :title="t('formatDoc')" @click="formatDocument">
-          <AppIcon name="format" :size="13" />
-          <span class="at-editor-btn-label">{{ t('formatDoc') }}</span>
-        </button>
-        <slot name="right-most" />
-      </div>
-    </header>
-    <!-- 高度放在外层 wrapper：monaco.editor.create 会改写传入容器节点的 style，
-         直接把 height 绑在 containerRef 上会被它冲掉（编辑器塌成 5px）。容器自身用 CSS 类撑满。 -->
-    <div class="ajax-tools-monaco-editor-wrap" :class="{ 'is-fill': fill }"
-      :style="fill ? undefined : { height: editorHeight as any, minHeight: 100 }">
-      <div ref="containerRef" class="ajax-tools-monaco-editor-host" />
-    </div>
-  </div>
-</template>

@@ -1,3 +1,122 @@
+<template>
+  <n-collapse-item
+    :name="item.key"
+    :data-rule-key="item.key"
+    v-show="visible"
+    class="at-rule-item"
+    :class="{
+      'is-dragging': dragging,
+      'is-drop-before': dropIndicator === 'before',
+      'is-drop-after': dropIndicator === 'after',
+      'is-readonly': readOnly,
+      'is-disabled': item.open === false,
+    }"
+  >
+    <template #header>
+      <div
+        class="ajax-tools-rule-row1 at-rule-header"
+        @dragover="onDragOver"
+        @drop="onDrop"
+      >
+        <span
+          class="at-drag-handle"
+          :class="{ 'is-disabled': readOnly }"
+          :draggable="!readOnly"
+          :title="t('dragHandle')"
+          :aria-label="t('dragHandle')"
+          @dragstart="onDragStart"
+          @dragend="emit('drag-end')"
+          @click.stop
+        >
+          <AppIcon name="grip" :size="12" />
+        </span>
+        <span class="at-rule-method" :class="methodClass">{{ method }}</span>
+        <!--
+          路径与别名就地可编辑：它们是最常改的两个字段，过去只有只读文本，
+          要改必须打开弹窗再翻到「筛选」页，实际用起来就像「不能改」。
+        -->
+        <input
+          v-if="!readOnly"
+          class="at-rule-path at-inline-edit"
+          :value="pathText"
+          :title="t('matchingUrl')"
+          :placeholder="t('matchingUrl')"
+          spellcheck="false"
+          @click.stop
+          @keydown.enter="($event.target as HTMLInputElement).blur()"
+          @keydown.esc="onPathEscape"
+          @change="onPathCommit"
+        />
+        <span v-else class="at-rule-path" :title="item.sourceUrl || item.request">{{ pathText || '—' }}</span>
+        <input
+          v-if="!readOnly"
+          class="at-rule-alias at-inline-edit"
+          :value="alias"
+          :title="t('aliasLabel')"
+          :placeholder="t('aliasPlaceholder')"
+          spellcheck="false"
+          @click.stop
+          @keydown.enter="($event.target as HTMLInputElement).blur()"
+          @keydown.esc="onAliasEscape"
+          @change="onAliasCommit"
+        />
+        <span class="at-rule-spacer"></span>
+        <span class="at-variant-count" :title="t('variantCountTip')">
+          <AppIcon name="layers" :size="11" />
+          <span>{{ variants.length }}</span>
+        </span>
+        <span
+          v-if="kind === 'binary'"
+          class="at-bin-dot"
+          :title="t('binaryBadge')"
+          :aria-label="t('binaryBadge')"
+        >2</span>
+        <span v-else-if="mixedKinds" class="at-type-chip type-mixed" :title="t('variantMixedTip')">MIX</span>
+        <span v-else class="at-type-chip" :class="'type-' + kind" :title="typeHint">{{ typeLabel }}</span>
+      </div>
+    </template>
+
+    <template #header-extra>
+      <div class="at-rule-actions" @click.stop>
+        <n-switch
+          size="small"
+          :value="item.open !== false"
+          :disabled="readOnly"
+          :title="t('enableRule')"
+          @update:value="(value: boolean) => emit('update-field', 'open', value)"
+        />
+        <n-dropdown
+          v-if="!readOnly"
+          trigger="click"
+          :options="menuItems"
+          @select="onSelect"
+        >
+          <button type="button" class="at-icon-btn" :title="t('more')" :aria-label="t('more')">
+            <AppIcon name="more" />
+          </button>
+        </n-dropdown>
+      </div>
+    </template>
+
+    <div class="at-rule-body">
+      <VariantList
+        :item="item"
+        :variants="variants"
+        :readonly="readOnly"
+        @add="emit('add-variant')"
+        @remove="(id: string) => emit('remove-variant', id)"
+        @duplicate="(id: string) => emit('duplicate-variant', id)"
+        @move="(id: string, placement: 'up' | 'down') => emit('move-variant', id, placement)"
+        @update-variant="(id: string, patch) => emit('update-variant', id, patch)"
+        @update-binary="(id: string, payload) => emit('update-variant-binary', id, payload)"
+        @clear-binary="(id: string) => emit('clear-variant-binary', id)"
+        @format="(id: string) => emit('format-variant', id)"
+        @open-variant-editor="(id: string) => emit('open-variant-editor', item, id)"
+      />
+    </div>
+  </n-collapse-item>
+</template>
+
 <script setup lang="ts">
 import { computed, h } from 'vue';
 import type { DefaultInterfaceObject, ResponseVariant } from '../../types';
@@ -7,7 +126,6 @@ import { t, type MessageKey } from '../../utils/i18n';
 import AppIcon from '../ui/AppIcon.vue';
 
 import VariantList from './VariantList.vue';
-
 
 /**
  * 侧栏单条规则。
@@ -157,122 +275,3 @@ function onDrop(event: DragEvent): void {
 }
 
 </script>
-
-<template>
-  <n-collapse-item
-    :name="item.key"
-    :data-rule-key="item.key"
-    v-show="visible"
-    class="at-rule-item"
-    :class="{
-      'is-dragging': dragging,
-      'is-drop-before': dropIndicator === 'before',
-      'is-drop-after': dropIndicator === 'after',
-      'is-readonly': readOnly,
-      'is-disabled': item.open === false,
-    }"
-  >
-    <template #header>
-      <div
-        class="ajax-tools-rule-row1 at-rule-header"
-        @dragover="onDragOver"
-        @drop="onDrop"
-      >
-        <span
-          class="at-drag-handle"
-          :class="{ 'is-disabled': readOnly }"
-          :draggable="!readOnly"
-          :title="t('dragHandle')"
-          :aria-label="t('dragHandle')"
-          @dragstart="onDragStart"
-          @dragend="emit('drag-end')"
-          @click.stop
-        >
-          <AppIcon name="grip" :size="12" />
-        </span>
-        <span class="at-rule-method" :class="methodClass">{{ method }}</span>
-        <!--
-          路径与别名就地可编辑：它们是最常改的两个字段，过去只有只读文本，
-          要改必须打开弹窗再翻到「筛选」页，实际用起来就像「不能改」。
-        -->
-        <input
-          v-if="!readOnly"
-          class="at-rule-path at-inline-edit"
-          :value="pathText"
-          :title="t('matchingUrl')"
-          :placeholder="t('matchingUrl')"
-          spellcheck="false"
-          @click.stop
-          @keydown.enter="($event.target as HTMLInputElement).blur()"
-          @keydown.esc="onPathEscape"
-          @change="onPathCommit"
-        />
-        <span v-else class="at-rule-path" :title="item.sourceUrl || item.request">{{ pathText || '—' }}</span>
-        <input
-          v-if="!readOnly"
-          class="at-rule-alias at-inline-edit"
-          :value="alias"
-          :title="t('aliasLabel')"
-          :placeholder="t('aliasPlaceholder')"
-          spellcheck="false"
-          @click.stop
-          @keydown.enter="($event.target as HTMLInputElement).blur()"
-          @keydown.esc="onAliasEscape"
-          @change="onAliasCommit"
-        />
-        <span class="at-rule-spacer" />
-        <span class="at-variant-count" :title="t('variantCountTip')">
-          <AppIcon name="layers" :size="11" />
-          <span>{{ variants.length }}</span>
-        </span>
-        <span
-          v-if="kind === 'binary'"
-          class="at-bin-dot"
-          :title="t('binaryBadge')"
-          :aria-label="t('binaryBadge')"
-        >2</span>
-        <span v-else-if="mixedKinds" class="at-type-chip type-mixed" :title="t('variantMixedTip')">MIX</span>
-        <span v-else class="at-type-chip" :class="'type-' + kind" :title="typeHint">{{ typeLabel }}</span>
-      </div>
-    </template>
-
-    <template #header-extra>
-      <div class="at-rule-actions" @click.stop>
-        <n-switch
-          size="small"
-          :value="item.open !== false"
-          :disabled="readOnly"
-          :title="t('enableRule')"
-          @update:value="(value: boolean) => emit('update-field', 'open', value)"
-        />
-        <n-dropdown
-          v-if="!readOnly"
-          trigger="click"
-          :options="menuItems"
-          @select="onSelect"
-        >
-          <button type="button" class="at-icon-btn" :title="t('more')" :aria-label="t('more')">
-            <AppIcon name="more" />
-          </button>
-        </n-dropdown>
-      </div>
-    </template>
-
-    <div class="at-rule-body">
-      <VariantList
-        :item="item"
-        :variants="variants"
-        :readonly="readOnly"
-        @add="emit('add-variant')"
-        @remove="(id: string) => emit('remove-variant', id)"
-        @duplicate="(id: string) => emit('duplicate-variant', id)"
-        @move="(id: string, placement: 'up' | 'down') => emit('move-variant', id, placement)"
-        @update-variant="(id: string, patch) => emit('update-variant', id, patch)"
-        @update-binary="(id: string, payload) => emit('update-variant-binary', id, payload)"
-        @clear-binary="(id: string) => emit('clear-variant-binary', id)"
-        @format="(id: string) => emit('format-variant', id)"
-        @open-variant-editor="(id: string) => emit('open-variant-editor', item, id)"
-      />
-    </div>
-  </n-collapse-item>
-</template>

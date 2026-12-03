@@ -78,7 +78,7 @@ function buildBody(item) {
 function caseHeaders(item) {
   const headers = { ...(item.headers ?? {}) };
   const hasContentType = Object.keys(headers).some((key) => key.toLowerCase() === 'content-type');
-  {/* 对象 body 默认按 JSON 发；FormData / Blob 交给浏览器自己算边界 */}
+  { /* 对象 body 默认按 JSON 发；FormData / Blob 交给浏览器自己算边界 */ }
   if (item.body && typeof item.body === 'object' && !hasContentType) headers['content-type'] = 'application/json';
   return headers;
 }
@@ -399,6 +399,7 @@ async function runXhr(item) {
 
 function runEventSource(item) {
   const url = caseUrl(item);
+  // eslint-disable-next-line no-async-promise-executor -- 测试台惯用写法：先清服务端日志再建连接
   return new Promise(async (resolve) => {
     const result = baseResult('eventsource');
     const messages = [];
@@ -444,6 +445,7 @@ function runEventSource(item) {
 
 function runWebSocket(item) {
   const url = wsUrl(item);
+  // eslint-disable-next-line no-async-promise-executor -- 同上：await 之后才有真正的 socket 生命周期
   return new Promise(async (resolve) => {
     const result = baseResult('websocket');
     const messages = [];
@@ -546,7 +548,7 @@ async function runList(list, transports) {
     const available = item.transports ?? ['fetch', 'xhr'];
     for (const transport of transports ?? available) {
       if (!available.includes(transport)) continue;
-      // eslint-disable-next-line no-await-in-loop
+
       await execute(item, transport);
     }
   }

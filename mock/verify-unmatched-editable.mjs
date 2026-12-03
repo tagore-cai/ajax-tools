@@ -9,7 +9,6 @@ import fs from 'node:fs';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/usr/bin/chromium';
-const PORT = Number(process.env.PORT || 5211);
 const PAGE_URL = 'https://shop.example.com/order/list';
 
 const rule = (key, o = {}) => ({

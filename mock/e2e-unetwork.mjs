@@ -103,7 +103,6 @@ async function waitWorker(context, timeout = 10000) {
 async function runScenario(page, scenario) {
   return page.evaluate(async ({ transport, url }) => {
     const full = location.origin + url;
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     if (transport.startsWith('eventsource')) {
       return new Promise((resolve) => {
@@ -112,7 +111,8 @@ async function runScenario(page, scenario) {
         es.onmessage = (e) => messages.push(e.data);
         if (transport === 'eventsource-named') es.addEventListener('tick', (e) => messages.push(`tick:${e.data}`));
         es.onerror = () => {};
-        setTimeout(() => { try { es.close(); } catch {} resolve({ bytes: messages.join('').length, messages: messages.length }); }, 2200);
+        // 重复 close 的异常无需处理
+        setTimeout(() => { try { es.close(); } catch { /* 已关闭 */ } resolve({ bytes: messages.join('').length, messages: messages.length }); }, 2200);
       });
     }
 
@@ -219,7 +219,7 @@ async function readPanel(panel) {
   });
   const httpCount = await panel.evaluate(() => document.querySelector('.un-filter-count')?.innerText?.replace(/\s+/g, ' ').trim() ?? '');
   // 图表卡片里的耗时（webRequest 提供给，devtools 记录这边故意不给 time）
-  const chartValues = await panel.evaluate(() => [...document.querySelectorAll('.un-card-value')].map(el => el.textContent?.trim() ?? ''));
+  const chartValues = await panel.evaluate(() => [...document.querySelectorAll('.un-card-value')].map((el) => el.textContent?.trim() ?? ''));
 
   // SSE tab（第三个）
   await panel.click('.n-tabs-tab >> nth=2');
@@ -374,9 +374,6 @@ async function main() {
   const rowsFor = (marker) => panel.evaluate((m) => [...document.querySelectorAll('.n-data-table-tbody tr')]
     .map((tr) => tr.querySelector('[title]')?.getAttribute('title') ?? '')
     .filter((url) => url.includes(m)).length, marker);
-  const chartValuesNow = () => panel.evaluate(() => [...document.querySelectorAll('.un-card-value')]
-    .map((el) => el.textContent?.trim() ?? ''));
-
   const settingsChecks = [];
   // 本段用文案定位控件：固定中文界面，避免受浏览器语言影响
   await setSetting('ajaxToolsLocale', 'zh');
@@ -506,13 +503,6 @@ async function main() {
   await standalone.close();
 
   // 5) 可见性持久化：打开后刷新仍展开，关闭后刷新保持收起
-  const txOf = (page) => page.evaluate(() => {
-    const el = document.querySelector('.ajax-interceptor-container');
-    if (!el) return NaN;
-    const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(el).transform);
-    if (m) return Number(m[1].split(',')[4]);
-    return getComputedStyle(el).transform === 'none' ? 0 : NaN;
-  });
   await appPage.reload({ waitUntil: 'domcontentloaded' });
   await appPage.waitForSelector('.ajax-interceptor-container', { timeout: 10000 });
   await appPage.waitForTimeout(600);

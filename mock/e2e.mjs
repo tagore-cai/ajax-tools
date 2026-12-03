@@ -60,9 +60,8 @@ async function ensureServer() {
     stdio: 'ignore',
   });
   for (let i = 0; i < 40; i += 1) {
-    // eslint-disable-next-line no-await-in-loop
     await new Promise((r) => setTimeout(r, 150));
-    // eslint-disable-next-line no-await-in-loop
+
     if (await ping(BASE)) return { spawned: true, child, port };
   }
   child.kill();
@@ -94,7 +93,7 @@ async function waitForServiceWorker(context, timeout = 8000) {
   while (Date.now() - started < timeout) {
     const workers = context.serviceWorkers();
     if (workers.length) return workers[0];
-    // eslint-disable-next-line no-await-in-loop
+
     await new Promise((r) => setTimeout(r, 200));
   }
   return null;

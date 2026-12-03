@@ -178,7 +178,6 @@ check('neq', matchRuleUrl({ matchType: 'neq', request: 'https://a.com/api/x' }, 
 check('ncontains', matchRuleUrl({ matchType: 'ncontains', request: '/cart/' }, 'https://a.com/api/x'));
 check('regex', matchRuleUrl({ matchType: 'regex', request: '/x$/' }, 'https://a.com/api/x'));
 
-
 /* ---------- 10. 响应变体 ---------- */
 console.log('\n[10] 响应变体');
 const legacy = { key: 'r1', responseText: '{"a":1}', language: 'json' };

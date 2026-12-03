@@ -1,3 +1,66 @@
+<template>
+  <div class="at-binary-editor" :class="{ 'is-drop': dragover, 'is-readonly': readonly, 'has-file': !!item.binaryKey }">
+    <input ref="inputRef" type="file" class="at-binary-input" @change="onPick" />
+
+    <div
+      class="at-binary-drop"
+      :class="{ 'is-dragover': dragover }"
+      role="button"
+      tabindex="0"
+      @click="openPicker"
+      @keydown.enter.prevent="openPicker"
+      @keydown.space.prevent="openPicker"
+      @dragover.prevent="dragover = true"
+      @dragleave="dragover = false"
+      @drop.prevent="onDrop"
+    >
+      <span class="at-binary-icon"><AppIcon name="file" :size="20" /></span>
+      <div class="at-binary-copy">
+        <div class="at-binary-title">
+          {{ blobInfo ? blobInfo.name : t('binaryDropHint') }}
+        </div>
+        <div class="at-binary-sub">
+          <template v-if="blobInfo">
+            <span>{{ kindLabel }}</span>
+            <span class="at-dot">·</span>
+            <span>{{ formatBytes(blobInfo.size) }}</span>
+            <span class="at-dot">·</span>
+            <code>{{ blobInfo.mime }}</code>
+          </template>
+          <template v-else>{{ t('binaryDropDesc') }}</template>
+        </div>
+      </div>
+      <span class="at-binary-actions" @click.stop>
+        <n-button v-if="blobInfo && !readonly" size="tiny" @click="openPicker">{{ t('binaryReplace') }}</n-button>
+        <n-button v-if="blobUrl" size="tiny" quaternary @click="download">{{ t('binaryDownload') }}</n-button>
+        <n-button v-if="item.binaryKey && !readonly" size="tiny" quaternary @click="clear">{{ t('binaryRemove') }}</n-button>
+      </span>
+    </div>
+
+    <div v-if="loading" class="at-binary-loading">{{ t('fileReading') }}</div>
+    <div v-else-if="missing" class="at-binary-missing">{{ t('binaryMissingFile') }}</div>
+
+    <div v-if="blobUrl" class="at-binary-preview">
+      <img v-if="kind === 'image'" :src="blobUrl" :alt="blobInfo?.name || 'binary'" />
+      <video v-else-if="kind === 'video'" :src="blobUrl" controls preload="metadata"></video>
+      <audio v-else-if="kind === 'audio'" :src="blobUrl" controls></audio>
+      <embed v-else-if="kind === 'pdf'" :src="blobUrl" type="application/pdf" class="at-binary-pdf" />
+      <div v-else-if="kind === 'archive'" class="at-binary-zip">
+        <div class="at-binary-zip-head">{{ zipEntries.length }} {{ t('binaryZipEntries') }}</div>
+        <div v-for="entry in zipEntries" :key="entry.name" class="at-binary-zip-row">
+          <code>{{ entry.name }}</code>
+          <span>{{ formatBytes(entry.size) }}</span>
+        </div>
+        <div v-if="!zipEntries.length" class="at-binary-empty">{{ t('binaryPreviewUnsupported') }}</div>
+      </div>
+      <div v-else class="at-binary-other">
+        <AppIcon name="file" :size="18" />
+        <span>{{ t('binaryPreviewUnsupported') }}</span>
+      </div>
+    </div>
+  </div>
+</template>
+
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { BinaryMetaInfo, DefaultInterfaceObject } from '../../types';
@@ -146,66 +209,3 @@ function download(): void {
   link.click();
 }
 </script>
-
-<template>
-  <div class="at-binary-editor" :class="{ 'is-drop': dragover, 'is-readonly': readonly, 'has-file': !!item.binaryKey }">
-    <input ref="inputRef" type="file" class="at-binary-input" @change="onPick" />
-
-    <div
-      class="at-binary-drop"
-      :class="{ 'is-dragover': dragover }"
-      role="button"
-      tabindex="0"
-      @click="openPicker"
-      @keydown.enter.prevent="openPicker"
-      @keydown.space.prevent="openPicker"
-      @dragover.prevent="dragover = true"
-      @dragleave="dragover = false"
-      @drop.prevent="onDrop"
-    >
-      <span class="at-binary-icon"><AppIcon name="file" :size="20" /></span>
-      <div class="at-binary-copy">
-        <div class="at-binary-title">
-          {{ blobInfo ? blobInfo.name : t('binaryDropHint') }}
-        </div>
-        <div class="at-binary-sub">
-          <template v-if="blobInfo">
-            <span>{{ kindLabel }}</span>
-            <span class="at-dot">·</span>
-            <span>{{ formatBytes(blobInfo.size) }}</span>
-            <span class="at-dot">·</span>
-            <code>{{ blobInfo.mime }}</code>
-          </template>
-          <template v-else>{{ t('binaryDropDesc') }}</template>
-        </div>
-      </div>
-      <span class="at-binary-actions" @click.stop>
-        <n-button v-if="blobInfo && !readonly" size="tiny" @click="openPicker">{{ t('binaryReplace') }}</n-button>
-        <n-button v-if="blobUrl" size="tiny" quaternary @click="download">{{ t('binaryDownload') }}</n-button>
-        <n-button v-if="item.binaryKey && !readonly" size="tiny" quaternary @click="clear">{{ t('binaryRemove') }}</n-button>
-      </span>
-    </div>
-
-    <div v-if="loading" class="at-binary-loading">{{ t('fileReading') }}</div>
-    <div v-else-if="missing" class="at-binary-missing">{{ t('binaryMissingFile') }}</div>
-
-    <div v-if="blobUrl" class="at-binary-preview">
-      <img v-if="kind === 'image'" :src="blobUrl" :alt="blobInfo?.name || 'binary'" />
-      <video v-else-if="kind === 'video'" :src="blobUrl" controls preload="metadata" />
-      <audio v-else-if="kind === 'audio'" :src="blobUrl" controls />
-      <embed v-else-if="kind === 'pdf'" :src="blobUrl" type="application/pdf" class="at-binary-pdf" />
-      <div v-else-if="kind === 'archive'" class="at-binary-zip">
-        <div class="at-binary-zip-head">{{ zipEntries.length }} {{ t('binaryZipEntries') }}</div>
-        <div v-for="entry in zipEntries" :key="entry.name" class="at-binary-zip-row">
-          <code>{{ entry.name }}</code>
-          <span>{{ formatBytes(entry.size) }}</span>
-        </div>
-        <div v-if="!zipEntries.length" class="at-binary-empty">{{ t('binaryPreviewUnsupported') }}</div>
-      </div>
-      <div v-else class="at-binary-other">
-        <AppIcon name="file" :size="18" />
-        <span>{{ t('binaryPreviewUnsupported') }}</span>
-      </div>
-    </div>
-  </div>
-</template>

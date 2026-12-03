@@ -13,7 +13,6 @@
  */
 
 import { spawn } from 'node:child_process';
-import path from 'node:path';
 
 const SUITES = [
   { name: 'filters', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-filters.mjs'], pure: true },
@@ -59,6 +58,7 @@ function run(suite) {
     child.stderr.on('data', (d) => { out += d; });
     child.on('close', (code) => {
       // 去掉 ANSI 颜色码：e2e 用 chalk 输出，带码的正则匹配不到摘要
+      // eslint-disable-next-line no-control-regex -- 这里就是要剥 ANSI 转义序列（\x1b 是字面意图）
       const clean = out.replace(/\u001b\[[0-9;]*m/g, '');
       const lines = clean.trim().split('\n');
       const summary = lines

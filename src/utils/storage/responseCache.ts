@@ -136,7 +136,7 @@ export async function listAllEntries(): Promise<CacheEntry[]> {
 export async function listByHost<T extends CacheType>(hostname: string, type?: T): Promise<CacheEntry<T>[]> {
   const db = await getDb();
   const all = await db.getAllFromIndex('entries', 'hostname', hostname);
-  return (type ? all.filter(e => e.type === type) : all) as unknown as CacheEntry<T>[];
+  return (type ? all.filter((e) => e.type === type) : all) as unknown as CacheEntry<T>[];
 }
 
 /** 删除单条 */
@@ -152,7 +152,7 @@ export async function removeByRuleKey(ruleKey: string): Promise<number> {
   const tx = db.transaction(['entries', 'bodies'], 'readwrite');
   for (const store of ['entries', 'bodies'] as const) {
     const keys = await tx.objectStore(store).index('ruleKey').getAllKeys(ruleKey);
-    await Promise.all(keys.map(k => tx.objectStore(store).delete(k)));
+    await Promise.all(keys.map((k) => tx.objectStore(store).delete(k)));
     n += keys.length;
   }
   await tx.done;
@@ -166,7 +166,7 @@ export async function removeByHost(hostname: string): Promise<number> {
   const tx = db.transaction(['entries', 'bodies'], 'readwrite');
   for (const store of ['entries', 'bodies'] as const) {
     const keys = await tx.objectStore(store).index('hostname').getAllKeys(hostname);
-    await Promise.all(keys.map(k => tx.objectStore(store).delete(k)));
+    await Promise.all(keys.map((k) => tx.objectStore(store).delete(k)));
     n += keys.length;
   }
   await tx.done;
@@ -181,7 +181,7 @@ export async function pruneExpired(): Promise<number> {
   const tx = db.transaction(['entries', 'bodies'], 'readwrite');
   for (const store of ['entries', 'bodies'] as const) {
     const keys = await tx.objectStore(store).index('lastAccessed').getAllKeys(IDBKeyRange.upperBound(cutoff));
-    await Promise.all(keys.map(k => tx.objectStore(store).delete(k)));
+    await Promise.all(keys.map((k) => tx.objectStore(store).delete(k)));
     n += keys.length;
   }
   await tx.done;

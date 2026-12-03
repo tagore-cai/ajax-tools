@@ -1,3 +1,25 @@
+<template>
+  <div class="at-group-picker">
+    <n-select
+      size="small"
+      class="at-group-picker-select"
+      :value="modelValue.target"
+      :options="options"
+      :disabled="disabled"
+      @update:value="onChange"
+    />
+    <n-input
+      v-if="modelValue.target === -1"
+      size="small"
+      class="at-group-picker-name"
+      :value="modelValue.name"
+      :placeholder="t('groupName')"
+      :disabled="disabled"
+      @update:value="onName"
+    />
+  </div>
+</template>
+
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { AjaxDataListObject } from '../../types';
@@ -41,25 +63,3 @@ function onName(name: string): void {
   emit('update:modelValue', { ...props.modelValue, name });
 }
 </script>
-
-<template>
-  <div class="at-group-picker">
-    <n-select
-      size="small"
-      class="at-group-picker-select"
-      :value="modelValue.target"
-      :options="options"
-      :disabled="disabled"
-      @update:value="onChange"
-    />
-    <n-input
-      v-if="modelValue.target === -1"
-      size="small"
-      class="at-group-picker-name"
-      :value="modelValue.name"
-      :placeholder="t('groupName')"
-      :disabled="disabled"
-      @update:value="onName"
-    />
-  </div>
-</template>

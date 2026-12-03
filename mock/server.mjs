@@ -217,8 +217,7 @@ function handleUpgrade(req, socket, head) {
       const masked = (buffer[1] & 0x80) !== 0;
       let len = buffer[1] & 0x7f;
       let offset = 2;
-      if (len === 126) { if (buffer.length < 4) return; len = buffer.readUInt16BE(2); offset = 4; }
-      else if (len === 127) { if (buffer.length < 10) return; len = Number(buffer.readBigUInt64BE(2)); offset = 10; }
+      if (len === 126) { if (buffer.length < 4) return; len = buffer.readUInt16BE(2); offset = 4; } else if (len === 127) { if (buffer.length < 10) return; len = Number(buffer.readBigUInt64BE(2)); offset = 10; }
       const maskLen = masked ? 4 : 0;
       if (buffer.length < offset + maskLen + len) return;
 

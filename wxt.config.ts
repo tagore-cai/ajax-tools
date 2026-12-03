@@ -70,14 +70,14 @@ export default defineConfig({
     ],
     host_permissions: ['http://*/*', 'https://*/*'],
     icons: {
-      '48': '/icons/tools128.png',
-      '128': '/icons/tools128.png',
+      48: '/icons/tools128.png',
+      128: '/icons/tools128.png',
     },
     action: {
       default_icon: {
-        '16': '/icons/tools16.png',
-        '24': '/icons/tools24.png',
-        '32': '/icons/tools32.png',
+        16: '/icons/tools16.png',
+        24: '/icons/tools24.png',
+        32: '/icons/tools32.png',
       },
     },
     // 注入到页面 MAIN world 的脚本、mock.js、iframe 页面、字体都需对外可访问。

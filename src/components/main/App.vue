@@ -1,24 +1,155 @@
+<template>
+  <n-config-provider :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides" style="height:100%;">
+    <div class="ajax-tools-iframe-container">
+      <TopBar
+        :embedded="embedded"
+        :in-iframe="inIframe"
+        :switch-on="ajaxToolsSwitchOn"
+        :top-level-only="ajaxToolsTopLevelOnly"
+        :non200="ajaxToolsSwitchOnNot200"
+        :locale="locale"
+        :search-text="searchText"
+        :matched-count="matchedRuleCount"
+        :total-count="totalRuleCount"
+        :is-mac="isMac"
+        :hidden-group-count="hiddenGroups.length"
+        :show-unmatched="showUnmatched"
+        :page-known="pageKnown"
+        :version="version"
+        @update:search-text="(v: string) => (searchText = v)"
+        @toggle-master="toggleMaster"
+        @toggle-skin="toggleSkin"
+        @toggle-unmatched="toggleUnmatched"
+        @update:top-level-only="onTopLevelOnlyChange"
+        @update:non200="onNon200Change"
+        @update:locale="(v: Locale) => onLocaleChange(v)"
+        @add-group="onGroupAdd"
+        @menu="runMenu"
+        @pip="popupWindow(assetUrl('main.html'))"
+      />
+
+      <main class="ajax-tools-iframe-body" :class="{ 'is-paused': !ajaxToolsSwitchOn }">
+        <div v-if="!ajaxToolsSwitchOn" class="at-paused-banner">
+          <AppIcon name="pause" :size="14" />
+          <span>{{ t('interceptPausedHint') }}</span>
+          <button type="button" @click="toggleMaster">{{ t('resume') }}</button>
+        </div>
+
+        <div v-if="ajaxDataList.length < 1" class="at-empty">
+          <div class="at-empty-icon"><AppIcon name="zap" :size="22" /></div>
+          <h3>{{ t('emptyTitle') }}</h3>
+          <p>{{ t('emptyDesc') }}</p>
+          <div class="at-empty-actions">
+            <n-button type="primary" size="small" @click="onGroupAdd">
+              <template #icon><AppIcon name="plus" :size="15" /></template>
+              {{ t('addGroup') }}
+            </n-button>
+            <n-button size="small" @click="importModalRef?.open()">
+              <template #icon><AppIcon name="inbox" :size="15" /></template>
+              {{ t('import') }}
+            </n-button>
+          </div>
+          <p class="at-empty-foot">{{ t('emptyOrDevtools') }}</p>
+        </div>
+
+        <div v-else-if="hasSearch && matchedRuleCount === 0" class="at-empty at-empty-search">
+          <div class="at-empty-icon"><AppIcon name="search" :size="22" /></div>
+          <h3>{{ t('searchNoResultTitle') }}</h3>
+          <p>{{ t('searchNoResultDesc') }}</p>
+          <div class="at-empty-actions">
+            <n-button size="small" @click="searchText = ''">{{ t('clearSearch') }}</n-button>
+          </div>
+        </div>
+
+        <div v-if="ajaxDataList.length > 0 && visibleGroups.length === 0" class="at-empty at-empty-filtered">
+          <div class="at-empty-icon"><AppIcon name="filter" :size="22" /></div>
+          <h3>{{ t('allUnmatchedTitle') }}</h3>
+          <p>{{ t('allUnmatchedDesc') }}</p>
+          <div class="at-empty-actions">
+            <n-button size="small" type="primary" @click="onShowUnmatchedChange(true)">
+              <template #icon><AppIcon name="eye" :size="15" /></template>
+              {{ t('showUnmatched') }}
+            </n-button>
+          </div>
+        </div>
+
+        <GroupCard
+          v-for="view in visibleGroups"
+          :key="view.index"
+          v-show="groupHasMatches(view.group)"
+          :group="view.group"
+          :index="view.index"
+          :read-only="false"
+          :unmatched="!view.matched"
+          :collapsed="isGroupCollapsed(view.group)"
+          :searching="hasSearch"
+          :visible="groupHasMatches(view.group)"
+          :expanded-names="expandedOf(view.group)"
+          :dragging-key="dragState?.groupIndex === view.index ? dragState?.key ?? null : null"
+          :enabled-count="enabledCountOf(view.group)"
+          :matched-count="matchedCountOf(view.group)"
+          :menu-items="groupDropdownItems(view.index)"
+          :rule-visible="matchesSearch"
+          :drop-indicator="(i: number) => dropIndicatorFor(view.index, i)"
+          @toggle-collapse="onGroupCollapseToggle(view.index)"
+          @update-name="(v: string) => onGroupSummaryTextChange(view.index, v)"
+          @update-page-filter="(v: string) => onGroupPageFilterChange(view.index, v)"
+          @update-filter="(rows: RuleFilter[], mode: FilterMode) => onGroupFilterChange(view.index, rows, mode)"
+          @toggle-enabled="(v: boolean) => onGroupOpenChange(view.index, v)"
+          @menu="(k: string) => onGroupSelect(view.index, k)"
+          @collapse-change="(names: string[]) => onCollapseChangeGuarded(view.index, names)"
+          @add-rule="onInterfaceListAdd(view.index)"
+          @drag-over-group="onGroupDragOver(view.index)"
+          @drop-on-group="(event: DragEvent) => onGroupDrop(view.index, event)"
+          @rule-field="(item: DefaultInterfaceObject, key: string, value: string | boolean) => onRuleFieldChange(item.key, view.index, view.group.interfaceList.indexOf(item), key, value)"
+          @rule-edit="(item: DefaultInterfaceObject) => openEdit(view.index, view.group.interfaceList.indexOf(item), item)"
+          @rule-filters="openFilters"
+          @rule-delete="(key: string) => onInterfaceListDelete(view.index, key)"
+          @rule-duplicate="(key: string) => duplicateRule(view.index, key)"
+          @rule-move="(key: string, placement: 'up' | 'down' | 'top' | 'bottom') => onRuleMoveCommand(view.index, key, placement)"
+          @rule-add-variant="onVariantAdd"
+          @rule-remove-variant="onVariantRemove"
+          @rule-duplicate-variant="onVariantDuplicate"
+          @rule-move-variant="onVariantMove"
+          @rule-update-variant="onVariantUpdate"
+          @rule-variant-binary="onVariantBinary"
+          @rule-clear-variant-binary="onVariantClearBinary"
+          @rule-format-variant="onVariantFormat"
+          @rule-open-variant-editor="(item: DefaultInterfaceObject, id: string) => openVariantEditor(view.index, item, id)"
+          @rule-drag-start="(item: DefaultInterfaceObject, event: DragEvent) => onRuleDragStart(view.index, item, event)"
+          @rule-drag-over="(i: number, position: 'before' | 'after') => onRuleDragOver(view.index, i, position)"
+          @rule-drop="(i: number, position: 'before' | 'after', copy: boolean) => onRuleDrop(view.index, i, position, copy)"
+          @rule-drag-end="resetDrag"
+        />
+      </main>
+
+      <RuleFiltersModal v-model:show="filtersOpen" :rule="filtersRule" @save="onFiltersSave" />
+      <ModifyDataModal ref="modifyModalRef" @save="onInterfaceListSave" />
+      <VariantEditorModal ref="variantModalRef" @save="onVariantSave" />
+      <ImportHarModal ref="harModalRef" :groups="ajaxDataList" @imported="onImported" @imported-into="onImportedInto" />
+      <ImportJsonModal ref="importModalRef" :groups="ajaxDataList" @imported="onImported" @imported-into="onImportedInto" @restored="onBackupRestored" @settings-imported="onBackupRestored" />
+      <ExportBackupModal ref="backupModalRef" @exported="onBackupExported" />
+      <ToastHost />
+    </div>
+  </n-config-provider>
+</template>
+
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, computed, watch, reactive, h } from 'vue';
 import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RuleFilter, UpdatePageMessage } from '../../types';
-import { defaultAjaxDataList, defaultInterface, COLOR_MAP, HTTP_METHOD_MAP } from '../../utils/rules/constants';
+import { defaultAjaxDataList, defaultInterface, COLOR_MAP } from '../../utils/rules/constants';
 import { getState, setState, StorageKey, normalizeAjaxDataList } from '../../utils/storage';
-import { prettyJsonIfValid } from '../../utils/rules/jsonText';
 import { assetUrl } from '../../utils/storage/runtime';
 import { popupWindow } from '../../utils/ui/pictureInPicture';
 import ModifyDataModal, { type ModifyDataModalOnSave } from '../modals/ModifyDataModal.vue';
 import VariantEditorModal, { type VariantEditorSave } from '../modals/VariantEditorModal.vue';
-import CodeEditor from '../editor/CodeEditor.vue';
 import ImportJsonModal from '../modals/ImportJsonModal.vue';
 import ImportHarModal from '../modals/ImportHarModal.vue';
 import { t, locale, setLocale, initLocale, type Locale } from '../../utils/i18n';
-import { removeByRuleKey, removeEntry, getEntry, putEntry } from '../../utils/storage/responseCache';
-import { ruleKindOf, RULE_KIND_LABEL, type RuleKind } from '../../utils/rules/kind';
-import { isValidRegex } from '../../utils/rules/match';
+import { removeByRuleKey, removeEntry, getEntry } from '../../utils/storage/responseCache';
+import { ruleKindOf, type RuleKind } from '../../utils/rules/kind';
 import ExportBackupModal from '../modals/ExportBackupModal.vue';
-import RuleItem from '../rules/RuleItem.vue';
 import RuleFiltersModal from '../rules/RuleFiltersModal.vue';
-import FilterListEditor from '../rules/FilterListEditor.vue';
 import { groupMatchesPage } from '../../utils/rules/groupScope';
 import { normalizeRule, flattenRule, defaultVariant, newVariantId, binaryKeysOf } from '../../utils/rules/variant';
 import type { ResponseVariant } from '../../types';
@@ -279,7 +410,6 @@ function onRuleMoveCommand(groupIndex: number, key: string, placement: 'up' | 'd
   void persist();
 }
 
-
 /** 搜索过滤（仅作用于展示，不改变数据索引，避免 index 错位误操作） */
 function matchesSearch(item: DefaultInterfaceObject): boolean {
   const keyword = searchText.value.trim().toLowerCase();
@@ -483,7 +613,7 @@ function onGroupOpenChange(index: number, open: boolean) {
 /** 按规则 key 查找当前所在分组和位置（列表被同步/重排后依然准确） */
 function findRuleByKey(ruleKey: string): { group: AjaxDataListObject; item: DefaultInterfaceObject } | undefined {
   for (const group of ajaxDataList.value) {
-    const item = group.interfaceList?.find(v => v.key === ruleKey);
+    const item = group.interfaceList?.find((v) => v.key === ruleKey);
     if (item) return { group, item };
   }
   return undefined;
@@ -555,15 +685,15 @@ function onInterfaceListAdd(index: number) {
 }
 function onInterfaceListDelete(index: number, key: string) {
   void removeByRuleKey(key).catch(() => {});
-  const rule = ajaxDataList.value[index]?.interfaceList?.find(v => v.key === key);
+  const rule = ajaxDataList.value[index]?.interfaceList?.find((v) => v.key === key);
   // 二进制文件可能被「复制规则」共享：只有没有其它规则引用时才删除 IDB 记录
   const binaryShared = rule?.binaryKey
     ? ajaxDataList.value.some((group) => group.interfaceList.some((item) => item.key !== key && item.binaryKey === rule.binaryKey))
     : false;
   if (rule?.binaryKey && !binaryShared) void removeEntry(rule.binaryKey as string).catch(() => {});
   const group = ajaxDataList.value[index];
-  group.collapseActiveKeys = group.collapseActiveKeys.filter(k => k !== key);
-  group.interfaceList = group.interfaceList.filter(v => v.key !== key);
+  group.collapseActiveKeys = group.collapseActiveKeys.filter((k) => k !== key);
+  group.interfaceList = group.interfaceList.filter((v) => v.key !== key);
   persist();
   showToast(t('ruleDeleted'), 'info');
 }
@@ -905,7 +1035,7 @@ function onBackupRestored(summary: { rules: number; settings: boolean; binaries:
 
 /** 组开关展示的是「是否有规则启用」，与「是否展开」是两件事 */
 function isGroupEnabled(group: AjaxDataListObject): boolean {
-  return !!group.interfaceList.find(v => v.open);
+  return !!group.interfaceList.find((v) => v.open);
 }
 /** 分组级折叠：折叠后只保留组头，不再渲染规则行（否则组多时永远找不到下一组） */
 function isGroupCollapsed(group: AjaxDataListObject): boolean {
@@ -928,7 +1058,7 @@ function setAllGroupsCollapsed(collapsed: boolean): void {
 function setAllRulesExpanded(index: number, expanded: boolean): void {
   const group = ajaxDataList.value[index];
   if (!group) return;
-  group.collapseActiveKeys = expanded ? group.interfaceList.map(v => v.key) : [];
+  group.collapseActiveKeys = expanded ? group.interfaceList.map((v) => v.key) : [];
   void persist();
 }
 
@@ -1001,139 +1131,3 @@ watch(
   { deep: true, immediate: true },
 );
 </script>
-
-<template>
-  <n-config-provider :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides" style="height:100%;">
-  <div class="ajax-tools-iframe-container">
-    <TopBar
-      :embedded="embedded"
-      :in-iframe="inIframe"
-      :switch-on="ajaxToolsSwitchOn"
-      :top-level-only="ajaxToolsTopLevelOnly"
-      :non200="ajaxToolsSwitchOnNot200"
-      :locale="locale"
-      :search-text="searchText"
-      :matched-count="matchedRuleCount"
-      :total-count="totalRuleCount"
-      :is-mac="isMac"
-      :hidden-group-count="hiddenGroups.length"
-      :show-unmatched="showUnmatched"
-      :page-known="pageKnown"
-      :version="version"
-      @update:search-text="(v: string) => (searchText = v)"
-      @toggle-master="toggleMaster"
-      @toggle-skin="toggleSkin"
-      @toggle-unmatched="toggleUnmatched"
-      @update:top-level-only="onTopLevelOnlyChange"
-      @update:non200="onNon200Change"
-      @update:locale="(v: Locale) => onLocaleChange(v)"
-      @add-group="onGroupAdd"
-      @menu="runMenu"
-      @pip="popupWindow(assetUrl('main.html'))"
-    />
-
-    <main class="ajax-tools-iframe-body" :class="{ 'is-paused': !ajaxToolsSwitchOn }">
-      <div v-if="!ajaxToolsSwitchOn" class="at-paused-banner">
-        <AppIcon name="pause" :size="14" />
-        <span>{{ t('interceptPausedHint') }}</span>
-        <button type="button" @click="toggleMaster">{{ t('resume') }}</button>
-      </div>
-
-      <div v-if="ajaxDataList.length < 1" class="at-empty">
-        <div class="at-empty-icon"><AppIcon name="zap" :size="22" /></div>
-        <h3>{{ t('emptyTitle') }}</h3>
-        <p>{{ t('emptyDesc') }}</p>
-        <div class="at-empty-actions">
-          <n-button type="primary" size="small" @click="onGroupAdd">
-            <template #icon><AppIcon name="plus" :size="15" /></template>
-            {{ t('addGroup') }}
-          </n-button>
-          <n-button size="small" @click="importModalRef?.open()">
-            <template #icon><AppIcon name="inbox" :size="15" /></template>
-            {{ t('import') }}
-          </n-button>
-        </div>
-        <p class="at-empty-foot">{{ t('emptyOrDevtools') }}</p>
-      </div>
-
-      <div v-else-if="hasSearch && matchedRuleCount === 0" class="at-empty at-empty-search">
-        <div class="at-empty-icon"><AppIcon name="search" :size="22" /></div>
-        <h3>{{ t('searchNoResultTitle') }}</h3>
-        <p>{{ t('searchNoResultDesc') }}</p>
-        <div class="at-empty-actions">
-          <n-button size="small" @click="searchText = ''">{{ t('clearSearch') }}</n-button>
-        </div>
-      </div>
-
-      <div v-if="ajaxDataList.length > 0 && visibleGroups.length === 0" class="at-empty at-empty-filtered">
-        <div class="at-empty-icon"><AppIcon name="filter" :size="22" /></div>
-        <h3>{{ t('allUnmatchedTitle') }}</h3>
-        <p>{{ t('allUnmatchedDesc') }}</p>
-        <div class="at-empty-actions">
-          <n-button size="small" type="primary" @click="onShowUnmatchedChange(true)">
-            <template #icon><AppIcon name="eye" :size="15" /></template>
-            {{ t('showUnmatched') }}
-          </n-button>
-        </div>
-      </div>
-
-      <GroupCard
-        v-for="view in visibleGroups"
-        :key="view.index"
-        v-show="groupHasMatches(view.group)"
-        :group="view.group"
-        :index="view.index"
-        :read-only="false"
-        :unmatched="!view.matched"
-        :collapsed="isGroupCollapsed(view.group)"
-        :searching="hasSearch"
-        :visible="groupHasMatches(view.group)"
-        :expanded-names="expandedOf(view.group)"
-        :dragging-key="dragState?.groupIndex === view.index ? dragState?.key ?? null : null"
-        :enabled-count="enabledCountOf(view.group)"
-        :matched-count="matchedCountOf(view.group)"
-        :menu-items="groupDropdownItems(view.index)"
-        :rule-visible="matchesSearch"
-        :drop-indicator="(i: number) => dropIndicatorFor(view.index, i)"
-        @toggle-collapse="onGroupCollapseToggle(view.index)"
-        @update-name="(v: string) => onGroupSummaryTextChange(view.index, v)"
-        @update-page-filter="(v: string) => onGroupPageFilterChange(view.index, v)"
-        @update-filter="(rows: RuleFilter[], mode: FilterMode) => onGroupFilterChange(view.index, rows, mode)"
-        @toggle-enabled="(v: boolean) => onGroupOpenChange(view.index, v)"
-        @menu="(k: string) => onGroupSelect(view.index, k)"
-        @collapse-change="(names: string[]) => onCollapseChangeGuarded(view.index, names)"
-        @add-rule="onInterfaceListAdd(view.index)"
-        @drag-over-group="onGroupDragOver(view.index)"
-        @drop-on-group="(event: DragEvent) => onGroupDrop(view.index, event)"
-        @rule-field="(item: DefaultInterfaceObject, key: string, value: string | boolean) => onRuleFieldChange(item.key, view.index, view.group.interfaceList.indexOf(item), key, value)"
-        @rule-edit="(item: DefaultInterfaceObject) => openEdit(view.index, view.group.interfaceList.indexOf(item), item)"
-        @rule-filters="openFilters"
-        @rule-delete="(key: string) => onInterfaceListDelete(view.index, key)"
-        @rule-duplicate="(key: string) => duplicateRule(view.index, key)"
-        @rule-move="(key: string, placement: 'up' | 'down' | 'top' | 'bottom') => onRuleMoveCommand(view.index, key, placement)"
-        @rule-add-variant="onVariantAdd"
-        @rule-remove-variant="onVariantRemove"
-        @rule-duplicate-variant="onVariantDuplicate"
-        @rule-move-variant="onVariantMove"
-        @rule-update-variant="onVariantUpdate"
-        @rule-variant-binary="onVariantBinary"
-        @rule-clear-variant-binary="onVariantClearBinary"
-        @rule-format-variant="onVariantFormat"
-        @rule-open-variant-editor="(item: DefaultInterfaceObject, id: string) => openVariantEditor(view.index, item, id)"
-        @rule-drag-start="(item: DefaultInterfaceObject, event: DragEvent) => onRuleDragStart(view.index, item, event)"
-        @rule-drag-over="(i: number, position: 'before' | 'after') => onRuleDragOver(view.index, i, position)"
-        @rule-drop="(i: number, position: 'before' | 'after', copy: boolean) => onRuleDrop(view.index, i, position, copy)"
-        @rule-drag-end="resetDrag"
-      />
-    </main>
-
-    <RuleFiltersModal v-model:show="filtersOpen" :rule="filtersRule" @save="onFiltersSave" />
-    <ModifyDataModal ref="modifyModalRef" @save="onInterfaceListSave" />
-    <VariantEditorModal ref="variantModalRef" @save="onVariantSave" />
-    <ImportHarModal ref="harModalRef" :groups="ajaxDataList" @imported="onImported" @imported-into="onImportedInto" />
-    <ImportJsonModal ref="importModalRef" :groups="ajaxDataList" @imported="onImported" @imported-into="onImportedInto" @restored="onBackupRestored" @settings-imported="onBackupRestored" />
-    <ExportBackupModal ref="backupModalRef" @exported="onBackupExported" />
-    <ToastHost />
-  </div>
-  </n-config-provider>
-</template>

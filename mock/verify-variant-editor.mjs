@@ -62,9 +62,9 @@ check('有响应体编辑器（Monaco）', await page.locator('.n-modal .monaco-
 console.log('\n[3] 不含规则级字段');
 const tabs = await page.locator('.n-modal .n-tabs-tab').allInnerTexts();
 check('没有标签页（不混入筛选/请求/请求体）', tabs.length === 0, JSON.stringify(tabs));
-const allInputs = await page.evaluate(() => [...document.querySelectorAll('.n-modal input')].map(i => i.placeholder).filter(Boolean));
+const allInputs = await page.evaluate(() => [...document.querySelectorAll('.n-modal input')].map((i) => i.placeholder).filter(Boolean));
 check('没有别名占位符', !allInputs.includes('可选别名'), JSON.stringify(allInputs));
-check('没有页面范围输入', !allInputs.some(p => String(p).includes('页面')), JSON.stringify(allInputs));
+check('没有页面范围输入', !allInputs.some((p) => String(p).includes('页面')), JSON.stringify(allInputs));
 check('URL 只读展示', await page.locator('.n-modal .at-identity-request').count() === 1);
 
 console.log('\n[4] 改条件并保存');

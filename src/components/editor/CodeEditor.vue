@@ -1,3 +1,37 @@
+<template>
+  <div class="at-code" :class="'at-code-lang-' + language" :style="{ height: height + 'px' }">
+    <div ref="gutterRef" class="at-code-gutter" aria-hidden="true">
+      <div v-for="n in lineCount" :key="n">{{ n }}</div>
+    </div>
+    <div class="at-code-body">
+      <pre ref="hlRef" class="at-code-hl" aria-hidden="true"><code v-html="highlighted"></code></pre>
+      <textarea
+        ref="taRef"
+        class="at-code-input"
+        :value="modelValue"
+        :readonly="readonly"
+        :placeholder="placeholder"
+        spellcheck="false"
+        wrap="off"
+        autocomplete="off"
+        autocapitalize="off"
+        @input="onInput"
+        @scroll="syncScroll"
+        @keydown="onKeydown"
+        @blur="emit('blur')"
+      ></textarea>
+      <button
+        v-if="formatable"
+        type="button"
+        class="at-code-format"
+        :title="formatLabel || t('formatDoc')"
+        @mousedown.prevent
+        @click="emit('format')"
+      >≡ {{ formatLabel || t('formatDoc') }}</button>
+    </div>
+  </div>
+</template>
+
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
 import { t } from '../../utils/i18n';
@@ -206,37 +240,3 @@ function onKeydown(event: KeyboardEvent): void {
 
 defineExpose({ focus: () => taRef.value?.focus() });
 </script>
-
-<template>
-  <div class="at-code" :class="'at-code-lang-' + language" :style="{ height: height + 'px' }">
-    <div ref="gutterRef" class="at-code-gutter" aria-hidden="true">
-      <div v-for="n in lineCount" :key="n">{{ n }}</div>
-    </div>
-    <div class="at-code-body">
-      <pre ref="hlRef" class="at-code-hl" aria-hidden="true"><code v-html="highlighted" /></pre>
-      <textarea
-        ref="taRef"
-        class="at-code-input"
-        :value="modelValue"
-        :readonly="readonly"
-        :placeholder="placeholder"
-        spellcheck="false"
-        wrap="off"
-        autocomplete="off"
-        autocapitalize="off"
-        @input="onInput"
-        @scroll="syncScroll"
-        @keydown="onKeydown"
-        @blur="emit('blur')"
-      />
-      <button
-        v-if="formatable"
-        type="button"
-        class="at-code-format"
-        :title="formatLabel || t('formatDoc')"
-        @mousedown.prevent
-        @click="emit('format')"
-      >≡ {{ formatLabel || t('formatDoc') }}</button>
-    </div>
-  </div>
-</template>

@@ -1,3 +1,32 @@
+<template>
+  <n-modal :show="show" preset="card" :bordered="false" class="at-filters-modal"
+           style="width:880px;max-width:96vw;" @update:show="(value: boolean) => emit('update:show', value)"
+  >
+    <template #header>
+      <div class="at-filters-head">
+        <AppIcon name="filter" :size="15" />
+        <span>{{ t('filterTitle') }}</span>
+        <code v-if="pathText" class="at-filters-path" :title="pathText">{{ pathText }}</code>
+      </div>
+    </template>
+
+    <FilterListEditor
+      v-model="filters"
+      v-model:mode="mode"
+      :readonly="readonly"
+      :page-scope="false"
+    />
+
+    <template #footer>
+      <div class="ajax-tools-modal-footer">
+        <span v-if="invalid" class="at-filters-invalid">{{ t('filterInvalidRegex') }}</span>
+        <n-button size="small" @click="close">{{ t('cancel') }}</n-button>
+        <n-button size="small" type="primary" :disabled="invalid" @click="save">{{ t('save') }}</n-button>
+      </div>
+    </template>
+  </n-modal>
+</template>
+
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { DefaultInterfaceObject, FilterMode, RuleFilter } from '../../types';
@@ -46,31 +75,3 @@ function save(): void {
   close();
 }
 </script>
-
-<template>
-  <n-modal :show="show" preset="card" :bordered="false" class="at-filters-modal"
-    style="width:880px;max-width:96vw;" @update:show="(value: boolean) => emit('update:show', value)">
-    <template #header>
-      <div class="at-filters-head">
-        <AppIcon name="filter" :size="15" />
-        <span>{{ t('filterTitle') }}</span>
-        <code v-if="pathText" class="at-filters-path" :title="pathText">{{ pathText }}</code>
-      </div>
-    </template>
-
-    <FilterListEditor
-      v-model="filters"
-      v-model:mode="mode"
-      :readonly="readonly"
-      :page-scope="false"
-    />
-
-    <template #footer>
-      <div class="ajax-tools-modal-footer">
-        <span v-if="invalid" class="at-filters-invalid">{{ t('filterInvalidRegex') }}</span>
-        <n-button size="small" @click="close">{{ t('cancel') }}</n-button>
-        <n-button size="small" type="primary" :disabled="invalid" @click="save">{{ t('save') }}</n-button>
-      </div>
-    </template>
-  </n-modal>
-</template>

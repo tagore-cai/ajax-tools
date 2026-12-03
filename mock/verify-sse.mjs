@@ -41,7 +41,6 @@ const extId = new URL(worker.url()).host;
 // 先开目标页拿到它的 tabId：面板要靠 ?tabId= 才能被 background 接受为合法端口
 const page = await ctx.newPage();
 await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
-const pageTabId = await page.evaluate(() => 0).catch(() => 0);
 const tabId = await new Promise((resolve) => {
   // 从 background 侧查：页面已注入 content script，取最近活跃的 http tab
   void worker.evaluate(async () => {

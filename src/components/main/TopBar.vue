@@ -1,3 +1,141 @@
+<template>
+  <nav class="ajax-tools-iframe-action">
+    <div class="at-topbar">
+      <div v-if="!embedded" class="at-brand">
+        <span class="at-brand-mark" :class="{ 'is-off': !switchOn }">
+          <AppIcon name="zap" :size="15" />
+        </span>
+        <span class="at-brand-name">{{ t('brand') }}</span>
+      </div>
+
+      <button
+        v-if="!embedded"
+        type="button"
+        class="at-status-pill"
+        :class="{ 'is-off': !switchOn }"
+        :title="t('interceptToggleTip')"
+        :aria-label="t('interceptToggleTip')"
+        @click="emit('toggle-master')"
+      >
+        <span class="at-status-dot"></span>
+        <span>{{ switchOn ? t('interceptOn') : t('interceptOff') }}</span>
+      </button>
+
+      <div class="at-search" :class="{ 'is-active': hasSearch }">
+        <AppIcon name="search" :size="15" class="at-search-icon" />
+        <input
+          ref="searchRef"
+          :value="searchText"
+          class="at-search-input"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          :placeholder="t('searchRules')"
+          :aria-label="t('searchRules')"
+          @input="emit('update:searchText', ($event.target as HTMLInputElement).value)"
+        />
+        <span v-if="hasSearch" class="at-search-count" :title="matchedCount + ' / ' + totalCount">
+          {{ matchedCount }}/{{ totalCount }}
+        </span>
+        <button v-if="hasSearch" type="button" class="at-search-clear" :title="t('clear')" @click="emit('update:searchText', '')">
+          <AppIcon name="close" :size="13" />
+        </button>
+        <kbd v-else class="at-kbd">{{ isMac ? '⌘K' : 'Ctrl K' }}</kbd>
+      </div>
+
+      <div class="at-topbar-actions">
+        <n-popover trigger="click" placement="bottom-end" :show-arrow="false" style="width: 312px;">
+          <template #trigger>
+            <button type="button" class="at-icon-btn" :title="t('settings')" :aria-label="t('settings')">
+              <AppIcon name="settings" />
+            </button>
+          </template>
+          <div class="at-settings">
+            <div class="at-settings-title">{{ t('settingsInterception') }}</div>
+            <label class="at-setting-row">
+              <span class="at-setting-text">
+                <span class="at-setting-name">{{ t('topLevelOnly') }}</span>
+                <span class="at-setting-desc">{{ t('topLevelOnlyTip') }}</span>
+              </span>
+              <n-switch size="small" :value="topLevelOnly" @update:value="(v: boolean) => emit('update:topLevelOnly', v)" />
+            </label>
+            <label class="at-setting-row">
+              <span class="at-setting-text">
+                <span class="at-setting-name">{{ t('non200') }}</span>
+                <span class="at-setting-desc">{{ t('non200Tip') }}</span>
+              </span>
+              <n-switch size="small" :value="non200" @update:value="(v: boolean) => emit('update:non200', v)" />
+            </label>
+            <div class="at-settings-sep"></div>
+            <div class="at-settings-title">{{ t('language') }}</div>
+            <n-radio-group :value="locale" size="small" class="at-lang-group" @update:value="(v: Locale) => emit('update:locale', v)">
+              <n-radio value="zh">中文</n-radio>
+              <n-radio value="en">English</n-radio>
+            </n-radio-group>
+            <div class="at-settings-sep"></div>
+            <div class="at-settings-about">
+              <span class="at-settings-version">{{ t('version') }} {{ version }}</span>
+              <a href="https://github.com/PengChen96/ajax-tools" target="_blank" rel="noreferrer">
+                <AppIcon name="github" :size="14" /> GitHub
+              </a>
+              <a href="https://github.com/PengChen96/ajax-tools/discussions" target="_blank" rel="noreferrer">
+                {{ t('discussions') }}
+              </a>
+            </div>
+          </div>
+        </n-popover>
+
+        <button
+          v-if="!embedded"
+          type="button"
+          class="at-icon-btn"
+          :title="isDark ? t('themeLight') : t('themeDark')"
+          :aria-label="isDark ? t('themeLight') : t('themeDark')"
+          @click="emit('toggle-skin')"
+        >
+          <AppIcon :name="isDark ? 'sun' : 'moon'" />
+        </button>
+
+        <button
+          v-if="!inIframe"
+          type="button"
+          class="at-icon-btn at-pip-btn"
+          :title="t('pictureInPicture')"
+          :aria-label="t('pictureInPicture')"
+          @click="emit('pip')"
+        >
+          <AppIcon name="pip" />
+        </button>
+
+        <button
+          v-if="pageKnown && hiddenGroupCount"
+          type="button"
+          class="at-unmatched-toggle"
+          :class="{ 'is-on': showUnmatched }"
+          :title="t('unmatchedToggleTip')"
+          :aria-pressed="showUnmatched"
+          data-testid="toggle-unmatched"
+          @click="emit('toggle-unmatched')"
+        >
+          <AppIcon :name="showUnmatched ? 'eye-off' : 'eye'" :size="14" />
+          <span>{{ hiddenGroupCount }}</span>
+        </button>
+
+        <button type="button" class="at-primary-btn" :title="t('addGroup')" @click="emit('add-group')">
+          <AppIcon name="plus" :size="15" />
+          <span>{{ t('addGroup') }}</span>
+        </button>
+
+        <n-dropdown trigger="click" :options="menuItems" @select="(key: string) => emit('menu', key)">
+          <button type="button" class="at-icon-btn" :title="t('moreActions')" :aria-label="t('moreActions')" data-testid="main-menu">
+            <AppIcon name="more" />
+          </button>
+        </n-dropdown>
+      </div>
+    </div>
+  </nav>
+</template>
+
 <script setup lang="ts">
 import { computed, h, ref } from 'vue';
 import AppIcon from '../ui/AppIcon.vue';
@@ -73,141 +211,3 @@ const menuItems = computed(() => [
   { label: t('newTab'), key: 'newtab', icon: iconOf('external') },
 ]);
 </script>
-
-<template>
-  <nav class="ajax-tools-iframe-action">
-    <div class="at-topbar">
-      <div v-if="!embedded" class="at-brand">
-        <span class="at-brand-mark" :class="{ 'is-off': !switchOn }">
-          <AppIcon name="zap" :size="15" />
-        </span>
-        <span class="at-brand-name">{{ t('brand') }}</span>
-      </div>
-
-      <button
-        v-if="!embedded"
-        type="button"
-        class="at-status-pill"
-        :class="{ 'is-off': !switchOn }"
-        :title="t('interceptToggleTip')"
-        :aria-label="t('interceptToggleTip')"
-        @click="emit('toggle-master')"
-      >
-        <span class="at-status-dot" />
-        <span>{{ switchOn ? t('interceptOn') : t('interceptOff') }}</span>
-      </button>
-
-      <div class="at-search" :class="{ 'is-active': hasSearch }">
-        <AppIcon name="search" :size="15" class="at-search-icon" />
-        <input
-          ref="searchRef"
-          :value="searchText"
-          class="at-search-input"
-          type="text"
-          spellcheck="false"
-          autocomplete="off"
-          :placeholder="t('searchRules')"
-          :aria-label="t('searchRules')"
-          @input="emit('update:searchText', ($event.target as HTMLInputElement).value)"
-        />
-        <span v-if="hasSearch" class="at-search-count" :title="matchedCount + ' / ' + totalCount">
-          {{ matchedCount }}/{{ totalCount }}
-        </span>
-        <button v-if="hasSearch" type="button" class="at-search-clear" :title="t('clear')" @click="emit('update:searchText', '')">
-          <AppIcon name="close" :size="13" />
-        </button>
-        <kbd v-else class="at-kbd">{{ isMac ? '⌘K' : 'Ctrl K' }}</kbd>
-      </div>
-
-      <div class="at-topbar-actions">
-        <n-popover trigger="click" placement="bottom-end" :show-arrow="false" style="width: 312px;">
-          <template #trigger>
-            <button type="button" class="at-icon-btn" :title="t('settings')" :aria-label="t('settings')">
-              <AppIcon name="settings" />
-            </button>
-          </template>
-          <div class="at-settings">
-            <div class="at-settings-title">{{ t('settingsInterception') }}</div>
-            <label class="at-setting-row">
-              <span class="at-setting-text">
-                <span class="at-setting-name">{{ t('topLevelOnly') }}</span>
-                <span class="at-setting-desc">{{ t('topLevelOnlyTip') }}</span>
-              </span>
-              <n-switch size="small" :value="topLevelOnly" @update:value="(v: boolean) => emit('update:topLevelOnly', v)" />
-            </label>
-            <label class="at-setting-row">
-              <span class="at-setting-text">
-                <span class="at-setting-name">{{ t('non200') }}</span>
-                <span class="at-setting-desc">{{ t('non200Tip') }}</span>
-              </span>
-              <n-switch size="small" :value="non200" @update:value="(v: boolean) => emit('update:non200', v)" />
-            </label>
-            <div class="at-settings-sep" />
-            <div class="at-settings-title">{{ t('language') }}</div>
-            <n-radio-group :value="locale" size="small" class="at-lang-group" @update:value="(v: Locale) => emit('update:locale', v)">
-              <n-radio value="zh">中文</n-radio>
-              <n-radio value="en">English</n-radio>
-            </n-radio-group>
-            <div class="at-settings-sep" />
-            <div class="at-settings-about">
-              <span class="at-settings-version">{{ t('version') }} {{ version }}</span>
-              <a href="https://github.com/PengChen96/ajax-tools" target="_blank" rel="noreferrer">
-                <AppIcon name="github" :size="14" /> GitHub
-              </a>
-              <a href="https://github.com/PengChen96/ajax-tools/discussions" target="_blank" rel="noreferrer">
-                {{ t('discussions') }}
-              </a>
-            </div>
-          </div>
-        </n-popover>
-
-        <button
-          v-if="!embedded"
-          type="button"
-          class="at-icon-btn"
-          :title="isDark ? t('themeLight') : t('themeDark')"
-          :aria-label="isDark ? t('themeLight') : t('themeDark')"
-          @click="emit('toggle-skin')"
-        >
-          <AppIcon :name="isDark ? 'sun' : 'moon'" />
-        </button>
-
-        <button
-          v-if="!inIframe"
-          type="button"
-          class="at-icon-btn at-pip-btn"
-          :title="t('pictureInPicture')"
-          :aria-label="t('pictureInPicture')"
-          @click="emit('pip')"
-        >
-          <AppIcon name="pip" />
-        </button>
-
-        <button
-          v-if="pageKnown && hiddenGroupCount"
-          type="button"
-          class="at-unmatched-toggle"
-          :class="{ 'is-on': showUnmatched }"
-          :title="t('unmatchedToggleTip')"
-          :aria-pressed="showUnmatched"
-          data-testid="toggle-unmatched"
-          @click="emit('toggle-unmatched')"
-        >
-          <AppIcon :name="showUnmatched ? 'eye-off' : 'eye'" :size="14" />
-          <span>{{ hiddenGroupCount }}</span>
-        </button>
-
-        <button type="button" class="at-primary-btn" :title="t('addGroup')" @click="emit('add-group')">
-          <AppIcon name="plus" :size="15" />
-          <span>{{ t('addGroup') }}</span>
-        </button>
-
-        <n-dropdown trigger="click" :options="menuItems" @select="(key: string) => emit('menu', key)">
-          <button type="button" class="at-icon-btn" :title="t('moreActions')" :aria-label="t('moreActions')" data-testid="main-menu">
-            <AppIcon name="more" />
-          </button>
-        </n-dropdown>
-      </div>
-    </div>
-  </nav>
-</template>

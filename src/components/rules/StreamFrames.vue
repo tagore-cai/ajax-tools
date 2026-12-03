@@ -1,3 +1,17 @@
+<template>
+  <div v-if="frames.length" class="at-frames">
+    <div class="at-frames-head">
+      <span class="at-frames-count">{{ frames.length }} {{ t('framesCount') }}</span>
+      <span class="at-frames-hint">{{ kind === 'sse' ? t('typeHintSse') : t('typeHintWs') }}</span>
+    </div>
+    <div v-for="(frame, i) in shown" :key="i" class="at-frame" :class="frame.direction ? 'dir-' + frame.direction : ''">
+      <span class="at-frame-label">{{ labelOf(frame) }}</span>
+      <code class="at-frame-body" :title="frame.body">{{ firstLine(frame.body) || '—' }}</code>
+    </div>
+    <div v-if="rest" class="at-frame-more">+{{ rest }} {{ t('frameMore') }}</div>
+  </div>
+</template>
+
 <script setup lang="ts">
 import { computed } from 'vue';
 import { parseStreamFrames } from '../../utils/rules/textKind';
@@ -27,17 +41,3 @@ function firstLine(body: string): string {
   return line.length > 120 ? line.slice(0, 120) + '…' : line;
 }
 </script>
-
-<template>
-  <div v-if="frames.length" class="at-frames">
-    <div class="at-frames-head">
-      <span class="at-frames-count">{{ frames.length }} {{ t('framesCount') }}</span>
-      <span class="at-frames-hint">{{ kind === 'sse' ? t('typeHintSse') : t('typeHintWs') }}</span>
-    </div>
-    <div v-for="(frame, i) in shown" :key="i" class="at-frame" :class="frame.direction ? 'dir-' + frame.direction : ''">
-      <span class="at-frame-label">{{ labelOf(frame) }}</span>
-      <code class="at-frame-body" :title="frame.body">{{ firstLine(frame.body) || '—' }}</code>
-    </div>
-    <div v-if="rest" class="at-frame-more">+{{ rest }} {{ t('frameMore') }}</div>
-  </div>
-</template>

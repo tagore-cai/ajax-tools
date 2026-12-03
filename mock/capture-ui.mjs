@@ -99,7 +99,6 @@ async function extensionId(context) {
   return new URL(worker.url()).host;
 }
 
-
 const UN_STUB = `
   window.__UN_LISTENERS__ = [];
   const stub = {

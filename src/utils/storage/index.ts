@@ -105,12 +105,12 @@ function reviveArray(value: unknown): unknown[] {
   if (Array.isArray(value)) {
     // 数组内部元素也可能是被序列化的对象，递归还原其数组字段
     // 注意：不能用 map(reviveValue)，否则下标会被当成 fieldKey 参数传入
-    return value.map(v => reviveValue(v));
+    return value.map((v) => reviveValue(v));
   }
   if (value && typeof value === 'object') {
     const keys = Object.keys(value as object);
-    if (keys.length && keys.every(k => /^\d+$/.test(k))) {
-      return keys.sort((a, b) => Number(a) - Number(b)).map(k => reviveValue((value as Record<string, unknown>)[k]));
+    if (keys.length && keys.every((k) => /^\d+$/.test(k))) {
+      return keys.sort((a, b) => Number(a) - Number(b)).map((k) => reviveValue((value as Record<string, unknown>)[k]));
     }
   }
   return [];
@@ -121,14 +121,14 @@ const KNOWN_ARRAY_FIELDS = new Set(['collapseActiveKeys', 'interfaceList']);
 
 /** 递归还原对象里的数组字段（collapseActiveKeys / interfaceList 等） */
 function reviveValue(value: unknown, fieldKey?: string): unknown {
-  if (Array.isArray(value)) return value.map(v => reviveValue(v));
+  if (Array.isArray(value)) return value.map((v) => reviveValue(v));
   if (value && typeof value === 'object') {
     const obj = value as Record<string, unknown>;
     const keys = Object.keys(obj);
     // 已知数组字段：{} 或 {"0":...} 都还原成数组（空对象 keys.length=0 也要还原）
     if (fieldKey && KNOWN_ARRAY_FIELDS.has(fieldKey)) return reviveArray(obj);
     // 纯数字 key 对象 → 数组
-    if (keys.length && keys.every(k => /^\d+$/.test(k))) return reviveArray(obj);
+    if (keys.length && keys.every((k) => /^\d+$/.test(k))) return reviveArray(obj);
     // 普通对象 → 逐字段递归，把当前 key 传下去以便识别已知数组字段
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(obj)) out[k] = reviveValue(v, k);

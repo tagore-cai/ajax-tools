@@ -1,3 +1,65 @@
+<template>
+  <header class="ajax-interceptor-action-bar" :class="{ 'is-mini': mini }">
+    <div class="abar-left">
+      <span class="abar-brand" :title="t('brand')">
+        <span class="abar-logo"><AppIcon name="zap" :size="13" /></span>
+        <span class="abar-title ajax-interceptor-hide-mini">{{ t('brand') }}</span>
+      </span>
+      <button
+        type="button"
+        class="abar-toggle"
+        :class="{ off: !interceptionOn }"
+        :title="t('interceptToggleTip')"
+        :aria-label="interceptionOn ? t('interceptOn') : t('interceptOff')"
+        @click="toggleInterception"
+      >
+        <span class="abar-toggle-dot"></span>
+        <span>{{ interceptionOn ? 'ON' : 'OFF' }}</span>
+      </button>
+    </div>
+
+    <div class="abar-right">
+      <button type="button" class="abar-icon" :title="mini ? t('zoomIn') : t('zoomOut')"
+              :aria-label="mini ? t('zoomIn') : t('zoomOut')" @click="onZoom"
+      >
+        <AppIcon :name="mini ? 'zoom-in' : 'zoom-out'" :size="15" />
+      </button>
+      <button type="button" class="abar-icon abar-secondary" :title="t('pictureInPicture')"
+              :aria-label="t('pictureInPicture')" @click="onPip"
+      >
+        <AppIcon name="pip" :size="15" />
+        <span v-if="pipNew" class="ajax-interceptor-new"></span>
+      </button>
+      <button type="button" class="abar-icon abar-secondary" :title="mode === 'dark' ? t('themeLight') : t('themeDark')"
+              :aria-label="mode === 'dark' ? t('themeLight') : t('themeDark')" @click="onTheme"
+      >
+        <AppIcon :name="mode === 'dark' ? 'sun' : 'moon'" :size="15" />
+      </button>
+      <button type="button" class="abar-icon abar-secondary" :title="t('dnrPage')"
+              :aria-label="t('dnrPage')" @click="onCodeNet"
+      >
+        <AppIcon name="layers" :size="15" />
+        <span v-if="codeNetNew" class="ajax-interceptor-new"></span>
+      </button>
+      <button type="button" class="abar-icon abar-secondary" :title="t('newTab')"
+              :aria-label="t('newTab')" @click="emit('newtab')"
+      >
+        <AppIcon name="external" :size="15" />
+      </button>
+      <button type="button" class="abar-icon abar-secondary" :title="t('discussions')"
+              :aria-label="t('discussions')" @click="emit('discussions')"
+      >
+        <AppIcon name="message" :size="15" />
+      </button>
+      <button type="button" class="abar-icon abar-close" :title="t('closePanel')"
+              :aria-label="t('closePanel')" @click="emit('close')"
+      >
+        <AppIcon name="close" :size="15" />
+      </button>
+    </div>
+  </header>
+</template>
+
 <script setup lang="ts">
 /**
  * 右侧面板顶栏。
@@ -96,58 +158,3 @@ onBeforeUnmount(() => {
   if (onStorageChanged) browser.storage.onChanged.removeListener(onStorageChanged);
 });
 </script>
-
-<template>
-  <header class="ajax-interceptor-action-bar" :class="{ 'is-mini': mini }">
-    <div class="abar-left">
-      <span class="abar-brand" :title="t('brand')">
-        <span class="abar-logo"><AppIcon name="zap" :size="13" /></span>
-        <span class="abar-title ajax-interceptor-hide-mini">{{ t('brand') }}</span>
-      </span>
-      <button
-        type="button"
-        class="abar-toggle"
-        :class="{ off: !interceptionOn }"
-        :title="t('interceptToggleTip')"
-        :aria-label="interceptionOn ? t('interceptOn') : t('interceptOff')"
-        @click="toggleInterception"
-      >
-        <span class="abar-toggle-dot" />
-        <span>{{ interceptionOn ? 'ON' : 'OFF' }}</span>
-      </button>
-    </div>
-
-    <div class="abar-right">
-      <button type="button" class="abar-icon" :title="mini ? t('zoomIn') : t('zoomOut')"
-        :aria-label="mini ? t('zoomIn') : t('zoomOut')" @click="onZoom">
-        <AppIcon :name="mini ? 'zoom-in' : 'zoom-out'" :size="15" />
-      </button>
-      <button type="button" class="abar-icon abar-secondary" :title="t('pictureInPicture')"
-        :aria-label="t('pictureInPicture')" @click="onPip">
-        <AppIcon name="pip" :size="15" />
-        <span v-if="pipNew" class="ajax-interceptor-new" />
-      </button>
-      <button type="button" class="abar-icon abar-secondary" :title="mode === 'dark' ? t('themeLight') : t('themeDark')"
-        :aria-label="mode === 'dark' ? t('themeLight') : t('themeDark')" @click="onTheme">
-        <AppIcon :name="mode === 'dark' ? 'sun' : 'moon'" :size="15" />
-      </button>
-      <button type="button" class="abar-icon abar-secondary" :title="t('dnrPage')"
-        :aria-label="t('dnrPage')" @click="onCodeNet">
-        <AppIcon name="layers" :size="15" />
-        <span v-if="codeNetNew" class="ajax-interceptor-new" />
-      </button>
-      <button type="button" class="abar-icon abar-secondary" :title="t('newTab')"
-        :aria-label="t('newTab')" @click="emit('newtab')">
-        <AppIcon name="external" :size="15" />
-      </button>
-      <button type="button" class="abar-icon abar-secondary" :title="t('discussions')"
-        :aria-label="t('discussions')" @click="emit('discussions')">
-        <AppIcon name="message" :size="15" />
-      </button>
-      <button type="button" class="abar-icon abar-close" :title="t('closePanel')"
-        :aria-label="t('closePanel')" @click="emit('close')">
-        <AppIcon name="close" :size="15" />
-      </button>
-    </div>
-  </header>
-</template>

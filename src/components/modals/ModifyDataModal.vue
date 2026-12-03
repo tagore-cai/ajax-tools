@@ -1,3 +1,139 @@
+<template>
+  <n-modal v-model:show="visible" preset="card" :title="t('editRule')" style="width:96%;max-width:1040px;" :bordered="false">
+    <!--
+      URL 与别名提到顶部直接可改。
+      它们原本在「筛选」标签页里，而弹窗默认停在「响应」页 —— 用户改 URL 得先猜到
+      去筛选页找，实际用起来就像「不能改」。这两个是规则的标识，属于最常改的字段，
+      不该藏在需要二次导航的地方。
+    -->
+    <div class="ajax-tools-modal-identity">
+      <n-input
+        v-model:value="alias"
+        class="at-identity-alias"
+        size="small"
+        :placeholder="t('aliasPlaceholder')"
+      />
+      <n-input
+        v-model:value="request"
+        class="at-identity-url"
+        size="small"
+        spellcheck="false"
+        :placeholder="t('matchingUrl')"
+      >
+        <template #prefix>
+          <span class="at-identity-kicker">{{ t('matchedUrl') }}</span>
+        </template>
+      </n-input>
+      <span class="at-kind-badge" :class="`kind-${currentRuleKind === 'binary' ? 'bin' : currentRuleKind}`">
+        {{ RULE_KIND_LABEL[currentRuleKind] }}
+      </span>
+    </div>
+    <n-tabs :value="activeTab" size="small" type="line" @update:value="onTabChange">
+      <n-tab-pane v-for="tab in tabs" :key="tab.name" :name="tab.name" :tab="tab.label">
+        <template v-if="tab.name === 'Response'">
+          <div class="ajax-tools-field">
+            <span class="ajax-tools-field-label">{{ t('statusCode') }}</span>
+            <n-input v-model:value="replacementStatusCode" class="ajax-tools-status-input" maxlength="3"
+                     placeholder="200"
+            />
+            <span class="ajax-tools-field-hint">{{ t('statusCodeHint') }}</span>
+          </div>
+          <div class="ajax-tools-field">
+            <span class="ajax-tools-field-label">{{ t('typeLabel') }}</span>
+            <n-select size="small" style="width:180px;" :value="responseLanguage"
+                      :options="responseTypeOptions" @update:value="onTypeSelect"
+            />
+            <span class="ajax-tools-field-hint">{{ typeHint }}</span>
+          </div>
+          <p v-if="binaryMissing" class="at-modal-hint is-danger">{{ t('binaryMissingHint') }}</p>
+          <div v-if="isSseRule" class="at-modal-behavior">
+            <span>{{ t('sseBehavior') }}</span>
+            <n-switch v-model:value="sseKeepOpen" size="small" />
+            <span class="at-modal-hint" style="margin:0;">{{ sseKeepOpen ? t('sseKeepOpenHint') : t('sseCloseHint') }}</span>
+          </div>
+          <p v-if="isWsRule" class="at-modal-hint">{{ t('wsRuleHint') }}</p>
+          <p v-if="isBinaryRule" class="at-modal-hint">{{ t('binaryRuleHint') }}</p>
+        </template>
+        <template v-else-if="tab.name === 'Filters'">
+          <div class="ajax-tools-field">
+            <span class="ajax-tools-field-label">{{ t('matchTypeLabel') }}</span>
+            <n-select v-model:value="matchType" size="small" style="width:150px;" :options="matchTypeOptions" />
+            <span class="ajax-tools-field-label">{{ t('methodLabel') }}</span>
+            <n-select v-model:value="matchMethod" size="small" style="width:120px;"
+                      :options="[{ label: t('anyMethod'), value: '' }, ...HTTP_METHOD_MAP.map(m => ({ label: m, value: m }))]"
+            />
+          </div>
+          <div class="ajax-tools-field">
+            <span class="ajax-tools-field-label">{{ t('pageScope') }}</span>
+            <n-input v-model:value="pageUrlFilter" size="small" :placeholder="t('pageFilterPlaceholder')" />
+          </div>
+          <FilterListEditor v-model="filters" v-model:mode="filterMode" />
+        </template>
+        <template v-else-if="tab.name === 'Request'">
+          <div class="ajax-tools-field">
+            <span class="ajax-tools-field-label">{{ t('methodLabel') }}</span>
+            <n-select v-model:value="replacementMethod" size="small" style="width:132px;"
+                      :options="[{ label: t('anyMethod'), value: '' }, ...HTTP_METHOD_MAP.map(m => ({ label: m, value: m }))]"
+            />
+          </div>
+          <div class="ajax-tools-field">
+            <span class="ajax-tools-field-label">{{ t('replacementUrl') }}</span>
+            <n-input v-model:value="replacementUrl" :placeholder="t('replaceUrlPlaceholder')" />
+          </div>
+        </template>
+        <template v-else>
+          <p class="at-modal-hint">{{ t('payloadHint') }}</p>
+        </template>
+      </n-tab-pane>
+    </n-tabs>
+
+    <!-- 二进制：整块替换编辑器；SSE/WS：帧预览 + 对应语言；其它：Monaco -->
+    <BinaryRuleEditor
+      v-if="activeTab === 'Response' && isBinaryMode"
+      :item="binaryItem"
+      @update="onBinaryUpdate"
+      @clear="onBinaryClear"
+    />
+    <template v-else-if="activeTab !== 'Filters'">
+      <StreamFrames
+        v-if="activeTab === 'Response' && (isSseRule || isWsRule)"
+        :text="displayText"
+        :kind="isSseRule ? 'sse' : 'websocket'"
+        :limit="4"
+      />
+      <MonacoEditor
+        ref="editorRef"
+        :language="currentLanguage"
+        :language-select-options="currentLanguageOptions"
+        :text="displayText"
+        :examples="currentExamples"
+        editor-height="calc(100vh - 400px)"
+        @update:language="onEditorLanguageChange"
+        @save="handleOk"
+      >
+        <template #right>
+          <button
+            v-if="activeTab === 'Response' && (isSseRule || isWsRule)"
+            type="button"
+            class="at-editor-btn"
+            :title="t('formatStream')"
+            @click="formatStream"
+          >
+            <AppIcon name="format" :size="13" />
+            <span class="at-editor-btn-label">{{ t('formatStream') }}</span>
+          </button>
+        </template>
+      </MonacoEditor>
+    </template>
+    <template #footer>
+      <div class="ajax-tools-modal-footer">
+        <n-button size="small" @click="visible = false">{{ t('cancel') }}</n-button>
+        <n-button size="small" type="primary" @click="handleOk">{{ t('save') }}</n-button>
+      </div>
+    </template>
+  </n-modal>
+</template>
+
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import MonacoEditor from '../editor/MonacoEditor.vue';
@@ -364,135 +500,3 @@ function handleOk() {
 
 defineExpose({ openModal });
 </script>
-
-<template>
-  <n-modal v-model:show="visible" preset="card" :title="t('editRule')" style="width:96%;max-width:1040px;" :bordered="false">
-    <!--
-      URL 与别名提到顶部直接可改。
-      它们原本在「筛选」标签页里，而弹窗默认停在「响应」页 —— 用户改 URL 得先猜到
-      去筛选页找，实际用起来就像「不能改」。这两个是规则的标识，属于最常改的字段，
-      不该藏在需要二次导航的地方。
-    -->
-    <div class="ajax-tools-modal-identity">
-      <n-input
-        v-model:value="alias"
-        class="at-identity-alias"
-        size="small"
-        :placeholder="t('aliasPlaceholder')"
-      />
-      <n-input
-        v-model:value="request"
-        class="at-identity-url"
-        size="small"
-        spellcheck="false"
-        :placeholder="t('matchingUrl')"
-      >
-        <template #prefix>
-          <span class="at-identity-kicker">{{ t('matchedUrl') }}</span>
-        </template>
-      </n-input>
-      <span class="at-kind-badge" :class="`kind-${currentRuleKind === 'binary' ? 'bin' : currentRuleKind}`">
-        {{ RULE_KIND_LABEL[currentRuleKind] }}
-      </span>
-    </div>
-    <n-tabs :value="activeTab" size="small" type="line" @update:value="onTabChange">
-      <n-tab-pane v-for="tab in tabs" :key="tab.name" :name="tab.name" :tab="tab.label">
-        <template v-if="tab.name === 'Response'">
-          <div class="ajax-tools-field">
-            <span class="ajax-tools-field-label">{{ t('statusCode') }}</span>
-            <n-input v-model:value="replacementStatusCode" class="ajax-tools-status-input" maxlength="3"
-              placeholder="200" />
-            <span class="ajax-tools-field-hint">{{ t('statusCodeHint') }}</span>
-          </div>
-          <div class="ajax-tools-field">
-            <span class="ajax-tools-field-label">{{ t('typeLabel') }}</span>
-            <n-select size="small" style="width:180px;" :value="responseLanguage"
-              :options="responseTypeOptions" @update:value="onTypeSelect" />
-            <span class="ajax-tools-field-hint">{{ typeHint }}</span>
-          </div>
-          <p v-if="binaryMissing" class="at-modal-hint is-danger">{{ t('binaryMissingHint') }}</p>
-          <div v-if="isSseRule" class="at-modal-behavior">
-            <span>{{ t('sseBehavior') }}</span>
-            <n-switch v-model:value="sseKeepOpen" size="small" />
-            <span class="at-modal-hint" style="margin:0;">{{ sseKeepOpen ? t('sseKeepOpenHint') : t('sseCloseHint') }}</span>
-          </div>
-          <p v-if="isWsRule" class="at-modal-hint">{{ t('wsRuleHint') }}</p>
-          <p v-if="isBinaryRule" class="at-modal-hint">{{ t('binaryRuleHint') }}</p>
-        </template>
-        <template v-else-if="tab.name === 'Filters'">
-          <div class="ajax-tools-field">
-            <span class="ajax-tools-field-label">{{ t('matchTypeLabel') }}</span>
-            <n-select v-model:value="matchType" size="small" style="width:150px;" :options="matchTypeOptions" />
-            <span class="ajax-tools-field-label">{{ t('methodLabel') }}</span>
-            <n-select v-model:value="matchMethod" size="small" style="width:120px;"
-              :options="[{ label: t('anyMethod'), value: '' }, ...HTTP_METHOD_MAP.map(m => ({ label: m, value: m }))]" />
-          </div>
-          <div class="ajax-tools-field">
-            <span class="ajax-tools-field-label">{{ t('pageScope') }}</span>
-            <n-input v-model:value="pageUrlFilter" size="small" :placeholder="t('pageFilterPlaceholder')" />
-          </div>
-          <FilterListEditor v-model="filters" v-model:mode="filterMode" />
-        </template>
-        <template v-else-if="tab.name === 'Request'">
-          <div class="ajax-tools-field">
-            <span class="ajax-tools-field-label">{{ t('methodLabel') }}</span>
-            <n-select v-model:value="replacementMethod" size="small" style="width:132px;"
-              :options="[{ label: t('anyMethod'), value: '' }, ...HTTP_METHOD_MAP.map(m => ({ label: m, value: m }))]" />
-          </div>
-          <div class="ajax-tools-field">
-            <span class="ajax-tools-field-label">{{ t('replacementUrl') }}</span>
-            <n-input v-model:value="replacementUrl" :placeholder="t('replaceUrlPlaceholder')" />
-          </div>
-        </template>
-        <template v-else>
-          <p class="at-modal-hint">{{ t('payloadHint') }}</p>
-        </template>
-      </n-tab-pane>
-    </n-tabs>
-
-    <!-- 二进制：整块替换编辑器；SSE/WS：帧预览 + 对应语言；其它：Monaco -->
-    <BinaryRuleEditor
-      v-if="activeTab === 'Response' && isBinaryMode"
-      :item="binaryItem"
-      @update="onBinaryUpdate"
-      @clear="onBinaryClear"
-    />
-    <template v-else-if="activeTab !== 'Filters'">
-      <StreamFrames
-        v-if="activeTab === 'Response' && (isSseRule || isWsRule)"
-        :text="displayText"
-        :kind="isSseRule ? 'sse' : 'websocket'"
-        :limit="4"
-      />
-      <MonacoEditor
-        ref="editorRef"
-        :language="currentLanguage"
-        :language-select-options="currentLanguageOptions"
-        :text="displayText"
-        :examples="currentExamples"
-        editor-height="calc(100vh - 400px)"
-        @update:language="onEditorLanguageChange"
-        @save="handleOk"
-      >
-        <template #right>
-          <button
-            v-if="activeTab === 'Response' && (isSseRule || isWsRule)"
-            type="button"
-            class="at-editor-btn"
-            :title="t('formatStream')"
-            @click="formatStream"
-          >
-            <AppIcon name="format" :size="13" />
-            <span class="at-editor-btn-label">{{ t('formatStream') }}</span>
-          </button>
-        </template>
-      </MonacoEditor>
-    </template>
-    <template #footer>
-      <div class="ajax-tools-modal-footer">
-        <n-button size="small" @click="visible = false">{{ t('cancel') }}</n-button>
-        <n-button size="small" type="primary" @click="handleOk">{{ t('save') }}</n-button>
-      </div>
-    </template>
-  </n-modal>
-</template>

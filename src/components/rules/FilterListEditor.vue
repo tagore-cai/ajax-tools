@@ -1,3 +1,109 @@
+<template>
+  <div class="at-filter-list" :class="{ 'is-readonly': readonly, 'is-compact': compact }">
+    <div v-if="!modelValue.length" class="at-filter-empty">
+      <AppIcon name="filter" :size="13" />
+      <span>{{ t('filterEmpty') }}</span>
+    </div>
+
+    <div
+      v-for="(row, index) in modelValue"
+      :key="row.id || index"
+      class="at-filter-row"
+      :class="{ 'is-invalid': isInvalidRegex(row) }"
+      :data-filter-id="row.id"
+    >
+      <n-select
+        class="at-filter-field"
+        size="small"
+        :value="row.field"
+        :options="fieldOptions"
+        :disabled="readonly"
+        @update:value="(value: FilterField) => onFieldChange(index, value)"
+      />
+      <n-input
+        v-if="needsKey(row.field)"
+        class="at-filter-key"
+        size="small"
+        :value="row.key ?? ''"
+        :placeholder="keyPlaceholder(row.field)"
+        :disabled="readonly"
+        spellcheck="false"
+        @update:value="(value: string) => patch(index, { key: value })"
+      />
+      <n-select
+        class="at-filter-op"
+        size="small"
+        :value="row.op"
+        :options="opOptions(row.field)"
+        :disabled="readonly"
+        @update:value="(value: FilterOp) => patch(index, { op: value })"
+      />
+      <span v-if="!needsValue(row.op)" class="at-filter-novalue">{{ t('filterNoValue') }}</span>
+      <n-select
+        v-else-if="row.field === 'method'"
+        class="at-filter-value"
+        size="small"
+        :value="row.value"
+        :options="methodOptions"
+        :disabled="readonly"
+        @update:value="(value: string) => patch(index, { value })"
+      />
+      <n-select
+        v-else-if="row.field === 'protocol'"
+        class="at-filter-value"
+        size="small"
+        :value="row.value"
+        :options="protocolOptions"
+        :disabled="readonly"
+        @update:value="(value: string) => patch(index, { value })"
+      />
+      <n-input
+        v-else
+        class="at-filter-value"
+        size="small"
+        :value="row.value"
+        :placeholder="row.op === 'regex' ? '/pattern/i' : 'value'"
+        :status="isInvalidRegex(row) ? 'error' : undefined"
+        :disabled="readonly"
+        spellcheck="false"
+        @update:value="(value: string) => patch(index, { value })"
+      />
+      <button
+        v-if="!readonly"
+        type="button"
+        class="at-filter-remove"
+        :title="t('deleteRule')"
+        @click="removeRow(index)"
+      >
+        <AppIcon name="close" :size="12" />
+      </button>
+    </div>
+
+    <div v-if="invalidCount" class="at-filter-warn">{{ t('filterInvalidRegex') }}</div>
+
+    <!-- 一行搞定：组合方式 + 添加按钮。说明文字挪到 hover title，
+         两行说明文字（组合方式提示 + 条件说明）在弹层里太占地方 -->
+    <div class="at-filter-foot">
+      <n-radio-group
+        class="at-filter-mode"
+        size="small"
+        :value="mode"
+        :disabled="readonly"
+        :title="mode === 'any' ? t('filterAnyHint') : t('filterHint')"
+        @update:value="onModeChange"
+      >
+        <n-radio value="all">{{ t('filterAllShort') }}</n-radio>
+        <n-radio value="any">{{ t('filterAnyShort') }}</n-radio>
+      </n-radio-group>
+      <span class="at-rule-spacer"></span>
+      <button v-if="!readonly" type="button" class="at-filter-add" @click="addRow">
+        <AppIcon name="plus" :size="12" />
+        <span>{{ t('filterAdd') }}</span>
+      </button>
+    </div>
+  </div>
+</template>
+
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { FilterField, FilterMode, FilterOp, RuleFilter } from '../../types';
@@ -135,112 +241,6 @@ function onModeChange(mode: FilterMode): void {
 /** 有非法正则的条件数（>0 时在底部提示，保存按钮由父组件禁用） */
 const invalidCount = computed(() => props.modelValue.filter((row) => isInvalidRegex(row)).length);
 </script>
-
-<template>
-  <div class="at-filter-list" :class="{ 'is-readonly': readonly, 'is-compact': compact }">
-    <div v-if="!modelValue.length" class="at-filter-empty">
-      <AppIcon name="filter" :size="13" />
-      <span>{{ t('filterEmpty') }}</span>
-    </div>
-
-    <div
-      v-for="(row, index) in modelValue"
-      :key="row.id || index"
-      class="at-filter-row"
-      :class="{ 'is-invalid': isInvalidRegex(row) }"
-      :data-filter-id="row.id"
-    >
-      <n-select
-        class="at-filter-field"
-        size="small"
-        :value="row.field"
-        :options="fieldOptions"
-        :disabled="readonly"
-        @update:value="(value: FilterField) => onFieldChange(index, value)"
-      />
-      <n-input
-        v-if="needsKey(row.field)"
-        class="at-filter-key"
-        size="small"
-        :value="row.key ?? ''"
-        :placeholder="keyPlaceholder(row.field)"
-        :disabled="readonly"
-        spellcheck="false"
-        @update:value="(value: string) => patch(index, { key: value })"
-      />
-      <n-select
-        class="at-filter-op"
-        size="small"
-        :value="row.op"
-        :options="opOptions(row.field)"
-        :disabled="readonly"
-        @update:value="(value: FilterOp) => patch(index, { op: value })"
-      />
-      <span v-if="!needsValue(row.op)" class="at-filter-novalue">{{ t('filterNoValue') }}</span>
-      <n-select
-        v-else-if="row.field === 'method'"
-        class="at-filter-value"
-        size="small"
-        :value="row.value"
-        :options="methodOptions"
-        :disabled="readonly"
-        @update:value="(value: string) => patch(index, { value })"
-      />
-      <n-select
-        v-else-if="row.field === 'protocol'"
-        class="at-filter-value"
-        size="small"
-        :value="row.value"
-        :options="protocolOptions"
-        :disabled="readonly"
-        @update:value="(value: string) => patch(index, { value })"
-      />
-      <n-input
-        v-else
-        class="at-filter-value"
-        size="small"
-        :value="row.value"
-        :placeholder="row.op === 'regex' ? '/pattern/i' : 'value'"
-        :status="isInvalidRegex(row) ? 'error' : undefined"
-        :disabled="readonly"
-        spellcheck="false"
-        @update:value="(value: string) => patch(index, { value })"
-      />
-      <button
-        v-if="!readonly"
-        type="button"
-        class="at-filter-remove"
-        :title="t('deleteRule')"
-        @click="removeRow(index)"
-      >
-        <AppIcon name="close" :size="12" />
-      </button>
-    </div>
-
-    <div v-if="invalidCount" class="at-filter-warn">{{ t('filterInvalidRegex') }}</div>
-
-    <!-- 一行搞定：组合方式 + 添加按钮。说明文字挪到 hover title，
-         两行说明文字（组合方式提示 + 条件说明）在弹层里太占地方 -->
-    <div class="at-filter-foot">
-      <n-radio-group
-        class="at-filter-mode"
-        size="small"
-        :value="mode"
-        :disabled="readonly"
-        :title="mode === 'any' ? t('filterAnyHint') : t('filterHint')"
-        @update:value="onModeChange"
-      >
-        <n-radio value="all">{{ t('filterAllShort') }}</n-radio>
-        <n-radio value="any">{{ t('filterAnyShort') }}</n-radio>
-      </n-radio-group>
-      <span class="at-rule-spacer" />
-      <button v-if="!readonly" type="button" class="at-filter-add" @click="addRow">
-        <AppIcon name="plus" :size="12" />
-        <span>{{ t('filterAdd') }}</span>
-      </button>
-    </div>
-  </div>
-</template>
 
 <script lang="ts">
 import { defineComponent } from 'vue';

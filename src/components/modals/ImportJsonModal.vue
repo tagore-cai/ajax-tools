@@ -1,3 +1,38 @@
+<template>
+  <n-modal v-model:show="visible" preset="card" :title="t('importTitle')" style="width:560px;">
+    <div style="min-height:190px;margin-top:12px;">
+      <label class="at-har-drop">
+        <input type="file" accept=".json,.zip,application/json,application/zip" @change="onFilePicked" />
+        <span class="at-har-drop-icon"><AppIcon name="inbox" :size="20" /></span>
+        <span>{{ t('uploadHint') }}</span>
+        <span class="at-har-drop-desc">
+          {{ t('uploadDesc') }} <strong>.json / .zip</strong> {{ t('uploadDescTail') }}
+          <a href="javascript:;" @click.stop.prevent="downloadTemplate">&nbsp;AjaxInterceptor&nbsp;</a>
+        </span>
+      </label>
+
+      <div v-if="file?.name" class="at-import-file">{{ file.name }}</div>
+
+      <div v-if="isRulesLike" class="at-import-target">
+        <span>{{ t('importTarget') }}</span>
+        <GroupPicker
+          v-model="target"
+          :groups="props.groups"
+          :allow-keep-file="keepFileGroups"
+        />
+      </div>
+
+      <div v-if="warnMsg" class="at-import-warn">{{ warnMsg }}</div>
+    </div>
+    <template #footer>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <n-button size="small" @click="visible = false">{{ t('cancel') }}</n-button>
+        <n-button size="small" type="primary" :disabled="!file" @click="handleOk">{{ t('ok') }}</n-button>
+      </div>
+    </template>
+  </n-modal>
+</template>
+
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import type { AjaxDataListObject, DefaultInterfaceObject } from '../../types';
@@ -174,38 +209,3 @@ function downloadTemplate(): void {
 onMounted(() => void initLocale());
 defineExpose({ open });
 </script>
-
-<template>
-  <n-modal v-model:show="visible" preset="card" :title="t('importTitle')" style="width:560px;">
-    <div style="min-height:190px;margin-top:12px;">
-      <label class="at-har-drop">
-        <input type="file" accept=".json,.zip,application/json,application/zip" @change="onFilePicked" />
-        <span class="at-har-drop-icon"><AppIcon name="inbox" :size="20" /></span>
-        <span>{{ t('uploadHint') }}</span>
-        <span class="at-har-drop-desc">
-          {{ t('uploadDesc') }} <strong>.json / .zip</strong> {{ t('uploadDescTail') }}
-          <a href="javascript:;" @click.stop.prevent="downloadTemplate">&nbsp;AjaxInterceptor&nbsp;</a>
-        </span>
-      </label>
-
-      <div v-if="file?.name" class="at-import-file">{{ file.name }}</div>
-
-      <div v-if="isRulesLike" class="at-import-target">
-        <span>{{ t('importTarget') }}</span>
-        <GroupPicker
-          v-model="target"
-          :groups="props.groups"
-          :allow-keep-file="keepFileGroups"
-        />
-      </div>
-
-      <div v-if="warnMsg" class="at-import-warn">{{ warnMsg }}</div>
-    </div>
-    <template #footer>
-      <div style="display:flex;justify-content:flex-end;gap:8px;">
-        <n-button size="small" @click="visible = false">{{ t('cancel') }}</n-button>
-        <n-button size="small" type="primary" :disabled="!file" @click="handleOk">{{ t('ok') }}</n-button>
-      </div>
-    </template>
-  </n-modal>
-</template>

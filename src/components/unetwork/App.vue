@@ -1,17 +1,212 @@
+<template>
+  <n-config-provider :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides" style="height:100%;">
+    <div class="un-panel">
+      <CaptureToolbar
+        :recording="recording"
+        :connected="connected"
+        :side-panel-visible="sidePanelVisible"
+        :side-panel-tip="sidePanelTip"
+        :batch-count="batchKeys.length"
+        :filter-key="filterKey"
+        :filter-domain="filterDomain"
+        :filter-type="filterType"
+        :filter-status="filterStatus"
+        :domain-options="domainOptions"
+        :type-options="typeOptions"
+        :status-options="statusOptions"
+        :has-filters="hasFilters"
+        :source-label="sourceLabel"
+        :source-tip="sourceTip"
+        :shown-count="filteredRows().length"
+        :total-count="uNetwork.length"
+        :meta-source="metaSource"
+        :merge-window="mergeWindow"
+        :merge-window-options="mergeWindowOptions"
+        @toggle-recording="toggleRecording"
+        @clear="clearRows(); clearCapture()"
+        @toggle-side-panel="openSidePanel"
+        @batch="openBatchPicker"
+        @update:filter-key="(v: string) => (filterKey = v)"
+        @update:filter-domain="(v: string | null) => (filterDomain = v)"
+        @update:filter-type="(v: string | null) => (filterType = v)"
+        @update:filter-status="(v: string | null) => (filterStatus = v)"
+        @clear-filters="clearFilters"
+        @update:meta-source="onMetaSourceChange"
+        @update:merge-window="onMergeWindowChange"
+      />
+
+      <n-tabs v-model:value="activeView" type="line" size="small" class="un-tabs">
+        <n-tab-pane name="http" :tab="`${t('httpTab')}${uNetwork.length ? ` · ${uNetwork.length}` : ''}`">
+          <div class="un-http-pane">
+            <div v-if="!uNetwork.length" class="un-empty-guide">
+              <div class="un-empty-icon"><AppIcon name="activity" :size="22" /></div>
+              <div class="un-empty-title">{{ t('noRequests') }}</div>
+              <div class="un-empty-sub">{{ t('emptyNetworkDesc') }}</div>
+              <div v-if="missingSources.length" class="un-empty-warn">{{ missingSources.join('；') }}</div>
+              <n-button v-if="!recording" size="small" type="primary" @click="toggleRecording">
+                <template #icon><AppIcon name="play" :size="14" /></template>
+                {{ t('startRecording') }}
+              </n-button>
+            </div>
+            <template v-else>
+              <NetworkCharts :records="uNetwork" />
+              <div class="un-table-wrap">
+                <n-data-table
+                  :columns="columns"
+                  :data="filteredRows()"
+                  :row-key="(row: Row) => row.key"
+                  v-model:checked-row-keys="batchKeys"
+                  :bordered="false"
+                  size="small"
+                  :scroll-x="760"
+                  virtual-scroll
+                  flex-height
+                  style="height:100%"
+                  :row-height="28"
+                >
+                  <template #empty>
+                    <div class="un-table-empty">
+                      <div class="un-empty-title">{{ t('noMatchRequests') }}</div>
+                      <div class="un-empty-sub">{{ t('noMatchDesc') }}</div>
+                      <n-button v-if="hasFilters" size="small" @click="clearFilters">{{ t('clearFilters') }}</n-button>
+                    </div>
+                  </template>
+                </n-data-table>
+              </div>
+            </template>
+          </div>
+        </n-tab-pane>
+
+        <n-tab-pane name="websocket" :tab="`${t('websocket')}${wsGroups.length ? ` · ${wsGroups.length}` : ''}`">
+          <div class="un-stream-panel">
+            <div class="un-stream-hint">{{ t('captureHint') }}</div>
+            <div v-if="!wsGroups.length" class="un-stream-empty">
+              <AppIcon name="activity" :size="18" />
+              <div>{{ t('noFrames') }}</div>
+            </div>
+            <template v-else>
+              <div class="un-stream-meta">{{ t('connections') }}: {{ filteredWsGroups.length }} · {{ t('frames') }}: {{ wsFrames.length }}</div>
+              <n-collapse v-model:expanded-names="expandedWs">
+                <n-collapse-item v-for="g in filteredWsGroups" :key="g.id" :name="g.id">
+                  <template #header>
+                    <div class="un-group-header">
+                      <span class="un-group-status" :class="{ closed: g.closed }"></span>
+                      <span class="un-group-url" :title="g.url">{{ g.url }}</span>
+                      <span class="un-group-badge">↑{{ g.sent }} ↓{{ g.received }}</span>
+                      <span v-if="g.mock" class="un-group-mock" :title="t('mockTagTip')">MOCK</span>
+                      <span class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
+                            @click.stop="addStreamInterceptor(g.url, 'ws', g.id)"
+                      >
+                        <AppIcon name="plus" :size="14" />
+                      </span>
+                    </div>
+                  </template>
+                  <div v-if="g.mock" class="un-mock-send" @click.stop>
+                    <n-input v-model:value="mockInput[g.id]" size="small" :placeholder="t('mockFramePlaceholder')"
+                             @keyup.enter="driveMock(g, 'send')"
+                    />
+                    <n-button size="small" type="primary" @click="driveMock(g, 'send')">↑ {{ t('mockSend') }}</n-button>
+                    <n-button size="small" @click="driveMock(g, 'push')">↓ {{ t('mockPush') }}</n-button>
+                  </div>
+                  <div v-if="mockTip[g.id]" class="un-mock-tip">{{ mockTip[g.id] }}</div>
+                  <n-virtual-list v-if="g.frames.length" :items="g.frames" :item-size="72" style="height:360px;max-width:100%;">
+                    <template #default="{ item }">
+                      <div class="un-frame" :class="['un-frame-' + item.direction]" style="padding:6px 8px;">
+                        <span class="un-frame-dir">{{ item.direction === 'send' ? '↑ ' + t('send') : item.direction === 'recv' ? '↓ ' + t('recv') : item.direction }}</span>
+                        <pre class="un-frame-body un-frame-body-virtual">{{ item.isBase64 ? '[' + t('binary') + ' base64] ' + item.body : item.body }}</pre>
+                      </div>
+                    </template>
+                  </n-virtual-list>
+                </n-collapse-item>
+              </n-collapse>
+            </template>
+          </div>
+        </n-tab-pane>
+
+        <n-tab-pane name="sse" :tab="`${t('sse')}${sseGroups.length ? ` · ${sseGroups.length}` : ''}`">
+          <div class="un-stream-panel">
+            <div class="un-stream-hint">{{ t('captureHint') }}</div>
+            <div v-if="!sseGroups.length" class="un-stream-empty">
+              <AppIcon name="activity" :size="18" />
+              <div>{{ t('noEvents') }}</div>
+            </div>
+            <template v-else>
+              <div class="un-stream-meta">{{ t('connections') }}: {{ filteredSseGroups.length }} · {{ t('frames') }}: {{ sseEventCount }}</div>
+              <n-collapse v-model:expanded-names="expandedSse">
+                <n-collapse-item v-for="g in filteredSseGroups" :key="g.id" :name="g.id">
+                  <template #header>
+                    <div class="un-group-header">
+                      <span class="un-group-status sse"></span>
+                      <span class="un-group-url" :title="g.url">{{ g.url }}</span>
+                      <span v-if="g.duplicated" class="un-group-conn" :title="t('connectionTip')">#{{ g.ordinal }}</span>
+                      <span class="un-group-badge">{{ g.events.length }} {{ t('events') }}</span>
+                      <span class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
+                            @click.stop="addStreamInterceptor(g.url, 'sse', g.connectionId)"
+                      >
+                        <AppIcon name="plus" :size="14" />
+                      </span>
+                    </div>
+                  </template>
+                  <n-virtual-list v-if="g.events.length" :items="g.events" :item-size="72" style="height:360px;max-width:100%;">
+                    <template #default="{ item }">
+                      <div class="un-frame un-frame-recv" style="padding:6px 8px;">
+                        <span class="un-frame-dir">{{ item.eventName }}</span>
+                        <pre class="un-frame-body un-frame-body-virtual">{{ item.body }}</pre>
+                      </div>
+                    </template>
+                  </n-virtual-list>
+                </n-collapse-item>
+              </n-collapse>
+            </template>
+          </div>
+        </n-tab-pane>
+      </n-tabs>
+
+      <RequestDrawer
+        :record="currRecord"
+        :show="drawerOpen"
+        :find-captured-body="findHttpBody"
+        @close="drawerOpen = false"
+        @add-interceptor="onAddInterceptorClick"
+      />
+
+      <n-modal v-model:show="batchOpen" preset="card" :title="t('batchAddTitle')" style="width:460px;">
+        <div class="un-batch-row">
+          <span>{{ t('chooseGroup') }}</span>
+          <GroupPicker v-model="batchTarget" :groups="batchGroups" />
+        </div>
+        <div class="un-batch-hint">{{ batchKeys.length }} {{ t('batchSelected') }}</div>
+        <template #footer>
+          <div class="ajax-tools-modal-footer">
+            <n-button size="small" @click="batchOpen = false">{{ t('cancel') }}</n-button>
+            <n-button size="small" type="primary" @click="confirmBatchAdd">{{ t('ok') }}</n-button>
+          </div>
+        </template>
+      </n-modal>
+
+      <n-modal v-model:show="pickGroupOpen" preset="card" :title="t('chooseGroup')" style="width:460px;">
+        <p class="at-modal-hint">{{ t('chooseGroupHint') }}</p>
+        <GroupPicker v-model="pickGroupTarget" :groups="pickGroups" />
+        <template #footer>
+          <div class="ajax-tools-modal-footer">
+            <n-button size="small" @click="pickGroupOpen = false; pendingRule = null">{{ t('cancel') }}</n-button>
+            <n-button size="small" type="primary" @click="confirmAddRule">{{ t('addToIntercept') }}</n-button>
+          </div>
+        </template>
+      </n-modal>
+    </div>
+  </n-config-provider>
+</template>
+
 <script setup lang="ts">
 import { ref, computed, watch, onBeforeUnmount, onMounted, h, reactive } from 'vue';
 import type { DataTableColumns } from 'naive-ui';
 import type { NetworkRecord } from './types';
-import type { AjaxDataListObject, BinaryMetaInfo, DefaultInterfaceObject, UpdatePageMessage } from '../../types';
+import type { AjaxDataListObject, UpdatePageMessage } from '../../types';
 import type { HttpCapture, WsGroup } from './useCapture';
 import type { NetObservedRecord } from '../../utils/capture/types';
-import { defaultInterface } from '../../utils/rules/constants';
 import { getState, setState } from '../../utils/storage';
-import { prettyJsonIfValid } from '../../utils/rules/jsonText';
-import { languageOfMime } from '../../utils/rules/har';
-import { detectTextKind } from '../../utils/rules/textKind';
 import { nextIframeVisible } from '../../utils/ui/sidePanel';
-import { base64ToBlob } from '../../lib/ajaxInterceptor/utils/encoding';
 import RequestDrawer from './RequestDrawer.vue';
 import { t, initLocale } from '../../utils/i18n';
 import NetworkCharts from './NetworkCharts.vue';
@@ -24,7 +219,6 @@ import {
 } from './useRuleBuilder';
 import AppIcon from '../ui/AppIcon.vue';
 import { useCapture } from './useCapture';
-import { persistBody, putEntry } from '../../utils/storage/responseCache';
 import GroupPicker, { type GroupTarget } from '../ui/GroupPicker.vue';
 import { strToRegExp } from '../../utils/rules/match';
 import { themeOverrides } from '../../utils/ui/theme';
@@ -46,16 +240,16 @@ watch(sseGroups, (groups) => {
 const filteredWsGroups = computed(() => {
   if (filterType.value && filterType.value !== 'websocket') return [];
   return wsGroups.value
-    .filter(g => matchesUrlAndDomain(g.url))
-    .map(g => ({ ...g, frames: g.frames.filter(f => matchesUrlAndDomain(f.url)) }))
-    .filter(g => g.frames.length || (filterKey.value === '' && !filterDomain.value));
+    .filter((g) => matchesUrlAndDomain(g.url))
+    .map((g) => ({ ...g, frames: g.frames.filter((f) => matchesUrlAndDomain(f.url)) }))
+    .filter((g) => g.frames.length || (filterKey.value === '' && !filterDomain.value));
 });
 const filteredSseGroups = computed(() => {
   if (filterType.value && filterType.value !== 'sse') return [];
   return sseGroups.value
-    .filter(g => matchesUrlAndDomain(g.url))
-    .map(g => ({ ...g, events: g.events.filter(e => matchesUrlAndDomain(e.url)) }))
-    .filter(g => g.events.length || (filterKey.value === '' && !filterDomain.value));
+    .filter((g) => matchesUrlAndDomain(g.url))
+    .map((g) => ({ ...g, events: g.events.filter((e) => matchesUrlAndDomain(e.url)) }))
+    .filter((g) => g.events.length || (filterKey.value === '' && !filterDomain.value));
 });
 /** 顶部「帧数」按分组里实际展示的帧数算，避免把 open/error 控制事件也计进去 */
 const sseEventCount = computed(() => filteredSseGroups.value.reduce((sum, g) => sum + g.events.length, 0));
@@ -124,8 +318,7 @@ function queryPairsOf(url: string): { name: string; value: string }[] {
     const eq = pair.indexOf('=');
     const rawName = eq < 0 ? pair : pair.slice(0, eq);
     const rawValue = eq < 0 ? '' : pair.slice(eq + 1);
-    try { return { name: decodeURIComponent(rawName), value: decodeURIComponent(rawValue) }; }
-    catch { return { name: rawName, value: rawValue }; }
+    try { return { name: decodeURIComponent(rawName), value: decodeURIComponent(rawValue) }; } catch { return { name: rawName, value: rawValue }; }
   });
 }
 
@@ -264,7 +457,7 @@ function onRequestFinished(raw: unknown) {
   if (!['fetch', 'xhr'].includes(request._resourceType || '')) return;
   // SSE 的拦截/事件内容全由 pageScript 负责；devtools 这里只做显示归类：
   // 靠响应头识别 SSE 请求，不塞进 HTTP 列表（避免和 SSE tab 重复），不尝试拿 body
-  const ct = request.response?.headers?.find(h => h.name.toLowerCase() === 'content-type')?.value || '';
+  const ct = request.response?.headers?.find((h) => h.name.toLowerCase() === 'content-type')?.value || '';
   if (ct.toLowerCase().includes('text/event-stream')) return;
   const row: Row = { ...request, key: String(++seq), index: seq, source: 'devtools', at: Date.now() };
   devtoolsRows.value.push(row);
@@ -359,7 +552,7 @@ function matchesUrlAndDomain(url: string): boolean {
   if (filterDomain.value && hostOf(url) !== filterDomain.value) return false;
   return true;
 }
-const filteredRows = () => uNetwork.value.filter(v => {
+const filteredRows = () => uNetwork.value.filter((v) => {
   if (!matchesUrlAndDomain(v.request.url)) return false;
   if (filterStatus.value && filterStatus.value !== statusClass(v.response.status)) return false;
   if (!filterType.value) return true;
@@ -372,10 +565,10 @@ const filteredRows = () => uNetwork.value.filter(v => {
 /** 域名选项（从所有来源汇总） */
 const domainOptions = computed(() => {
   const set = new Set<string>();
-  uNetwork.value.forEach(v => { const h = hostOf(v.request.url); if (h) set.add(h); });
-  wsFrames.value.forEach(v => { const h = hostOf(v.url); if (h) set.add(h); });
-  sseEvents.value.forEach(v => { const h = hostOf(v.url); if (h) set.add(h); });
-  return [...set].sort().map(h => ({ label: h, value: h }));
+  uNetwork.value.forEach((v) => { const h = hostOf(v.request.url); if (h) set.add(h); });
+  wsFrames.value.forEach((v) => { const h = hostOf(v.url); if (h) set.add(h); });
+  sseEvents.value.forEach((v) => { const h = hostOf(v.url); if (h) set.add(h); });
+  return [...set].sort().map((h) => ({ label: h, value: h }));
 });
 const typeOptions = [
   { label: 'XHR', value: 'xhr' },
@@ -530,8 +723,8 @@ function onAddInterceptorClick(record: NetworkRecord) {
 async function startAddRule(payload: PendingRule): Promise<void> {
   const state = await getState(['ajaxDataList']);
   const list: AjaxDataListObject[] = state.ajaxDataList ?? [];
-  const allRules = list.flatMap(g => g.interfaceList || []);
-  if (allRules.some(v => v.request === payload.request)) {
+  const allRules = list.flatMap((g) => g.interfaceList || []);
+  if (allRules.some((v) => v.request === payload.request)) {
     // 与原逻辑一致：重复时仍允许添加（弹确认框）
     const ok = window.confirm(t('duplicateConfirm'));
     if (!ok) return;
@@ -604,11 +797,11 @@ function addStreamInterceptor(url: string, kind: 'ws' | 'sse', connectionId?: st
   // 有 connectionId 时只取该连接的帧：同一 URL 的多条连接不该混进同一条规则
   const lines = kind === 'ws'
     ? wsFrames.value
-      .filter(f => (connectionId ? f.connectionId === connectionId : f.url === url))
-      .map(f => `${f.direction === 'send' ? '>' : '<'} ${f.body}`)
+      .filter((f) => (connectionId ? f.connectionId === connectionId : f.url === url))
+      .map((f) => `${f.direction === 'send' ? '>' : '<'} ${f.body}`)
     : sseEvents.value
-      .filter(e => (connectionId ? e.connectionId === connectionId : e.url === url))
-      .flatMap(e => [`event: ${e.eventName}`, `data: ${e.body}`, '']); // 标准 SSE 格式，空行分隔事件
+      .filter((e) => (connectionId ? e.connectionId === connectionId : e.url === url))
+      .flatMap((e) => [`event: ${e.eventName}`, `data: ${e.body}`, '']); // 标准 SSE 格式，空行分隔事件
   void startAddRule({
     request: matchUrl,
     sourceUrl: url,
@@ -668,200 +861,3 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
   if (withTip) setSidePanelTip(visible ? t('sidePanelOpened') : t('sidePanelClosed'));
 }
 </script>
-
-<template>
-  <n-config-provider :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides" style="height:100%;">
-  <div class="un-panel">
-    <CaptureToolbar
-      :recording="recording"
-      :connected="connected"
-      :side-panel-visible="sidePanelVisible"
-      :side-panel-tip="sidePanelTip"
-      :batch-count="batchKeys.length"
-      :filter-key="filterKey"
-      :filter-domain="filterDomain"
-      :filter-type="filterType"
-      :filter-status="filterStatus"
-      :domain-options="domainOptions"
-      :type-options="typeOptions"
-      :status-options="statusOptions"
-      :has-filters="hasFilters"
-      :source-label="sourceLabel"
-      :source-tip="sourceTip"
-      :shown-count="filteredRows().length"
-      :total-count="uNetwork.length"
-      :meta-source="metaSource"
-      :merge-window="mergeWindow"
-      :merge-window-options="mergeWindowOptions"
-      @toggle-recording="toggleRecording"
-      @clear="clearRows(); clearCapture()"
-      @toggle-side-panel="openSidePanel"
-      @batch="openBatchPicker"
-      @update:filter-key="(v: string) => (filterKey = v)"
-      @update:filter-domain="(v: string | null) => (filterDomain = v)"
-      @update:filter-type="(v: string | null) => (filterType = v)"
-      @update:filter-status="(v: string | null) => (filterStatus = v)"
-      @clear-filters="clearFilters"
-      @update:meta-source="onMetaSourceChange"
-      @update:merge-window="onMergeWindowChange"
-    />
-
-    <n-tabs v-model:value="activeView" type="line" size="small" class="un-tabs">
-      <n-tab-pane name="http" :tab="`${t('httpTab')}${uNetwork.length ? ` · ${uNetwork.length}` : ''}`">
-        <div class="un-http-pane">
-          <div v-if="!uNetwork.length" class="un-empty-guide">
-            <div class="un-empty-icon"><AppIcon name="activity" :size="22" /></div>
-            <div class="un-empty-title">{{ t('noRequests') }}</div>
-            <div class="un-empty-sub">{{ t('emptyNetworkDesc') }}</div>
-            <div v-if="missingSources.length" class="un-empty-warn">{{ missingSources.join('；') }}</div>
-            <n-button v-if="!recording" size="small" type="primary" @click="toggleRecording">
-              <template #icon><AppIcon name="play" :size="14" /></template>
-              {{ t('startRecording') }}
-            </n-button>
-          </div>
-          <template v-else>
-            <NetworkCharts :records="uNetwork" />
-            <div class="un-table-wrap">
-              <n-data-table
-                :columns="columns"
-                :data="filteredRows()"
-                :row-key="(row: Row) => row.key"
-                v-model:checked-row-keys="batchKeys"
-                :bordered="false"
-                size="small"
-                :scroll-x="760"
-                virtual-scroll
-                flex-height
-                style="height:100%"
-                :row-height="28"
-              >
-                <template #empty>
-                  <div class="un-table-empty">
-                    <div class="un-empty-title">{{ t('noMatchRequests') }}</div>
-                    <div class="un-empty-sub">{{ t('noMatchDesc') }}</div>
-                    <n-button v-if="hasFilters" size="small" @click="clearFilters">{{ t('clearFilters') }}</n-button>
-                  </div>
-                </template>
-              </n-data-table>
-            </div>
-          </template>
-        </div>
-      </n-tab-pane>
-
-      <n-tab-pane name="websocket" :tab="`${t('websocket')}${wsGroups.length ? ` · ${wsGroups.length}` : ''}`">
-        <div class="un-stream-panel">
-          <div class="un-stream-hint">{{ t('captureHint') }}</div>
-          <div v-if="!wsGroups.length" class="un-stream-empty">
-            <AppIcon name="activity" :size="18" />
-            <div>{{ t('noFrames') }}</div>
-          </div>
-          <template v-else>
-            <div class="un-stream-meta">{{ t('connections') }}: {{ filteredWsGroups.length }} · {{ t('frames') }}: {{ wsFrames.length }}</div>
-            <n-collapse v-model:expanded-names="expandedWs">
-              <n-collapse-item v-for="g in filteredWsGroups" :key="g.id" :name="g.id">
-                <template #header>
-                  <div class="un-group-header">
-                    <span class="un-group-status" :class="{ closed: g.closed }"></span>
-                    <span class="un-group-url" :title="g.url">{{ g.url }}</span>
-                    <span class="un-group-badge">↑{{ g.sent }} ↓{{ g.received }}</span>
-                    <span v-if="g.mock" class="un-group-mock" :title="t('mockTagTip')">MOCK</span>
-                    <span class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
-                      @click.stop="addStreamInterceptor(g.url, 'ws', g.id)">
-                      <AppIcon name="plus" :size="14" />
-                    </span>
-                  </div>
-                </template>
-                <div v-if="g.mock" class="un-mock-send" @click.stop>
-                  <n-input v-model:value="mockInput[g.id]" size="small" :placeholder="t('mockFramePlaceholder')"
-                    @keyup.enter="driveMock(g, 'send')" />
-                  <n-button size="small" type="primary" @click="driveMock(g, 'send')">↑ {{ t('mockSend') }}</n-button>
-                  <n-button size="small" @click="driveMock(g, 'push')">↓ {{ t('mockPush') }}</n-button>
-                </div>
-                <div v-if="mockTip[g.id]" class="un-mock-tip">{{ mockTip[g.id] }}</div>
-                <n-virtual-list v-if="g.frames.length" :items="g.frames" :item-size="72" style="height:360px;max-width:100%;">
-                  <template #default="{ item }">
-                    <div class="un-frame" :class="['un-frame-' + item.direction]" style="padding:6px 8px;">
-                      <span class="un-frame-dir">{{ item.direction === 'send' ? '↑ ' + t('send') : item.direction === 'recv' ? '↓ ' + t('recv') : item.direction }}</span>
-                      <pre class="un-frame-body un-frame-body-virtual">{{ item.isBase64 ? '[' + t('binary') + ' base64] ' + item.body : item.body }}</pre>
-                    </div>
-                  </template>
-                </n-virtual-list>
-              </n-collapse-item>
-            </n-collapse>
-          </template>
-        </div>
-      </n-tab-pane>
-
-      <n-tab-pane name="sse" :tab="`${t('sse')}${sseGroups.length ? ` · ${sseGroups.length}` : ''}`">
-        <div class="un-stream-panel">
-          <div class="un-stream-hint">{{ t('captureHint') }}</div>
-          <div v-if="!sseGroups.length" class="un-stream-empty">
-            <AppIcon name="activity" :size="18" />
-            <div>{{ t('noEvents') }}</div>
-          </div>
-          <template v-else>
-            <div class="un-stream-meta">{{ t('connections') }}: {{ filteredSseGroups.length }} · {{ t('frames') }}: {{ sseEventCount }}</div>
-            <n-collapse v-model:expanded-names="expandedSse">
-              <n-collapse-item v-for="g in filteredSseGroups" :key="g.id" :name="g.id">
-                <template #header>
-                  <div class="un-group-header">
-                    <span class="un-group-status sse"></span>
-                    <span class="un-group-url" :title="g.url">{{ g.url }}</span>
-                    <span v-if="g.duplicated" class="un-group-conn" :title="t('connectionTip')">#{{ g.ordinal }}</span>
-                    <span class="un-group-badge">{{ g.events.length }} {{ t('events') }}</span>
-                    <span class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
-                      @click.stop="addStreamInterceptor(g.url, 'sse', g.connectionId)">
-                      <AppIcon name="plus" :size="14" />
-                    </span>
-                  </div>
-                </template>
-                <n-virtual-list v-if="g.events.length" :items="g.events" :item-size="72" style="height:360px;max-width:100%;">
-                  <template #default="{ item }">
-                    <div class="un-frame un-frame-recv" style="padding:6px 8px;">
-                      <span class="un-frame-dir">{{ item.eventName }}</span>
-                      <pre class="un-frame-body un-frame-body-virtual">{{ item.body }}</pre>
-                    </div>
-                  </template>
-                </n-virtual-list>
-              </n-collapse-item>
-            </n-collapse>
-          </template>
-        </div>
-      </n-tab-pane>
-    </n-tabs>
-
-    <RequestDrawer
-      :record="currRecord"
-      :show="drawerOpen"
-      :find-captured-body="findHttpBody"
-      @close="drawerOpen = false"
-      @add-interceptor="onAddInterceptorClick"
-    />
-
-    <n-modal v-model:show="batchOpen" preset="card" :title="t('batchAddTitle')" style="width:460px;">
-      <div class="un-batch-row">
-        <span>{{ t('chooseGroup') }}</span>
-        <GroupPicker v-model="batchTarget" :groups="batchGroups" />
-      </div>
-      <div class="un-batch-hint">{{ batchKeys.length }} {{ t('batchSelected') }}</div>
-      <template #footer>
-        <div class="ajax-tools-modal-footer">
-          <n-button size="small" @click="batchOpen = false">{{ t('cancel') }}</n-button>
-          <n-button size="small" type="primary" @click="confirmBatchAdd">{{ t('ok') }}</n-button>
-        </div>
-      </template>
-    </n-modal>
-
-    <n-modal v-model:show="pickGroupOpen" preset="card" :title="t('chooseGroup')" style="width:460px;">
-      <p class="at-modal-hint">{{ t('chooseGroupHint') }}</p>
-      <GroupPicker v-model="pickGroupTarget" :groups="pickGroups" />
-      <template #footer>
-        <div class="ajax-tools-modal-footer">
-          <n-button size="small" @click="pickGroupOpen = false; pendingRule = null">{{ t('cancel') }}</n-button>
-          <n-button size="small" type="primary" @click="confirmAddRule">{{ t('addToIntercept') }}</n-button>
-        </div>
-      </template>
-    </n-modal>
-  </div>
-  </n-config-provider>
-</template>

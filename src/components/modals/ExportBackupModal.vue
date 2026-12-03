@@ -1,3 +1,39 @@
+<template>
+  <n-modal v-model:show="visible" preset="card" :title="t('exportBackupTitle')" style="width:520px;">
+    <div class="at-backup-list">
+      <label class="at-backup-item">
+        <n-checkbox v-model:checked="selection.rules" />
+        <span class="at-backup-label">{{ t('backupRules') }}</span>
+        <span class="at-backup-count">{{ counts.rules }} {{ t('rulesUnit') }}</span>
+      </label>
+      <label class="at-backup-item">
+        <n-checkbox v-model:checked="selection.settings" />
+        <span class="at-backup-label">{{ t('backupSettings') }}</span>
+        <span class="at-backup-count">{{ t('backupSettingsHint') }}</span>
+      </label>
+      <label class="at-backup-item" :class="{ 'is-disabled': counts.binaries === 0 }">
+        <n-checkbox v-model:checked="selection.binaries" :disabled="counts.binaries === 0 || !selection.rules" />
+        <span class="at-backup-label">{{ t('backupBinaries') }}</span>
+        <span class="at-backup-count">{{ counts.binaries }} {{ t('backupItems') }}</span>
+      </label>
+      <label class="at-backup-item" :class="{ 'is-disabled': !selection.rules }">
+        <n-checkbox v-model:checked="selection.bodies" :disabled="!selection.rules" />
+        <span class="at-backup-label">{{ t('backupBodies') }}</span>
+        <span class="at-backup-count">{{ counts.bodies }} {{ t('backupItems') }}</span>
+      </label>
+      <div class="at-backup-hint">{{ t('backupHint') }}</div>
+    </div>
+    <template #footer>
+      <div class="ajax-tools-modal-footer">
+        <n-button size="small" @click="visible = false">{{ t('cancel') }}</n-button>
+        <n-button size="small" type="primary" :loading="busy" :disabled="totalSelected === 0" @click="handleExport">
+          {{ t('backupExportNow') }}
+        </n-button>
+      </div>
+    </template>
+  </n-modal>
+</template>
+
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { getState } from '../../utils/storage';
@@ -55,39 +91,3 @@ async function handleExport(): Promise<void> {
 onMounted(() => void initLocale());
 defineExpose({ open });
 </script>
-
-<template>
-  <n-modal v-model:show="visible" preset="card" :title="t('exportBackupTitle')" style="width:520px;">
-    <div class="at-backup-list">
-      <label class="at-backup-item">
-        <n-checkbox v-model:checked="selection.rules" />
-        <span class="at-backup-label">{{ t('backupRules') }}</span>
-        <span class="at-backup-count">{{ counts.rules }} {{ t('rulesUnit') }}</span>
-      </label>
-      <label class="at-backup-item">
-        <n-checkbox v-model:checked="selection.settings" />
-        <span class="at-backup-label">{{ t('backupSettings') }}</span>
-        <span class="at-backup-count">{{ t('backupSettingsHint') }}</span>
-      </label>
-      <label class="at-backup-item" :class="{ 'is-disabled': counts.binaries === 0 }">
-        <n-checkbox v-model:checked="selection.binaries" :disabled="counts.binaries === 0 || !selection.rules" />
-        <span class="at-backup-label">{{ t('backupBinaries') }}</span>
-        <span class="at-backup-count">{{ counts.binaries }} {{ t('backupItems') }}</span>
-      </label>
-      <label class="at-backup-item" :class="{ 'is-disabled': !selection.rules }">
-        <n-checkbox v-model:checked="selection.bodies" :disabled="!selection.rules" />
-        <span class="at-backup-label">{{ t('backupBodies') }}</span>
-        <span class="at-backup-count">{{ counts.bodies }} {{ t('backupItems') }}</span>
-      </label>
-      <div class="at-backup-hint">{{ t('backupHint') }}</div>
-    </div>
-    <template #footer>
-      <div class="ajax-tools-modal-footer">
-        <n-button size="small" @click="visible = false">{{ t('cancel') }}</n-button>
-        <n-button size="small" type="primary" :loading="busy" :disabled="totalSelected === 0" @click="handleExport">
-          {{ t('backupExportNow') }}
-        </n-button>
-      </div>
-    </template>
-  </n-modal>
-</template>

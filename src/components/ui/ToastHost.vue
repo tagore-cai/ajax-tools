@@ -1,11 +1,3 @@
-<script setup lang="ts">
-import AppIcon from '../ui/AppIcon.vue';
-import { toasts, dismissToast } from '../../utils/ui/toast';
-
-const iconOf = (kind: 'info' | 'success' | 'error') =>
-  (kind === 'success' ? 'check' : kind === 'error' ? 'alert' : 'info');
-</script>
-
 <template>
   <div class="at-toasts" role="status" aria-live="polite">
     <transition-group name="at-toast">
@@ -23,3 +15,11 @@ const iconOf = (kind: 'info' | 'success' | 'error') =>
     </transition-group>
   </div>
 </template>
+
+<script setup lang="ts">
+import AppIcon from '../ui/AppIcon.vue';
+import { toasts, dismissToast } from '../../utils/ui/toast';
+
+const iconOf = (kind: 'info' | 'success' | 'error') =>
+  (kind === 'success' ? 'check' : kind === 'error' ? 'alert' : 'info');
+</script>

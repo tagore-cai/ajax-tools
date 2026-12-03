@@ -1,3 +1,74 @@
+<template>
+  <n-config-provider class="dnr-config" :theme="isDark ? darkTheme : null">
+    <div class="dnr-page">
+      <MonacoEditor
+        ref="editorRef"
+        :theme="isDark ? 'vs-dark' : 'vs'"
+        language="json"
+        :language-select-options="[]"
+        :text="text"
+        :examples="DECLARATIVE_NET_REQUEST_EXAMPLES"
+        fill
+        @did-change-content="onDidChange"
+        @save="onSave"
+      >
+        <template #left>
+          <div class="dnr-heading">
+            <span class="at-editor-title">{{ t('dnrTitle') }}</span>
+            <span class="at-editor-subtitle">{{ t('dnrSubtitle') }}</span>
+          </div>
+          <button type="button" class="at-editor-btn is-primary" data-testid="dnr-save" @click="onSave">
+            <AppIcon name="save" :size="13" />
+            <span>{{ t('save') }}</span>
+          </button>
+          <span v-if="statusText" class="at-editor-status" :class="statusClass" :title="saveError || statusText">
+            <span class="at-status-dot"></span>
+            {{ statusText }}
+          </span>
+        </template>
+        <template #right>
+          <button type="button" class="dnr-help-btn" :class="{ 'is-open': showHelp }" :title="t('dnrHelp')"
+                  :aria-label="t('dnrHelp')" data-testid="dnr-help" @click="showHelp = !showHelp"
+          >
+            <AppIcon name="help" :size="14" />
+          </button>
+        </template>
+        <template #right-most>
+          <button type="button" class="at-editor-btn at-editor-btn-icon" :title="isDark ? t('themeLight') : t('themeDark')"
+                  :aria-label="isDark ? t('themeLight') : t('themeDark')" @click="setSkin(isDark ? 'light' : 'dark')"
+          >
+            <AppIcon :name="isDark ? 'sun' : 'moon'" :size="14" />
+          </button>
+          <button type="button" class="at-editor-btn at-editor-btn-icon" :title="t('pictureInPicture')"
+                  :aria-label="t('pictureInPicture')" data-testid="pip" @click="popupWindow(assetUrl('dnr.html'))"
+          >
+            <AppIcon name="pip" :size="14" />
+          </button>
+        </template>
+      </MonacoEditor>
+      <div v-if="showHelp" class="dnr-help-mask" @click="showHelp = false"></div>
+      <aside v-if="showHelp" class="dnr-help-panel">
+        <header class="dnr-help-head">
+          <strong>{{ t('dnrWhat') }}</strong>
+          <button type="button" class="dnr-help-close" :title="t('closePanel')" @click="showHelp = false">×</button>
+        </header>
+        <p class="dnr-help-p"><strong>DNR</strong> · {{ t('dnrWhatBody') }}</p>
+        <p class="dnr-help-p dnr-help-diff">{{ t('dnrDiffBody') }}</p>
+        <p v-if="loadError" class="dnr-help-err">{{ t('dnrLoadFailed') }}：{{ loadError }}</p>
+        <p class="dnr-help-p">{{ t('dnrSaveHint') }}</p>
+        <p class="dnr-help-p dnr-help-dim">{{ t('dnrLimit') }}</p>
+        <div class="dnr-help-sub">{{ t('dnrRefs') }}</div>
+        <ul class="dnr-help-links">
+          <li v-for="ref in REFS" :key="ref.url">
+            <a :href="ref.url" target="_blank" rel="noreferrer">{{ ref.label }}</a>
+          </li>
+        </ul>
+        <a class="dnr-help-rules" :href="assetUrl('main.html')" target="_blank" rel="noreferrer">{{ t('dnrGoRules') }} →</a>
+      </aside>
+    </div>
+  </n-config-provider>
+</template>
+
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import MonacoEditor from '../editor/MonacoEditor.vue';
@@ -107,71 +178,3 @@ function onSave(): void {
   void updateRules(editorRef.value?.getValue() ?? text.value);
 }
 </script>
-
-<template>
-  <n-config-provider class="dnr-config" :theme="isDark ? darkTheme : null">
-  <div class="dnr-page">
-    <MonacoEditor
-      ref="editorRef"
-      :theme="isDark ? 'vs-dark' : 'vs'"
-      language="json"
-      :language-select-options="[]"
-      :text="text"
-      :examples="DECLARATIVE_NET_REQUEST_EXAMPLES"
-      fill
-      @did-change-content="onDidChange"
-      @save="onSave"
-    >
-      <template #left>
-        <div class="dnr-heading">
-          <span class="at-editor-title">{{ t('dnrTitle') }}</span>
-          <span class="at-editor-subtitle">{{ t('dnrSubtitle') }}</span>
-        </div>
-        <button type="button" class="at-editor-btn is-primary" data-testid="dnr-save" @click="onSave">
-          <AppIcon name="save" :size="13" />
-          <span>{{ t('save') }}</span>
-        </button>
-        <span v-if="statusText" class="at-editor-status" :class="statusClass" :title="saveError || statusText">
-          <span class="at-status-dot" />
-          {{ statusText }}
-        </span>
-      </template>
-      <template #right>
-        <button type="button" class="dnr-help-btn" :class="{ 'is-open': showHelp }" :title="t('dnrHelp')"
-          :aria-label="t('dnrHelp')" data-testid="dnr-help" @click="showHelp = !showHelp">
-          <AppIcon name="help" :size="14" />
-        </button>
-      </template>
-      <template #right-most>
-        <button type="button" class="at-editor-btn at-editor-btn-icon" :title="isDark ? t('themeLight') : t('themeDark')"
-          :aria-label="isDark ? t('themeLight') : t('themeDark')" @click="setSkin(isDark ? 'light' : 'dark')">
-          <AppIcon :name="isDark ? 'sun' : 'moon'" :size="14" />
-        </button>
-        <button type="button" class="at-editor-btn at-editor-btn-icon" :title="t('pictureInPicture')"
-          :aria-label="t('pictureInPicture')" data-testid="pip" @click="popupWindow(assetUrl('dnr.html'))">
-          <AppIcon name="pip" :size="14" />
-        </button>
-      </template>
-    </MonacoEditor>
-    <div v-if="showHelp" class="dnr-help-mask" @click="showHelp = false" />
-    <aside v-if="showHelp" class="dnr-help-panel">
-      <header class="dnr-help-head">
-        <strong>{{ t('dnrWhat') }}</strong>
-        <button type="button" class="dnr-help-close" :title="t('closePanel')" @click="showHelp = false">×</button>
-      </header>
-      <p class="dnr-help-p"><strong>DNR</strong> · {{ t('dnrWhatBody') }}</p>
-      <p class="dnr-help-p dnr-help-diff">{{ t('dnrDiffBody') }}</p>
-      <p v-if="loadError" class="dnr-help-err">{{ t('dnrLoadFailed') }}：{{ loadError }}</p>
-      <p class="dnr-help-p">{{ t('dnrSaveHint') }}</p>
-      <p class="dnr-help-p dnr-help-dim">{{ t('dnrLimit') }}</p>
-      <div class="dnr-help-sub">{{ t('dnrRefs') }}</div>
-      <ul class="dnr-help-links">
-        <li v-for="ref in REFS" :key="ref.url">
-          <a :href="ref.url" target="_blank" rel="noreferrer">{{ ref.label }}</a>
-        </li>
-      </ul>
-      <a class="dnr-help-rules" :href="assetUrl('main.html')" target="_blank" rel="noreferrer">{{ t('dnrGoRules') }} →</a>
-    </aside>
-  </div>
-  </n-config-provider>
-</template>
