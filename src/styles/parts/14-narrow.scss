@@ -28,11 +28,41 @@
   }
 }
 @media (max-width: 420px) {
-  .at-type-chip {
-    display: none;
+  /*
+   * 类型徽标**不能藏**：它是收起态唯一的形态信息（SSE / WS / BIN / MIX 改变了 mock 行为）。
+   * 窄档改为收字号，而不是 display:none —— 之前藏掉后 420 侧栏里完全看不出哪条是流规则。
+   */
+  .at-type-chip,
+  .at-bin-dot {
+    font-size: 9px;
+    padding: 0 4px;
   }
   .at-rule-method {
     min-width: 34px;
+  }
+  /*
+   * 变体行头部在 420 下会溢出，最右边的 ⋯ 菜单被裁成一个点（点击目标直接消失）。
+   * 兜底标签收成只剩锁图标（文案在 title / aria-label 里，不丢信息），并压缩间距与控件宽。
+   */
+  .at-variant-head {
+    gap: 4px;
+    padding: 6px;
+  }
+  .at-fallback-chip > span {
+    display: none;
+  }
+  .at-variant-name {
+    min-width: 40px;
+  }
+  .at-variant-type {
+    width: 72px;
+  }
+  /* 顺序表头只留标签，副标（「命中即停」的说明）在窄档让位给行内容。
+     用结构选择器而不是绑死内部类名，副标无论叫什么都会被收掉。
+     注：.at-else-connector 在窄档保持可见 —— 它承担条件行 / 兜底行的语义分界。 */
+  .at-variant-order > :not(:first-child),
+  .at-variant-order-sub {
+    display: none;
   }
 }
 
@@ -43,7 +73,10 @@
   .at-filter-add,
   .at-binary-drop,
   .at-unmatched-toggle,
-  .at-filter-remove {
+  .at-filter-remove,
+  .at-variant,
+  .at-code,
+  .at-rule-actions {
     transition: none;
   }
 }
@@ -74,9 +107,11 @@
   box-shadow: inset 2px 0 0 var(--at-accent);
 }
 
-/* 行 hover 时让操作区更清楚 */
-.at-rule-item:hover .at-type-chip,
-.at-rule-item:hover .at-filter-chip {
+/* 行 hover 时让操作区更清楚。
+   注：.at-filter-chip 不再出现在这里 —— 它是筛选的正门，必须常显，
+   静止态描边已经在 09-rules 里提到 border-strong，hover 反馈仍走 09-rules 的
+   accent 态（写在这里会因特异性盖掉 hover，反而把可点暗示抹掉）。 */
+.at-rule-item:hover .at-type-chip {
   border-color: var(--at-border-strong);
 }
 

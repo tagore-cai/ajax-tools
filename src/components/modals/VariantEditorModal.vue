@@ -20,7 +20,7 @@
         {{ t('variantConditions') }}
         <span class="at-ve-hint">{{ t('variantConditionsHint') }}</span>
       </div>
-      <FilterListEditor v-model="conditions" v-model:mode="conditionMode" />
+      <FilterListEditor v-model="conditions" v-model:mode="conditionMode" :empty-text="t('variantCondEmpty')" />
     </div>
 
     <!-- 响应头 + 状态码 -->
@@ -38,6 +38,12 @@
       <div class="at-ve-status">
         <div class="at-ve-label">{{ t('statusCode') }}</div>
         <n-input v-model:value="statusCode" size="small" maxlength="3" placeholder="200" />
+      </div>
+      <!-- SSE 变体独有：发完是否保持长连接。放在响应头/状态码这一行旁边，不额外占一块 -->
+      <div v-if="currentRuleKind === 'sse'" class="at-modal-behavior at-ve-sse-keep">
+        <span>{{ t('sseBehavior') }}</span>
+        <n-switch v-model:value="sseKeepOpen" size="small" />
+        <span class="at-modal-hint" style="margin:0;">{{ sseKeepOpen ? t('sseKeepOpenHint') : t('sseCloseHint') }}</span>
       </div>
     </div>
 
@@ -237,22 +243,6 @@ function onBinaryClear(): void {
   // 只解除引用：IDB 里的 Blob 由规则侧按「是否还有其它规则引用」统一回收
   binaryKey.value = undefined;
   binaryMeta.value = undefined;
-}
-
-function onTypeSelect(next: string): void {
-  responseLanguage.value = next;
-  const kind = textKindOf({ language: next } as never);
-  if (kind === 'sse') {
-    streamKind.value = 'sse';
-    if (!responseHeaders.value) responseHeaders.value = 'content-type: text/event-stream';
-  } else if (kind === 'websocket') {
-    streamKind.value = 'ws';
-  } else {
-    streamKind.value = undefined;
-    if (!responseHeaders.value) {
-      responseHeaders.value = kind === 'json' ? 'content-type: application/json' : '';
-    }
-  }
 }
 
 function onFormat(): void {

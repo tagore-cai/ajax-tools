@@ -22,11 +22,10 @@ import {
 import type { AjaxDataListObject, DefaultInterfaceObject } from '../types';
 import { base64ToBlob } from '../lib/ajaxInterceptor/utils/encoding';
 import { captureInterceptor, captureStreamingSse, emit as emitCapture, startNetworkCapture, stopNetworkCapture } from '../lib/networkCapture';
-import { matchPageUrl, matchRuleUrl } from '../utils/rules/match';
 import { matchFilters, queryOf, splitFilters, type FilterSubject } from '../utils/rules/filter';
-import { groupMatchesPage } from '../utils/rules/groupScope';
+import { selectRule } from '../utils/rules/select';
 import { ruleKindOf, type RuleKind } from '../utils/rules/kind';
-import { normalizeRule } from '../utils/rules/variant';
+import { binaryKeysOf, normalizeRule } from '../utils/rules/variant';
 import { pickVariant } from '../utils/rules/variantPick';
 
 interface FuncArgs {
@@ -225,12 +224,14 @@ function flattenRules(value: unknown): FlatRule[] {
   ));
 }
 
-/** 预取规则里所有 binaryKey 到内存：请求拦截链是同步的，取不到就只能等下一次请求 */
+/**
+ * 预取规则里所有 binaryKey 到内存：请求拦截链是同步的，取不到就只能等下一次请求。
+ * 必须走 binaryKeysOf：二进制引用现在挂在**变体**上，只读规则的扁平字段会漏掉全部新数据。
+ */
 function prefetchBinaryRules(input: unknown): void {
-  const keys = flattenRules(input)
-    .map(({ rule }) => rule.binaryKey)
-    .filter((key): key is string => !!key);
-  pruneBlobCache(new Set(keys));
+  const keys = flattenRules(input).flatMap(({ rule }) => binaryKeysOf(rule));
+  const keep = new Set(keys);
+  pruneBlobCache(keep);
   for (const key of keys) ensureBlob(key);
 }
 
@@ -270,31 +271,23 @@ function subjectOfRequest(request: AjaxRequest): FilterSubject {
 
 /**
  * 统一的规则匹配：HTTP 规则与 sse/ws 流规则走同一份匹配逻辑。
- * 生效条件（缺一不可）：
+ * 生效条件与「命中多条时选哪条」全部在 `utils/rules/select.ts`（纯函数、可在 Node 里测）：
  *   全局开关（上游已判）
  *   → 组页面正则 + 组级筛选（页面 URL）
  *   → 条目页面正则
  *   → request 命中被拦截的 URL
  *   → 方法命中
  *   → 条目筛选条件（请求侧；status 条件在响应阶段判）
+ *   → 多条命中时：URL 匹配方式越精确越优先，平手取列表靠前的
  */
 function getMatchedInterface(request: AjaxRequest): DefaultInterfaceObject | undefined {
   try {
-    const pageUrl = location.href;
     const subject = subjectOfRequest(request);
-    const hit = getFlatRules().find(({ rule, group }) => {
-      if (rule.open === false) return false;
-      // 组规则：页面正则 + 组级筛选（与主面板「未匹配分组」共用 groupMatchesPage）
-      if (!groupMatchesPage(group, pageUrl)) return false;
-      if (!matchPageUrl(rule.pageUrlFilter, pageUrl)) return false;
-      if (!matchRuleUrl(rule, request.url)) return false;
-      const requestFilters = splitFilters(rule.filters).request;
-      if (requestFilters.length && !matchFilters(requestFilters, subject, rule.filterMode)) return false;
-      // 流规则（sse/ws）没有 method 语义，不参与 matchMethod 过滤（二进制规则仍按 method 过滤）。
-      // 判定统一走 ruleKindOf，和弹窗/徽标显示的类型永远一致。
-      const kind = ruleKindOf(rule);
-      if (kind === 'sse' || kind === 'ws') return true;
-      return !rule.matchMethod || rule.matchMethod === request.method.toUpperCase();
+    const hit = selectRule(getFlatRules(), {
+      pageUrl: location.href,
+      requestUrl: request.url,
+      method: String(request.method ?? '').toUpperCase(),
+      subject,
     });
     if (!hit) return undefined;
     return applyVariant(hit.rule, subject);
@@ -310,6 +303,12 @@ function getMatchedInterface(request: AjaxRequest): DefaultInterfaceObject | und
  * 为什么不改造下游：下游（流 mock / 二进制 / 响应体 / 状态码）都读规则的扁平字段，
  * 在这里一次性覆盖成变体的值，下游一行都不用动，也就不会漏改某条链路。
  * 变体全部不命中时返回 undefined，等价于「这条规则这次不生效」。
+ *
+ * 注意两个方向不能混：
+ * - `headers` 仍是**请求头**覆写（request() 阶段读），响应头单独走 `responseHeaders`。
+ *   早期两者共用一个字段，导致「配了变体响应头，结果作为请求头发给服务端」。
+ * - 状态码只认变体的 `statusCode`；老数据的规则级 replacementStatusCode 已由
+ *   normalizeRule() 搬进兜底变体，这里不再回退，避免又一个隐形字段。
  */
 function applyVariant(
   rule: DefaultInterfaceObject,
@@ -326,11 +325,10 @@ function applyVariant(
     sseKeepOpen: variant.sseKeepOpen,
     binaryKey: variant.binaryKey,
     binaryMeta: variant.binaryMeta,
-    // 变体级状态码优先，未设置则沿用规则级（兼容老数据）
-    replacementStatusCode: variant.statusCode || rule.replacementStatusCode,
-    // 响应头覆写：变体没写就沿用规则级
-    headers: variant.responseHeaders || rule.headers,
-  };
+    replacementStatusCode: variant.statusCode ?? '',
+    // 响应头：只给 response() 用，绝不混进 request() 读的 headers
+    responseHeaders: variant.responseHeaders ?? '',
+  } as DefaultInterfaceObject;
 }
 
 /**
@@ -572,8 +570,11 @@ const rulesInterceptor: Interceptor = {
     // 二进制规则命中时已在请求阶段声明 mock，这里走不到；缓存未命中则放行真实响应，只改状态码
     if (matched.binaryKey) return response;
 
-    // 响应头覆写：变体的 responseHeaders 形如 "content-type: application/json"
-    const overrideHeaders = parseHeaderText(matched.headers);
+    // 响应头覆写：只读变体的 responseHeaders（形如 "content-type: application/json"）。
+    // 不能再回退到 matched.headers —— 那是请求头，混用会把响应头发给真实服务端。
+    const overrideHeaders = parseHeaderText(
+      (matched as { responseHeaders?: string }).responseHeaders,
+    );
     if (overrideHeaders) {
       response.headers = { ...response.headers, ...overrideHeaders };
     }

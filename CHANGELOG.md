@@ -72,7 +72,32 @@
 
 70、接入 ESLint 9（flat config）+ @stylistic + eslint-plugin-vue + @vue/eslint-config-typescript：`pnpm lint` / `pnpm lint:fix`；全量 `--fix` 统一 65 个文件的排版（2 空格 / 单引号 / 分号 / 尾逗号 / 箭头括号），SFC 块顺序由 `vue/block-order` 强制；`.vscode/settings.json` 配好保存自动格式化（ESLint 为唯一格式化器，不引入 Prettier）；顺手清掉拆分遗留的 20 处死导入与 mock 死变量。存量 unused-vars / any 保持 warn 作清理清单，`vue-tsc`、`pnpm build`、`pnpm fmt:sfc:check` 全绿
 
-71、接入 SCSS：`sass` 编译进 Vite（WXT 零配置支持），`src/styles/` 16 个 `.css` 全量改名 `.scss` 并切到 `@use` 汇总（sass 已弃用 `@import`），入口 import 与组件 `<style scoped lang="scss">` 同步；`vue/block-lang` 强制 style 块必须 `lang="scss"`。Prettier 定位为**仅样式文件**的格式化器（`pnpm fmt:style` / `fmt:style:check`，`.prettierignore` 屏蔽其它语言，ESLint 不碰 scss，两套格式化器按类型分工不打架）；`.vscode` 配好保存即格式化。编译产物做了逐字符比对：除引号风格、前导零、隐式 `calc()`（CSS 规范允许省略）外与迁移前完全一致
+71、接入 SCSS：`sass` 编译进 Vite（WXT 零配置支持），`src/styles/` 16 个 `.css` 全量改名 `.scss` 并切到 `@use` 汇总（sass 已弃用 `@import`）；`pnpm fmt:style` = Prettier 只管样式，`pnpm lint` = ESLint 9 唯一管脚本与模板
+
+72、**修复变体分流整体失效（P0）**：`normalizeRule` 把老数据的兜底放在 `responses[0]`，而「添加变体」把新行 push 到数组末尾，`pickVariant` 又是「遇到第一个无条件变体就返回」——三者叠加导致**任何规则的第 2..N 号条件变体永远不可达**，分流功能实际是死的（`docs/assets/sidebar-ui/variants-light.png` 那张截图正是这个死局）。现在 `pickVariant` 先扫条件变体、最后才取兜底，`normalizeRule` 把无条件变体稳定分区到末尾，新行插在兜底之前。回归断言：`verify-filters` [10]「兜底在数组开头也不吞掉条件变体」
+73、**兜底成为结构约束**：一条规则只有一个兜底 = 响应表最后一行，不可删除、不可移动、不可带条件；UI 用「不渲染该项」表达而不是 disabled 置灰（置灰读起来像 bug）。兜底响应体留空 = 放行真实请求。新建的条件行自带一条恒不命中的占位条件，避免「刚加的行无条件且空」把已有 mock 顶掉
+74、**响应表成为唯一真相**：删除 `flattenRule()`（变体→扁平的单向镜像）。它正是「弹窗里改响应体、toast 报保存成功、运行时毫无变化」的成因——显示取自镜像、写入不回流。扁平字段退回「老数据的读取入口」，只读不写
+75、**规则弹窗从 4 个页签改成 0 页签「匹配与请求」**：响应页签删除（真相在变体表）、筛选页签拆开（匹配方式跟着 URL 走、条件大列表进 ⚙ 弹层、页面范围降为弹层里的「高级」折叠项）、请求与请求体合并成「▸ 真实请求改写」折叠区。页签存在的根因不是结构而是命名撞车：变体铅笔的 tooltip 也叫「编辑规则」，两个同名入口打开完全不同的界面
+76、**修复 `headers` 字段串味**：`rule.headers` 曾被请求阶段与响应阶段同时读，且 `applyVariant` 把变体的 `responseHeaders` 铺进同一个字段——结果是**变体配的响应头会被当作请求头发给真实服务端**，而两边要求的格式互斥（请求头走 `JSON.parse`，响应头按 `k: v` 解析）。现在两条路径彻底分开；老数据按格式判别意图归位（`k: v` → 兜底变体的响应头，JSON → 留在请求头），不写迁移脚本
+77、**修复规则级状态码隐形生效**：`variant.statusCode || rule.replacementStatusCode` 让一个没有任何入口能编辑的字段继续参与求值。现在归一化时搬进兜底变体，引擎只认变体
+78、**接通行头 ⚙ 筛选入口**：`RuleItem` 声明了 `open-filters` 事件却从未 emit，导致已经写好的 `RuleFiltersModal` 整条链路是死代码、规则级筛选唯一的入口是那个静默失效的页签。现在行头常驻筛选胶囊（有条件时高亮 + 计数），行头与弹窗两个入口打开同一个编辑器
+79、**修复 SSE「发完保持连接」全 UI 不可达**：唯一开关在失效的响应页签里；行头那套「点徽标即切」的 5 个函数全部无接线；变体编辑器只有 ref 和保存链路、模板里没放控件。现在开关落在变体行与变体编辑器两处
+80、**变体条件去掉 `status` 字段**：变体在请求阶段求值，那时拿不到状态码，配了就是恒不命中或恒命中——是能配出来、但永远错的选项。存量里的这类行由归一化剔除；`status` 只在规则级筛选可用（那里在响应阶段单独判）
+81、**侧栏视觉收口**：行头密度兑现 34px（`.ajax-tools-iframe-body .n-collapse-item .n-collapse-item__header` 的特异性 0,3,0 一直压着规则行的 0,2,0，实测 43px）；响应序号去圆圈去绿底、改 1px 左轨 + 末行 6px 横帽（三处绿读起来是 stepper，与「命中即停」相反）；兜底去绿改中性虚线；「否则」连接线；二进制徽标从圆形「2」改成 BIN（两个像计数的徽标并排必混淆）
+82、**浅色主题次要文字达标**：`--at-muted` `#8a92a3` → `#6b7484`（白底 3.12:1 → 4.71:1）。它承担别名、所有提示语、计数与 placeholder，此前 `docs/sidebar-visual-interaction.md` 声称的「次要信息 ≥ 4.5:1」在浅色下是假的；深色同位一直合格
+83、**禁用态不再用 opacity**：`.at-variant.is-off` 的 `opacity: .62` 会把 4.5:1 的文字拉到 2.7:1，且整块看起来像没加载完；改为文字降档 + 左 2px 灰条 + 色点转灰。输入框描边提到 `--at-border-strong`，让「哪个框能打字」看得出来
+84、**命中区扩到 24×24**：18–19px 的筛选胶囊 / 条件编辑 / 类型下拉用伪元素撑开可点区域（视觉尺寸不变）；`n-radio` 的「全部/任一」同理。窄屏下筛选胶囊改为常显——它是被埋掉的正门，不该 hover 才出现
+85、**变体内联编辑器 104px → 132px**：104px 满打满算 4.8 行，且格式化按钮压在第一条有效行右端（`rule-modal-tabs.png` 里贴着代码尾部那个红色小方块其实是 Monaco 横向滚动条 thumb，被读成错误标记）
+86、清理重构遗留的死代码：`App.vue` 里 9 个无接线函数（`applyBinary` / `clearBinary` / `onRuleTypeChange` / `onRuleResponseFormat` / `ruleKind` 一族）+ `onRuleFieldChangeRaw` / `interfaceDropdownItems` / `onInterfaceSelect` / `mainMenuItems` / `isGroupEnabled` / `onInterfaceMove`、`VariantEditorModal` 的 `onTypeSelect`，以及 `editingVariant` 这个路由 hack（变体编辑器点「取消」不清状态，之后从 ⋯ 保存会命中陈旧分支、把规则弹窗的值写进那个变体的 conditions）
+87、`verify-filters` 补齐变体语义断言（兜底重排、幂等、status 清洗、老数据状态码与响应头搬迁）；`verify-sidebar` / `verify-variants` / `verify-identity` / `verify-json` 按新结构更新（响应体编辑入口从规则弹窗改到变体铅笔，兜底行断言从「删除项被禁用」改成「不存在删除项」）
+88、**修复归一化把侧栏卡死**：`normalizeRule()` 里 `variant.conditions = sanitizeConditions(...)` 每次都赋**新数组**，而它在 `RuleItem` 的 `variants` computed 内被调用——computed 里写响应式属性 = 触发失效 = 重算 = 再写，主线程死循环，表现为 `main.html` 连 `DOMContentLoaded` 都不触发、除纯逻辑套件外全部浏览器套件统一超时（第一轮全量就是这样炸的）。现在只在「真的剔除了行 / 顺序真的变了」时才写，`verify-filters` 加两条引用同一性断言当回归锁
+89、**修复 420 窄栏两处不可用**（截图验收时发现）：① 变体行头部溢出，最右边的 `⋯` 菜单被裁成一个点、点击目标直接消失 —— 兜底标签在窄档收成只剩锁图标（文案进 `title` / `aria-label`），并压缩间距与类型下拉宽度；② `.at-type-chip { display: none }` 把类型整个藏掉，窄栏里完全看不出哪条是 SSE / WS / 二进制，而这些恰恰改变了 mock 行为 —— 改成收字号而不是隐藏
+90、**修复变体 foot 标签跑到输入框下方**：`.at-variant-headers-wrap` / `.at-variant-status-wrap` 两个类**根本没有样式**，于是「响应头」标签与多行 textarea 走基线对齐，而多行 textarea 的基线是它的最后一行 —— 标签被顶到框下沿外侧，看起来像漏排版。补成 label 在字段上方的列布局
+91、**修掉误导性的变体条件空态文案**：`FilterListEditor` 复用规则级那句「没有附加条件：仅按路径匹配。」，但用在变体上是错的（变体无条件 = 永远命中的兜底，与路径匹配无关）。新增 `emptyText` prop，两个变体入口改传「无条件：这条响应永远命中（兜底）。」
+92、**规则选择改成 nginx 式「精确命中优先」**：一个请求命中多条规则时，不再单纯取列表第一条，而是 **URL 匹配方式越精确越优先**（`等于 > 正则 > 包含 > 不等于 > 不包含`），同精确度才回到列表顺序取第一条（与旧的 `find` 行为一致）。判定从 `pageScript` 抽成纯函数 `utils/rules/select.ts`（`ruleMatchesContext` / `ruleSpecificity` / `selectRule`），可在 Node 里测；`verify-filters` 新增 [11] 九条断言覆盖「eq 压过排在它前面的 contains」「ncontains 不抢 contains」「关掉/方法不符的规则不参与选择」等。弹窗里匹配方式下拉**按精确度从高到低排列**，列表本身就在说明这条规则
+93、**只在 URL 维度做精确优先，不给条件打「特异性分」**：nginx 的「最长前缀优先」成立是因为所有 location 都在同一个维度（URI 前缀）上，长度是那个维度上的单调量。规则的其余条件是异构维度（`query.id=999` 与 `path starts /order` 谁更具体没有可比答案），拿条件数量当特异性代理会选错——实测反例：3 个弱条件（GET + fetch + header 存在）会压过 1 个精确特例（`query.id=999`）；而 `conditionMode=any` 下条件越多反而越宽，方向是反的。所以变体之间仍是顺序优先，这也是 nginx 自己在正则 location 上做的同一个选择
+94、删掉「兜底必须在最后」的 4 项死 UI：`normalizeRule` 现在自动分区 + 归并多兜底，「无条件却不在最后」这个状态恒不成立（4 组存量形态实测 stray 行数 = 0），于是琥珀警告条 `.at-variant-warn`、「移到底部」按钮、`move-end → move-variant-end → rule-move-variant-end` 整条事件链、`unconditionalWarn` 文案全部永远不会触发，一并移除（含对应 SCSS 块）。兜底位置自由这件事引擎早就保证了（`pickVariant` 先扫条件行、最后取兜底），UI 把它渲染在最后只是为了视觉叙事
+95、`docs/response-variants.md` 补齐：§1 改写兜底钉底的 bug 复盘、§7 规则选择精确优先（含为什么不给条件打分）、§8 两层条件分工表（规则级「什么时候管」/ 变体级「什么时候返回」，各自对应引擎的真实阶段，不合并的理由逐条写明）、§9 弹窗 0 页签决策
 
 ## 0.0.11
 1、新增 `mock/` 测试台：82 个用例 / 138 次断言，覆盖 fetch 与 XHR 的编码、二进制、状态码、请求改写、流式、异常链路，支持一键导入规则与 `pnpm test:e2e` 全量回归

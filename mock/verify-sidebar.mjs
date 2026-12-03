@@ -134,8 +134,11 @@ try {
 
   /* ---------- 2. 变体条件 ---------- */
   console.log('\n[2] 变体条件');
-  // 条件不再挂在行头，而是每个响应变体自己的事
-  await row.locator('.at-cond-edit').click();
+  // 条件挂在变体上；兜底行（无条件的最后一行）不可带条件，所以先加一条「条件响应」
+  await row.locator('.at-variant-add').click();
+  await page.waitForTimeout(600);
+  check('加完条件响应后有 2 行', (await row.locator('.at-variant').count()) === 2);
+  await row.locator('.at-variant').first().locator('.at-cond-edit').click();
   await page.waitForTimeout(400);
   await page.locator('.at-cond-panel .at-filter-add').click();
   await page.waitForTimeout(300);
@@ -175,7 +178,7 @@ try {
     const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
     return ajaxDataList[0].interfaceList[1];
   });
-  eq('SSE 同步写 streamKind', storedSse.streamKind, 'sse');
+  eq('SSE 写进变体的 streamKind', storedSse.responses?.[0]?.streamKind, 'sse');
   // 写一段未规范化的 SSE，点「规范帧」
   await page.evaluate(async () => {
     const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
@@ -348,7 +351,7 @@ try {
     return null;
   });
   const binRow = page.locator('.at-rule-item[data-rule-key="' + binKey + '"]').first();
-  check('二进制圆形「2」标记', (await binRow.locator('.at-bin-dot').innerText()).trim() === '2');
+  check('二进制徽标显示 BIN', (await binRow.locator('.at-bin-dot').innerText()).trim() === 'BIN');
   // 二进制只用圆形「2」表达类型，不再重复一个 BIN 文字徽标
   check('二进制不重复显示文字徽标', (await binRow.locator('.at-type-chip').count()) === 0);
   // 点路径会聚焦输入框（就地编辑），展开要点方法徽标（非输入区域）
@@ -364,7 +367,9 @@ try {
   const binStored = await page.evaluate(async () => {
     const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
     const rule = (ajaxDataList[0]?.interfaceList ?? []).find((r) => r.key === 'bin-rule');
-    return { binaryKey: rule?.binaryKey, meta: rule?.binaryMeta, language: rule?.language };
+    // 二进制引用挂在变体上（扁平字段只是老数据的读取入口）
+    const variant = (rule?.responses ?? []).find((v) => v.binaryKey) ?? rule?.responses?.[0];
+    return { binaryKey: variant?.binaryKey, meta: variant?.binaryMeta, language: variant?.language };
   });
   check('上传后写入 binaryKey', typeof binStored.binaryKey === 'string' && binStored.binaryKey.length > 0, JSON.stringify(binStored));
   eq('上传后 language=binary', binStored.language, 'binary');

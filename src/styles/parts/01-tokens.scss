@@ -18,7 +18,10 @@
   --at-border-strong: #d5dae3;
   --at-text: #1b2330;
   --at-text-2: #4d5768;
-  --at-muted: #8a92a3;
+  /* 承担别名 / hint / 计数 / placeholder，所以浅色下要尽量过 4.5:1。
+     旧值 #8a92a3 对白底只有 3.12:1；#6b7484 实测 4.71:1（白底）、4.44:1（surface-2 上，差一点点）。
+     深色侧 #8b94a4 不动。 */
+  --at-muted: #6b7484;
 
   /* 主色 */
   --at-accent: #2080f0;
@@ -220,6 +223,9 @@ button {
 }
 
 .at-link-btn {
+  /* 它是 flex 行尾的短动作链接：不锁住就会被压成竖排（420 侧栏里「收起」变两行） */
+  flex: none;
+  white-space: nowrap;
   padding: 0;
   border: 0;
   background: none;

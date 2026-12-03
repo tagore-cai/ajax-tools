@@ -20,6 +20,14 @@ export const FILTER_FIELDS: FilterField[] = [
 ];
 
 /**
+ * 变体条件可用的字段：没有 status。
+ * 变体在**请求阶段**选（决定返回哪份响应），那时还没拿到响应，status 条件只能是
+ * 「恒不命中」或「恒命中」——是配得出、但永远错的选项，所以从字段表里摘掉。
+ * 要按状态码决定这条规则管不管，用规则级筛选（它在响应阶段单独判）。
+ */
+export const VARIANT_FILTER_FIELDS: FilterField[] = FILTER_FIELDS.filter((field) => field !== 'status');
+
+/**
  * 页面级（组匹配）可用的字段：只保留 URL 维度。
  * 页面上下文里没有 method / header / body / status —— 曾经把这些字段也列进组规则，
  * 但 groupMatchesPage 传的是写死的 { method:'GET', protocol:'http' }，

@@ -97,15 +97,26 @@ rule = await readRule();
 check('二进制可以切回 JSON（修复卡死）', rule?.responses?.[1]?.language === 'json', JSON.stringify(rule?.responses?.map((v) => v.language)));
 check('切回后二进制引用已清空', !rule?.responses?.[1]?.binaryKey);
 
-console.log('\n[4] 条件分流');
-await page.locator('.at-variant').nth(1).locator('.at-cond-edit').click();
+console.log('\n[4] 条件分流（条件挂在兜底之上的那一行）');
+// 新加的条件响应排在兜底前面：nth(0) 是它，nth(1) 是无条件的兜底（没有条件可编）
+check('兜底行不渲染条件编辑按钮', (await page.locator('.at-variant').nth(1).locator('.at-cond-edit').count()) === 0);
+check('兜底行有锁标记', (await page.locator('.at-variant').nth(1).locator('.at-fallback-chip').count()) === 1);
+await page.locator('.at-variant').nth(0).locator('.at-cond-edit').click();
 await page.waitForTimeout(400);
+// 新行是「无条件且无内容」的惰性行，条件编辑器里不该有伪造的占位行
+const condRows = await page.locator('.at-cond-panel .at-filter-row').count();
+check('新行的条件编辑器是空的（没有伪造的占位条件）', condRows === 0, String(condRows));
 await page.locator('.at-cond-panel .at-filter-add').click();
+await page.waitForTimeout(300);
+await page.locator('.at-cond-panel .at-filter-key input').first().fill('id');
+await page.locator('.at-cond-panel .at-filter-value input').first().fill('999');
 await page.waitForTimeout(400);
 rule = await readRule();
-check('条件行已落库', (rule?.responses?.[1]?.conditions?.length ?? 0) === 1,
+check('条件行已落库', (rule?.responses?.[0]?.conditions?.length ?? 0) === 1,
+  JSON.stringify(rule?.responses?.[0]?.conditions));
+check('条件写的是条件行而不是兜底', (rule?.responses?.[1]?.conditions?.length ?? 0) === 0,
   JSON.stringify(rule?.responses?.[1]?.conditions));
-const chip = page.locator('.at-variant').nth(1).locator('.at-cond-chip');
+const chip = page.locator('.at-variant').nth(0).locator('.at-cond-chip');
 check('条件胶囊显示', await chip.count() === 1, await chip.innerText().catch(() => ''));
 
 console.log('\n[5] 复制 / 删除 / 排序');
@@ -119,8 +130,9 @@ await page.waitForTimeout(600);
 check('复制变体后共 3 个', await page.locator('.at-variant').count() === 3);
 
 const before = (await readRule())?.responses?.length;
-const lastMore = page.locator('.at-variant').nth(2).locator('.at-icon-btn').last();
-await lastMore.click();
+// 最后一行是兜底（不渲染删除项），要删就删中间那条副本
+const midMore = page.locator('.at-variant').nth(1).locator('.at-icon-btn').last();
+await midMore.click();
 await page.waitForTimeout(300);
 await page.locator('.n-dropdown-option').filter({ hasText: '删除变体' }).first().click();
 await page.waitForTimeout(600);
@@ -134,15 +146,12 @@ await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1200);
 await page.locator('.at-variant').first().locator('.at-icon-btn').last().click();
 await page.waitForTimeout(300);
-const delOption = page.locator('.n-dropdown-option').filter({ hasText: '删除变体' }).first();
-const delClass = await delOption.getAttribute('class').catch(() => '');
-const delDisabled = await delOption.evaluate((el) => {
-  const body = el.closest('.n-dropdown-option-body') ?? el.querySelector('.n-dropdown-option-body') ?? el;
-  return body.className.includes('disabled') || el.className.includes('disabled')
-    || getComputedStyle(el).pointerEvents === 'none'
-    || el.getAttribute('aria-disabled') === 'true';
-}).catch(() => false);
-check('唯一变体的删除项被禁用', delDisabled, delClass);
+// 兜底是响应表的地板：结构约束用「不渲染」表达，不是置灰（置灰读起来像 bug）
+const delCount = await page.locator('.n-dropdown-option').filter({ hasText: '删除变体' }).count();
+const moveCount = await page.locator('.n-dropdown-option').filter({ hasText: /上移|下移/ }).count();
+check('兜底行没有删除项', delCount === 0, String(delCount));
+check('兜底行没有移动项', moveCount === 0, String(moveCount));
+await page.keyboard.press('Escape');
 
 await ctx.close();
 fs.rmSync(tmp, { recursive: true, force: true });

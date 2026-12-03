@@ -1,17 +1,19 @@
 /**
- * 变体选择：给定请求上下文，挑出该用哪个响应变体。
+ * 变体选择：给定请求上下文，挑出该用哪个响应。
  *
- * 规则：
- * 1. 跳过 open=false 的变体；
- * 2. 按数组顺序取**第一个**条件满足的变体（防火墙式，先到先得）；
- * 3. 无条件变体永远命中，所以放在后面就是兜底；
- * 4. 一个都不命中 → 返回 undefined（调用方决定是放行还是用默认）。
+ * 语义（响应表从上往下 = 优先级从高到低）：
+ * 1. 先扫**条件变体**，按数组顺序取第一个条件满足的（命中即停，后面的不再执行）；
+ * 2. 全都不满足，才用**兜底**——数组里最后一个「无条件且有内容」的、且开启的变体；
+ * 3. 连兜底都没有（或被关掉）→ 返回 undefined，调用方放行真实请求。
  *
- * 为什么是「第一个满足」而不是「最后一个」：与规则列表本身的语义一致
- * （getMatchedInterface 也是 find 第一个），两处行为统一才不会让人猜。
+ * 为什么兜底要单独扫、而不是在循环里「遇到无条件就返回」：
+ * 早期实现是后者，而「添加变体」把新变体推到数组末尾，兜底恰好排在第一位 →
+ * 第一个无条件变体永远命中，**所有条件变体永久不可达**（变体分流功能实际是死的）。
+ * 把兜底从顺序里摘出来，数据顺序怎么排都不会让条件变体失效。
  */
 import type { ResponseVariant } from '../../types';
 import { matchFilters, type FilterSubject } from './filter';
+import { hasVariantContent } from './variant';
 
 export function pickVariant(
   variants: ResponseVariant[] | undefined,
@@ -20,8 +22,16 @@ export function pickVariant(
   if (!variants?.length) return undefined;
   for (const variant of variants) {
     if (variant.open === false) continue;
-    if (!variant.conditions?.length) return variant;
+    if (!variant.conditions?.length) continue;
     if (matchFilters(variant.conditions, subject, variant.conditionMode ?? 'all')) return variant;
+  }
+  // 兜底：最后一个「无条件且有内容」的行。空行是「还没配置」，不是「返回空」，
+  // 所以它不参与匹配 —— 见 variant.ts 的 effectiveFallbackId 注释。
+  for (let index = variants.length - 1; index >= 0; index -= 1) {
+    const variant = variants[index];
+    if (!variant || variant.open === false) continue;
+    if (variant.conditions?.length) continue;
+    if (hasVariantContent(variant)) return variant;
   }
   return undefined;
 }

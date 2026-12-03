@@ -61,6 +61,21 @@
           @change="onAliasCommit"
         />
         <span class="at-rule-spacer"></span>
+        <!--
+          筛选入口：规则的「什么时候管」全在这里。必须 @click.stop——
+          它在 n-collapse 的 header 里，不阻止冒泡就会顺带折叠/展开整行。
+        -->
+        <button
+          type="button"
+          class="at-filter-chip"
+          :class="{ 'is-on': filterCount > 0 }"
+          :title="filterTip"
+          :aria-label="filterTip"
+          @click.stop="onOpenFilters"
+        >
+          <AppIcon name="filter" :size="11" />
+          <span v-if="filterCount">{{ filterCount }}</span>
+        </button>
         <span class="at-variant-count" :title="t('variantCountTip')">
           <AppIcon name="layers" :size="11" />
           <span>{{ variants.length }}</span>
@@ -70,7 +85,7 @@
           class="at-bin-dot"
           :title="t('binaryBadge')"
           :aria-label="t('binaryBadge')"
-        >2</span>
+        >{{ t('typeBinary') }}</span>
         <span v-else-if="mixedKinds" class="at-type-chip type-mixed" :title="t('variantMixedTip')">MIX</span>
         <span v-else class="at-type-chip" :class="'type-' + kind" :title="typeHint">{{ typeLabel }}</span>
       </div>
@@ -182,10 +197,24 @@ const variants = computed<ResponseVariant[]>(() => normalizeRule(props.item).res
 
 /** 行头徽标用的类型：只有一个变体时显示它的类型，多个变体且类型不同则显示 MIX */
 const kinds = computed(() => new Set(variants.value.map((v) => textKindOf({ ...v } as Partial<DefaultInterfaceObject>))));
-const kind = computed<TextKind>(() => textKindOf(props.item));
+/**
+ * 类型徽标取自**变体**，不能取 `props.item` 的扁平字段：扁平字段现在只是老数据的
+ * 读取入口，用户在变体表里改了类型不会回写它，读它会让徽标停在旧值上。
+ * 类型不一致时按兜底行（最后一项）判定，MIX 由 mixedKinds 负责。
+ */
+const kind = computed<TextKind>(() => {
+  const list = [...kinds.value];
+  if (list.length === 1) return list[0]!;
+  const row = variants.value[variants.value.length - 1];
+  return row ? textKindOf({ ...row } as Partial<DefaultInterfaceObject>) : textKindOf(props.item);
+});
 const mixedKinds = computed(() => kinds.value.size > 1);
 const typeLabel = computed(() => t(TYPE_LABEL[kind.value]));
 const typeHint = computed(() => t(TYPE_HINT[kind.value]));
+
+/** 行头筛选入口：条数 = 「什么时候管」的条件数（0 时只留图标，不给噪音） */
+const filterCount = computed(() => props.item.filters?.length ?? 0);
+const filterTip = computed(() => t('filtersEntryTip') + ' · ' + t('filterCountTip') + ' ' + filterCount.value);
 
 const method = computed(() => props.item.matchMethod || '*');
 const methodClass = computed(() => ('method-' + (props.item.matchMethod || 'any')).toLowerCase());
@@ -230,7 +259,7 @@ function onAliasEscape(event: KeyboardEvent): void {
 const menuItems = computed(() => {
   if (props.readOnly) return [];
   return [
-    { label: t('editRule'), key: 'edit', icon: () => h(AppIcon, { name: 'pencil', size: 14 }) },
+    { label: t('modalTitleMatchRequest'), key: 'edit', icon: () => h(AppIcon, { name: 'pencil', size: 14 }) },
     { label: t('copyRule'), key: 'duplicate', icon: () => h(AppIcon, { name: 'copy', size: 14 }) },
     { type: 'divider', key: 'd0' },
     { label: t('moveUp'), key: 'up', icon: () => h(AppIcon, { name: 'arrow-up', size: 14 }) },
@@ -247,6 +276,12 @@ function onSelect(key: string): void {
   else if (key === 'duplicate') emit('duplicate');
   else if (key === 'delete') emit('delete');
   else emit('move', key as 'up' | 'down' | 'top' | 'bottom');
+}
+
+/** 筛选入口：只读时不弹窗（弹窗本身也按只读渲染，但没必要给一次空白交互） */
+function onOpenFilters(): void {
+  if (props.readOnly) return;
+  emit('open-filters');
 }
 
 function onDragStart(event: DragEvent): void {

@@ -40,6 +40,99 @@
   color: var(--at-muted);
   font-size: 11.5px;
 }
+/*
+ * 就地展开的条件编辑器：宽度由卡片决定（338 侧栏下面板可视宽只有 262），
+ * 所以四段里只有「字段 / 关系」定宽，key 与值弹性收缩。
+ * 全部定宽的话窄档必然换行，一行条件占两行高，卡片被顶得看不到响应体。
+ * 最窄可容：88 + 72 + 56 + 56 + 22 + 4×4 = 302。
+ */
+/* 浮层宽度是运行时按触发点实测的（240~400 之间浮动），所以排版必须按**容器宽**判断，
+   不能按视口断点。窄到一行放不下四段时换两行，而不是把删除按钮推出面板外。 */
+.at-cond-panel {
+  container-type: inline-size;
+}
+.at-cond-panel .at-filter-row {
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+@container (max-width: 300px) {
+  .at-cond-panel .at-filter-row {
+    flex-wrap: wrap;
+  }
+  .at-cond-panel .at-filter-key,
+  .at-cond-panel .at-filter-value {
+    flex: 1 1 80px;
+  }
+}
+.at-cond-panel .at-filter-field {
+  width: 88px;
+}
+.at-cond-panel .at-filter-op {
+  width: 72px;
+}
+.at-cond-panel .at-filter-key {
+  flex: 1 1 48px;
+  width: auto;
+  min-width: 48px;
+}
+.at-cond-panel .at-filter-value {
+  flex: 1.2 1 48px;
+  min-width: 48px;
+}
+.at-cond-panel .at-filter-remove {
+  width: 22px;
+  height: 22px;
+}
+/* 控件降一档字号：面板窄，12px 的表单字会让四段比内容还抢眼 */
+.at-cond-panel .at-filter-row .n-input,
+.at-cond-panel .at-filter-row .n-base-selection {
+  --n-font-size: 11px;
+}
+.at-cond-panel .at-filter-row .n-input__input-el,
+.at-cond-panel .at-filter-row .n-base-selection .n-base-selection-label {
+  font-size: 11px;
+}
+
+.at-filter-row {
+  gap: 4px;
+}
+/* 极窄（PiP / 迷你）下四段放不进一行，让「值」整段换到第二行占满，
+   而不是把删除按钮挤到看不见的地方 */
+@media (max-width: 400px) {
+  .at-cond-panel .at-filter-value {
+    flex: 1 1 100%;
+  }
+}
+.at-cond-panel .at-filter-field {
+  width: 96px;
+}
+.at-cond-panel .at-filter-key {
+  width: 96px;
+}
+.at-cond-panel .at-filter-op {
+  width: 76px;
+}
+.at-cond-panel .at-filter-value {
+  flex: 1 1 64px;
+  min-width: 64px;
+}
+.at-cond-panel .at-filter-list {
+  --at-filter-font: 11px;
+}
+.at-cond-panel .at-filter-row .n-input,
+.at-cond-panel .at-filter-row .n-base-selection {
+  --n-font-size: 11px;
+  --n-font-size-circle: 11px;
+}
+.at-cond-panel .at-filter-row .n-input__input-el,
+.at-cond-panel .at-filter-row .n-base-selection .n-base-selection-label {
+  font-size: 11px;
+}
+.at-cond-panel .at-filter-remove {
+  width: 22px;
+  height: 22px;
+}
+
 .at-filter-row {
   display: flex;
   align-items: center;
@@ -64,6 +157,17 @@
 }
 .at-filter-row.is-invalid .at-filter-value .n-input__state-border {
   border-color: var(--at-red);
+}
+/* 条件行的输入框：静止态边框从 --at-border 提到 border-strong，
+   让「能打字」的框和装饰性分隔线一眼可分。
+   条件列表有四种落点（筛选弹窗 / 变体条件 popover / 分组作用域 / 大编辑器弹窗），
+   其中 popover 与 modal 都 teleport 到 body，吃不到 02-main-panel 里
+   `.n-input__border { display: none }` + `.n-input-wrapper` 那套侧栏写法，
+   所以统一改 naive 自己的 --n-border，一条覆盖 .at-filter-list 全部场景。
+   实测 #d5dae3 对白底 1.40:1（旧 #e6e9ef 是 1.22:1）——真要过 WCAG 1.4.11 的 3:1
+   还得再深一档，见交付说明。 */
+.at-filter-list .n-input {
+  --n-border: 1px solid var(--at-border-strong);
 }
 .at-filter-remove {
   display: inline-flex;
@@ -186,8 +290,18 @@
   --n-size: 14px;
 }
 .at-filter-mode .n-radio {
+  position: relative;
   --n-font-size: 10.5px;
   margin-right: 10px;
+}
+/* 模式按钮（全部 / 任一）视觉是 10.5px 字 + 14px 圆点，实际可点高度只有 ~16px。
+   伪元素把命中区撑到 ≥24px，视觉尺寸和横向排布都不动；
+   伪元素的事件目标是 radio 本身，点上去仍然会切换。 */
+.at-filter-mode .n-radio::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: var(--at-radius-sm);
 }
 .at-filter-mode .n-radio:last-child {
   margin-right: 0;

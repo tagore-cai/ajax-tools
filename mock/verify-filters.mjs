@@ -13,8 +13,9 @@ import { groupMatchesPage } from '../src/utils/rules/groupScope.ts';
 import { detectTextKind, formatTextByKind, parseStreamFrames, textKindOf } from '../src/utils/rules/textKind.ts';
 import { binaryKindOf, formatBytes } from '../src/utils/rules/binaryKind.ts';
 import { nextIframeVisible } from '../src/utils/ui/sidePanel.ts';
-import { normalizeRule, flattenRule, isFallbackVariant, binaryKeysOf } from '../src/utils/rules/variant.ts';
+import { normalizeRule, isFallbackVariant, binaryKeysOf } from '../src/utils/rules/variant.ts';
 import { pickVariant, hasConditionalVariants } from '../src/utils/rules/variantPick.ts';
+import { selectRule, ruleSpecificity } from '../src/utils/rules/select.ts';
 import { matchRuleUrl } from '../src/utils/rules/match.ts';
 
 let failed = 0;
@@ -194,34 +195,162 @@ const legacyWithFilter = {
   filterMode: 'any',
 };
 const n2 = normalizeRule(legacyWithFilter);
-check('老数据规则级条件进变体', n2.responses[0].conditions.length === 1);
-check('老数据条件组合方式保留', n2.responses[0].conditionMode === 'any');
+check('规则级条件不搬到变体（兜底永远无条件）', n2.responses[0].conditions.length === 0, JSON.stringify(n2.responses[0].conditions));
+check('规则级 filters 留在规则上', (n2.filters ?? []).length === 1);
 
 const v = (id, conditions, text, open = true) => ({ id, open, conditions, responseText: text, language: 'json' });
+const cond = (field, key, op, value) => ({ id: 'c-' + field + key, field, key, op, value });
+
 const variants = [
-  v('a', [{ id: 'c1', field: 'query', key: 'id', op: 'eq', value: '999' }], 'A'),
-  v('b', [{ id: 'c2', field: 'query', key: 'amount', op: 'gt', value: '100' }], 'B'),
+  v('a', [cond('query', 'id', 'eq', '999')], 'A'),
+  v('b', [cond('query', 'amount', 'gt', '100')], 'B'),
   v('c', [], 'C'),
 ];
 const subj = (url) => ({ url, method: 'GET', protocol: 'http' });
 check('第一个满足的生效（命中 a）', pickVariant(variants, subj('https://x.com/a?id=999'))?.id === 'a');
 check('第一个不满足则往下（命中 b）', pickVariant(variants, subj('https://x.com/a?amount=200'))?.id === 'b');
 check('都不满足则兜底', pickVariant(variants, subj('https://x.com/a'))?.id === 'c');
-check('顺序优先：a 与 c 都满足时取 a', pickVariant(variants, subj('https://x.com/a?id=999'))?.id === 'a');
 check('关掉的变体跳过', pickVariant([v('a', [], 'A', false), v('c', [], 'C')], subj('https://x.com/a'))?.id === 'c');
 check('全关掉返回 undefined', pickVariant([v('a', [], 'A', false)], subj('https://x.com/a')) === undefined);
 check('空数组返回 undefined', pickVariant([], subj('https://x.com/a')) === undefined);
 check('有条件变体判定', hasConditionalVariants(variants) === true);
 check('全兜底判定', hasConditionalVariants([v('c', [], 'C')]) === false);
 
-const flat = flattenRule({ ...legacy, responses: [v('x', [], 'NEW', true)] });
-check('收敛回写 responseText', flat.responseText === 'NEW');
+/* 兜底排在第一位时，条件变体曾经永远不可达（本次修复的核心 bug） */
+const fallbackFirst = [v('c', [], 'C'), v('a', [cond('query', 'id', 'eq', '999')], 'A')];
+check(
+  '兜底在数组开头也不吞掉条件变体',
+  pickVariant(fallbackFirst, subj('https://x.com/a?id=999'))?.id === 'a',
+  String(pickVariant(fallbackFirst, subj('https://x.com/a?id=999'))?.id),
+);
+check(
+  'normalize 把兜底重排到最后',
+  (() => {
+    const n = normalizeRule({ responses: [v('c', [], 'C'), v('a', [cond('query', 'id', 'eq', '1')], 'A')] });
+    return n.responses[n.responses.length - 1].id === 'c' && n.responses[0].id === 'a';
+  })(),
+);
+check(
+  'normalize 幂等（顺序已规范时不重排）',
+  (() => {
+    const n = normalizeRule({ responses: [v('a', [cond('query', 'id', 'eq', '1')], 'A'), v('c', [], 'C')] });
+    const again = normalizeRule(n);
+    return again.responses === n.responses;
+  })(),
+);
+/*
+ * 归一化不得给 conditions / responses 赋**新数组**：它在 computed（RuleItem.variants）里被调用，
+ * computed 内写响应式属性 = 触发失效 = 重算 = 再写 → 主线程死循环，
+ * 表现是侧栏页面永远加载不完（DOMContentLoaded 都不触发）。这条断言就是那次卡死的回归锁。
+ */
+check(
+  'normalize 不重复赋 conditions 引用',
+  (() => {
+    const rule = normalizeRule({ responses: [v('a', [cond('query', 'id', 'eq', '1')], 'A'), v('c', [], 'C')] });
+    const before = rule.responses.map((row) => row.conditions);
+    normalizeRule(rule);
+    normalizeRule(rule);
+    return rule.responses.every((row, i) => row.conditions === before[i]);
+  })(),
+);
+check(
+  'normalize 清洗 status 时才换引用',
+  (() => {
+    const rule = normalizeRule({ responses: [v('a', [cond('status', '', 'eq', '500'), cond('query', 'id', 'eq', '1')], 'A')] });
+    return rule.responses[0].conditions.length === 1 && rule.responses[0].conditions[0].field === 'query';
+  })(),
+);
+check(
+  '变体条件里的 status 被清洗（请求阶段拿不到状态码）',
+  normalizeRule({ responses: [v('a', [cond('status', '', 'eq', '500')], 'A')] }).responses[0].conditions.length === 0,
+);
+
+/* 兜底必须是「无条件且有内容」：老 UI push 的空行不能把有内容的兜底顶掉 */
+const legacyEmptySecond = [v('有内容', [], 'REAL'), v('空行', [], '')];
+check(
+  '空行不抢兜底位（存量 mock 不被加个分支就弄坏）',
+  pickVariant(legacyEmptySecond, subj('https://x.com/a'))?.id === '有内容',
+  String(pickVariant(legacyEmptySecond, subj('https://x.com/a'))?.id),
+);
+check(
+  '两个无条件都有内容时取更靠后的',
+  pickVariant([v('a', [], 'A'), v('b', [], 'B')], subj('https://x.com/a'))?.id === 'b',
+);
+check(
+  '唯一行是空兜底 → 不命中（放行真实请求）',
+  pickVariant([v('空', [], '')], subj('https://x.com/a')) === undefined,
+);
+// 「只改状态码、响应体留空」的规则必须仍然生效：response() 阶段要求先命中一条规则
+const statusOnly = { ...v('只改状态码', [], ''), statusCode: '200' };
+check('空响应体但有状态码覆写 → 仍算有效兜底', pickVariant([statusOnly], subj('https://x.com/a'))?.id === '只改状态码');
+const binaryOnly = { ...v('二进制兜底', [], ''), binaryKey: 'bin-1' };
+check('空响应体但有二进制文件 → 仍算有效兜底', pickVariant([binaryOnly], subj('https://x.com/a'))?.id === '二进制兜底');
+check('归一化不再给新行伪造条件', (() => {
+  const rule = normalizeRule({ responses: [v('兜底', [], 'F'), v('空行', [], '')] });
+  return rule.responses.every((row) => row.conditions.length === 0);
+})());
+
+const n3 = normalizeRule({ replacementStatusCode: '418', responseText: 'x', language: 'json' });
+check('老数据规则级状态码搬进兜底变体', n3.responses[0].statusCode === '418', JSON.stringify(n3.responses[0].statusCode));
+
+const n4 = normalizeRule({ headers: 'content-type: application/json', responseText: 'x', language: 'json' });
+check('老数据 k:v 形式的 headers 搬成变体响应头', n4.responses[0].responseHeaders === 'content-type: application/json');
+const n5 = normalizeRule({ headers: '{"x-token":"t"}', responseText: 'x', language: 'json' });
+check('JSON 形式的 headers 不搬迁（是请求头）', n5.responses[0].responseHeaders === undefined);
 
 const keys = binaryKeysOf({
   responses: [v('a', [], '', true), { ...v('b', [], '', true), binaryKey: 'bin-1' }],
   binaryKey: 'bin-legacy',
 });
 check('收集全部 binaryKey', keys.length === 2 && keys.includes('bin-1') && keys.includes('bin-legacy'), JSON.stringify(keys));
+
+/* ---------- 11. 规则选择：精确命中优先 ---------- */
+console.log('\n[11] 规则选择（nginx 式精确优先）');
+const group = { summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [] };
+const r = (key, extra = {}) => ({ rule: { key, open: true, matchType: 'normal', matchMethod: '', request: '/api/order', ...extra }, group });
+const ctx = (url, method = 'GET') => ({
+  pageUrl: 'https://shop.example.com/order', requestUrl: url, method,
+  subject: { url, method, protocol: 'http' },
+});
+
+check(
+  'eq 压过排在它前面的 contains',
+  selectRule([r('宽', { request: '/api/order' }), r('窄', { request: 'https://x/api/order/detail', matchType: 'eq' })],
+    ctx('https://x/api/order/detail'))?.rule.key === '窄',
+);
+check(
+  'contains 在前时仍然命中（只有一条时顺序不变）',
+  selectRule([r('宽', { request: '/api/order' })], ctx('https://x/api/order/detail'))?.rule.key === '宽',
+);
+check(
+  '同精确度回到列表顺序（旧的 find 语义）',
+  selectRule([r('先', { request: '/api/order' }), r('后', { request: '/order' })], ctx('https://x/api/order'))?.rule.key === '先',
+);
+check(
+  'regex 压过 contains',
+  selectRule([r('宽', { request: '/api' }), r('正则', { request: '/detail$/', matchType: 'regex' })],
+    ctx('https://x/api/order/detail'))?.rule.key === '正则',
+);
+check(
+  'ncontains（排除式）不会抢在 contains 前面',
+  selectRule([r('排除', { request: '/health', matchType: 'ncontains' }), r('包含', { request: '/api' })],
+    ctx('https://x/api/order'))?.rule.key === '包含',
+);
+check(
+  'neq 比 ncontains 精确',
+  ruleSpecificity({ matchType: 'neq' }) > ruleSpecificity({ matchType: 'ncontains' }),
+);
+check('没有任何规则命中返回 undefined', selectRule([r('无关', { request: '/nope' })], ctx('https://x/api/order')) === undefined);
+check(
+  '关掉的规则不参与选择',
+  selectRule([r('窄', { request: 'https://x/api/order/detail', matchType: 'eq', open: false }), r('宽')],
+    ctx('https://x/api/order/detail'))?.rule.key === '宽',
+);
+check(
+  '方法不匹配的规则不参与选择',
+  selectRule([r('窄', { request: 'https://x/api/order/detail', matchType: 'eq', matchMethod: 'POST' }), r('宽')],
+    ctx('https://x/api/order/detail', 'GET'))?.rule.key === '宽',
+);
 
 console.log(failed === 0 ? '\n全部通过' : '\n' + failed + ' 项失败');
 process.exit(failed === 0 ? 0 : 1);

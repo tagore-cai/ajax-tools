@@ -123,8 +123,13 @@
         />
       </main>
 
-      <RuleFiltersModal v-model:show="filtersOpen" :rule="filtersRule" @save="onFiltersSave" />
-      <ModifyDataModal ref="modifyModalRef" @save="onInterfaceListSave" />
+      <RuleFiltersModal
+        v-model:show="filtersOpen"
+        :rule="filtersRule"
+        :page-url-filter="filtersRule?.pageUrlFilter ?? ''"
+        @save="onFiltersSave"
+      />
+      <ModifyDataModal ref="modifyModalRef" @save="onInterfaceListSave" @open-filters="onModalOpenFilters" />
       <VariantEditorModal ref="variantModalRef" @save="onVariantSave" />
       <ImportHarModal ref="harModalRef" :groups="ajaxDataList" @imported="onImported" @imported-into="onImportedInto" />
       <ImportJsonModal ref="importModalRef" :groups="ajaxDataList" @imported="onImported" @imported-into="onImportedInto" @restored="onBackupRestored" @settings-imported="onBackupRestored" />
@@ -135,7 +140,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, computed, watch, reactive, h } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed, h } from 'vue';
 import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RuleFilter, UpdatePageMessage } from '../../types';
 import { defaultAjaxDataList, defaultInterface, COLOR_MAP } from '../../utils/rules/constants';
 import { getState, setState, StorageKey, normalizeAjaxDataList } from '../../utils/storage';
@@ -146,14 +151,13 @@ import VariantEditorModal, { type VariantEditorSave } from '../modals/VariantEdi
 import ImportJsonModal from '../modals/ImportJsonModal.vue';
 import ImportHarModal from '../modals/ImportHarModal.vue';
 import { t, locale, setLocale, initLocale, type Locale } from '../../utils/i18n';
-import { removeByRuleKey, removeEntry, getEntry } from '../../utils/storage/responseCache';
-import { ruleKindOf, type RuleKind } from '../../utils/rules/kind';
+import { textKindOf, formatTextByKind } from '../../utils/rules/textKind';
+import { removeByRuleKey, removeEntry } from '../../utils/storage/responseCache';
 import ExportBackupModal from '../modals/ExportBackupModal.vue';
 import RuleFiltersModal from '../rules/RuleFiltersModal.vue';
 import { groupMatchesPage } from '../../utils/rules/groupScope';
-import { normalizeRule, flattenRule, defaultVariant, newVariantId, binaryKeysOf } from '../../utils/rules/variant';
+import { normalizeRule, defaultVariant, newVariantId, binaryKeysOf, hasVariantContent, effectiveFallbackId } from '../../utils/rules/variant';
 import type { ResponseVariant } from '../../types';
-import { textKindOf, languageOfTextKind, streamKindOfTextKind, formatTextByKind, type TextKind } from '../../utils/rules/textKind';
 import AppIcon from '../ui/AppIcon.vue';
 import TopBar from './TopBar.vue';
 import GroupCard from './GroupCard.vue';
@@ -223,102 +227,85 @@ function onGroupFilterChange(index: number, filters: RuleFilter[], mode: FilterM
 const filtersOpen = ref(false);
 const filtersRuleKey = ref('');
 const filtersRule = computed(() => (filtersRuleKey.value ? findRuleByKey(filtersRuleKey.value)?.item ?? null : null));
-
+/**
+ * 筛选条件的唯一编辑入口（行头 ⚙ 与规则弹窗里的 ⚙ 都打开这一个弹层）。
+ * 两处入口、一份状态，不产生两处真相。
+ */
 function openFilters(item: DefaultInterfaceObject): void {
   filtersRuleKey.value = item.key;
   filtersOpen.value = true;
 }
-function onFiltersSave(payload: { filters: RuleFilter[]; mode: FilterMode }): void {
+function onModalOpenFilters(ruleKey: string): void {
+  const item = ruleKey ? findRuleByKey(ruleKey)?.item : undefined;
+  if (item) openFilters(item);
+}
+function onFiltersSave(payload: { filters: RuleFilter[]; mode: FilterMode; pageUrlFilter?: string }): void {
   const item = filtersRuleKey.value ? findRuleByKey(filtersRuleKey.value)?.item : undefined;
   if (!item) return;
   item.filters = payload.filters;
   item.filterMode = payload.mode;
+  if (payload.pageUrlFilter !== undefined) item.pageUrlFilter = payload.pageUrlFilter;
+  // 规则弹窗可能还开着：把新条件回灌，避免它保存时用打开时的旧快照覆盖
+  modifyModalRef.value?.setFilters(payload.filters, payload.mode);
   void persist();
 }
 
 /* ---------------- 拖拽排序 / 跨组移动 / 复制 ---------------- */
 const {
   dragState,
-  dropTarget,
-  dragCopy,
   onRuleDragStart,
   onRuleDragOver,
   dropIndicatorFor,
   resetDrag,
   duplicateRule,
-  moveDragged,
   onRuleDrop,
   onGroupDragOver,
   onGroupDrop,
 } = useRuleDrag(ajaxDataList, () => persist());
 
-/* ---------------- 二进制规则 ---------------- */
-function applyBinary(item: DefaultInterfaceObject, payload: { binaryKey: string; binaryMeta: { name: string; size: number; mime: string } }): void {
-  item.binaryKey = payload.binaryKey;
-  item.binaryMeta = payload.binaryMeta;
-  item.language = 'binary';
-  delete item.streamKind;
-  item.responseText = '';
-  void persist();
-}
-function clearBinary(item: DefaultInterfaceObject): void {
-  const oldKey = item.binaryKey;
-  delete item.binaryKey;
-  delete item.binaryMeta;
-  if (item.language === 'binary') item.language = 'text/plain';
-  if (oldKey && !ajaxDataList.value.some((group) => group.interfaceList.some((rule) => rule.key !== item.key && rule.binaryKey === oldKey))) {
-    void removeEntry(oldKey).catch(() => {});
-  }
-  void persist();
-}
-
-/* ---------------- 类型切换 / 格式化 ---------------- */
-function onRuleTypeChange(item: DefaultInterfaceObject, kind: TextKind): void {
-  item.language = languageOfTextKind(kind);
-  const streamKind = streamKindOfTextKind(kind);
-  if (streamKind) item.streamKind = streamKind;
-  else delete item.streamKind;
-  if (kind !== 'binary' && item.binaryKey) {
-    delete item.binaryKey;
-    delete item.binaryMeta;
-  }
-  if (kind === 'sse' && item.sseKeepOpen === undefined) item.sseKeepOpen = false;
-  void persist();
-}
-
 /* ---------------- 响应变体 ---------------- */
-/** 取规则并保证有 responses 数组（老数据现场归一化） */
+/**
+ * 取规则并保证有 responses 数组。
+ *
+ * normalizeRule 是唯一入口：它负责老数据归一化、**兜底钉到最后**、变体条件清洗，
+ * 并且把结果写回原对象，所以这里不需要再赋值一次。
+ */
 function ensureVariants(item: DefaultInterfaceObject): ResponseVariant[] {
-  const normalized = normalizeRule(item);
-  if (!Array.isArray(item.responses) || !item.responses.length) {
-    item.responses = normalized.responses;
-  }
-  return item.responses;
+  return normalizeRule(item).responses;
 }
 
 function onVariantAdd(item: DefaultInterfaceObject): void {
   const list = ensureVariants(item);
-  list.push({ ...defaultVariant(), name: '' });
+  // 新行插在兜底之前：兜底的含义是「以上都不满足」，必须留在最后。
+  // 它**无条件、也无内容**，因此天然惰性：引擎的兜底要求「有内容」
+  // （见 variant.ts 的 effectiveFallbackId），所以这行在用户填完之前不参与匹配，
+  // 既不会盖住已有 mock，也不用给它伪造一条假条件去污染条件编辑器。
+  const row: ResponseVariant = { ...defaultVariant(), name: '' };
+  const fallbackIndex = list.findIndex((variant) => !variant.conditions.length && hasVariantContent(variant));
+  if (fallbackIndex >= 0) list.splice(fallbackIndex, 0, row);
+  else list.push(row);
   void persist();
 }
 
 function onVariantRemove(item: DefaultInterfaceObject, id: string): void {
   const list = ensureVariants(item);
   if (list.length <= 1) return; // 至少留一个，否则规则没有响应可用
-  const target = list.find((v) => v.id === id);
-  const index = list.findIndex((v) => v.id === id);
+  const index = list.findIndex((variant) => variant.id === id);
   if (index < 0) return;
+  const target = list[index]!;
+  if (target.id === effectiveFallbackId(list)) return; // 有效兜底是响应表的地板，不可删除
   list.splice(index, 1);
   // 变体被删后，它的二进制文件若无人引用则一并清理
-  if (target?.binaryKey) void dropBinaryIfUnused(target.binaryKey);
+  if (target.binaryKey) void dropBinaryIfUnused(target.binaryKey);
   void persist();
 }
 
 function onVariantDuplicate(item: DefaultInterfaceObject, id: string): void {
   const list = ensureVariants(item);
-  const index = list.findIndex((v) => v.id === id);
+  const index = list.findIndex((variant) => variant.id === id);
   if (index < 0) return;
   const source = list[index]!;
+  if (source.id === effectiveFallbackId(list)) return; // 兜底不需要副本
   const clone: ResponseVariant = {
     ...JSON.parse(JSON.stringify(source)),
     id: newVariantId(),
@@ -330,10 +317,12 @@ function onVariantDuplicate(item: DefaultInterfaceObject, id: string): void {
 
 function onVariantMove(item: DefaultInterfaceObject, id: string, placement: 'up' | 'down'): void {
   const list = ensureVariants(item);
-  const index = list.findIndex((v) => v.id === id);
+  const index = list.findIndex((variant) => variant.id === id);
   if (index < 0) return;
+  if (list[index]!.id === effectiveFallbackId(list)) return; // 有效兜底不可移动
   const next = placement === 'up' ? index - 1 : index + 1;
   if (next < 0 || next >= list.length) return;
+  if (list[next]!.id === effectiveFallbackId(list)) return; // 不能越过兜底
   const [row] = list.splice(index, 1);
   list.splice(next, 0, row!);
   void persist();
@@ -341,50 +330,48 @@ function onVariantMove(item: DefaultInterfaceObject, id: string, placement: 'up'
 
 function onVariantUpdate(item: DefaultInterfaceObject, id: string, patch: Partial<ResponseVariant>): void {
   const list = ensureVariants(item);
-  const target = list.find((v) => v.id === id);
+  const target = list.find((variant) => variant.id === id);
   if (!target) return;
   const prevBinaryKey = target.binaryKey;
   Object.assign(target, patch);
   // 切换类型时清掉二进制引用（patch 里已置 undefined）：判断 IDB 记录是否还有别处引用
   if (prevBinaryKey && !target.binaryKey) void dropBinaryIfUnused(prevBinaryKey);
-  flattenRule(item);
+  // 条件增删会改变「谁是兜底」：重新分区，保证兜底仍在最后
+  normalizeRule(item);
   void persist();
 }
 
 function onVariantBinary(item: DefaultInterfaceObject, id: string, payload: { binaryKey: string; binaryMeta: { name: string; size: number; mime: string } }): void {
   const list = ensureVariants(item);
-  const target = list.find((v) => v.id === id);
+  const target = list.find((variant) => variant.id === id);
   if (!target) return;
   const prev = target.binaryKey;
   target.binaryKey = payload.binaryKey;
   target.binaryMeta = payload.binaryMeta;
   target.language = 'binary';
   if (prev && prev !== payload.binaryKey) void dropBinaryIfUnused(prev);
-  flattenRule(item);
   void persist();
 }
 
 function onVariantClearBinary(item: DefaultInterfaceObject, id: string): void {
   const list = ensureVariants(item);
-  const target = list.find((v) => v.id === id);
+  const target = list.find((variant) => variant.id === id);
   if (!target) return;
   const prev = target.binaryKey;
   target.binaryKey = undefined;
   target.binaryMeta = undefined;
   if (target.language === 'binary') target.language = 'json';
   if (prev) void dropBinaryIfUnused(prev);
-  flattenRule(item);
   void persist();
 }
 
 function onVariantFormat(item: DefaultInterfaceObject, id: string): void {
   const list = ensureVariants(item);
-  const target = list.find((v) => v.id === id);
+  const target = list.find((variant) => variant.id === id);
   if (!target) return;
   const pretty = formatTextByKind(target.responseText, textKindOf({ ...target } as Partial<DefaultInterfaceObject>));
   if (pretty === target.responseText) return;
   target.responseText = pretty;
-  flattenRule(item);
   void persist();
 }
 
@@ -410,11 +397,15 @@ function onRuleMoveCommand(groupIndex: number, key: string, placement: 'up' | 'd
   void persist();
 }
 
-/** 搜索过滤（仅作用于展示，不改变数据索引，避免 index 错位误操作） */
+/**
+ * 搜索过滤（仅作用于展示，不改变数据索引，避免 index 错位误操作）。
+ * 响应体只在变体里，所以变体的正文/名称也要参与搜索——扁平字段已经不是真相了。
+ */
 function matchesSearch(item: DefaultInterfaceObject): boolean {
   const keyword = searchText.value.trim().toLowerCase();
   if (!keyword) return true;
-  return [item.request, item.requestDes, item.matchMethod, item.responseText]
+  const variantText = (item.responses ?? []).flatMap((v) => [v.name ?? '', v.responseText]);
+  return [item.request, item.requestDes, item.alias, item.matchMethod, ...variantText]
     .some((v) => String(v ?? '').toLowerCase().includes(keyword));
 }
 
@@ -574,7 +565,8 @@ function onGroupDelete(index: number) {
   // 删除该组所有规则的持久化 body
   for (const item of ajaxDataList.value[index]?.interfaceList ?? []) {
     void removeByRuleKey(item.key).catch(() => {});
-    if (item.binaryKey) void removeEntry(item.binaryKey as string).catch(() => {});
+    // 二进制引用挂在变体上，必须按 binaryKeysOf 收全，否则删组会留下孤儿 Blob
+    for (const key of binaryKeysOf(item)) void removeEntry(key).catch(() => {});
   }
   ajaxDataList.value = ajaxDataList.value.filter((_, i) => i !== index);
   persist();
@@ -627,34 +619,6 @@ function findRuleByKey(ruleKey: string): { group: AjaxDataListObject; item: Defa
 function assignRuleField(item: DefaultInterfaceObject, key: string, value: string | boolean): void {
   (item as unknown as Record<string, string | boolean>)[key] = value;
 }
-/** 写字段（不格式化）：内联编辑器每敲一个字符都走这里，边输入边美化会让光标乱跳 */
-function onRuleFieldChangeRaw(
-  ruleKey: string,
-  groupIndex: number,
-  interfaceIndex: number,
-  key: string,
-  value: string | boolean,
-): void {
-  const found = ruleKey ? findRuleByKey(ruleKey) : undefined;
-  const item = found?.item ?? ajaxDataList.value[groupIndex]?.interfaceList?.[interfaceIndex];
-  if (!item) return;
-  if (!item.key) item.key = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-  (item as unknown as Record<string, string | boolean>)[key] = value;
-  void persist();
-}
-
-/** 「格式化」按钮：只有用户点了才美化响应体，合法 JSON 变多行，SSE / 纯文本原样 */
-function onRuleResponseFormat(ruleKey: string, groupIndex: number, interfaceIndex: number): void {
-  const found = ruleKey ? findRuleByKey(ruleKey) : undefined;
-  const item = found?.item ?? ajaxDataList.value[groupIndex]?.interfaceList?.[interfaceIndex];
-  if (!item || typeof item.responseText !== 'string') return;
-  // 按类型格式化：JSON 美化、SSE/WS 规范帧；text/js 原样返回（按钮不会展示）
-  const pretty = formatTextByKind(item.responseText, textKindOf(item));
-  if (pretty === item.responseText) return;
-  item.responseText = pretty;
-  void persist();
-}
-
 /** 模板内联编辑统一走 key 定位；旧数据没有 key 时用 group/interface 下标兜底 */
 function onRuleFieldChange(
   ruleKey: string,
@@ -687,10 +651,12 @@ function onInterfaceListDelete(index: number, key: string) {
   void removeByRuleKey(key).catch(() => {});
   const rule = ajaxDataList.value[index]?.interfaceList?.find((v) => v.key === key);
   // 二进制文件可能被「复制规则」共享：只有没有其它规则引用时才删除 IDB 记录
-  const binaryShared = rule?.binaryKey
-    ? ajaxDataList.value.some((group) => group.interfaceList.some((item) => item.key !== key && item.binaryKey === rule.binaryKey))
-    : false;
-  if (rule?.binaryKey && !binaryShared) void removeEntry(rule.binaryKey as string).catch(() => {});
+  for (const binaryKey of binaryKeysOf(rule ?? {})) {
+    const shared = ajaxDataList.value.some((group) => group.interfaceList.some(
+      (item) => item.key !== key && binaryKeysOf(item).includes(binaryKey),
+    ));
+    if (!shared) void removeEntry(binaryKey).catch(() => {});
+  }
   const group = ajaxDataList.value[index];
   group.collapseActiveKeys = group.collapseActiveKeys.filter((k) => k !== key);
   group.interfaceList = group.interfaceList.filter((v) => v.key !== key);
@@ -706,99 +672,40 @@ function syncSourceUrl(item: DefaultInterfaceObject, nextRequest: string): void 
   delete item.sourceUrl;
 }
 
+/**
+ * 规则弹窗保存：只写**这个弹窗拥有的字段**。
+ *
+ * 响应侧字段（responseText / language / binaryKey / sseKeepOpen / streamKind /
+ * replacementStatusCode）不再从这里写入：它们的真相在变体里，弹窗只是原值透传。
+ * 过去这里写扁平字段而引擎读变体，就是「保存报成功、运行时没变化」的成因。
+ */
 function onInterfaceListSave(p: ModifyDataModalOnSave) {
   // 优先用 key 定位；旧数据没有 key 时才退回数字下标（并做越界保护）
   const found = p.ruleKey ? findRuleByKey(p.ruleKey) : undefined;
   const item = found?.item ?? ajaxDataList.value[p.groupIndex]?.interfaceList?.[p.interfaceIndex];
   if (!item) return;
 
-  // 从变体编辑器打开：响应体/类型/条件写回该变体，请求侧字段仍写规则
-  const target = editingVariant.value && editingVariant.value.ruleKey === item.key
-    ? ensureVariants(item).find((v) => v.id === editingVariant.value!.variantId)
-    : undefined;
-  editingVariant.value = null;
-  if (target) {
-    if (p.responseEditorValue !== undefined) target.responseText = p.responseEditorValue;
-    if (p.language !== undefined) target.language = p.language;
-    if (p.streamKind !== undefined) target.streamKind = p.streamKind as 'sse' | 'ws' | undefined;
-    if (p.binaryKey !== undefined) target.binaryKey = p.binaryKey || undefined;
-    if (p.sseKeepOpen !== undefined) target.sseKeepOpen = p.sseKeepOpen;
-    target.conditions = (p.filters ?? []).map((filter) => ({ ...filter }));
-    target.conditionMode = p.filterMode ?? 'all';
-    flattenRule(item);
-    // 请求侧字段仍属于规则本身
-    syncSourceUrl(item, p.request);
-    item.request = p.request;
-    if (p.alias !== undefined) { item.alias = p.alias; item.requestDes = p.alias; }
-    item.matchType = p.matchType;
-    item.matchMethod = p.matchMethod;
-    item.pageUrlFilter = p.pageUrlFilter ?? '';
-    item.replacementMethod = p.replacementMethod;
-    item.replacementUrl = p.replacementUrl;
-    item.replacementStatusCode = p.replacementStatusCode;
-    item.headers = p.headersEditorValue ?? item.headers;
-    item.requestPayloadText = p.requestPayloadEditorValue ?? item.requestPayloadText;
-    void persist();
-    showToast(t('ruleSaved'), 'success');
-    return;
-  }
-  const map: Partial<Record<keyof ModifyDataModalOnSave, string | boolean>> = {
-    request: p.request,
-    alias: p.alias,
-    matchType: p.matchType,
-    matchMethod: p.matchMethod,
-    pageUrlFilter: p.pageUrlFilter,
-    replacementMethod: p.replacementMethod,
-    replacementUrl: p.replacementUrl,
-    replacementStatusCode: p.replacementStatusCode,
-    headersEditorValue: p.headersEditorValue,
-    requestPayloadEditorValue: p.requestPayloadEditorValue,
-    responseEditorValue: p.responseEditorValue,
-    language: p.language,
-    binaryKey: p.binaryKey ?? '',
-    sseKeepOpen: p.sseKeepOpen,
-  };
-  const fieldMap: Record<string, string> = {
-    headersEditorValue: 'headers',
-    requestPayloadEditorValue: 'requestPayloadText',
-    responseEditorValue: 'responseText',
-  };
   // 一次性写入并只持久化一次，避免多次 storage 写入互相竞争导致保存丢失
-  // 必须先按旧 request 判断，再写新值：assignRuleField 写完之后
-  // syncSourceUrl 里的 item.request === nextRequest 永远成立，sourceUrl 清不掉。
+  // 必须先按旧 request 判断，再写新值：赋值之后 syncSourceUrl 里的相等判断永远成立
   if (p.request !== undefined) syncSourceUrl(item, p.request);
-  for (const [k, v] of Object.entries(map)) {
-    if (v !== undefined) assignRuleField(item, fieldMap[k] ?? k, v);
-  }
-  // streamKind 必须能「写空」：弹窗里把 Response 类型改回 json 时就是取消流规则。
-  // 旧实现 `if (p.streamKind)` 只写不清，导致流规则永远改不回普通 HTTP。
-  if (p.streamKind) {
-    item.streamKind = p.streamKind;
-  } else {
-    delete item.streamKind;
-  }
+  item.request = p.request;
+  item.matchType = p.matchType;
+  item.matchMethod = p.matchMethod;
+  item.pageUrlFilter = p.pageUrlFilter ?? '';
+  item.replacementMethod = p.replacementMethod;
+  item.replacementUrl = p.replacementUrl;
+  // headers 现在只有一个语义：请求头覆写（响应头归变体的 responseHeaders）
+  item.headers = p.headersEditorValue;
+  item.requestPayloadText = p.requestPayloadEditorValue;
   item.filters = p.filters ?? [];
   item.filterMode = p.filterMode ?? 'all';
-  if (p.binaryMeta) item.binaryMeta = p.binaryMeta;
-  else if (!p.binaryKey) delete item.binaryMeta;
   // 别名同步到旧字段，保证导出 / 旧版本导入仍然可读
-  if (p.alias !== undefined) item.requestDes = p.alias;
+  if (p.alias !== undefined) { item.alias = p.alias; item.requestDes = p.alias; }
   void persist();
   showToast(t('ruleSaved'), 'success');
 }
-function onInterfaceMove(index: number, i: number, placement: 'top' | 'bottom') {
-  if (!ajaxDataList.value[index]?.interfaceList?.[i]) return;
-  const list = ajaxDataList.value[index].interfaceList.slice();
-  const [item] = list.splice(i, 1);
-  if (placement === 'top') list.unshift(item);
-  else list.push(item);
-  ajaxDataList.value[index].interfaceList = list;
-  persist();
-}
-/** 打开全屏编辑器，编辑指定变体 */
-/** 弹窗当前编辑的变体（key = 规则 key，value = 变体 id）：保存时据此写回变体而不是规则 */
-const editingVariant = ref<{ ruleKey: string; variantId: string } | null>(null);
 
+/** 打开全屏编辑器，编辑指定变体 */
 /**
  * 打开变体编辑器。
  * 注意：变体是规则的子项，URL / 别名 / 匹配方式都是规则级的，不属于变体。
@@ -808,7 +715,6 @@ function openVariantEditor(groupIndex: number, item: DefaultInterfaceObject, var
   const variants = ensureVariants(item);
   const variant = variants.find((v) => v.id === variantId);
   if (!variant) return;
-  editingVariant.value = { ruleKey: item.key, variantId };
   variantModalRef.value?.openModal({
     ruleKey: item.key,
     variantId,
@@ -846,15 +752,14 @@ function onVariantSave(p: VariantEditorSave): void {
   variant.streamKind = p.streamKind;
   variant.binaryKey = p.binaryKey;
   variant.binaryMeta = p.binaryMeta;
-  // 同步扁平字段：pageScript 与导出仍读它们
-  flattenRule(item);
+  // 条件可能被改（加了/删了条件就换了「谁是兜底」）：重新分区后再落库
+  normalizeRule(item);
   void persist();
-  editingVariant.value = null;
 }
 
 function openEdit(groupIndex: number, interfaceIndex: number, v: DefaultInterfaceObject) {
   modifyModalRef.value?.openModal({
-    groupIndex, interfaceIndex, ruleKey: v.key, activeTab: 'Response',
+    groupIndex, interfaceIndex, ruleKey: v.key,
     request: v.request,
     alias: v.alias ?? v.requestDes ?? '',
     matchType: v.matchType,
@@ -954,21 +859,6 @@ function onGroupSelect(index: number, key: string) {
   else if (key === 'collapseAllRules') setAllRulesExpanded(index, false);
   else if (key === 'top' || key === 'bottom') onGroupMove(index, key);
 }
-function interfaceDropdownItems(index: number, i: number) {
-  const len = ajaxDataList.value[index].interfaceList.length;
-  return [
-    { label: t('editData'), key: 'edit', icon: iconOf('pencil') },
-    { label: t('moveTop'), key: 'top', icon: iconOf('arrow-up'), disabled: i === 0 },
-    { label: t('moveBottom'), key: 'bottom', icon: iconOf('arrow-down'), disabled: i === len - 1 },
-    { type: 'divider', key: 'd3' },
-    { label: t('deleteRule'), key: 'delete', icon: iconOf('trash') },
-  ];
-}
-function onInterfaceSelect(groupIndex: number, interfaceIndex: number, key: string) {
-  if (key === 'edit') openEdit(groupIndex, interfaceIndex, ajaxDataList.value[groupIndex].interfaceList[interfaceIndex]);
-  else if (key === 'delete') onInterfaceListDelete(groupIndex, ajaxDataList.value[groupIndex].interfaceList[interfaceIndex].key);
-  else onInterfaceMove(groupIndex, interfaceIndex, key as 'top' | 'bottom');
-}
 function runMenu(key: string) {
   if (key === 'import' || key === 'importSettings') importModalRef.value?.open();
   else if (key === 'importHar') harModalRef.value?.open();
@@ -978,22 +868,6 @@ function runMenu(key: string) {
   else if (key === 'expandAllGroups') setAllGroupsCollapsed(false);
   else if (key === 'dnr') window.open(assetUrl('dnr.html'), '_blank');
   else if (key === 'newtab') window.open(assetUrl('main.html'), '_blank');
-}
-function mainMenuItems() {
-  return [
-    { label: t('import'), key: 'import', icon: iconOf('inbox') },
-    { label: t('importHar'), key: 'importHar', icon: iconOf('file') },
-    { label: t('exportBackup'), key: 'exportBackup', icon: iconOf('download') },
-    { type: 'divider', key: 'd1' },
-    { label: t('importSettings'), key: 'importSettings', icon: iconOf('settings') },
-    { label: t('exportSettings'), key: 'exportSettings', icon: iconOf('download') },
-    { type: 'divider', key: 'd2' },
-    { label: t('collapseAllGroups'), key: 'collapseAllGroups', icon: iconOf('chevron-right') },
-    { label: t('expandAllGroups'), key: 'expandAllGroups', icon: iconOf('chevron-down') },
-    { type: 'divider', key: 'd3' },
-    { label: t('dnrPage'), key: 'dnr', icon: iconOf('layers') },
-    { label: t('newTab'), key: 'newtab', icon: iconOf('external') },
-  ];
 }
 async function onExportSettings(): Promise<void> {
   const settings = await collectSettings();
@@ -1033,10 +907,6 @@ function onBackupRestored(summary: { rules: number; settings: boolean; binaries:
   });
 }
 
-/** 组开关展示的是「是否有规则启用」，与「是否展开」是两件事 */
-function isGroupEnabled(group: AjaxDataListObject): boolean {
-  return !!group.interfaceList.find((v) => v.open);
-}
 /** 分组级折叠：折叠后只保留组头，不再渲染规则行（否则组多时永远找不到下一组） */
 function isGroupCollapsed(group: AjaxDataListObject): boolean {
   return group.collapsed === true;
@@ -1062,72 +932,4 @@ function setAllRulesExpanded(index: number, expanded: boolean): void {
   void persist();
 }
 
-/**
- * 规则类型徽标。列表里原本所有规则长得一样：SSE/WS 规则显示的是协议帧文本，
- * 二进制规则的 textarea 是空的，用户无法区分「故意为空」还是「忘了填」。
- * 判定复用 ruleKindOf，与引擎/弹窗永远同源。
- */
-function ruleKind(item: DefaultInterfaceObject): RuleKind {
-  return ruleKindOf(item);
-}
-function ruleKindTitle(item: DefaultInterfaceObject): string {
-  const kind = ruleKindOf(item);
-  if (kind === 'sse') return item.sseKeepOpen ? t('kindSseKeepTip') : t('kindSseCloseTip');
-  if (kind === 'ws') return t('kindWsTip');
-  if (kind === 'binary') return t('kindBinaryTip');
-  return t('kindHttpTip');
-}
-function ruleKindSub(item: DefaultInterfaceObject): string {
-  if (ruleKindOf(item) !== 'sse') return '';
-  return item.sseKeepOpen ? t('sseKeepOpen') : t('sseCloseAfterSend');
-}
-/** SSE 徽标点击即切 keepOpen：这是最常调的一个开关，不该每次都开弹窗 */
-function onToggleSseKeepOpen(item: DefaultInterfaceObject): void {
-  item.sseKeepOpen = !item.sseKeepOpen;
-  void persist();
-}
-function onRuleKindClick(groupIndex: number, interfaceIndex: number, item: DefaultInterfaceObject): void {
-  if (ruleKindOf(item) === 'sse') onToggleSseKeepOpen(item);
-  else openEdit(groupIndex, interfaceIndex, item);
-}
-
-/* ---------------- 二进制规则的文件信息（IDB 异步读取，按 key 缓存） ---------------- */
-
-const binaryMeta = reactive<Record<string, string>>({});
-
-function formatBytes(size: number): string {
-  if (size < 1024) return `${size} B`;
-  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
-  return `${(size / 1024 / 1024).toFixed(2)} MB`;
-}
-
-async function loadBinaryMeta(key: string): Promise<void> {
-  if (!key || binaryMeta[key]) return;
-  binaryMeta[key] = t('fileReading');
-  try {
-    const entry = await getEntry('blob', key);
-    const blob = entry?.blob as Blob | undefined;
-    if (!blob) {
-      binaryMeta[key] = t('fileMissing');
-      return;
-    }
-    const name = (blob as File).name || t('untitledFile');
-    binaryMeta[key] = [name, formatBytes(blob.size), entry?.mime || blob.type].filter(Boolean).join(' · ');
-  } catch {
-    binaryMeta[key] = t('fileReadFailed');
-  }
-}
-
-/** 规则列表变化时补齐缺失的文件信息（同一 key 只读一次） */
-watch(
-  ajaxDataList,
-  (list) => {
-    for (const group of list) {
-      for (const rule of group.interfaceList ?? []) {
-        if (rule.binaryKey && !binaryMeta[rule.binaryKey]) void loadBinaryMeta(rule.binaryKey);
-      }
-    }
-  },
-  { deep: true, immediate: true },
-);
 </script>

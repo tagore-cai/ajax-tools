@@ -2,7 +2,7 @@
   <div class="at-filter-list" :class="{ 'is-readonly': readonly, 'is-compact': compact }">
     <div v-if="!modelValue.length" class="at-filter-empty">
       <AppIcon name="filter" :size="13" />
-      <span>{{ t('filterEmpty') }}</span>
+      <span>{{ emptyText || t('filterEmpty') }}</span>
     </div>
 
     <div
@@ -14,7 +14,7 @@
     >
       <n-select
         class="at-filter-field"
-        size="small"
+        :size="fieldSize"
         :value="row.field"
         :options="fieldOptions"
         :disabled="readonly"
@@ -23,7 +23,7 @@
       <n-input
         v-if="needsKey(row.field)"
         class="at-filter-key"
-        size="small"
+        :size="fieldSize"
         :value="row.key ?? ''"
         :placeholder="keyPlaceholder(row.field)"
         :disabled="readonly"
@@ -32,7 +32,7 @@
       />
       <n-select
         class="at-filter-op"
-        size="small"
+        :size="fieldSize"
         :value="row.op"
         :options="opOptions(row.field)"
         :disabled="readonly"
@@ -42,7 +42,7 @@
       <n-select
         v-else-if="row.field === 'method'"
         class="at-filter-value"
-        size="small"
+        :size="fieldSize"
         :value="row.value"
         :options="methodOptions"
         :disabled="readonly"
@@ -51,7 +51,7 @@
       <n-select
         v-else-if="row.field === 'protocol'"
         class="at-filter-value"
-        size="small"
+        :size="fieldSize"
         :value="row.value"
         :options="protocolOptions"
         :disabled="readonly"
@@ -60,7 +60,7 @@
       <n-input
         v-else
         class="at-filter-value"
-        size="small"
+        :size="fieldSize"
         :value="row.value"
         :placeholder="row.op === 'regex' ? '/pattern/i' : 'value'"
         :status="isInvalidRegex(row) ? 'error' : undefined"
@@ -86,7 +86,7 @@
     <div class="at-filter-foot">
       <n-radio-group
         class="at-filter-mode"
-        size="small"
+        :size="fieldSize"
         :value="mode"
         :disabled="readonly"
         :title="mode === 'any' ? t('filterAnyHint') : t('filterHint')"
@@ -127,7 +127,20 @@ const props = withDefaults(defineProps<{
   readonly?: boolean;
   /** 紧凑模式（嵌在 popover 里时隐藏说明文字） */
   compact?: boolean;
-}>(), { mode: 'all', pageScope: false, readonly: false, compact: false });
+  /**
+   * 可选字段白名单：默认全部字段；变体条件只传请求阶段可判定的字段
+   * （VARIANT_FILTER_FIELDS）。pageScope 时忽略本项，固定用 PAGE_FILTER_FIELDS。
+   */
+  fields?: FilterField[];
+  /**
+   * 空态文案。默认那句「仅按路径匹配」说的是**规则级筛选**；
+   * 变体条件用它就是错的——变体无条件 = 永远命中的兜底，跟路径匹配无关。
+   */
+  emptyText?: string;
+}>(), { mode: 'all', pageScope: false, readonly: false, compact: false, fields: () => FILTER_FIELDS, emptyText: '' });
+
+/** 紧凑档（内联在变体卡片里）用 naive 最小控件，宽松档保持 small */
+const fieldSize = computed(() => (props.compact ? 'tiny' : 'small'));
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: RuleFilter[]): void;
@@ -153,9 +166,9 @@ const OP_LABEL: Record<FilterOp, MessageKey> = {
   exists: 'filterOpExists', nexists: 'filterOpNexists',
 };
 
-/** 页面范围只列 URL 维度；规则条件列全部字段 */
-const fields = computed<FilterField[]>(() => props.pageScope ? PAGE_FILTER_FIELDS : FILTER_FIELDS);
-const fieldOptions = computed(() => fields.value.map((field) => ({ label: t(FIELD_LABEL[field]), value: field })));
+/** 页面范围只列 URL 维度；规则条件默认全部字段，变体条件由父级传白名单 */
+const fieldList = computed<FilterField[]>(() => props.pageScope ? PAGE_FILTER_FIELDS : props.fields);
+const fieldOptions = computed(() => fieldList.value.map((field) => ({ label: t(FIELD_LABEL[field]), value: field })));
 const methodOptions = HTTP_METHOD_MAP.map((method) => ({ label: method, value: method }));
 const protocolOptions = [
   { label: 'HTTP', value: 'http' },

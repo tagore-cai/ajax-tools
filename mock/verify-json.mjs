@@ -123,8 +123,8 @@ try {
   check('规则确实命中（body 里是 rule 不是 server）', typeof served === 'string' && served.includes('"from"') && served.includes('rule'), String(served).slice(0, 60));
   check('确实是多行（没被压缩）', typeof served === 'string' && served.split('\n').length > 1, `${String(served).split('\n').length} 行`);
 
-  // ---------- 2~3. 弹窗：打开不格式化 / 直接保存不改写 ----------
-  console.log('\n[2] 打开弹窗（压缩 JSON）');
+  // ---------- 2~3. 变体编辑器：打开不格式化 / 直接保存不改写 ----------
+  console.log('\n[2] 打开变体编辑器（压缩 JSON）');
   const panel = await ctx.newPage();
   await panel.setViewportSize({ width: 1200, height: 820 });
   await panel.goto(MAIN, { waitUntil: 'domcontentloaded' });
@@ -133,13 +133,14 @@ try {
   await panel.reload({ waitUntil: 'domcontentloaded' });
   await panel.waitForTimeout(1200);
 
-  const readStored = () => panel.evaluate(async () => (await chrome.storage.local.get('ajaxDataList')).ajaxDataList[0].interfaceList[0].responseText);
-  // 规则编辑器入口：规则行「⋯」→ 编辑
-  // （变体铅笔现在打开的是变体编辑器，只有变体字段，不含规则级响应体）
+  // 响应体的真相在变体里（扁平字段只是老数据的读取入口，不再被写回）
+  const readStored = () => panel.evaluate(async () => {
+    const rule = (await chrome.storage.local.get('ajaxDataList')).ajaxDataList[0].interfaceList[0];
+    return rule.responses?.[rule.responses.length - 1]?.responseText ?? rule.responseText;
+  });
+  // 响应体编辑器入口：变体行铅笔 → 「编辑响应变体」（规则弹窗已不含响应侧）
   const openModal = async () => {
-    await panel.locator('.at-rule-item').first().locator('.at-rule-actions .at-icon-btn').click();
-    await panel.waitForTimeout(400);
-    await panel.locator('.n-dropdown-option', { hasText: /编辑|Edit/ }).first().click();
+    await panel.locator('.at-variant').first().locator('.ajax-tools-textarea-edit').click();
     await panel.waitForTimeout(1500);
   };
   const modalLines = () => panel.evaluate(() => document.querySelectorAll('.monaco-editor .line-numbers').length);

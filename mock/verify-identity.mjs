@@ -51,12 +51,15 @@ const readRule = async () => {
 };
 
 console.log('\n[1] 打开弹窗默认就能看到 URL 与别名');
-// 规则编辑器入口：规则行「⋯」→ 编辑规则
-// （变体铅笔现在打开的是变体编辑器，只含变体字段，不含 URL）
+// 规则编辑器入口：规则行「⋯」→ 匹配与请求（0 页签；响应侧已移到变体表）
+// （变体铅笔打开的是变体编辑器，只含变体字段，不含 URL）
 await page.locator('.at-rule-item').first().locator('.at-rule-actions .at-icon-btn').click();
 await page.waitForTimeout(600);
-await page.locator('.n-dropdown-option', { hasText: '编辑规则' }).first().click();
+await page.locator('.n-dropdown-option', { hasText: '匹配与请求' }).first().click();
 await page.waitForTimeout(1600);
+check('规则弹窗没有标签页', (await page.locator('.n-modal .n-tabs-tab').count()) === 0);
+check('规则弹窗不编辑响应体', (await page.locator('.n-modal').innerText()).includes('请求头')
+  && !(await page.locator('.n-modal').innerText()).includes('JSON 响应体'));
 const aliasInput = page.locator('.at-identity-alias input');
 const urlInput = page.locator('.at-identity-url input');
 check('弹窗打开即有别名输入框', await aliasInput.count() === 1);
