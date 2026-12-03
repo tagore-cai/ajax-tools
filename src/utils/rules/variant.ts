@@ -133,18 +133,24 @@ export function hasVariantContent(variant: ResponseVariant): boolean {
 /**
  * 有效兜底 = **最后一个「无条件且有内容」**的变体 id，没有则空串。
  *
- * 为什么要求「有内容」：老 UI 的「添加变体」push 的是无条件空行，存量里普遍存在
+ * 为什么优先「有内容」：老 UI 的「添加变体」push 的是无条件空行，存量里普遍存在
  * [有内容的行, 空行]。若兜底只看「无条件」，空行会抢走兜底位、有内容的行变哑 ——
- * 用户只是加了个分支，原来配好的 mock 就不生效了。要求有内容之后：
- * 空行天然惰性（不生效、也不破坏别人），用户填完响应体或加上条件才参与匹配。
+ * 用户只是加了个分支，原来配好的 mock 就不生效了。
+ *
+ * 但内容不是**必需条件**（否则「只改请求 URL / 方法 / 头 / 体」「只把 404 伪造成 200」
+ * 这类响应体留空的规则会被判成未配置、整条不生效）。所以是两轮判定，与 variantPick 同源。
  */
 export function effectiveFallbackId(variants: ResponseVariant[] | undefined): string {
+  let lastUnconditional = '';
   for (let index = (variants?.length ?? 0) - 1; index >= 0; index -= 1) {
     const variant = variants![index];
     if (variant.open === false) continue;
-    if (!variant.conditions?.length && hasVariantContent(variant)) return variant.id;
+    if (variant.conditions?.length) continue;
+    // 与 variantPick 的两轮判定保持同源：先找「有内容」的，退而求其次取最后一个无条件的
+    if (hasVariantContent(variant)) return variant.id;
+    if (!lastUnconditional) lastUnconditional = variant.id;
   }
-  return '';
+  return lastUnconditional;
 }
 
 /** 规则里所有变体引用的 binaryKey（删除 IDB 记录前判断是否还有别处引用） */

@@ -108,6 +108,11 @@ const condRows = await page.locator('.at-cond-panel .at-filter-row').count();
 check('新行的条件编辑器是空的（没有伪造的占位条件）', condRows === 0, String(condRows));
 await page.locator('.at-cond-panel .at-filter-add').click();
 await page.waitForTimeout(300);
+// 新条件行默认字段是 url（不需要 key），要按「查询参数」的分流场景先切字段
+await page.locator('.at-cond-panel .at-filter-field').first().click();
+await page.waitForTimeout(300);
+await page.locator('.n-base-select-option', { hasText: '查询参数' }).first().click();
+await page.waitForTimeout(300);
 await page.locator('.at-cond-panel .at-filter-key input').first().fill('id');
 await page.locator('.at-cond-panel .at-filter-value input').first().fill('999');
 await page.waitForTimeout(400);

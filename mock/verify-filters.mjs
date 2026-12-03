@@ -277,8 +277,12 @@ check(
   pickVariant([v('a', [], 'A'), v('b', [], 'B')], subj('https://x.com/a'))?.id === 'b',
 );
 check(
-  '唯一行是空兜底 → 不命中（放行真实请求）',
-  pickVariant([v('空', [], '')], subj('https://x.com/a')) === undefined,
+  '只有空行时仍然命中（只改请求 / 只改状态码的规则要靠它执行）',
+  pickVariant([v('空', [], '')], subj('https://x.com/a'))?.id === '空',
+);
+check(
+  '有内容时不会被前面的空行抢位',
+  pickVariant([v('空', [], ''), v('有内容', [], 'REAL')], subj('https://x.com/a'))?.id === '有内容',
 );
 // 「只改状态码、响应体留空」的规则必须仍然生效：response() 阶段要求先命中一条规则
 const statusOnly = { ...v('只改状态码', [], ''), statusCode: '200' };

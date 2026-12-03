@@ -25,15 +25,22 @@ export function pickVariant(
     if (!variant.conditions?.length) continue;
     if (matchFilters(variant.conditions, subject, variant.conditionMode ?? 'all')) return variant;
   }
-  // 兜底：最后一个「无条件且有内容」的行。空行是「还没配置」，不是「返回空」，
-  // 所以它不参与匹配 —— 见 variant.ts 的 effectiveFallbackId 注释。
+  // 兜底分两轮：
+  // 1. 优先最后一个「无条件且有内容」的行 —— 老 UI 的「添加变体」push 无条件空行，
+  //    存量里普遍是 [有内容的行, 空行]，按这个顺序取才不会被空行抢位；
+  // 2. 全都没有内容时，退回最后一个无条件行（不管内容）。
+  //    这一层不能省：存在「只改请求（URL / 方法 / 头 / 体）、响应体留空」的规则，
+  //    以及「只把 404 伪造成 200、响应体留空」的规则 —— 它们必须先命中规则，
+  //    request() / response() 才有机会执行；判成「未配置」会让整条规则静默失效。
+  let lastUnconditional: ResponseVariant | undefined;
   for (let index = variants.length - 1; index >= 0; index -= 1) {
     const variant = variants[index];
     if (!variant || variant.open === false) continue;
     if (variant.conditions?.length) continue;
     if (hasVariantContent(variant)) return variant;
+    if (!lastUnconditional) lastUnconditional = variant;
   }
-  return undefined;
+  return lastUnconditional;
 }
 
 /** 该规则的变体里是否有条件变体（用于列表提示「这是分流规则」） */
