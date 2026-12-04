@@ -1057,7 +1057,7 @@ input.at-rule-alias {
    不必等第一次 input 事件才算高度。Chromium 123+ 原生支持。 */
 .at-variant-headers {
   field-sizing: content;
-  min-height: 22px;
+  min-height: 18px;
   max-height: 108px;
   line-height: 16px;
   resize: vertical;

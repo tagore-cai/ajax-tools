@@ -41,3 +41,8 @@ function firstLine(body: string): string {
   return line.length > 120 ? line.slice(0, 120) + '…' : line;
 }
 </script>
+<style scoped lang="scss">
+.at-frames {
+  display: none;
+}
+</style>

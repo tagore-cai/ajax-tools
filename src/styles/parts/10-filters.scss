@@ -293,6 +293,7 @@
   position: relative;
   --n-font-size: 10.5px;
   margin-right: 10px;
+  align-items: center;
 }
 /* 模式按钮（全部 / 任一）视觉是 10.5px 字 + 14px 圆点，实际可点高度只有 ~16px。
    伪元素把命中区撑到 ≥24px，视觉尺寸和横向排布都不动；

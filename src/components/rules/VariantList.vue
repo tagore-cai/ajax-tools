@@ -176,7 +176,7 @@
             <textarea
               class="at-variant-headers"
               :value="variant.responseHeaders ?? ''"
-              placeholder="content-type: application/json&#10;cache-control: no-store"
+              placeholder="content-type: application/json"
               :disabled="readonly"
               spellcheck="false"
               rows="1"

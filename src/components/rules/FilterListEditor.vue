@@ -263,3 +263,7 @@ export default defineComponent({
   name: 'FilterListEditor',
 });
 </script>
+
+<style scoped lang="scss">
+
+</style>

@@ -9,6 +9,11 @@ export default defineConfig({
   srcDir: 'src',
   modules: ['@wxt-dev/module-vue'],
   // dev 模式用 Edge（Chromium 内核）自动打开并加载扩展，改代码自动重载。
+  dev: {
+    server: {
+      port: 9521,
+    },
+  },
   webExt: {
     binaries: {
       chrome: process.env.EDGE_BIN ?? '/usr/bin/microsoft-edge',

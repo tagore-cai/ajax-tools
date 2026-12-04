@@ -91,7 +91,7 @@
                   <template #header>
                     <div class="un-group-header">
                       <span class="un-group-status" :class="{ closed: g.closed }"></span>
-                      <span class="un-group-url" :title="g.url">{{ g.url }}</span>
+                      <span class="un-group-url" style="max-width: 200px;margin-right: auto;" :title="g.url">{{ g.url }}</span>
                       <span class="un-group-badge">↑{{ g.sent }} ↓{{ g.received }}</span>
                       <span v-if="g.mock" class="un-group-mock" :title="t('mockTagTip')">MOCK</span>
                       <span class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
@@ -137,7 +137,7 @@
                   <template #header>
                     <div class="un-group-header">
                       <span class="un-group-status sse"></span>
-                      <span class="un-group-url" :title="g.url">{{ g.url }}</span>
+                      <span class="un-group-url" style="max-width: 200px;" :title="g.url">{{ g.url }}</span>
                       <span v-if="g.duplicated" class="un-group-conn" :title="t('connectionTip')">#{{ g.ordinal }}</span>
                       <span class="un-group-badge">{{ g.events.length }} {{ t('events') }}</span>
                       <span class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"

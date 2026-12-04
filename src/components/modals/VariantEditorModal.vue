@@ -8,7 +8,7 @@
         size="small"
         :placeholder="t('variantNamePlaceholder')"
       />
-      <code class="at-identity-request" :title="request">{{ request }}</code>
+      <code class="at-identity-request" :title="request">{{ request || 'url' }}</code>
       <span class="at-kind-badge" :class="`kind-${currentRuleKind === 'binary' ? 'bin' : currentRuleKind}`">
         {{ RULE_KIND_LABEL[currentRuleKind] }}
       </span>
@@ -32,7 +32,8 @@
           class="at-ve-headers-input"
           :placeholder="'content-type: application/json'"
           spellcheck="false"
-          rows="2"
+          rows="1"
+          style="min-height: 28px;"
         ></textarea>
       </div>
       <div class="at-ve-status">
@@ -40,10 +41,12 @@
         <n-input v-model:value="statusCode" size="small" maxlength="3" placeholder="200" />
       </div>
       <!-- SSE 变体独有：发完是否保持长连接。放在响应头/状态码这一行旁边，不额外占一块 -->
-      <div v-if="currentRuleKind === 'sse'" class="at-modal-behavior at-ve-sse-keep">
-        <span>{{ t('sseBehavior') }}</span>
-        <n-switch v-model:value="sseKeepOpen" size="small" />
-        <span class="at-modal-hint" style="margin:0;">{{ sseKeepOpen ? t('sseKeepOpenHint') : t('sseCloseHint') }}</span>
+      <div v-if="currentRuleKind === 'sse'" class="at-ve-status">
+        <div class="at-ve-label">{{ t('sseBehavior') }}</div>
+        <div style="display: flex;align-items: center; margin-top: 5px;;gap:2px">
+          <n-switch v-model:value="sseKeepOpen" size="small" />
+          <span class="at-modal-hint" style="margin:0; white-space: nowrap;">{{ sseKeepOpen ? t('sseKeepOpenHint') : t('sseCloseHint') }}</span>
+        </div>
       </div>
     </div>
 

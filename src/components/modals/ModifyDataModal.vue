@@ -43,10 +43,10 @@
         :title="t('methodLabel')"
         :options="methodOptions"
       />
-      <span class="at-kind-badge" :class="`kind-${currentRuleKind === 'binary' ? 'bin' : currentRuleKind}`">
+      <!-- <span class="at-kind-badge" :class="`kind-${currentRuleKind === 'binary' ? 'bin' : currentRuleKind}`">
         {{ RULE_KIND_LABEL[currentRuleKind] }}
-      </span>
-      <button
+      </span> -->
+      <!-- <button
         type="button"
         class="at-filter-chip"
         :class="{ 'is-on': filters.length > 0 }"
@@ -55,7 +55,7 @@
       >
         <AppIcon name="filter" :size="11" />
         <span>{{ filters.length }}</span>
-      </button>
+      </button> -->
     </div>
 
     <!--
