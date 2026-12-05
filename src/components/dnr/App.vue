@@ -39,8 +39,14 @@
           >
             <AppIcon :name="isDark ? 'sun' : 'moon'" :size="14" />
           </button>
-          <button type="button" class="at-editor-btn at-editor-btn-icon" :title="t('pictureInPicture')"
-                  :aria-label="t('pictureInPicture')" data-testid="pip" @click="popupWindow(assetUrl('dnr.html'))"
+          <button
+            v-if="pipSupported"
+            type="button"
+            class="at-editor-btn at-editor-btn-icon"
+            :title="t('pictureInPicture')"
+            :aria-label="t('pictureInPicture')"
+            data-testid="pip"
+            @click="popupWindow(assetUrl('dnr.html'))"
           >
             <AppIcon name="pip" :size="14" />
           </button>
@@ -74,7 +80,7 @@ import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import MonacoEditor from '../editor/MonacoEditor.vue';
 import AppIcon from '../ui/AppIcon.vue';
 import { DECLARATIVE_NET_REQUEST_EXAMPLES } from '../../utils/rules/examples';
-import { popupWindow } from '../../utils/ui/pictureInPicture';
+import { popupWindow, supportsDocumentPip } from '../../utils/ui/pictureInPicture';
 
 import { assetUrl } from '../../utils/storage/runtime';
 import { initSkin, isDark, setSkin } from '../../utils/ui/skin';
@@ -85,6 +91,8 @@ const text = ref('[]');
 const loadError = ref('');
 /** 说明面板：用 overlay 而不是占位块，避免压缩编辑区高度（verify-layout 有高度断言） */
 const showHelp = ref(false);
+/** 没有 Document PiP 的浏览器不显示这个入口（以前是点了弹一句 alert） */
+const pipSupported = supportsDocumentPip();
 type SaveState = 'idle' | 'saving' | 'saved' | 'unsaved' | 'error';
 const saveState = ref<SaveState>('idle');
 const saveError = ref('');

@@ -3,6 +3,7 @@
  * 备份包（zip）往返验证。
  *
  *   1. 造数据：2 条规则（其中 1 条引用 IDB 二进制）+ 一组设置
+ *      —— 二进制既可以挂在规则上，也可以只挂在某个变体上，两种都要能备份回来
  *   2. 「导出备份」勾选全项 → 下载 zip，校验 zip 结构与内含文件
  *   3. 清空规则 / 把设置改成相反值 / 删掉 IDB 记录
  *   4. 「导入」这个 zip → 规则、设置、二进制全部恢复
@@ -21,6 +22,8 @@ const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 const DB_NAME = 'ajax-tools-response-cache';
 const BIN_KEY = 'bin-verify-1';
+/** 只挂在**变体**上的二进制 key：规则级扁平字段里没有。曾经备份只读扁平字段 → 这条永远丢 */
+const VAR_BIN_KEY = 'bin-variant-only';
 
 let failed = 0;
 function check(label, ok, detail = '') {
@@ -37,6 +40,11 @@ const rules = [{
     { key: 'r2', open: true, matchType: 'normal', matchMethod: '', request: '/api/bin', requestDes: '二进制规则',
       replacementMethod: '', replacementUrl: '', replacementStatusCode: '', headers: '', requestPayloadText: '',
       responseText: '', language: 'binary', binaryKey: BIN_KEY },
+    { key: 'r3', open: true, matchType: 'normal', matchMethod: '', request: '/api/vbin', requestDes: '变体二进制规则',
+      replacementMethod: '', replacementUrl: '', replacementStatusCode: '', headers: '', requestPayloadText: '',
+      responseText: '', language: 'json',
+      responses: [{ id: 'v1', name: '默认响应', open: true, conditions: [], conditionMode: 'all',
+        responseText: '', language: 'binary', binaryKey: VAR_BIN_KEY }] },
   ],
 }];
 const SETTINGS_A = { ajaxToolsSwitchOn: false, ajaxToolsSkin: 'dark', unetworkMergeWindow: 3000, ajaxToolsLocale: 'zh' };
@@ -59,14 +67,21 @@ function startServer() {
       res.end('server-binary');
       return;
     }
+    if (req.url?.startsWith('/api/vbin')) {
+      res.writeHead(200, { 'content-type': 'application/octet-stream' });
+      res.end('server-binary-variant');
+      return;
+    }
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(`<!doctype html><meta charset="utf-8"><h1>backup verify</h1>
 <script>
   window.__a = null;
   window.__binLen = null;
+  window.__vbinLen = null;
   addEventListener('load', () => setTimeout(() => {
     fetch('/api/a').then(r => r.text()).then(t => { window.__a = t; }).catch(e => { window.__a = 'ERR:' + e; });
     fetch('/api/bin').then(r => r.arrayBuffer()).then(b => { window.__binLen = b.byteLength; }).catch(e => { window.__binLen = 'ERR:' + e; });
+    fetch('/api/vbin').then(r => r.arrayBuffer()).then(b => { window.__vbinLen = b.byteLength; }).catch(e => { window.__vbinLen = 'ERR:' + e; });
   }, 500));
 </script>`);
   });
@@ -118,27 +133,30 @@ try {
   await page.locator('.n-modal .ajax-tools-modal-footer button').first().click(); // 取消
   await page.waitForTimeout(300);
 
-  // 往 IDB 放一条二进制记录（模拟用户选过本地文件）
-  const putBlob = await page.evaluate(async ([dbName, key]) => {
+  // 往 IDB 放两条二进制记录（模拟用户选过本地文件）：
+  // 一条挂在规则上，一条只挂在变体上 —— 后者是备份曾经的盲区
+  const putBlob = await page.evaluate(async ([dbName, keys]) => {
     const db = await new Promise((resolve, reject) => {
       const req = indexedDB.open(dbName);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
-    const now = Date.now();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction('entries', 'readwrite');
-      tx.objectStore('entries').put({
-        key, type: 'blob', blob: new Blob([new Uint8Array([1, 2, 3, 4, 5])], { type: 'application/octet-stream' }),
-        hostname: 'h', ruleKey: 'r2', mime: 'application/octet-stream', url: '',
-        createdAt: now, lastAccessed: now, persisted: true,
+    for (const [key, ruleKey, bytes] of keys) {
+      const now = Date.now();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('entries', 'readwrite');
+        tx.objectStore('entries').put({
+          key, type: 'blob', blob: new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }),
+          hostname: 'h', ruleKey, mime: 'application/octet-stream', url: '',
+          createdAt: now, lastAccessed: now, persisted: true,
+        });
+        tx.oncomplete = () => resolve(null);
+        tx.onerror = () => reject(tx.error);
       });
-      tx.oncomplete = () => resolve(null);
-      tx.onerror = () => reject(tx.error);
-    });
+    }
     db.close();
     return true;
-  }, [DB_NAME, BIN_KEY]);
+  }, [DB_NAME, [[BIN_KEY, 'r2', [1, 2, 3, 4, 5]], [VAR_BIN_KEY, 'r3', [7, 7, 7]]]]);
   check('IDB 二进制已写入', putBlob === true, '');
 
   // ---- 导出 ----
@@ -190,29 +208,38 @@ try {
     return {
       rules: (all.ajaxDataList ?? []).reduce((n, g) => n + (g.interfaceList?.length ?? 0), 0),
       binaryKey: all.ajaxDataList?.[0]?.interfaceList?.[1]?.binaryKey,
+      variantBinaryKey: all.ajaxDataList?.[0]?.interfaceList?.[2]?.responses?.[0]?.binaryKey,
       switchOn: all.ajaxToolsSwitchOn,
       skin: all.ajaxToolsSkin,
       window: all.unetworkMergeWindow,
       locale: all.ajaxToolsLocale,
     };
   });
-  check('规则恢复（2 条）', restored.rules === 2, String(restored.rules));
+  check('规则恢复（3 条）', restored.rules === 3, String(restored.rules));
   check('binaryKey 恢复', restored.binaryKey === BIN_KEY, String(restored.binaryKey));
+  check('变体 binaryKey 恢复', restored.variantBinaryKey === VAR_BIN_KEY, String(restored.variantBinaryKey));
   check('设置恢复（开关/皮肤/窗口/语言）',
     restored.switchOn === false && restored.skin === 'dark' && restored.window === 3000 && restored.locale === 'zh',
     JSON.stringify(restored));
 
-  const blobBack = await page.evaluate(async ([dbName, key]) => {
+  // 两条二进制都要读回来：只挂在变体上的那条（VAR_BIN_KEY）曾经会被备份静默丢掉
+  const blobBack = await page.evaluate(async ([dbName, keys]) => {
     const db = await new Promise((resolve) => { const req = indexedDB.open(dbName); req.onsuccess = () => resolve(req.result); });
-    const rec = await new Promise((resolve) => {
-      const tx = db.transaction('entries', 'readonly');
-      const req = tx.objectStore('entries').get(key);
-      req.onsuccess = () => resolve(req.result);
-    });
+    const rec = {};
+    for (const key of keys) {
+      rec[key] = await new Promise((resolve) => {
+        const tx = db.transaction('entries', 'readonly');
+        const req = tx.objectStore('entries').get(key);
+        req.onsuccess = () => resolve(req.result ?? null);
+      });
+    }
     db.close();
-    return rec ? { size: rec.blob?.size ?? 0, type: rec.type } : null;
-  }, [DB_NAME, BIN_KEY]);
-  check('二进制回到 IDB（5 字节）', blobBack?.size === 5 && blobBack?.type === 'blob', JSON.stringify(blobBack));
+    return keys.map((key) => ({ key, size: rec[key]?.blob?.size ?? -1, type: rec[key]?.type ?? null }));
+  }, [DB_NAME, [BIN_KEY, VAR_BIN_KEY]]);
+  const ruleBlob = blobBack?.find((b) => b.key === BIN_KEY);
+  const variantBlob = blobBack?.find((b) => b.key === VAR_BIN_KEY);
+  check('规则二进制回到 IDB（5 字节）', ruleBlob?.size === 5 && ruleBlob?.type === 'blob', JSON.stringify(ruleBlob));
+  check('变体二进制回到 IDB（3 字节）', variantBlob?.size === 3 && variantBlob?.type === 'blob', JSON.stringify(variantBlob));
   const restoreToast = await page.locator('.at-toast').first().innerText().catch(() => '');
   check('恢复提示出现', /备份已恢复|Backup restored/.test(restoreToast), restoreToast);
 
@@ -221,10 +248,16 @@ try {
   await worker.evaluate(async () => chrome.storage.local.set({ ajaxToolsSwitchOn: true }));
   const live = await ctx.newPage();
   await live.goto(`http://127.0.0.1:${PORT}/page`, { waitUntil: 'domcontentloaded' });
-  await live.waitForFunction(() => window.__a !== null && window.__binLen !== null, null, { timeout: 12000 });
-  const liveResult = await live.evaluate(() => ({ a: window.__a, binLen: window.__binLen }));
+  await live.waitForFunction(
+    () => window.__a !== null && window.__binLen !== null && window.__vbinLen !== null,
+    null,
+    { timeout: 12000 },
+  );
+  const liveResult = await live.evaluate(() => ({ a: window.__a, binLen: window.__binLen, vbinLen: window.__vbinLen }));
   check('导入的 JSON 规则真的生效', liveResult.a === '{"a":1}', String(liveResult.a).slice(0, 40));
   check('导入的二进制规则真的生效（5 字节）', liveResult.binLen === 5, String(liveResult.binLen));
+  // 命中变体里的二进制 → 长度是 blob 的 3 字节，而不是服务端字符串长度
+  check('导入的变体二进制真的生效（3 字节）', liveResult.vbinLen === 3, String(liveResult.vbinLen));
   await live.close();
 } finally {
   await ctx.close();

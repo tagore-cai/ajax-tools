@@ -231,11 +231,13 @@ function onFieldChange(index: number, field: FilterField): void {
 
 function addRow(): void {
   if (props.readonly) return;
-  const field: FilterField = props.pageScope ? 'url' : 'url';
+  // 默认字段取白名单第一项：pageScope 的白名单里没有 url，
+  // 造出 field:'url' 的行既不在下拉选项里（显示空白），又会被 sanitizePageFilters 丢弃
+  const field: FilterField = fieldList.value[0] ?? 'url';
   const row: RuleFilter = {
     id: 'f-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
     field,
-    op: 'contains',
+    op: FILTER_OPS[field][0]!,
     value: '',
   };
   emit('update:modelValue', [...props.modelValue, row]);
@@ -253,13 +255,4 @@ function onModeChange(mode: FilterMode): void {
 
 /** 有非法正则的条件数（>0 时在底部提示，保存按钮由父组件禁用） */
 const invalidCount = computed(() => props.modelValue.filter((row) => isInvalidRegex(row)).length);
-</script>
-
-<script lang="ts">
-import { defineComponent } from 'vue';
-
-/** 模板里不能直接调用父级闭包，这里提供一个只读的代理方法（不参与状态） */
-export default defineComponent({
-  name: 'FilterListEditor',
-});
 </script>

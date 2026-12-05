@@ -5,12 +5,22 @@
  * 就会出现「面板显示 SSE、实际按 HTTP 拦截」「选了 json 却仍走流」这类漂移。
  * 现在所有地方都调 `ruleKindOf`，判定只有一处。
  */
-import type { DefaultInterfaceObject } from '../../types';
+import type { DefaultInterfaceObject, ResponseVariant } from '../../types';
 
 export type RuleKind = 'http' | 'sse' | 'ws' | 'binary';
 
+/**
+ * 决定类型所需的三个字段。规则与变体用的是同一套命名，
+ * 所以判定实现只有一份 —— 两边各写一遍迟早漂移（面板显示 HTTP、引擎按 SSE 拦截）。
+ */
+interface KindFields {
+  binaryKey?: string;
+  streamKind?: 'ws' | 'sse';
+  language?: string;
+}
+
 /** 类型判定优先级：二进制文件 > 显式 streamKind > 响应语言（兼容手写/导入的旧 JSON） */
-export function ruleKindOf(rule: Partial<DefaultInterfaceObject> | undefined | null): RuleKind {
+function kindOfFields(rule: KindFields | undefined | null): RuleKind {
   if (!rule) return 'http';
   if (rule.binaryKey) return 'binary';
   if (rule.streamKind === 'ws') return 'ws';
@@ -18,6 +28,15 @@ export function ruleKindOf(rule: Partial<DefaultInterfaceObject> | undefined | n
   if (rule.language === 'sse') return 'sse';
   if (rule.language === 'websocket' || rule.language === 'ws') return 'ws';
   return 'http';
+}
+
+export function ruleKindOf(rule: Partial<DefaultInterfaceObject> | undefined | null): RuleKind {
+  return kindOfFields(rule);
+}
+
+/** 变体 → 类型（变体自己的 binaryKey / streamKind / language 覆盖规则级字段） */
+export function variantKindOf(variant: Partial<ResponseVariant> | undefined | null): RuleKind {
+  return kindOfFields(variant);
 }
 
 export const RULE_KIND_LABEL: Record<RuleKind, string> = {

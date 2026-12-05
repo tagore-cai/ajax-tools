@@ -187,8 +187,12 @@
             <span class="at-variant-foot-label">{{ t('statusCode') }}</span>
             <input
               class="at-variant-status"
+              :class="{ 'is-invalid': statusState(variant) === 'invalid' }"
               :value="variant.statusCode ?? ''"
               placeholder="200"
+              inputmode="numeric"
+              maxlength="3"
+              :title="statusTip(variant)"
               :disabled="readonly"
               spellcheck="false"
               @input="onField(variant, 'statusCode', ($event.target as HTMLInputElement).value)"
@@ -228,6 +232,7 @@ import BinaryRuleEditor from './BinaryRuleEditor.vue';
 import { t } from '../../utils/i18n';
 import { VARIANT_FILTER_FIELDS } from '../../utils/rules/filter';
 import { isFallbackVariant } from '../../utils/rules/variant';
+import { statusCodeState } from '../../utils/rules/status';
 import { textKindOf, languageOfTextKind, streamKindOfTextKind, isFormattableKind, type TextKind } from '../../utils/rules/textKind';
 import { effectiveFallbackId, hasVariantContent } from '../../utils/rules/variant';
 import type { MessageKey } from '../../utils/i18n';
@@ -376,6 +381,18 @@ function streamKindOf(variant: ResponseVariant): 'sse' | 'websocket' | null {
 }
 function formatableOf(variant: ResponseVariant): boolean {
   return !props.readonly && isFormattableKind(kindOf(variant));
+}
+
+/**
+ * 状态码就地校验：非法值不写库是引擎侧的兜底，但用户必须当场看见。
+ * 留空是合法配置（= 不改状态码），所以只有「填了但不合法」才标红。
+ */
+function statusState(variant: ResponseVariant): 'empty' | 'ok' | 'invalid' {
+  return statusCodeState(variant.statusCode);
+}
+function statusTip(variant: ResponseVariant): string {
+  if (statusState(variant) === 'invalid') return t('statusCodeInvalid');
+  return t('statusCodeHint');
 }
 
 function onTypeChange(variant: ResponseVariant, next: TextKind): void {

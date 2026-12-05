@@ -379,34 +379,21 @@
   letter-spacing: 0.02em;
 }
 .un-method-get {
-  color: #18a058;
+  color: var(--at-method-get);
 }
 .un-method-post {
-  color: #2080f0;
+  color: var(--at-method-post);
 }
 .un-method-put,
 .un-method-patch {
-  color: #d48806;
+  color: var(--at-method-put);
 }
 .un-method-delete {
-  color: #d03050;
+  color: var(--at-method-delete);
 }
 .un-method-options,
 .un-method-head {
   color: var(--at-muted);
-}
-html[data-at-skin='dark'] .un-method-get {
-  color: #4ade80;
-}
-html[data-at-skin='dark'] .un-method-post {
-  color: #7fb2ff;
-}
-html[data-at-skin='dark'] .un-method-put,
-html[data-at-skin='dark'] .un-method-patch {
-  color: #f0b45f;
-}
-html[data-at-skin='dark'] .un-method-delete {
-  color: #ff8a9b;
 }
 
 /* 状态码胶囊 */

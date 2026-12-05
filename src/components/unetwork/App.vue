@@ -185,7 +185,8 @@
       </n-modal>
 
       <n-modal v-model:show="pickGroupOpen" preset="card" :title="t('chooseGroup')" style="width:460px;">
-        <p class="at-modal-hint">{{ t('chooseGroupHint') }}</p>
+        <p v-if="pickGroupDuplicate" class="at-modal-hint is-danger">{{ t('duplicateRequestHint') }}</p>
+        <p v-else class="at-modal-hint">{{ t('chooseGroupHint') }}</p>
         <GroupPicker v-model="pickGroupTarget" :groups="pickGroups" />
         <template #footer>
           <div class="ajax-tools-modal-footer">
@@ -685,6 +686,16 @@ const pendingRule = ref<PendingRule | null>(null);
 const pickGroupOpen = ref(false);
 const pickGroupTarget = ref<GroupTarget>({ target: 0, name: '' });
 const pickGroups = ref<AjaxDataListObject[]>([]);
+/**
+ * 待添加的请求是否已被拦截。
+ * 从 pendingRule + pickGroups 推导，不另存一个布尔：多存一份就要在每条关闭路径里记得清，
+ * 漏一次就会出现「下一条不重复的规则也顶着重复警告」。
+ */
+const pickGroupDuplicate = computed(() => {
+  const payload = pendingRule.value;
+  if (!payload) return false;
+  return pickGroups.value.some((group) => (group.interfaceList ?? []).some((rule) => rule.request === payload.request));
+});
 
 function onAddInterceptorClick(record: NetworkRecord) {
   const fullUrl = record.request.url;
@@ -719,16 +730,9 @@ function onAddInterceptorClick(record: NetworkRecord) {
   void startAddRule(payloadFor(body));
 }
 
-/** 重复检查 → 让用户选目标分组（已有分组下拉 + 新建分组，需求 #2） */
 async function startAddRule(payload: PendingRule): Promise<void> {
   const state = await getState(['ajaxDataList']);
   const list: AjaxDataListObject[] = state.ajaxDataList ?? [];
-  const allRules = list.flatMap((g) => g.interfaceList || []);
-  if (allRules.some((v) => v.request === payload.request)) {
-    // 与原逻辑一致：重复时仍允许添加（弹确认框）
-    const ok = window.confirm(t('duplicateConfirm'));
-    if (!ok) return;
-  }
   pendingRule.value = payload;
   pickGroups.value = list;
   pickGroupTarget.value = {

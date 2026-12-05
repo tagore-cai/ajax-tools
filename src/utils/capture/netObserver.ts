@@ -210,8 +210,3 @@ export function setupNetObserver(): void {
     }));
   }, filter);
 }
-
-/** 面板「清空」时丢弃未完成的挂起项 */
-export function resetNetObserverState(): void {
-  pending.clear();
-}

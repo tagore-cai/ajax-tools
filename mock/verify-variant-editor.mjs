@@ -67,7 +67,26 @@ check('没有别名占位符', !allInputs.includes('可选别名'), JSON.stringi
 check('没有页面范围输入', !allInputs.some((p) => String(p).includes('页面')), JSON.stringify(allInputs));
 check('URL 只读展示', await page.locator('.n-modal .at-identity-request').count() === 1);
 
-console.log('\n[4] 改条件并保存');
+console.log('\n[4] 在 Monaco 里改响应体并保存');
+// 这是本用例的核心：编辑器只 emit didChangeContent，父组件若去监听 update:text，
+// 打字内容永远进不了 responseText，保存时落的是打开时的旧值 —— 静默丢编辑。
+const TYPED_BODY = '{"typed":123}';
+await ctx.grantPermissions(['clipboard-read', 'clipboard-write']);
+const bodyEditor = page.locator('.n-modal .monaco-editor').first();
+await bodyEditor.locator('.view-lines').click();
+await page.keyboard.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A');
+// 用「粘贴」而不是 insertText：Monaco 会对逐字符插入触发自动补全括号/引号，
+// 粘进去的才是原文，断言才能逐字节比对。
+await page.evaluate((text) => navigator.clipboard.writeText(text), TYPED_BODY);
+await page.keyboard.press(process.platform === 'darwin' ? 'Meta+V' : 'Control+V');
+await page.waitForTimeout(300);
+check(
+  '编辑器内容已更新',
+  (await bodyEditor.innerText()).includes('"typed":123'),
+  (await bodyEditor.innerText()).slice(0, 40),
+);
+
+console.log('\n[5] 改条件并保存');
 await page.locator('.n-modal .at-filter-value input').first().fill('888');
 await page.locator('.ajax-tools-modal-footer button', { hasText: /保存|Save/ }).click();
 await page.waitForTimeout(900);
@@ -77,8 +96,13 @@ const saved = await worker.evaluate(async () => {
 });
 check('条件已写入变体', saved?.conditions?.[0]?.value === '888', JSON.stringify(saved?.conditions));
 check('变体名保留', saved?.name === '默认响应', String(saved?.name));
+check(
+  'Monaco 里的响应体已落库（不是旧值 {"a":1}）',
+  saved?.responseText === TYPED_BODY,
+  String(saved?.responseText),
+);
 
-console.log('\n[5] 规则级字段未被改动');
+console.log('\n[6] 规则级字段未被改动');
 const rule = await worker.evaluate(async () => {
   const l = (await chrome.storage.local.get('ajaxDataList')).ajaxDataList ?? [];
   return l[0]?.interfaceList?.[0];

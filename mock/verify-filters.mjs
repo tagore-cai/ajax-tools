@@ -15,8 +15,9 @@ import { binaryKindOf, formatBytes } from '../src/utils/rules/binaryKind.ts';
 import { nextIframeVisible } from '../src/utils/ui/sidePanel.ts';
 import { normalizeRule, isFallbackVariant, binaryKeysOf } from '../src/utils/rules/variant.ts';
 import { pickVariant, hasConditionalVariants } from '../src/utils/rules/variantPick.ts';
-import { selectRule, ruleSpecificity } from '../src/utils/rules/select.ts';
+import { defersToStatus, filtersPassAtResponse, requestFiltersPass, ruleMatchesAtResponse, selectRule, selectRuleAtResponse, selectRuleVerdict, ruleSpecificity } from '../src/utils/rules/select.ts';
 import { matchRuleUrl } from '../src/utils/rules/match.ts';
+import { isValidStatusCode, parseStatusCode, statusCodeState } from '../src/utils/rules/status.ts';
 
 let failed = 0;
 function check(label, ok, detail = '') {
@@ -355,6 +356,86 @@ check(
   selectRule([r('窄', { request: 'https://x/api/order/detail', matchType: 'eq', matchMethod: 'POST' }), r('宽')],
     ctx('https://x/api/order/detail', 'GET'))?.rule.key === '宽',
 );
+
+/* ---------- 12. any + status：判定推迟到响应阶段 ---------- */
+console.log('\n[12] 规则级 status 的两段判定');
+// 回归的 bug：请求侧条件与 status 条件被拆成两次独立求值，
+// 「query.id=7 或 status=404」在请求 id=9 时先被请求侧判否 → 整条规则不生效，
+// 响应阶段根本没机会看到那个 404。UI 里 any 和 status 都能选，等于配了个死条件。
+const ANY_STATUS = [cond('query', 'id', 'eq', '7'), cond('status', '', 'eq', '404')];
+const withStatus = (extra = {}) => ({ key: 's', open: true, matchType: 'normal', matchMethod: '', request: '/api/order', responseText: '{"a":1}', language: 'json', filterMode: 'any', filters: ANY_STATUS, ...extra });
+const qNo = { url: 'https://x/api/order?id=9', method: 'GET', protocol: 'http' };
+const qYes = { url: 'https://x/api/order?id=7', method: 'GET', protocol: 'http' };
+
+check('any：请求侧没过 → 推迟到响应阶段', defersToStatus(withStatus(), qNo));
+check('any：请求侧已过 → 不必推迟', !defersToStatus(withStatus(), qYes));
+check('all：永不推迟（status 必须与请求侧同时成立）', !defersToStatus(withStatus({ filterMode: 'all' }), qNo));
+check('推迟判定要存上下文：请求侧单独看仍是不满足', !requestFiltersPass(withStatus(), qNo));
+check('响应阶段：status 命中就把规则救回来', filtersPassAtResponse(withStatus(), qNo, { ...qNo, status: 404 }));
+check('响应阶段：status 不命中才真正判否', !filtersPassAtResponse(withStatus(), qNo, { ...qNo, status: 200 }));
+check('响应阶段：请求侧已过则与 status 无关', filtersPassAtResponse(withStatus(), qYes, { ...qYes, status: 200 }));
+check('all：两组都要过', !filtersPassAtResponse(withStatus({ filterMode: 'all' }), qNo, { ...qNo, status: 404 }));
+check('all：两组都过才生效', filtersPassAtResponse(withStatus({ filterMode: 'all' }), qYes, { ...qYes, status: 404 }));
+
+/* 只有「响应阶段有事可做」才值得推迟，否则抢掉别的规则却什么都不干 */
+check('只替换 URL 的规则不推迟（请求阶段错过就没了）', !defersToStatus(withStatus({ responseText: '', replacementUrl: 'https://y/z' }), qNo));
+check('只覆写请求头的规则不推迟', !defersToStatus(withStatus({ responseText: '', headers: '{"a":1}' }), qNo));
+check('只改状态码的规则要推迟', defersToStatus(withStatus({ responseText: '', replacementStatusCode: '200' }), qNo));
+check('变体里的响应体同样算（真相已不在扁平字段）', defersToStatus(withStatus({ responseText: '', responses: [v('分流', [], '{"v":1}')] }), qNo));
+check('空变体压过残留的旧响应体 → 不推迟', !defersToStatus(withStatus({ responseText: '{"old":1}', responses: [v('空', [], '')] }), qNo));
+check('全关掉的变体不算内容', !defersToStatus(withStatus({ responseText: '', responses: [v('关', [], '{"o":1}', false)] }), qNo));
+check('流规则不推迟（mock 只能在请求阶段声明）', !defersToStatus(withStatus({ responseText: 'data: x', language: 'sse', streamKind: 'sse' }), qNo));
+check('二进制规则不推迟（同步拼不回 Blob）', !defersToStatus(withStatus({ responseText: '', binaryKey: 'b1', language: 'binary' }), qNo));
+
+/* 选择：精确度仍是主导，推迟只在同精确度时靠后 */
+check('同精确度下，确定命中的规则压过待定的规则', (() => {
+  const hit = selectRuleVerdict(
+    [{ rule: withStatus({ key: '待定' }), group }, { rule: withStatus({ key: '确定', filters: [] }), group }],
+    ctx('https://x/api/order?id=9'));
+  return hit?.candidate.rule.key === '确定' && hit.deferred === false;
+})());
+check('推迟不改变 URL 精确度的主导地位', (() => {
+  const hit = selectRuleVerdict(
+    [{ rule: withStatus({ key: '窄且待定', matchType: 'regex', request: '/detail' }), group }, { rule: r('宽'), group }],
+    ctx('https://x/api/order/detail?id=9'));
+  return hit?.candidate.rule.key === '窄且待定' && hit.deferred === true;
+})());
+check('请求侧已过的规则不算推迟', (() => {
+  const hit = selectRuleVerdict([{ rule: withStatus(), group }], ctx('https://x/api/order?id=7'));
+  return hit?.deferred === false;
+})());
+
+/* 响应阶段重选：待定规则最终落空时，不能把别的规则一起带走 */
+const deferCtx = ctx('https://x/api/order?id=9');
+check('status 不符 → 待定规则在响应阶段落选', selectRuleAtResponse([{ rule: withStatus(), group }], deferCtx, { ...qNo, status: 200 }) === undefined);
+check('status 相符 → 待定规则仍在响应阶段选中', selectRuleAtResponse([{ rule: withStatus(), group }], deferCtx, { ...qNo, status: 404 })?.rule.key === 's');
+check('流规则不参与响应阶段的选择', !ruleMatchesAtResponse(r('流', { responseText: 'data: 1', language: 'sse', streamKind: 'sse' }), deferCtx, { ...qNo, status: 200 }));
+check('普通规则在响应阶段照常命中', ruleMatchesAtResponse(r('普通'), deferCtx, { ...qNo, status: 200 }));
+
+/* ---------- 13. 状态码解析 ---------- */
+console.log('\n[13] 状态码校验');
+// 引擎直接 Number(用户填的字符串) 赋给 response.status：'abc'→NaN、'1'→1、'999'→999，
+// 页面拿到非法状态（fetch 抛错 / 白屏），面板却毫无迹象。现在统一走 parseStatusCode。
+check('200 合法', isValidStatusCode('200'));
+check('边界 100 合法', isValidStatusCode('100'));
+check('边界 599 合法', isValidStatusCode('599'));
+check('99 非法', !isValidStatusCode('99'));
+check('600 非法', !isValidStatusCode('600'));
+check('1000 非法（4 位数不是状态码）', !isValidStatusCode('1000'));
+check('空串非法', !isValidStatusCode(''));
+check('abc 非法', !isValidStatusCode('abc'));
+check('NaN 非法', !isValidStatusCode(NaN));
+check('半截的 1 非法', !isValidStatusCode('1'));
+check('小数非法', !isValidStatusCode('200.5'));
+check('两侧空白容错', isValidStatusCode(' 404 '));
+check('数字入参也支持', isValidStatusCode(204));
+check('parse 取整并去空白', parseStatusCode(' 301 ') === 301, String(parseStatusCode(' 301 ')));
+check('parse 非法返回 undefined（= 不改）', parseStatusCode('abc') === undefined);
+check('parse 空值返回 undefined（不是 0）', parseStatusCode('') === undefined);
+check('undefined 入参不抛错', parseStatusCode(undefined) === undefined && statusCodeState(undefined) === 'empty');
+check('状态：没填 = empty', statusCodeState('') === 'empty');
+check('状态：合法 = ok', statusCodeState('404') === 'ok');
+check('状态：填了但不合法 = invalid', statusCodeState('999') === 'invalid');
 
 console.log(failed === 0 ? '\n全部通过' : '\n' + failed + ' 项失败');
 process.exit(failed === 0 ? 0 : 1);

@@ -2,6 +2,7 @@
   <n-config-provider :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides" style="height:100%;">
     <div class="ajax-tools-iframe-container">
       <TopBar
+        ref="topbarRef"
         :embedded="embedded"
         :in-iframe="inIframe"
         :switch-on="ajaxToolsSwitchOn"
@@ -180,7 +181,8 @@ const importModalRef = ref<InstanceType<typeof ImportJsonModal> | null>(null);
 const harModalRef = ref<InstanceType<typeof ImportHarModal> | null>(null);
 const backupModalRef = ref<InstanceType<typeof ExportBackupModal> | null>(null);
 const searchText = ref('');
-const searchRef = ref<HTMLInputElement | null>(null);
+/** 搜索框在 TopBar 内部，快捷键必须经它暴露的方法转发（写死的 ref 从未绑定，等于快捷键全哑） */
+const topbarRef = ref<InstanceType<typeof TopBar> | null>(null);
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
 /** 是否在 iframe 里（宿主侧栏 / PiP），用于隐藏"打开画中画"入口 */
@@ -435,12 +437,54 @@ function onCollapseChangeGuarded(index: number, names: string[]): void {
   onCollapseChange(index, names);
 }
 
-/** 本地写入计数：本页自己写 storage 时不再用 onChanged 覆盖列表，避免输入框失焦 / 下标失效 */
+/**
+ * 本地写入计数：本页自己写 storage 时不再用 onChanged 覆盖列表，避免输入框失焦 / 下标失效。
+ * 计数从「排防抖」一直持有到「写入落地」：只在落盘时计数的话，等待的那 250ms 里
+ * 别的面板写 storage 就会把本页正在编辑的内容整块换掉。
+ */
 let localPersistCount = 0;
-function persist(newList?: AjaxDataListObject[]): Promise<void> {
+
+/**
+ * 合并写入：给「逐键提交」的输入框用（变体名 / 状态码 / 响应头都直接走到这里）。
+ *
+ * 旧实现每个按键都做一遍 JSON.parse(JSON.stringify(整个列表)) + storage.local.set：
+ * 规则一多（响应体动辄几百 KB）打字会发涩，storage.onChanged 也会被刷出一片，
+ * 顺带把 pageScript 的规则同步频率一起抬高。
+ *
+ * 现在：首次调用排一个 250ms 定时器，期间的调用复用同一个待写入。
+ * 列表快照在**落盘那一刻**才取，所以连打带改不会丢内容，也不会写进半截的中间态。
+ * await persist() 的调用方（复制 / 拖拽）等到的是真正那次写入。
+ */
+const PERSIST_DEBOUNCE_MS = 250;
+let persistTimer: number | undefined;
+let persistSettle: ((write: Promise<void>) => void) | null = null;
+let persistPromise: Promise<void> | null = null;
+
+function persist(): Promise<void> {
+  if (persistPromise) return persistPromise;
   localPersistCount += 1;
-  return setState({ ajaxDataList: newList ?? ajaxDataList.value })
+  persistPromise = new Promise<void>((resolve, reject) => {
+    persistSettle = (write) => write.then(resolve, reject);
+  });
+  persistTimer = window.setTimeout(flushPersist, PERSIST_DEBOUNCE_MS);
+  return persistPromise;
+}
+
+/** 立刻落盘（到点 / 页面隐藏 / 卸载前）。没有待写入时是空操作。 */
+function flushPersist(): void {
+  if (!persistPromise) return;
+  if (persistTimer !== undefined) {
+    window.clearTimeout(persistTimer);
+    persistTimer = undefined;
+  }
+  const settle = persistSettle;
+  persistSettle = null;
+  persistPromise = null;
+  const write = setState({ ajaxDataList: ajaxDataList.value })
     .finally(() => { localPersistCount = Math.max(0, localPersistCount - 1); });
+  // 没有等待者也要把失败咽掉，否则是一条 unhandled rejection
+  if (settle) settle(write);
+  else void write.catch(() => { /* storage 自己会上报 */ });
 }
 
 onMounted(async () => {
@@ -449,7 +493,11 @@ onMounted(async () => {
   const state = await getState();
   // 只要 storage 里存在就用（包括用户主动清空的空数组），否则会错误回退到默认模板
   if (state.ajaxDataList) ajaxDataList.value = state.ajaxDataList;
-  pageUrl.value = state.ajaxToolsPageUrl || document.referrer || '';
+  // 页面 URL 只认 content script 写进 storage 的那份（顶层页面才会写，见 content.ts syncPageUrl）。
+  // 不能拿 document.referrer 兜底：独立标签页里它要么是 opener 遗留的地址、要么干脆是空，
+  // 一旦当成「当前页面」，组规则匹配就会按一个不相干的 URL 求值，表现为整组规则莫名变灰/失效。
+  // 取不到就留空 = pageKnown=false = 不做页面过滤，全部显示（与 storage 监听分支同源）。
+  pageUrl.value = state.ajaxToolsPageUrl || '';
   showUnmatched.value = state.ajaxToolsShowUnmatchedGroups === true;
   // 迁移旧数据：getState 已把顶层 {"0":...} 和嵌套的 collapseActiveKeys:{} 归一化，
   // 这里对比原始值做一次写回洗白（setState 内部会 JSON 序列化，避免再次写坏）。
@@ -494,12 +542,24 @@ onMounted(async () => {
 
   document.addEventListener('keydown', onGlobalKeydown);
   window.addEventListener('message', onWindowMessage);
+  // 防抖窗口里的编辑必须先落盘再走人，否则表现是「刚打的字没保存」。
+  // 两个事件都要挂：侧栏收起 / 切后台走 visibilitychange，
+  // 标签页或 iframe 被直接销毁时只有 pagehide 会触发（beforeunload 在 iframe 里并不可靠）。
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('pagehide', flushPersist);
 });
 
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onGlobalKeydown);
   window.removeEventListener('message', onWindowMessage);
+  document.removeEventListener('visibilitychange', onVisibilityChange);
+  window.removeEventListener('pagehide', flushPersist);
+  flushPersist();
 });
+
+function onVisibilityChange(): void {
+  if (document.visibilityState === 'hidden') flushPersist();
+}
 
 /** content script 把 iframe 搬进 / 搬出 Document PiP 时通知本页切换"独立/嵌入"形态 */
 function onWindowMessage(event: MessageEvent): void {
@@ -520,17 +580,13 @@ function onGlobalKeydown(event: KeyboardEvent): void {
   const key = event.key.toLowerCase();
   if ((event.metaKey || event.ctrlKey) && key === 'k') {
     event.preventDefault();
-    searchRef.value?.focus();
-    searchRef.value?.select();
+    topbarRef.value?.focusSearch();
     return;
   }
   if (key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey && !isTypingTarget(event.target)) {
     event.preventDefault();
-    searchRef.value?.focus();
+    topbarRef.value?.focusSearch();
     return;
-  }
-  if (event.key === 'Escape' && document.activeElement === searchRef.value && searchText.value) {
-    searchText.value = '';
   }
 }
 

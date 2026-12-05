@@ -13,6 +13,12 @@
 
       <div v-if="file?.name" class="at-import-file">{{ file.name }}</div>
 
+      <!-- 设置文件里被丢掉的键：必须在点确定之前就说明白，
+           否则「导入成功」+ 静默少几项 = 用户以为都进来了 -->
+      <div v-if="ignoredKeys.length" class="at-import-warn">
+        {{ t('settingsIgnored') }}：{{ ignoredKeys.join(', ') }}
+      </div>
+
       <div v-if="isRulesLike" class="at-import-target">
         <span>{{ t('importTarget') }}</span>
         <GroupPicker
@@ -63,7 +69,7 @@ const emit = defineEmits<{
 
 type Parsed =
   | { kind: 'zip' }
-  | { kind: 'settings'; data: unknown }
+  | { kind: 'settings'; data: unknown; ignored: string[] }
   | { kind: 'groups'; groups: AjaxDataListObject[] }
   | { kind: 'rules'; rules: DefaultInterfaceObject[] };
 
@@ -75,6 +81,8 @@ const target = ref<GroupTarget>({ target: -1, name: '' });
 
 const isRulesLike = computed(() => parsed.value?.kind === 'groups' || parsed.value?.kind === 'rules');
 const keepFileGroups = computed(() => parsed.value?.kind === 'groups');
+/** 设置文件里被忽略的键（未知 / 类型不对），选中文件当场就报，不等导入完再沉默 */
+const ignoredKeys = computed(() => (parsed.value?.kind === 'settings' ? parsed.value.ignored : []));
 
 function defaultNewGroupName(): string {
   return t('import') + ' ' + new Date().toLocaleString();
@@ -130,7 +138,15 @@ async function onFilePicked(event: Event): Promise<void> {
   try {
     const data = JSON.parse(await picked.text()) as unknown;
     if (data && typeof data === 'object' && (data as { format?: string }).format === 'ajax-tools-settings') {
-      parsed.value = { kind: 'settings', data };
+      // 当场算一次被忽略的键，选中文件就能提示，不用等点确定。
+      // 包一层 try：settings 缺失等坏文件要让 handleOk 去报错，别在这里把整个识别推翻。
+      let ignored: string[] = [];
+      try {
+        ignored = parseSettingsFile(data).ignored;
+      } catch {
+        ignored = [];
+      }
+      parsed.value = { kind: 'settings', data, ignored };
       return;
     }
     if (Array.isArray(data)) {

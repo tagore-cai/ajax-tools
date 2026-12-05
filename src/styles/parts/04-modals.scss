@@ -228,13 +228,13 @@
 .at-editor-btn.is-primary {
   border-color: var(--at-accent);
   background: var(--at-accent);
-  color: #fff;
+  color: var(--at-on-accent);
   font-weight: 600;
 }
 .at-editor-btn.is-primary:hover {
   background: var(--at-accent-hover);
   border-color: var(--at-accent-hover);
-  color: #fff;
+  color: var(--at-on-accent);
 }
 .at-editor-status {
   display: inline-flex;

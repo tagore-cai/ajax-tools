@@ -24,8 +24,13 @@
       >
         <AppIcon :name="mini ? 'zoom-in' : 'zoom-out'" :size="15" />
       </button>
-      <button type="button" class="abar-icon abar-secondary" :title="t('pictureInPicture')"
-              :aria-label="t('pictureInPicture')" @click="onPip"
+      <button
+        v-if="pipSupported"
+        type="button"
+        class="abar-icon abar-secondary"
+        :title="t('pictureInPicture')"
+        :aria-label="t('pictureInPicture')"
+        @click="onPip"
       >
         <AppIcon name="pip" :size="15" />
         <span v-if="pipNew" class="ajax-interceptor-new"></span>
@@ -72,6 +77,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import AppIcon from '../ui/AppIcon.vue';
 import { initLocale, t } from '../../utils/i18n';
+import { supportsDocumentPip } from '../../utils/ui/pictureInPicture';
 
 const emit = defineEmits<{
   (e: 'close'): void;
@@ -89,6 +95,8 @@ type ThemeMode = 'light' | 'dark';
 const mini = ref(false);
 const mode = ref<ThemeMode>('light');
 const pipNew = ref(true);
+/** 没有 Document PiP 的浏览器（Firefox / Safari）不显示这个入口，避免点了没反应 */
+const pipSupported = supportsDocumentPip();
 const codeNetNew = ref(true);
 /** 全局页面拦截开关：与 main 面板共用 ajaxToolsSwitchOn，storage 变化由 content 自动同步到页面 */
 const interceptionOn = ref(true);

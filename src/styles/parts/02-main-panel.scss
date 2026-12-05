@@ -422,6 +422,16 @@
 .ajax-tools-color-purple {
   --group-color: #531dab;
 }
+/* 深色下的两条兜底：geekblue / purple 是这套调色板里最暗的两个，
+   直接搬到暗色主题上，组左侧那条 3px 标识条对 #161a21 只剩 2.02 / 1.77 ——
+   低于 WCAG 1.4.11 给「靠颜色区分信息」的非文本元素的 3:1，等于看不出这组是什么色。
+   其余 8 个色在暗底上本就有 3.13–6.08，无需另给值。 */
+html[data-at-skin='dark'] .ajax-tools-color-geekblue {
+  --group-color: #4c66e0;
+}
+html[data-at-skin='dark'] .ajax-tools-color-purple {
+  --group-color: #8a55e0;
+}
 
 .at-group-toggle {
   display: inline-flex;
@@ -671,30 +681,17 @@
   font-weight: 650;
 }
 .ajax-tools-method.method-get .n-base-selection-label {
-  color: #18a058;
+  color: var(--at-method-get);
 }
 .ajax-tools-method.method-post .n-base-selection-label {
-  color: #2080f0;
+  color: var(--at-method-post);
 }
 .ajax-tools-method.method-put .n-base-selection-label,
 .ajax-tools-method.method-patch .n-base-selection-label {
-  color: #d48806;
+  color: var(--at-method-put);
 }
 .ajax-tools-method.method-delete .n-base-selection-label {
-  color: #d03050;
-}
-html[data-at-skin='dark'] .ajax-tools-method.method-get .n-base-selection-label {
-  color: #4ade80;
-}
-html[data-at-skin='dark'] .ajax-tools-method.method-post .n-base-selection-label {
-  color: #7fb2ff;
-}
-html[data-at-skin='dark'] .ajax-tools-method.method-put .n-base-selection-label,
-html[data-at-skin='dark'] .ajax-tools-method.method-patch .n-base-selection-label {
-  color: #f0b45f;
-}
-html[data-at-skin='dark'] .ajax-tools-method.method-delete .n-base-selection-label {
-  color: #ff8a9b;
+  color: var(--at-method-delete);
 }
 
 /* --- 规则列表 --- */

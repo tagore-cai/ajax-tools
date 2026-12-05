@@ -22,11 +22,12 @@ import {
 import type { AjaxDataListObject, DefaultInterfaceObject } from '../types';
 import { base64ToBlob } from '../lib/ajaxInterceptor/utils/encoding';
 import { captureInterceptor, captureStreamingSse, emit as emitCapture, startNetworkCapture, stopNetworkCapture } from '../lib/networkCapture';
-import { matchFilters, queryOf, splitFilters, type FilterSubject } from '../utils/rules/filter';
-import { selectRule } from '../utils/rules/select';
+import { queryOf, type FilterSubject } from '../utils/rules/filter';
+import { type RuleMatchContext, filtersPassAtResponse, selectRuleAtResponse, selectRuleVerdict } from '../utils/rules/select';
 import { ruleKindOf, type RuleKind } from '../utils/rules/kind';
 import { binaryKeysOf, normalizeRule } from '../utils/rules/variant';
 import { pickVariant } from '../utils/rules/variantPick';
+import { parseStatusCode } from '../utils/rules/status';
 
 interface FuncArgs {
   method?: string;
@@ -48,6 +49,20 @@ interface RuleContext {
   replacementStatusCode?: string;
   /** 传输层类型：fetch / xhr / eventsource / websocket（由引擎写入，拦截器只读） */
   transport?: string;
+  /**
+   * 请求阶段做选择用的完整上下文。
+   * 推迟判定的规则最终没命中时，要用它按「请求侧 + status」重新选一次，
+   * 找回本来就该生效的那条规则。现场重建会偏离当时的真相：
+   * URL 可能被别的规则改写过，pageUrl 也可能已经变了。
+   * 其中的 subject 同样用于**重放请求侧条件**：拦截器改写过 headers 之后，
+   * 现场重建出来的 subject 与判定当时用的不是同一份。
+   */
+  matchContext?: RuleMatchContext;
+  /**
+   * true = 请求侧条件没过、但 any 模式下 status 还可能翻盘，规则要等响应才能定夺。
+   * 此时请求阶段不做任何改写（URL / 方法 / 请求头 / 请求体 / mock 全部跳过）。
+   */
+  deferred?: boolean;
 }
 
 const state = {
@@ -280,17 +295,28 @@ function subjectOfRequest(request: AjaxRequest): FilterSubject {
  *   → 条目筛选条件（请求侧；status 条件在响应阶段判）
  *   → 多条命中时：URL 匹配方式越精确越优先，平手取列表靠前的
  */
-function getMatchedInterface(request: AjaxRequest): DefaultInterfaceObject | undefined {
+/**
+ * 命中规则并把「本次判定是否推迟到响应阶段」写进 context。
+ *
+ * deferred=true 时 request() 必须原样放行：真实请求一旦按规则改过 URL / 方法 / 请求体，
+ * 拿回来的响应就不再是「服务端真正会返回那个状态码的响应」，而 status 条件要判的正是它。
+ */
+function getMatchedInterface(request: AjaxRequest, context: RuleContext): DefaultInterfaceObject | undefined {
   try {
     const subject = subjectOfRequest(request);
-    const hit = selectRule(getFlatRules(), {
+    const matchContext: RuleMatchContext = {
       pageUrl: location.href,
       requestUrl: request.url,
       method: String(request.method ?? '').toUpperCase(),
       subject,
-    });
+    };
+    const hit = selectRuleVerdict(getFlatRules(), matchContext);
     if (!hit) return undefined;
-    return applyVariant(hit.rule, subject);
+    context.matchContext = matchContext;
+    // deferred 直接取自选择过程：与「为什么选中它」同源，不会再出现选择器认为要推迟、
+    // 而执行侧算出不推迟（或反过来）的漂移。
+    context.deferred = hit.deferred;
+    return applyVariant(hit.candidate.rule, subject);
   } catch (error) {
     console.error('[Ajax Tools] getMatchedInterface error:', error, request.url, request.method);
     return undefined;
@@ -409,7 +435,8 @@ function buildStreamMock(rule: DefaultInterfaceObject, kind: 'sse' | 'ws', url: 
   return {
     kind,
     data: renderStreamText(rule, url),
-    status: Number(rule.replacementStatusCode) || 200,
+    // 状态码非法（空 / abc / 半截的 1）时回落 200，而不是把 NaN 交给引擎
+    status: parseStatusCode(rule.replacementStatusCode) ?? 200,
     // SSE：默认发完即结束（避免页面一直 loading）；WS 连接保持到页面主动 close
     keepOpen: kind === 'sse' ? rule.sseKeepOpen === true : true,
     headers: kind === 'sse' ? { 'content-type': 'text/event-stream' } : undefined,
@@ -463,9 +490,16 @@ const rulesInterceptor: Interceptor = {
     const context: RuleContext = { ...(request.meta as RuleContext), matched: undefined };
     request.meta = context;
 
-    const matched = getMatchedInterface(request);
+    const matched = getMatchedInterface(request, context);
     if (!matched) return request;
     context.matched = matched;
+
+    // 推迟判定：本阶段一条改写都不做，等 response() 用真实状态码定夺。
+    // 状态码改写属于响应阶段的数据，照常记下，否则「只把 404 伪造成 200」的规则会落空。
+    if (context.deferred) {
+      context.replacementStatusCode = matched.replacementStatusCode;
+      return request;
+    }
 
     // 规则类型只判定一次，下面各分支复用（视图层徽标用的是同一份 ruleKindOf）
     const kind: RuleKind = ruleKindOf(matched);
@@ -496,7 +530,7 @@ const rulesInterceptor: Interceptor = {
         request.mock = {
           kind: 'binary',
           data: blob,
-          status: Number(matched.replacementStatusCode) || 200,
+          status: parseStatusCode(matched.replacementStatusCode) ?? 200,
           headers: { 'content-type': blob.type || 'application/octet-stream' },
         };
         reportMockToCapture(request, request.mock);
@@ -543,28 +577,46 @@ const rulesInterceptor: Interceptor = {
     if (originRequest?.mock) return response;
 
     const requestMeta = originRequest?.meta as RuleContext | undefined;
-    const matched = requestMeta?.matched;
-    const replacementStatusCode = requestMeta?.replacementStatusCode;
+    let matched = requestMeta?.matched;
+    let replacementStatusCode = requestMeta?.replacementStatusCode;
 
     if (!matched) return response;
 
-    // status 筛选只能在拿到响应后判定：不满足则整条规则放行（不改状态码也不改 body）
-    const statusFilters = splitFilters(matched.filters).response;
-    if (statusFilters.length && !matchFilters(statusFilters, {
+    // 条件判定收尾：请求侧条件用请求阶段存下的上下文重放，status 对着真实状态码判，
+    // 两边再按 filterMode 合成一个布尔。分开各判各的是错的 —— `any` 里的 status 行
+    // 永远救不回规则（选择阶段已被请求侧否掉），`all` 里则会漏判请求侧被改写后的漂移。
+    const responseSubject: FilterSubject = {
       url: response.url,
       method: originRequest?.method,
       status: Number(response.status),
       protocol: 'http',
-    }, matched.filterMode)) {
-      return response;
+    };
+    const requestSubject = requestMeta?.matchContext?.subject
+      ?? (originRequest ? subjectOfRequest(originRequest) : responseSubject);
+    if (!filtersPassAtResponse(matched, requestSubject, responseSubject)) {
+      // 只有请求阶段被标记为「推迟判定」的规则才有资格走到这里：
+      // 它的条件当时判不出结果，现在状态码已知了。
+      const context = requestMeta?.deferred ? requestMeta.matchContext : undefined;
+      if (!context) return response;
+      // 重新选一次。推迟意味着真实请求原样发出、请求阶段什么都没改，
+      // 若就此放行，另一条本该命中（条件里没有 status）的规则会整条静默失效。
+      const hit = selectRuleAtResponse(getFlatRules(), context, responseSubject);
+      if (!hit) return response;
+      const next = applyVariant(hit.rule, context.subject);
+      if (!next) return response;
+      matched = next;
+      replacementStatusCode = next.replacementStatusCode;
     }
 
     // 状态码改写独立于响应体：即使 responseText 为空（纯改 status / Non-200 场景）也要生效
     if (state.ajaxToolsSwitchOnNot200 && response.status !== 200) {
       response.status = 200;
     }
-    if (replacementStatusCode) {
-      response.status = Number(replacementStatusCode);
+    // 只接受 100–599：`Number('abc')` 是 NaN，赋给 response.status 会让页面拿到非法状态
+    // （fetch 直接抛错 / 页面白屏），而面板里完全看不出异常。非法值按「不改」处理。
+    const nextStatus = parseStatusCode(replacementStatusCode);
+    if (nextStatus !== undefined) {
+      response.status = nextStatus;
     }
 
     // 二进制规则命中时已在请求阶段声明 mock，这里走不到；缓存未命中则放行真实响应，只改状态码

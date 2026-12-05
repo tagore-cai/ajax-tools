@@ -40,6 +40,7 @@ import { getState } from '../../utils/storage';
 import { listAllEntries } from '../../utils/storage/responseCache';
 import { buildBackup, type BackupSelection, type BackupSummary } from '../../utils/storage/backup';
 import { downloadBlob } from '../../utils/storage/exportJson';
+import { binaryKeysOf } from '../../utils/rules/variant';
 import { t, initLocale } from '../../utils/i18n';
 
 /** 导出备份包：勾选要包含的内容 → 打成一个 zip 下载 */
@@ -59,7 +60,8 @@ async function open(): Promise<void> {
     const state = await getState(['ajaxDataList']);
     const rules = state.ajaxDataList ?? [];
     const referenced = new Set(
-      rules.flatMap((g) => (g.interfaceList ?? []).map((r) => r.binaryKey)).filter((k): k is string => !!k),
+      // 与 backup.ts 同源：二进制引用在变体上，扁平字段只是老数据的读取入口
+      rules.flatMap((g) => (g.interfaceList ?? []).flatMap(binaryKeysOf)),
     );
     const all = await listAllEntries();
     counts.value = {

@@ -224,7 +224,20 @@ const alias = computed(() => props.item.alias || props.item.requestDes || '');
  * 它比手写的 request 更完整。用户改过 request 后 sourceUrl 会被清空，
  * 那时自然回落到 request —— 不会出现「改完还显示旧路径」。
  */
+/**
+ * 「包含」类匹配（normal / contains / ncontains）存的是 URL 子串，展示成
+ * `pathname + search` 既好看又等价；但 eq / neq 是**完整 URL 相等**，
+ * regex 存的是**模式串**——把这两种也简化成路径再提交，规则会当场失效：
+ *   eq   `https://api.x.com/v1/order?id=7` → 提交 `/v1/order?id=7` → 永不相等
+ *   regex `https://api\.x\.com/v1/.*` → new URL() 解析出 `/.x/.com/v1/.*` → 模式被破坏
+ * 就地编辑提交的值就是引擎要存的值：非「包含」类原样显示 request，所见即所存。
+ */
+const pathLikeMatch = computed(() => {
+  const type = props.item.matchType || 'normal';
+  return type !== 'eq' && type !== 'neq' && type !== 'regex';
+});
 const pathText = computed(() => {
+  if (!pathLikeMatch.value) return props.item.request || '';
   const raw = props.item.sourceUrl || props.item.request || '';
   try {
     const url = new URL(raw);

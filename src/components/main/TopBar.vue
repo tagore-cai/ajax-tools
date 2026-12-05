@@ -33,6 +33,7 @@
           :placeholder="t('searchRules')"
           :aria-label="t('searchRules')"
           @input="emit('update:searchText', ($event.target as HTMLInputElement).value)"
+          @keydown.esc="clearSearch"
         />
         <span v-if="hasSearch" class="at-search-count" :title="matchedCount + ' / ' + totalCount">
           {{ matchedCount }}/{{ totalCount }}
@@ -97,7 +98,7 @@
         </button>
 
         <button
-          v-if="!inIframe"
+          v-if="!inIframe && pipSupported"
           type="button"
           class="at-icon-btn at-pip-btn"
           :title="t('pictureInPicture')"
@@ -141,6 +142,7 @@ import { computed, h, ref } from 'vue';
 import AppIcon from '../ui/AppIcon.vue';
 import { t, type Locale } from '../../utils/i18n';
 import { isDark } from '../../utils/ui/skin';
+import { supportsDocumentPip } from '../../utils/ui/pictureInPicture';
 
 /**
  * 主面板顶部工具栏。
@@ -180,16 +182,21 @@ const emit = defineEmits<{
 
 const searchRef = ref<HTMLInputElement | null>(null);
 const hasSearch = computed(() => props.searchText.trim().length > 0);
+/** 浏览器没有 Document PiP（Firefox / Safari）就别显示这个按钮：点了只会什么都没发生 */
+const pipSupported = supportsDocumentPip();
 
 /** 快捷键由父级统一监听（要避开弹窗遮罩），这里只暴露聚焦能力 */
 function focusSearch(): void {
   searchRef.value?.focus();
   searchRef.value?.select();
 }
-function selectAll(): void {
-  searchRef.value?.select();
+function clearSearch(): void {
+  if (!props.searchText) return;
+  emit('update:searchText', '');
+  searchRef.value?.focus();
 }
-defineExpose({ focusSearch, selectAll });
+// 只暴露聚焦能力：快捷键由父级统一监听（要避开弹窗遮罩），Esc 清空则挂在输入框自己身上
+defineExpose({ focusSearch });
 
 function iconOf(name: string) {
   return () => h(AppIcon, { name, size: 15 });

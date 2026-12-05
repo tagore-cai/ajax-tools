@@ -37,7 +37,15 @@
       </div>
       <div class="at-ve-status">
         <div class="at-ve-label">{{ t('statusCode') }}</div>
-        <n-input v-model:value="statusCode" size="small" maxlength="3" placeholder="200" />
+        <n-input
+          v-model:value="statusCode"
+          size="small"
+          maxlength="3"
+          inputmode="numeric"
+          placeholder="200"
+          :status="statusInvalid ? 'error' : undefined"
+          :title="statusInvalid ? t('statusCodeInvalid') : t('statusCodeHint')"
+        />
       </div>
       <!-- SSE 变体独有：发完是否保持长连接。放在响应头/状态码这一行旁边，不额外占一块 -->
       <div v-if="currentRuleKind === 'sse'" class="at-modal-behavior at-ve-sse-keep">
@@ -78,7 +86,7 @@
           ref="editorRef"
           :language="responseLanguage"
           :text="responseText"
-          @update:text="(v: string) => (responseText = v)"
+          @did-change-content="(v: string) => (responseText = v)"
         />
       </template>
     </div>
@@ -112,6 +120,7 @@ import StreamFrames from '../rules/StreamFrames.vue';
 import type { BinaryMetaInfo, FilterMode, RuleFilter } from '../../types';
 import { textKindOf, formatTextByKind } from '../../utils/rules/textKind';
 import { ruleKindOf, RULE_KIND_LABEL } from '../../utils/rules/kind';
+import { statusCodeState } from '../../utils/rules/status';
 import { t } from '../../utils/i18n';
 
 export interface VariantEditorSave {
@@ -183,6 +192,9 @@ const currentRuleKind = computed(() => ruleKindOf({
 const isBinaryMode = computed(() => currentRuleKind.value === 'binary');
 const isSseRule = computed(() => currentRuleKind.value === 'sse');
 const isWsRule = computed(() => currentRuleKind.value === 'ws');
+
+/** 状态码只在「填了但不合法」时报错；留空是合法配置（不改状态码） */
+const statusInvalid = computed(() => statusCodeState(statusCode.value) === 'invalid');
 
 const binaryItem = computed(() => ({
   key: '',

@@ -221,10 +221,18 @@ async function openPictureInPicture(container: HTMLElement, iframe: HTMLIFrameEl
     documentPictureInPicture?: { requestWindow: (o: object) => Promise<Window> };
   }).documentPictureInPicture;
   if (!pip) {
-    alert('Your browser does not currently support documentPictureInPicture. Enable it at chrome://flags/#document-picture-in-picture-api and use HTTPS/localhost.');
+    // 不支持就不该走到这里（动作条按钮已按 supportsDocumentPip 隐藏）。
+    // 留这道兜底只防御性返回：过去这里弹 alert 阻塞整个页面脚本，用户只能点「知道了」。
     return;
   }
-  const pipWindow = await pip.requestWindow({ width: 580, height: 680 });
+  let pipWindow: Window;
+  try {
+    pipWindow = await pip.requestWindow({ width: 580, height: 680 });
+  } catch (error) {
+    // requestWindow 需要用户手势，也可能被窗口策略拒绝；不接住就是一条无人认领的 rejection
+    console.warn('[Ajax Tools] documentPictureInPicture.requestWindow failed:', error);
+    return;
+  }
   const doc = pipWindow.document;
 
   // PiP 文档只负责铺满：不注入宿主样式，也不引用宿主脚本

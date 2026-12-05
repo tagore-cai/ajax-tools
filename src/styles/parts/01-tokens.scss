@@ -19,28 +19,40 @@
   --at-text: #1b2330;
   --at-text-2: #4d5768;
   /* 承担别名 / hint / 计数 / placeholder，所以浅色下要尽量过 4.5:1。
-     旧值 #8a92a3 对白底只有 3.12:1；#6b7484 实测 4.71:1（白底）、4.44:1（surface-2 上，差一点点）。
-     深色侧 #8b94a4 不动。 */
-  --at-muted: #6b7484;
+     旧值 #8a92a3 对白底只有 3.12:1；#6b7484 在白底 4.71 但落进 surface-2/3、hover、bg 时掉到 4.16–4.44，
+     10–11px 的 hint / 计数按 WCAG 仍不合格。#646d7c 是同一色相压暗一档，最差面 4.61。
+     深色侧 #8b94a4 不动（深色面上最差 4.83）。 */
+  --at-muted: #646d7c;
 
-  /* 主色 */
-  --at-accent: #2080f0;
-  --at-accent-hover: #3d91f2;
-  --at-accent-pressed: #1a6fd0;
+  /* 主色：同一个值要同时胜任两件事 —— 当文字（51 处）和当按钮底色（配 --at-on-accent 的白字）。
+     旧值 #2080f0 两项都不合格：文字落在 surface-3 只有 3.43，白字压底 3.88（12px 语义上是正文，需 4.5）。
+     #1266d8 是同色相压暗一档：文字最差 4.73、白字 5.36，一次解决两个角色。 */
+  --at-accent: #1266d8;
+  --at-accent-hover: #136de6;
+  --at-accent-pressed: #1059bc;
   --at-accent-soft: #eef5ff;
   --at-accent-soft-border: #d6e6ff;
+  /* 落在 accent-soft 底色上的强调文字（筛选 chip 等 10px 小字）。
+     浅色要压到 pressed 档才有 6.02（accent 本体 4.89 只是勉强够），
+     深色反过来要用亮的 accent 本体：accent-pressed #3f86f0 在 soft 上只有 4.37。 */
+  --at-accent-on-soft: var(--at-accent-pressed);
+  /* 落在 accent 填充上的文字色。浅色 = 白；深色见下方 dark 块 —— 深色主题的 accent 是亮蓝，
+     白字只有 2.73:1，必须换成近黑（与 naive-ui 自己在暗色下的做法一致）。 */
+  --at-on-accent: #ffffff;
 
   /* 语义色（浅色） */
-  --at-green: #0f9d58;
+  /* 与主色同理：徽标 / 别名 / 状态文字普遍是 10–11px，旧值落在自己的 soft 底色上只有 3.1–3.6。
+     下面四个都是同色相压暗到「最差落面 ≥4.55」，soft 底色保持不变（本来就是浅色）。 */
+  --at-green: #0c7c46;
   --at-green-soft: #eafaf1;
   --at-green-border: #b7ebd0;
-  --at-amber: #c77700;
+  --at-amber: #995c00;
   --at-amber-soft: #fff7e6;
   --at-amber-border: #ffe0a3;
-  --at-red: #d03050;
+  --at-red: #cc2e4e;
   --at-red-soft: #fdeef0;
   --at-red-border: #f8c9ce;
-  --at-cyan: #08979c;
+  --at-cyan: #06767a;
   --at-cyan-soft: #e6fffb;
   --at-cyan-border: #b5f5ec;
   --at-purple: #722ed1;
@@ -50,14 +62,23 @@
   --at-blue-border: #adc6ff;
   --at-blue-text: #2f54eb;
 
+  /* HTTP 方法 / 状态码分组色。
+     以前散落在 06-unetwork、02-main-panel、NetworkCharts 的 scoped style 里写死十六进制，
+     只有浅色可读（GET 绿 #18a058 在白底只有 3.38），深色有的做了覆盖、有的没有。
+     收敛成令牌后两套餐各给一组值，组件里再也不出现裸色号。 */
+  --at-method-get: var(--at-green);
+  --at-method-post: var(--at-accent);
+  --at-method-put: var(--at-amber);
+  --at-method-delete: var(--at-red);
+
   /* 形状与阴影 */
   --at-radius-sm: 6px;
   --at-radius: 8px;
   --at-radius-lg: 12px;
   --at-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
   --at-shadow-lift: 0 8px 24px rgba(17, 24, 39, 0.09);
-  --at-ring: 0 0 0 3px rgba(32, 128, 240, 0.16);
-  --at-ring-danger: 0 0 0 3px rgba(208, 48, 80, 0.16);
+  --at-ring: 0 0 0 3px rgba(18, 102, 216, 0.18);
+  --at-ring-danger: 0 0 0 3px rgba(204, 46, 78, 0.18);
 
   --at-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
 }
@@ -82,6 +103,10 @@ html[data-at-skin='dark'] {
   --at-accent-pressed: #3f86f0;
   --at-accent-soft: #15243a;
   --at-accent-soft-border: #28486f;
+  --at-accent-on-soft: var(--at-accent);
+  /* 暗色下 accent 是亮蓝，白字压底只有 2.73:1（近黑 7.01）。
+     naive-ui 在暗色主题里也是把 primary 按钮的文字换成中性黑，行为一致。 */
+  --at-on-accent: #0a1017;
 
   --at-green: #4ade80;
   --at-green-soft: #10261a;
@@ -196,7 +221,7 @@ button {
   border: 0;
   border-radius: 7px;
   background: var(--at-accent);
-  color: #fff;
+  color: var(--at-on-accent);
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;

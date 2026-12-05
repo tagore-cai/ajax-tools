@@ -2,6 +2,7 @@ import { getState, setState, type StoredState } from './index';
 import { collectSettings, buildSettingsFile, parseSettingsFile, applySettings } from './settingsFile';
 import { listAllEntries, putEntry } from './responseCache';
 import { createZip, readZip, type ZipFileInput } from './zip';
+import { binaryKeysOf } from '../rules/variant';
 
 /**
  * 备份包：一个 zip 里放 manifest.json + 各类数据文件，导出时按勾选项生成。
@@ -74,7 +75,8 @@ export async function buildBackup(selection: BackupSelection): Promise<{ blob: B
 
   if ((selection.binaries || selection.bodies) && selection.rules) {
     const referenced = new Set(
-      rules.flatMap((g) => (g.interfaceList ?? []).map((r) => r.binaryKey)).filter((k): k is string => !!k),
+      // 必须走 binaryKeysOf：二进制引用挂在**变体**上，只读规则的扁平字段会漏掉全部新数据
+      rules.flatMap((g) => (g.interfaceList ?? []).flatMap(binaryKeysOf)),
     );
     const all = await listAllEntries();
     let blobIndex = 0;

@@ -102,6 +102,28 @@
 97、**修复「只改请求」类规则被误判为未配置而整条失效**：为挡「老数据 push 的无条件空行抢兜底位」而要求兜底「必须有内容」，连带把「只改 URL / 方法 / 头 / 体」「只把 404 伪造成 200」这些响应体留空的规则一起判成未配置（`e2e` 140 → 129，request 改写全灭）。改为两轮判定：先取最后一个「有内容」的无条件行，全都没有内容时退回最后一个无条件行；`effectiveFallbackId` 与 `pickVariant` 同源
 98、`docs/response-variants.md` 补齐：§1 改写兜底钉底的 bug 复盘、§7 规则选择精确优先（含为什么不给条件打分）、§8 两层条件分工表（规则级「什么时候管」/ 变体级「什么时候返回」，各自对应引擎的真实阶段，不合并的理由逐条写明）、§9 弹窗 0 页签决策
 
+99、**修复变体编辑器丢失响应体**：`VariantEditorModal` 监听的是 `@update:text`，而 `MonacoEditor` 只 emit `didChangeContent` —— 事件名不匹配，在弹窗里改的响应体从未进入组件状态，保存时落的是打开时的旧值。表现是「改了、点了保存、没有报错，内容悄悄回到原样」，`vue-tsc` / eslint / build 全都发现不了（模板事件名不参与类型检查）
+100、**修复备份丢掉全部变体二进制**：`utils/storage/backup.ts` 收集二进制引用时只读规则的扁平字段 `rule.binaryKey`，而响应变体改造之后引用挂在变体上（`responses[].binaryKey`）—— 新数据的二进制全都导不出来，恢复后变体只剩一个空引用，表现是「备份明显变小、恢复后二进制变空白」。现在统一走 `binaryKeysOf()`（扁平字段 + 全部变体 + 去重）
+101、**修复就地编辑 URL 弄坏精确匹配规则**：行头为了好看把 URL 简化成 `pathname + search`，就地编辑却把这个简化值写回 `request`。对 `contains` 类无害，对 `eq` / `neq`（完整 URL 相等）与 `regex`（存的是模式串）是错的：eq 的 `https://api.x/v1/order?id=7` 被写成 `/v1/order?id=7` 后永不相等；regex 过一遍 `new URL()` 变成 `/.x/.com/v1/.*`，模式当场报废。新增 `pathLikeMatch`：非「包含」类原样显示、原样提交，所见即所存
+102、修复组级筛选「添加」造出死行：`addRow` 里写的是 `props.pageScope ? 'url' : 'url'`，两个分支同为 `url`，而 `pageScope` 白名单不含 `url` —— 新建分组加一条条件，字段下拉显示空白、提交后被 `sanitizePageFilters` 整条丢弃，用户以为加了其实没加。默认字段改为取白名单第一项，关系取该字段的第一种可用运算（`url` 的默认 `contains` 在页面范围里并不合法）
+103、修复非法状态码把页面打挂：状态码是用户手打的字符串，引擎直接 `Number(...)` 赋给 `response.status` —— 填 `abc` 得 NaN、填一半的 `1` 得 1、填 `999` 得 999，页面拿到非法响应状态（fetch 抛错 / 白屏），面板里却毫无异常。新增 `utils/rules/status.ts` 作为唯一判定（仅 100–599 整数有效，否则视为「不改」），引擎与输入框共用；UI 侧标红提示，不再静默
+104、**修复「任意匹配」下的状态码条件永远不命中**：status 只在响应阶段才拿得到，而规则匹配发生在请求阶段，于是 `filterMode:'any'` + 一条 status 条件的规则永远不成立 —— 一个可达分支被静默吃掉。改为两阶段判定：`select.ts` 新增 `defersToStatus` / `filtersPassAtResponse` / `evaluateRuleMatch`，请求阶段先「观望」，拿到响应后复核并**重新选规则**，因此观望失败不会让另一条本来能用的规则一起失效
+105、修复搜索快捷键全部失效：`searchRef` 声明了却没绑到任何元素，⌘/Ctrl+K 与 `/` 聚焦的是 undefined，Esc 也没有监听。现在 `TopBar` 暴露 `focusSearch()`、`App.vue` 绑定 `topbarRef`，Esc 清空搜索
+106、修复独立面板页匹配到错误的分组：原本把 `document.referrer` 当页面 URL 用，「页面范围」于是按一个不相干的来源地址判定 —— 该显示的分组不显示、不该显示的全出来。改用写入 storage 的 `ajaxToolsPageUrl`（由注入侧随状态同步），取值顺序与 PiP 保持一致
+107、修复 HAR / JSON 导入无法用键盘完成：拖放区的 `input[type=file]` 是 `display:none`，Tab 直接跳过整块，键盘用户既进不去也不知道焦点在哪。改成「视觉隐藏但可聚焦」，并用 `:has()` 把焦点环画在拖放区上
+108、U-Network「加为规则」不再弹原生 `window.confirm` 问是否重复：重复判断改成组选择器里的行内提示，一步完成、不被系统弹窗打断；文案同步说清真实规则（更精确的 URL 优先，精确度相同取列表靠前的一条）
+109、画中画按钮按能力显示：新增 `supportsDocumentPip()`，不支持 Document PiP 的环境不再出现一个点了只会弹 `alert` 的按钮；`popupWindow` 返回成功与否并吞掉异常，`content.ts` 里的 `alert` 移除
+110、storage 写入加 250ms 防抖：每次编辑都全量写 `ajaxDataList` + 设置，连续编辑 / 拖拽时是明显的写放大。现在合并写入，并在 `visibilitychange(hidden)`、`pagehide`、组件卸载时强制落盘；`localPersistCount` 在排程时就自增，避免一次外部写入盖掉编辑中的状态
+111、导入设置时不再静默丢弃不认识的 key：`parseSettingsFile` 返回的 `ignored` 之前被扔掉（连文案 label 都写好了却没用上），现在提示「已忽略 N 项」；顺带给这次调用补上 try/catch（文件损坏时它会抛）
+112、亮色主题对比度全面达到 WCAG AA：`--at-muted`、accent 系列与绿/琥珀/红/青四个语义色原本正文级只有 3.1–3.9，`--at-accent` 从 `#2080f0` 调到 `#1266d8`；新增 `--at-on-accent` 替换写在 accent 填充上的硬编码白字（深色 `#5a9dff` + 白字仅 2.73，现在 6.3）
+113、**修复 naive-ui 组件与 CSS 变量各用一套主题**：`utils/ui/theme.ts` 的 `themeOverrides` 是静态对象，深色下按钮/输入框仍是亮色的 `#2080f0`，而 CSS 已经换成 `#5a9dff` —— 同一个界面出现两种蓝。改为 `computed(isDark)`，并补齐 hover / pressed 与 naive 要求的 `*ColorSuppl`
+114、方法徽标（GET/POST/PUT/DELETE）、10 个分组色、代码高亮 token 全部改为令牌驱动，删掉 `06-unetwork.scss` / `02-main-panel.scss` / `13-code-tokens.scss` 里 8 处重复的深色覆盖；分组色只在深色下不达 WCAG 1.4.11 3:1 的两只（geekblue / purple）单独校正
+115、`NetworkCharts.vue` 补齐深色适配：原本一处覆盖都没有（内联 `#` 色值 + SVG 属性），状态分布与时间线在深色下几乎看不见。改为消费 `var(--at-*)`，SVG 走新的 `.un-svg-stop` / `.un-svg-line` / `.un-svg-empty` 类
+116、修复 Safari 下变体的响应头输入框只显示一行：该 `<textarea rows="1">` 依赖 `field-sizing: content` 自适应，Safari 不支持，内容换行后看不见也调不出来。加 `@supports not (field-sizing: content)` 的最小高度兜底（其余 `rows≥2` 的站点无需处理）
+117、收掉规则卡片底部约 16px 的死白边：`.at-rule-body` 的内边距与 `content-inner` 的间距叠加出来的
+118、清理死代码：`netObserver.ts` 的 `resetNetObserverState`（`pending` 本身已有容量上限 + 过期清理）、`FilterListEditor.vue` 里只为声明组件名的第二个 `<script>` 块
+119、回归补强：`verify-backup.mjs` 新增「只挂在变体上的二进制」全链路（导出计数 → 恢复 → IDB 字节数 → 真实请求返回 3 字节），`verify-variant-editor.mjs` 新增「在 Monaco 里改响应体并保存」断言 —— 正好守住上面两个 P0：此前 `vue-tsc` + build + lint 全绿，数据照样丢
+
 ## 0.0.11
 1、新增 `mock/` 测试台：82 个用例 / 138 次断言，覆盖 fetch 与 XHR 的编码、二进制、状态码、请求改写、流式、异常链路，支持一键导入规则与 `pnpm test:e2e` 全量回归
 2、修复 fetch 响应硬按 UTF-8 解码的问题：现在按响应头 charset 解码，GBK / Big5 接口不再乱码
