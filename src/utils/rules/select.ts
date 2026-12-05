@@ -49,7 +49,6 @@ const SPECIFICITY_RANK: Record<string, number> = {
   ncontains: 0,
 };
 
-/** 该规则这次是否命中（不含变体选择，纯规则级判定） */
 /**
  * 请求侧条件是否已满足（status 条件不参与，它在响应阶段判）。
  * 空条件视为满足。
@@ -63,21 +62,6 @@ export function requestFiltersPass(
   return matchFilters(request, subject, rule.filterMode);
 }
 
-/**
- * 这条规则是否需要「把判定推迟到响应阶段」。
- *
- * 同时成立才推迟：`filterMode = any` + 有 status 条件 + 请求侧一条没过
- * + 响应阶段**有**事可做 + 请求阶段**没**事可做。
- *
- * 为什么以前是错的：请求侧与 status 被拆成两次独立求值，`any` 的语义就断了 ——
- * 「query.id=7 或 status=404」在请求 `?id=9` 时先被请求侧判否，规则整条不生效，
- * 响应阶段根本没机会看到那个 404。UI 里 any 和 status 都能选，等于配了个死条件。
- *
- * 为什么要求「请求阶段没事可做」：推迟意味着真实请求原样发出，而请求阶段的改写
- * 只有一次机会。允许这类规则推迟，等于让用户看到「配了替换 URL 却毫无作用」，
- * 而且真实请求可能已经打到线上产生了副作用。这种组合直接不推迟（行为与修复前一致），
- * 宁可少修一种情况，也不能把一种原本能用的配置改成静默失效。
- */
 /**
  * 规则这次**实际**会返回什么。
  *
@@ -120,6 +104,21 @@ function affectsRequest(rule: RuleCandidate['rule']): boolean {
   return !!(rule.replacementUrl || rule.replacementMethod || rule.headers || rule.requestPayloadText);
 }
 
+/**
+ * 这条规则是否需要「把判定推迟到响应阶段」。
+ *
+ * 同时成立才推迟：`filterMode = any` + 有 status 条件 + 请求侧一条没过
+ * + 响应阶段**有**事可做 + 请求阶段**没**事可做。
+ *
+ * 为什么以前是错的：请求侧与 status 被拆成两次独立求值，`any` 的语义就断了 ——
+ * 「query.id=7 或 status=404」在请求 `?id=9` 时先被请求侧判否，规则整条不生效，
+ * 响应阶段根本没机会看到那个 404。UI 里 any 和 status 都能选，等于配了个死条件。
+ *
+ * 为什么要求「请求阶段没事可做」：推迟意味着真实请求原样发出，而请求阶段的改写
+ * 只有一次机会。允许这类规则推迟，等于让用户看到「配了替换 URL 却毫无作用」，
+ * 而且真实请求可能已经打到线上产生了副作用。这种组合直接不推迟（行为与修复前一致），
+ * 宁可少修一种情况，也不能把一种原本能用的配置改成静默失效。
+ */
 export function defersToStatus(rule: RuleCandidate['rule'], subject: FilterSubject): boolean {
   if (rule.filterMode !== 'any') return false;
   if (!splitFilters(rule.filters).response.length) return false;

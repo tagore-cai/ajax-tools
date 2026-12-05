@@ -285,7 +285,9 @@ function subjectOfRequest(request: AjaxRequest): FilterSubject {
 }
 
 /**
- * 统一的规则匹配：HTTP 规则与 sse/ws 流规则走同一份匹配逻辑。
+ * 统一的规则匹配：HTTP 规则与 sse/ws 流规则走同一份匹配逻辑，并把
+ * 「本次判定是否推迟到响应阶段」一并写进 context。
+ *
  * 生效条件与「命中多条时选哪条」全部在 `utils/rules/select.ts`（纯函数、可在 Node 里测）：
  *   全局开关（上游已判）
  *   → 组页面正则 + 组级筛选（页面 URL）
@@ -293,10 +295,7 @@ function subjectOfRequest(request: AjaxRequest): FilterSubject {
  *   → request 命中被拦截的 URL
  *   → 方法命中
  *   → 条目筛选条件（请求侧；status 条件在响应阶段判）
- *   → 多条命中时：URL 匹配方式越精确越优先，平手取列表靠前的
- */
-/**
- * 命中规则并把「本次判定是否推迟到响应阶段」写进 context。
+ *   → 多条命中时：URL 匹配方式越精确越优先，同精确度下已确定命中的先于待定的
  *
  * deferred=true 时 request() 必须原样放行：真实请求一旦按规则改过 URL / 方法 / 请求体，
  * 拿回来的响应就不再是「服务端真正会返回那个状态码的响应」，而 status 条件要判的正是它。
