@@ -118,7 +118,7 @@ export async function getEntry<T extends CacheType>(type: T, key: string): Promi
   const db = await getDb();
   const record = await db.get('entries', key);
   if (!record || record.type !== type) return null;
-  if (Date.now() - record.lastAccessed > CACHE_TTL_MS) {
+  if (!record.persisted && Date.now() - record.lastAccessed > CACHE_TTL_MS) {
     await db.delete('entries', key);
     return null;
   }
@@ -181,8 +181,12 @@ export async function pruneExpired(): Promise<number> {
   const tx = db.transaction(['entries', 'bodies'], 'readwrite');
   for (const store of ['entries', 'bodies'] as const) {
     const keys = await tx.objectStore(store).index('lastAccessed').getAllKeys(IDBKeyRange.upperBound(cutoff));
-    await Promise.all(keys.map((k) => tx.objectStore(store).delete(k)));
-    n += keys.length;
+    for (const key of keys) {
+      const entry = await tx.objectStore(store).get(key);
+      if (entry?.persisted) continue;
+      await tx.objectStore(store).delete(key);
+      n += 1;
+    }
   }
   await tx.done;
   return n;

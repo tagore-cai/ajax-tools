@@ -1,4 +1,7 @@
-import { StorageKey, getState, migrateLegacyStorage } from '../utils/storage';
+import { StorageKey, normalizeAjaxDataList } from '../utils/storage';
+import { createRuleMutationQueue, RULE_PROTOCOL_VERSION, type RuleMutation } from '../utils/storage/ruleMutations';
+import { binaryKeysOf } from '../utils/rules/variant';
+import { getEntry, removeEntry, removeByRuleKey } from '../utils/storage/responseCache';
 import { setupCaptureBus } from '../utils/capture/bus';
 import { setupNetObserver } from '../utils/capture/netObserver';
 import { bytesToBase64 } from '../lib/ajaxInterceptor/utils/encoding';
@@ -12,8 +15,32 @@ function setSwitchBadge(on: boolean): void {
 }
 
 export default defineBackground(() => {
-  // 启动时迁移旧版被 Vue Proxy 写坏的规则数据（{"0":...} → 数组），不依赖页面刷新
-  void migrateLegacyStorage();
+  const ruleQueue = createRuleMutationQueue(async () => {
+    const state = await browser.storage.local.get(['ajaxDataList', 'ajaxToolsRuleRevision', 'ajaxToolsRuleOperations']);
+    return { list: normalizeAjaxDataList(state.ajaxDataList), revision: Number(state.ajaxToolsRuleRevision) || 0, operations: Array.isArray(state.ajaxToolsRuleOperations) ? state.ajaxToolsRuleOperations : [] };
+  }, async (state) => {
+    const previous = await browser.storage.local.get('ajaxDataList');
+    const oldList = normalizeAjaxDataList(previous.ajaxDataList);
+    const oldKeys = new Set(oldList.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf)));
+    const newKeys = new Set(state.list.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf)));
+    const newRuleKeys = new Set(state.list.flatMap((group) => group.interfaceList.map((rule) => rule.key)));
+    for (const key of newKeys) {
+      if (!oldKeys.has(key) && !(await getEntry('blob', key))) throw new Error('missing-rule-resource');
+    }
+    await browser.storage.local.set({ ajaxDataList: state.list, ajaxToolsRuleRevision: state.revision, ajaxToolsRuleOperations: state.operations });
+    const removedRuleKeys = new Set(oldList.flatMap((group) => group.interfaceList.map((rule) => rule.key)).filter((key) => !newRuleKeys.has(key)));
+    for (const key of removedRuleKeys) await removeByRuleKey(key).catch(() => undefined);
+    for (const key of oldKeys) if (!newKeys.has(key)) await removeEntry(key).catch(() => undefined);
+  });
+  void ruleQueue.read().catch(() => undefined);
+  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+    const request = message as { type?: string; action?: string; version?: number; mutation?: RuleMutation };
+    if (request.type !== 'ajaxTools_rules') return undefined;
+    if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('/'))) return Promise.resolve({ error: 'rule-sender' });
+    if (request.action === 'read' && request.version === RULE_PROTOCOL_VERSION) return ruleQueue.read().then((snapshot) => ({ snapshot })).catch(() => ({ error: 'rule-storage' }));
+    if (request.action === 'mutate' && request.mutation) return ruleQueue.mutate(request.mutation);
+    return Promise.resolve({ error: 'rule-protocol' });
+  });
 
   setupCaptureBus();
   // webRequest 观察者：给 U-Network 的 HTTP 表格提供元数据（面板不在 DevTools 时也能有数据）
@@ -65,7 +92,7 @@ export default defineBackground(() => {
   });
 
   // 初始化徽标
-  void getState(['ajaxToolsSwitchOn']).then((state) => setSwitchBadge(state.ajaxToolsSwitchOn));
+  void browser.storage.local.get('ajaxToolsSwitchOn').then((state) => setSwitchBadge(state.ajaxToolsSwitchOn !== false));
 
   // 开关变化时更新徽标
   browser.storage.onChanged.addListener((changes, namespace) => {

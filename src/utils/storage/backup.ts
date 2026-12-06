@@ -1,4 +1,5 @@
-import { getState, setState, type StoredState } from './index';
+import { getState, type StoredState } from './index';
+import { readRules, writeRules } from './ruleClient';
 import { collectSettings, buildSettingsFile, parseSettingsFile, applySettings } from './settingsFile';
 import { listAllEntries, putEntry } from './responseCache';
 import { createZip, readZip, type ZipFileInput } from './zip';
@@ -125,6 +126,7 @@ export async function buildBackup(selection: BackupSelection): Promise<{ blob: B
  * 二进制/文本缓存写回 IDB（已存在则覆盖）。
  */
 export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
+  const base = await readRules();
   const entries = await readZip(blob);
   const map = new Map(entries.map((e) => [e.name, e.data]));
   const manifestRaw = map.get('manifest.json');
@@ -137,10 +139,11 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
   const summary: BackupSummary = { rules: 0, settings: false, binaries: 0, bodies: 0 };
 
   const rulesRaw = map.get('rules.json');
+  let restoredRules: StoredState['ajaxDataList'] | undefined;
   if (rulesRaw) {
     const parsed = JSON.parse(decoder.decode(rulesRaw)) as { ajaxDataList?: unknown };
     if (Array.isArray(parsed.ajaxDataList)) {
-      await setState({ ajaxDataList: parsed.ajaxDataList as StoredState['ajaxDataList'] });
+      restoredRules = parsed.ajaxDataList as StoredState['ajaxDataList'];
       summary.rules = (parsed.ajaxDataList as StoredState['ajaxDataList'])
         .reduce((n, g) => n + (g.interfaceList?.length ?? 0), 0);
     }
@@ -185,5 +188,6 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
       summary.bodies += 1;
     }
   }
+  if (restoredRules) await writeRules(restoredRules, { base, replace: true });
   return summary;
 }

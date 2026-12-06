@@ -125,6 +125,7 @@ export interface DefaultInterfaceObject {
 }
 
 export interface AjaxDataListObject {
+  id?: string;
   summaryText: string;
   /** 组内规则编辑器的展开状态（规则级，不是分组级） */
   collapseActiveKeys: string[];

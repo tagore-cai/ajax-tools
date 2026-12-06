@@ -77,7 +77,7 @@ import GroupPicker, { type GroupTarget } from '../ui/GroupPicker.vue';
 const props = withDefaults(defineProps<{ groups?: AjaxDataListObject[] }>(), { groups: () => [] });
 const emit = defineEmits<{
   (e: 'imported', data: AjaxDataListObject[]): void;
-  (e: 'importedInto', payload: { groupIndex: number; newGroupName?: string; rules: ReturnType<typeof harEntriesToRules> }): void;
+  (e: 'importedInto', payload: { groupIndex: number; groupId?: string; newGroupName?: string; rules: ReturnType<typeof harEntriesToRules> }): void;
 }>();
 
 /** 目标分组：-1 = 新建（可改名）；>=0 = 追加到现有分组 */
@@ -167,6 +167,7 @@ function handleImport(): void {
   if (target.value.target >= 0) {
     emit('importedInto', {
       groupIndex: target.value.target,
+      groupId: target.value.groupId,
       newGroupName: undefined,
       rules: harEntriesToRules(picked),
     });

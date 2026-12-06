@@ -30,6 +30,11 @@
       />
 
       <main class="ajax-tools-iframe-body" :class="{ 'is-paused': !ajaxToolsSwitchOn }">
+        <n-alert v-if="ruleSaveError" type="error" :title="t('ruleSaveConflict')">
+          {{ ruleSaveError }}
+          <n-button size="small" @click="retryRuleSave">{{ t('ruleSaveRetry') }}</n-button>
+          <n-button size="small" @click="reloadRuleDraft">{{ t('ruleSaveReload') }}</n-button>
+        </n-alert>
         <div v-if="!ajaxToolsSwitchOn" class="at-paused-banner">
           <AppIcon name="pause" :size="14" />
           <span>{{ t('interceptPausedHint') }}</span>
@@ -107,10 +112,12 @@
           @rule-filters="openFilters"
           @rule-delete="(key: string) => onInterfaceListDelete(view.index, key)"
           @rule-duplicate="(key: string) => duplicateRule(view.index, key)"
+          @rule-copy-to-group="(item: DefaultInterfaceObject) => openRuleCopy(view.group.id!, item.key)"
           @rule-move="(key: string, placement: 'up' | 'down' | 'top' | 'bottom') => onRuleMoveCommand(view.index, key, placement)"
           @rule-add-variant="onVariantAdd"
           @rule-remove-variant="onVariantRemove"
           @rule-duplicate-variant="onVariantDuplicate"
+          @rule-copy-variant-to-group="(item: DefaultInterfaceObject, id: string) => openRuleCopy(view.group.id!, item.key, id)"
           @rule-move-variant="onVariantMove"
           @rule-update-variant="onVariantUpdate"
           @rule-variant-binary="onVariantBinary"
@@ -132,6 +139,17 @@
       />
       <ModifyDataModal ref="modifyModalRef" @save="onInterfaceListSave" @open-filters="onModalOpenFilters" />
       <VariantEditorModal ref="variantModalRef" @save="onVariantSave" />
+      <CopyToGroupModal
+        :show="copyModalOpen"
+        :groups="ajaxDataList"
+        :source-group-id="copySourceGroupId"
+        :source-rule="copySourceRule ?? defaultInterface()"
+        :source-variant-id="copySourceVariantId"
+        :preferred-target-group-id="copyPreferredTargetGroupId"
+        :busy="copySubmitting"
+        @close="copyModalOpen = false"
+        @confirm="confirmRuleCopy"
+      />
       <ImportHarModal ref="harModalRef" :groups="ajaxDataList" @imported="onImported" @imported-into="onImportedInto" />
       <ImportJsonModal ref="importModalRef" :groups="ajaxDataList" @imported="onImported" @imported-into="onImportedInto" @restored="onBackupRestored" @settings-imported="onBackupRestored" />
       <ExportBackupModal ref="backupModalRef" @exported="onBackupExported" />
@@ -145,6 +163,8 @@ import { ref, onMounted, onBeforeUnmount, computed, h } from 'vue';
 import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RuleFilter, UpdatePageMessage } from '../../types';
 import { defaultAjaxDataList, defaultInterface, COLOR_MAP } from '../../utils/rules/constants';
 import { getState, setState, StorageKey, normalizeAjaxDataList } from '../../utils/storage';
+import { readRules, writeRules, cachedRuleSnapshot, RuleConflictError } from '../../utils/storage/ruleClient';
+import { applyRulePatches, cloneRules, diffRules, ensureRuleIdentities, type RuleSnapshot } from '../../utils/storage/ruleMutations';
 import { assetUrl } from '../../utils/storage/runtime';
 import { popupWindow } from '../../utils/ui/pictureInPicture';
 import ModifyDataModal, { type ModifyDataModalOnSave } from '../modals/ModifyDataModal.vue';
@@ -153,11 +173,13 @@ import ImportJsonModal from '../modals/ImportJsonModal.vue';
 import ImportHarModal from '../modals/ImportHarModal.vue';
 import { t, locale, setLocale, initLocale, type Locale } from '../../utils/i18n';
 import { textKindOf, formatTextByKind } from '../../utils/rules/textKind';
-import { removeByRuleKey, removeEntry } from '../../utils/storage/responseCache';
 import ExportBackupModal from '../modals/ExportBackupModal.vue';
 import RuleFiltersModal from '../rules/RuleFiltersModal.vue';
+import CopyToGroupModal from '../rules/CopyToGroupModal.vue';
 import { groupMatchesPage } from '../../utils/rules/groupScope';
-import { normalizeRule, defaultVariant, newVariantId, binaryKeysOf, hasVariantContent, effectiveFallbackId } from '../../utils/rules/variant';
+import { normalizeRule, defaultVariant, newVariantId, hasVariantContent, effectiveFallbackId } from '../../utils/rules/variant';
+import { planRuleCopy, type RuleCopyFallbackAction, type RuleCopyMode } from '../../utils/rules/ruleCopyPlan';
+import { getEntry, putEntry, removeEntry } from '../../utils/storage/responseCache';
 import type { ResponseVariant } from '../../types';
 import AppIcon from '../ui/AppIcon.vue';
 import TopBar from './TopBar.vue';
@@ -180,6 +202,13 @@ const variantModalRef = ref<InstanceType<typeof VariantEditorModal> | null>(null
 const importModalRef = ref<InstanceType<typeof ImportJsonModal> | null>(null);
 const harModalRef = ref<InstanceType<typeof ImportHarModal> | null>(null);
 const backupModalRef = ref<InstanceType<typeof ExportBackupModal> | null>(null);
+const copyModalOpen = ref(false);
+const copySourceGroupId = ref('');
+const copySourceRuleKey = ref('');
+const copySourceVariantId = ref<string>();
+const copyPreferredTargetGroupId = ref<string>();
+const copySubmitting = ref(false);
+const copySourceRule = computed(() => ajaxDataList.value.find((group) => group.id === copySourceGroupId.value)?.interfaceList.find((rule) => rule.key === copySourceRuleKey.value));
 const searchText = ref('');
 /** 搜索框在 TopBar 内部，快捷键必须经它暴露的方法转发（写死的 ref 从未绑定，等于快捷键全哑） */
 const topbarRef = ref<InstanceType<typeof TopBar> | null>(null);
@@ -263,7 +292,7 @@ const {
   onRuleDrop,
   onGroupDragOver,
   onGroupDrop,
-} = useRuleDrag(ajaxDataList, () => persist());
+} = useRuleDrag(ajaxDataList, () => persist(), (sourceGroupId, ruleKey, targetGroupId) => openRuleCopy(sourceGroupId, ruleKey, undefined, targetGroupId));
 
 /* ---------------- 响应变体 ---------------- */
 /**
@@ -297,8 +326,6 @@ function onVariantRemove(item: DefaultInterfaceObject, id: string): void {
   const target = list[index]!;
   if (target.id === effectiveFallbackId(list)) return; // 有效兜底是响应表的地板，不可删除
   list.splice(index, 1);
-  // 变体被删后，它的二进制文件若无人引用则一并清理
-  if (target.binaryKey) void dropBinaryIfUnused(target.binaryKey);
   void persist();
 }
 
@@ -311,10 +338,84 @@ function onVariantDuplicate(item: DefaultInterfaceObject, id: string): void {
   const clone: ResponseVariant = {
     ...JSON.parse(JSON.stringify(source)),
     id: newVariantId(),
+    conditions: source.conditions.map((condition) => ({ ...condition, id: crypto.randomUUID() })),
     name: (source.name ? source.name + ' ' : '') + t('ruleCopied'),
   };
   list.splice(index + 1, 0, clone);
   void persist();
+}
+
+function openRuleCopy(groupId: string, ruleKey: string, variantId?: string, preferredTargetGroupId?: string): void {
+  if (!ajaxDataList.value.some((group) => group.id === groupId && group.interfaceList.some((rule) => rule.key === ruleKey))) return;
+  copySourceGroupId.value = groupId;
+  copySourceRuleKey.value = ruleKey;
+  copySourceVariantId.value = variantId;
+  copyPreferredTargetGroupId.value = preferredTargetGroupId;
+  copyModalOpen.value = true;
+}
+
+async function confirmRuleCopy(selection: { targetGroupId: string; targetRuleKey?: string; mode: RuleCopyMode; fallbackAction?: RuleCopyFallbackAction; conflictAction?: 'update' | 'disabled'; acknowledgeParentMismatch: boolean }): Promise<void> {
+  if (copySubmitting.value) return;
+  copySubmitting.value = true;
+  try {
+    const base = await readRules();
+    const sourceGroup = base.list.find((group) => group.id === copySourceGroupId.value);
+    const sourceRule = sourceGroup?.interfaceList.find((rule) => rule.key === copySourceRuleKey.value);
+    const targetGroup = base.list.find((group) => group.id === selection.targetGroupId);
+    if (!sourceGroup || !sourceRule || !targetGroup) throw new Error('stale-target');
+    const plan = planRuleCopy({ sourceGroup, sourceRule, sourceVariantId: copySourceVariantId.value, targetGroup, targetRuleKey: selection.targetRuleKey, mode: selection.mode, fallbackAction: selection.fallbackAction, conflictAction: selection.conflictAction, acknowledgeParentMismatch: selection.acknowledgeParentMismatch });
+    if (plan.issues.length) throw new Error('copy-plan:' + plan.issues.join(','));
+    if (plan.action === 'skipped') {
+      copyModalOpen.value = false;
+      showToast(t('copyAlreadyExists'), 'info');
+      return;
+    }
+    if (!plan.rule) throw new Error('copy-empty-plan');
+    const resourceMap = new Map<string, string>();
+    const newBinaryKey = async (oldKey: string, ruleKey: string): Promise<string> => {
+      const cached = resourceMap.get(oldKey);
+      if (cached) return cached;
+      const entry = await getEntry('blob', oldKey);
+      if (!entry) throw new Error('copy-missing-resource');
+      const key = 'bin-' + crypto.randomUUID();
+      await putEntry<'blob'>({ key, type: 'blob', blob: entry.blob, hostname: entry.hostname, ruleKey, mime: entry.mime, url: entry.url });
+      resourceMap.set(oldKey, key);
+      return key;
+    };
+    const originalTargetRule = selection.targetRuleKey ? targetGroup.interfaceList.find((rule) => rule.key === selection.targetRuleKey) : undefined;
+    for (const rule of [plan.rule]) {
+      const pairs: Array<{ oldKey: string; set: (key: string) => void }> = [];
+      const newRule = selection.mode === 'copy-rule';
+      const oldVariants = new Map((originalTargetRule?.responses ?? []).map((variant) => [variant.id, variant.binaryKey]));
+      if (newRule && rule.binaryKey) pairs.push({ oldKey: rule.binaryKey, set: (key) => { rule.binaryKey = key; } });
+      for (const variant of rule.responses ?? []) {
+        const oldBinaryKey = oldVariants.get(variant.id);
+        if (variant.binaryKey && (newRule || variant.binaryKey !== oldBinaryKey)) pairs.push({ oldKey: variant.binaryKey, set: (key) => { variant.binaryKey = key; } });
+      }
+      for (const pair of pairs) pair.set(await newBinaryKey(pair.oldKey, rule.key));
+    }
+    const list = cloneRules(base.list);
+    const groupIndex = list.findIndex((group) => group.id === selection.targetGroupId);
+    const target = list[groupIndex]!;
+    if (selection.mode === 'copy-rule') {
+      target.interfaceList.push(plan.rule);
+      target.collapseActiveKeys = [...new Set([...target.collapseActiveKeys, plan.rule.key])];
+    } else {
+      const ruleIndex = target.interfaceList.findIndex((rule) => rule.key === selection.targetRuleKey);
+      if (ruleIndex < 0) throw new Error('stale-target');
+      target.interfaceList[ruleIndex] = plan.rule;
+      target.collapseActiveKeys = [...new Set([...target.collapseActiveKeys, plan.rule.key])];
+    }
+    target.collapsed = false;
+    try { await writeRules(list, { base }); } catch (error) {
+      for (const key of resourceMap.values()) await removeEntry(key).catch(() => undefined);
+      throw error;
+    }
+    copyModalOpen.value = false;
+    showToast(`${t('copyComplete')} · ${target.summaryText} · +${plan.added} / ~${plan.updated} / =${plan.skipped}`, 'success', 4200);
+  } catch (error) {
+    showToast(t(error instanceof Error && error.message === 'copy-missing-resource' ? 'copyMissingResource' : error instanceof Error && error.message === 'stale-target' ? 'captureTargetChanged' : 'copyFailed'), 'error', 6000);
+  } finally { copySubmitting.value = false; }
 }
 
 function onVariantMove(item: DefaultInterfaceObject, id: string, placement: 'up' | 'down'): void {
@@ -334,10 +435,7 @@ function onVariantUpdate(item: DefaultInterfaceObject, id: string, patch: Partia
   const list = ensureVariants(item);
   const target = list.find((variant) => variant.id === id);
   if (!target) return;
-  const prevBinaryKey = target.binaryKey;
   Object.assign(target, patch);
-  // 切换类型时清掉二进制引用（patch 里已置 undefined）：判断 IDB 记录是否还有别处引用
-  if (prevBinaryKey && !target.binaryKey) void dropBinaryIfUnused(prevBinaryKey);
   // 条件增删会改变「谁是兜底」：重新分区，保证兜底仍在最后
   normalizeRule(item);
   void persist();
@@ -347,11 +445,9 @@ function onVariantBinary(item: DefaultInterfaceObject, id: string, payload: { bi
   const list = ensureVariants(item);
   const target = list.find((variant) => variant.id === id);
   if (!target) return;
-  const prev = target.binaryKey;
   target.binaryKey = payload.binaryKey;
   target.binaryMeta = payload.binaryMeta;
   target.language = 'binary';
-  if (prev && prev !== payload.binaryKey) void dropBinaryIfUnused(prev);
   void persist();
 }
 
@@ -359,11 +455,9 @@ function onVariantClearBinary(item: DefaultInterfaceObject, id: string): void {
   const list = ensureVariants(item);
   const target = list.find((variant) => variant.id === id);
   if (!target) return;
-  const prev = target.binaryKey;
   target.binaryKey = undefined;
   target.binaryMeta = undefined;
   if (target.language === 'binary') target.language = 'json';
-  if (prev) void dropBinaryIfUnused(prev);
   void persist();
 }
 
@@ -375,12 +469,6 @@ function onVariantFormat(item: DefaultInterfaceObject, id: string): void {
   if (pretty === target.responseText) return;
   target.responseText = pretty;
   void persist();
-}
-
-/** 二进制记录是否还有别的规则/变体引用；没有才删 IDB */
-async function dropBinaryIfUnused(binaryKey: string): Promise<void> {
-  const stillUsed = ajaxDataList.value.some((group) => group.interfaceList.some((rule) => binaryKeysOf(rule).includes(binaryKey)));
-  if (!stillUsed) await removeEntry(binaryKey).catch(() => {});
 }
 
 function onRuleMoveCommand(groupIndex: number, key: string, placement: 'up' | 'down' | 'top' | 'bottom'): void {
@@ -443,6 +531,50 @@ function onCollapseChangeGuarded(index: number, names: string[]): void {
  * 别的面板写 storage 就会把本页正在编辑的内容整块换掉。
  */
 let localPersistCount = 0;
+const ruleSaveError = ref('');
+let ruleViewBase: RuleSnapshot = { list: [], revision: 0 };
+let ruleWriteInFlight = false;
+
+function stampDraftIdentities(): void {
+  const normalized = ensureRuleIdentities(ajaxDataList.value);
+  normalized.forEach((group, groupIndex) => {
+    const draft = ajaxDataList.value[groupIndex]!;
+    draft.id = group.id;
+    if (JSON.stringify(draft.collapseActiveKeys) !== JSON.stringify(group.collapseActiveKeys)) draft.collapseActiveKeys = group.collapseActiveKeys;
+    group.interfaceList.forEach((rule, ruleIndex) => {
+      draft.interfaceList[ruleIndex]!.key = rule.key;
+      rule.responses?.forEach((variant, variantIndex) => {
+        const draftVariant = draft.interfaceList[ruleIndex]!.responses![variantIndex]!;
+        draftVariant.id = variant.id;
+        variant.conditions?.forEach((filter, filterIndex) => { draftVariant.conditions[filterIndex]!.id = filter.id; });
+      });
+      rule.filters?.forEach((filter, filterIndex) => { draft.interfaceList[ruleIndex]!.filters![filterIndex]!.id = filter.id; });
+    });
+    group.filter?.forEach((filter, filterIndex) => { draft.filter![filterIndex]!.id = filter.id; });
+  });
+}
+
+async function retryRuleSave(): Promise<void> {
+  try {
+    const latest = await readRules();
+    const desired = cloneRules(ajaxDataList.value);
+    const merged = applyRulePatches(latest.list, diffRules(ruleViewBase.list, desired));
+    if (!merged) { ruleSaveError.value = t('ruleSaveManualConflict'); return; }
+    ruleViewBase = latest;
+    ajaxDataList.value = merged;
+    ruleSaveError.value = '';
+    await persist();
+  } catch { ruleSaveError.value = t('ruleSaveFailed'); }
+}
+
+async function reloadRuleDraft(): Promise<void> {
+  if (!window.confirm(t('ruleSaveDiscardConfirm'))) return;
+  try {
+    ruleViewBase = await readRules();
+    ajaxDataList.value = cloneRules(ruleViewBase.list);
+    ruleSaveError.value = '';
+  } catch { ruleSaveError.value = t('ruleSaveFailed'); }
+}
 
 /**
  * 合并写入：给「逐键提交」的输入框用（变体名 / 状态码 / 响应头都直接走到这里）。
@@ -461,6 +593,7 @@ let persistSettle: ((write: Promise<void>) => void) | null = null;
 let persistPromise: Promise<void> | null = null;
 
 function persist(): Promise<void> {
+  if (ruleSaveError.value) return Promise.resolve();
   if (persistPromise) return persistPromise;
   localPersistCount += 1;
   persistPromise = new Promise<void>((resolve, reject) => {
@@ -472,7 +605,7 @@ function persist(): Promise<void> {
 
 /** 立刻落盘（到点 / 页面隐藏 / 卸载前）。没有待写入时是空操作。 */
 function flushPersist(): void {
-  if (!persistPromise) return;
+  if (!persistPromise || ruleWriteInFlight) return;
   if (persistTimer !== undefined) {
     window.clearTimeout(persistTimer);
     persistTimer = undefined;
@@ -480,8 +613,31 @@ function flushPersist(): void {
   const settle = persistSettle;
   persistSettle = null;
   persistPromise = null;
-  const write = setState({ ajaxDataList: ajaxDataList.value })
-    .finally(() => { localPersistCount = Math.max(0, localPersistCount - 1); });
+  stampDraftIdentities();
+  const sent = cloneRules(ajaxDataList.value);
+  ruleWriteInFlight = true;
+  const write = writeRules(sent, { base: ruleViewBase }).then((snapshot) => {
+    const pending = diffRules(sent, cloneRules(ajaxDataList.value));
+    const merged = applyRulePatches(snapshot.list, pending);
+    ruleViewBase = cloneRules(snapshot);
+    if (!merged) { ruleSaveError.value = t('ruleSaveManualConflict'); return; }
+    if (JSON.stringify(merged) !== JSON.stringify(ajaxDataList.value)) ajaxDataList.value = merged;
+  }).catch((error: unknown) => {
+    if (error instanceof RuleConflictError) console.warn('[rule-mutation-conflict] ' + JSON.stringify({ conflicts: error.conflicts, base: ruleViewBase.revision, remote: error.snapshot.revision }));
+    ruleSaveError.value = t(error instanceof RuleConflictError ? 'ruleSaveManualConflict' : 'ruleSaveFailed');
+  }).finally(() => {
+    localPersistCount = Math.max(0, localPersistCount - 1);
+    ruleWriteInFlight = false;
+    if (persistPromise) {
+      if (ruleSaveError.value) {
+        const finish = persistSettle;
+        persistSettle = null;
+        persistPromise = null;
+        localPersistCount = Math.max(0, localPersistCount - 1);
+        finish?.(Promise.resolve());
+      } else flushPersist();
+    }
+  });
   // 没有等待者也要把失败咽掉，否则是一条 unhandled rejection
   if (settle) settle(write);
   else void write.catch(() => { /* storage 自己会上报 */ });
@@ -493,6 +649,7 @@ onMounted(async () => {
   const state = await getState();
   // 只要 storage 里存在就用（包括用户主动清空的空数组），否则会错误回退到默认模板
   if (state.ajaxDataList) ajaxDataList.value = state.ajaxDataList;
+  ruleViewBase = cachedRuleSnapshot() ?? { list: cloneRules(state.ajaxDataList), revision: 0 };
   // 页面 URL 只认 content script 写进 storage 的那份（顶层页面才会写，见 content.ts syncPageUrl）。
   // 不能拿 document.referrer 兜底：独立标签页里它要么是 opener 遗留的地址、要么干脆是空，
   // 一旦当成「当前页面」，组规则匹配就会按一个不相干的 URL 求值，表现为整组规则莫名变灰/失效。
@@ -502,11 +659,6 @@ onMounted(async () => {
   // 迁移旧数据：getState 已把顶层 {"0":...} 和嵌套的 collapseActiveKeys:{} 归一化，
   // 这里对比原始值做一次写回洗白（setState 内部会 JSON 序列化，避免再次写坏）。
   // 注意不能只判断顶层是否 Array —— "顶层是数组但嵌套是 {}" 也必须修复。
-  const raw = (await browser.storage.local.get(StorageKey.ajaxDataList)) as { ajaxDataList?: unknown };
-  if (raw.ajaxDataList !== undefined
-      && JSON.stringify(raw.ajaxDataList) !== JSON.stringify(ajaxDataList.value)) {
-    void setState({ ajaxDataList: ajaxDataList.value });
-  }
   ajaxToolsSwitchOn.value = state.ajaxToolsSwitchOn;
   ajaxToolsSwitchOnNot200.value = state.ajaxToolsSwitchOnNot200;
   ajaxToolsTopLevelOnly.value = state.ajaxToolsTopLevelOnly;
@@ -517,8 +669,13 @@ onMounted(async () => {
       // 外部消息统一归一化：防止非数组 / 嵌套 {} 导致 .flatMap 崩溃、Naive UI 渲染异常
       if (!Array.isArray(msg.ajaxDataList)) return;
       const normalized = normalizeAjaxDataList(msg.ajaxDataList);
-      ajaxDataList.value = normalized;
-      setState({ ajaxDataList: normalized });
+      if (localPersistCount > 0 || ruleSaveError.value) return;
+      void readRules().then((snapshot) => {
+        if (localPersistCount > 0 || ruleSaveError.value) return;
+        if (JSON.stringify(snapshot.list) !== JSON.stringify(normalized)) return;
+        ruleViewBase = snapshot;
+        ajaxDataList.value = snapshot.list;
+      });
     }
   });
 
@@ -531,10 +688,11 @@ onMounted(async () => {
     if (changes[StorageKey.ajaxToolsShowUnmatchedGroups]) {
       showUnmatched.value = changes[StorageKey.ajaxToolsShowUnmatchedGroups].newValue === true;
     }
-    if (localPersistCount > 0) return;
+    if (localPersistCount > 0 || ruleSaveError.value) return;
     const change = changes[StorageKey.ajaxDataList];
     if (change && Array.isArray(change.newValue)) {
       const incoming = normalizeAjaxDataList(change.newValue);
+      ruleViewBase = { list: cloneRules(incoming), revision: Number(changes.ajaxToolsRuleRevision?.newValue) || ruleViewBase.revision };
       // 原地替换内容，保持数组引用不变：避免正在编辑的输入框 / 编辑器被整块重建
       ajaxDataList.value.splice(0, ajaxDataList.value.length, ...incoming);
     }
@@ -618,12 +776,6 @@ function onGroupAdd() {
   showToast(t('groupAdded'), 'success');
 }
 function onGroupDelete(index: number) {
-  // 删除该组所有规则的持久化 body
-  for (const item of ajaxDataList.value[index]?.interfaceList ?? []) {
-    void removeByRuleKey(item.key).catch(() => {});
-    // 二进制引用挂在变体上，必须按 binaryKeysOf 收全，否则删组会留下孤儿 Blob
-    for (const key of binaryKeysOf(item)) void removeEntry(key).catch(() => {});
-  }
   ajaxDataList.value = ajaxDataList.value.filter((_, i) => i !== index);
   persist();
   showToast(t('groupDeleted'), 'info');
@@ -704,15 +856,6 @@ function onInterfaceListAdd(index: number) {
   persist();
 }
 function onInterfaceListDelete(index: number, key: string) {
-  void removeByRuleKey(key).catch(() => {});
-  const rule = ajaxDataList.value[index]?.interfaceList?.find((v) => v.key === key);
-  // 二进制文件可能被「复制规则」共享：只有没有其它规则引用时才删除 IDB 记录
-  for (const binaryKey of binaryKeysOf(rule ?? {})) {
-    const shared = ajaxDataList.value.some((group) => group.interfaceList.some(
-      (item) => item.key !== key && binaryKeysOf(item).includes(binaryKey),
-    ));
-    if (!shared) void removeEntry(binaryKey).catch(() => {});
-  }
   const group = ajaxDataList.value[index];
   group.collapseActiveKeys = group.collapseActiveKeys.filter((k) => k !== key);
   group.interfaceList = group.interfaceList.filter((v) => v.key !== key);
@@ -860,9 +1003,10 @@ function onImported(data: AjaxDataListObject[]) {
   else showToast(`${t('importDone')} · ${added}`, 'success');
 }
 /** 导入 / 批量添加的目标分组：已有分组追加，或按名称新建（groupIndex = -1） */
-function onImportedInto(payload: { groupIndex: number; newGroupName?: string; rules: DefaultInterfaceObject[] }): void {
+function onImportedInto(payload: { groupIndex: number; groupId?: string; newGroupName?: string; rules: DefaultInterfaceObject[] }): void {
   if (!Array.isArray(payload.rules) || !payload.rules.length) return;
-  let group = payload.groupIndex >= 0 ? ajaxDataList.value[payload.groupIndex] : undefined;
+  let group = payload.groupId ? ajaxDataList.value.find((entry) => entry.id === payload.groupId) : payload.groupIndex >= 0 ? ajaxDataList.value[payload.groupIndex] : undefined;
+  if (payload.groupIndex >= 0 && !group) { showToast(t('captureTargetChanged'), 'error'); return; }
   if (!group) {
     group = {
       summaryText: payload.newGroupName?.trim() || t('newGroupName'),
@@ -955,6 +1099,7 @@ async function refreshFromStorage(): Promise<void> {
   ajaxToolsSwitchOnNot200.value = state.ajaxToolsSwitchOnNot200;
   ajaxToolsTopLevelOnly.value = state.ajaxToolsTopLevelOnly;
   if (state.ajaxDataList) ajaxDataList.value = state.ajaxDataList;
+  ruleViewBase = cachedRuleSnapshot() ?? ruleViewBase;
   await initSkin();
 }
 function onBackupRestored(summary: { rules: number; settings: boolean; binaries: number; bodies: number }): void {

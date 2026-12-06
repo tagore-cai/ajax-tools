@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import type { AjaxDataListObject, PageSyncKey } from '../../types';
+import { readRules, writeRules } from './ruleClient';
 
 /**
  * 统一的本地存储读写层。
@@ -74,13 +75,7 @@ export const DEFAULTS: StoredState = {
  * 在 background 启动时调用，不依赖任何页面是否已打开/刷新。
  */
 export async function migrateLegacyStorage(): Promise<void> {
-  const raw = (await browser.storage.local.get(StorageKey.ajaxDataList)) as { ajaxDataList?: unknown };
-  if (raw.ajaxDataList === undefined) return;
-  const restored = normalizeAjaxDataList(raw.ajaxDataList);
-  // 内容有变化才写回，避免每次启动都触发 storage.onChanged 风暴
-  if (JSON.stringify(restored) !== JSON.stringify(raw.ajaxDataList)) {
-    await browser.storage.local.set({ ajaxDataList: JSON.parse(JSON.stringify(restored)) });
-  }
+  await readRules();
 }
 
 /**
@@ -142,6 +137,7 @@ export async function getState(keys?: (keyof StoredState)[]): Promise<StoredStat
   const wanted = keys ?? (Object.keys(DEFAULTS) as (keyof StoredState)[]);
   // 传数组而非空格拼接字符串：Chrome storage.get 官方签名接受 key 数组，兼容性最好
   const result = (await browser.storage.local.get(wanted)) as Partial<StoredState>;
+  if (wanted.includes('ajaxDataList')) result.ajaxDataList = (await readRules()).list;
   const state = { ...DEFAULTS } as StoredState;
   for (const key of wanted) {
     const v = result[key];
@@ -163,7 +159,11 @@ export async function getState(keys?: (keyof StoredState)[]): Promise<StoredStat
  * 关键：先 JSON 序列化再写 —— Vue 的 ref/reactive 是 Proxy，直接传给 storage.local.set
  * 会被结构化克隆成普通对象（数组变 {0:...}），导致 ajaxDataList.flatMap 崩溃 / 规则全丢。
  */
-export function setState(patch: Partial<StoredState>): Promise<void> {
+export async function setState(patch: Partial<StoredState>): Promise<void> {
   const plain = JSON.parse(JSON.stringify(patch)) as Partial<StoredState>;
-  return browser.storage.local.set(plain);
+  if (plain.ajaxDataList) {
+    await writeRules(plain.ajaxDataList);
+    delete plain.ajaxDataList;
+  }
+  if (Object.keys(plain).length) await browser.storage.local.set(plain);
 }

@@ -62,7 +62,7 @@ const props = withDefaults(defineProps<{ groups?: AjaxDataListObject[] }>(), { g
 
 const emit = defineEmits<{
   (e: 'imported', data: AjaxDataListObject[]): void;
-  (e: 'importedInto', payload: { groupIndex: number; newGroupName?: string; rules: DefaultInterfaceObject[] }): void;
+  (e: 'importedInto', payload: { groupIndex: number; groupId?: string; newGroupName?: string; rules: DefaultInterfaceObject[] }): void;
   (e: 'restored', summary: BackupSummary): void;
   (e: 'settingsImported', summary: BackupSummary): void;
 }>();
@@ -208,6 +208,7 @@ async function handleOk(): Promise<void> {
       }
       emit('importedInto', {
         groupIndex: target.value.target,
+        groupId: target.value.groupId,
         newGroupName: target.value.target === -1 ? (target.value.name.trim() || defaultNewGroupName()) : undefined,
         rules,
       });
