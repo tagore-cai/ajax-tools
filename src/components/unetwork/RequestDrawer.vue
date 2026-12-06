@@ -87,14 +87,12 @@ import { computed, ref, watch } from 'vue';
 import type { NetworkRecord } from './types';
 import { t } from '../../utils/i18n';
 import { prettyJsonIfValid } from '../../utils/rules/jsonText';
-import type { HttpCapture } from './useCapture';
+import { readCapturedResponse } from './capturedExchange';
 import AppIcon from '../ui/AppIcon.vue';
 
 const props = defineProps<{
   record: NetworkRecord | null;
   show: boolean;
-  /** 页面侧捕获的 HTTP body（devtools API 读不到时的补充） */
-  findCapturedBody?: (url: string) => HttpCapture | undefined;
 }>();
 const emit = defineEmits<{ (e: 'close'): void; (e: 'addInterceptor', record: NetworkRecord): void }>();
 
@@ -102,8 +100,10 @@ const responseText = ref('');
 const responseLoading = ref(false);
 const responseLoaded = ref(false);
 
-/** 读取响应体：getContent 对压缩/二进制/已释放的请求可能返回空，需给出明确状态 */
-function loadResponse(record: NetworkRecord | null) {
+let responseReadId = 0;
+
+async function loadResponse(record: NetworkRecord | null): Promise<void> {
+  const readId = ++responseReadId;
   responseText.value = '';
   responseLoaded.value = false;
   if (!record) {
@@ -111,39 +111,12 @@ function loadResponse(record: NetworkRecord | null) {
     responseLoaded.value = true;
     return;
   }
-  // 优先用请求完成时预取的内容（更可靠）
-  if (typeof record.cachedContent === 'string') {
-    responseText.value = record.cachedContent;
-    responseLoading.value = false;
-    responseLoaded.value = true;
-    return;
-  }
-  // 再试页面侧捕获的 body（覆盖 devtools API 读不到的压缩/流式资源）
-  const captured = props.findCapturedBody?.(record.request.url);
-  if (captured) {
-    responseText.value = captured.isBase64
-      ? `[base64 ${captured.mime}] ${captured.body}`
-      : captured.body;
-    responseLoading.value = false;
-    responseLoaded.value = true;
-    return;
-  }
-  if (!record.getContent) {
-    responseLoading.value = false;
-    responseLoaded.value = true;
-    return;
-  }
   responseLoading.value = true;
-  try {
-    record.getContent((content: string) => {
-      responseText.value = content ?? '';
-      responseLoading.value = false;
-      responseLoaded.value = true;
-    });
-  } catch {
-    responseLoading.value = false;
-    responseLoaded.value = true;
-  }
+  const body = await readCapturedResponse(record);
+  if (readId !== responseReadId) return;
+  responseText.value = body.isBase64 ? `[base64] ${body.text ?? ''}` : body.text ?? '';
+  responseLoading.value = false;
+  responseLoaded.value = true;
 }
 
 // 同时监听 record 与 show：换选请求或重新打开抽屉时都要重新读取

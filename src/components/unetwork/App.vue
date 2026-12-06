@@ -35,6 +35,8 @@
         @update:merge-window="onMergeWindowChange"
       />
 
+      <n-alert v-if="addError && !batchOpen && !pickGroupOpen" type="error" closable @close="addError = ''">{{ addError }}</n-alert>
+
       <n-tabs v-model:value="activeView" type="line" size="small" class="un-tabs">
         <n-tab-pane name="http" :tab="`${t('httpTab')}${uNetwork.length ? ` · ${uNetwork.length}` : ''}`">
           <div class="un-http-pane">
@@ -165,33 +167,65 @@
       <RequestDrawer
         :record="currRecord"
         :show="drawerOpen"
-        :find-captured-body="findHttpBody"
         @close="drawerOpen = false"
         @add-interceptor="onAddInterceptorClick"
       />
 
-      <n-modal v-model:show="batchOpen" preset="card" :title="t('batchAddTitle')" style="width:460px;">
+      <n-modal v-model:show="batchOpen" preset="card" :title="t('batchAddTitle')" style="width:460px;" :mask-closable="!addSubmitting" :close-on-esc="!addSubmitting" :closable="!addSubmitting">
         <div class="un-batch-row">
           <span>{{ t('chooseGroup') }}</span>
           <GroupPicker v-model="batchTarget" :groups="batchGroups" />
         </div>
-        <div class="un-batch-hint">{{ batchKeys.length }} {{ t('batchSelected') }}</div>
+        <div class="un-batch-hint">{{ batchSnapshots.length }} {{ t('batchSelected') }}</div>
+        <n-alert v-if="addError" type="error">{{ addError }}</n-alert>
         <template #footer>
           <div class="ajax-tools-modal-footer">
-            <n-button size="small" @click="batchOpen = false">{{ t('cancel') }}</n-button>
-            <n-button size="small" type="primary" @click="confirmBatchAdd">{{ t('ok') }}</n-button>
+            <n-button size="small" :disabled="addSubmitting" @click="batchOpen = false">{{ t('cancel') }}</n-button>
+            <n-button size="small" type="primary" :loading="addSubmitting" @click="confirmBatchAdd">{{ t('ok') }}</n-button>
           </div>
         </template>
       </n-modal>
 
-      <n-modal v-model:show="pickGroupOpen" preset="card" :title="t('chooseGroup')" style="width:460px;">
-        <p v-if="pickGroupDuplicate" class="at-modal-hint is-danger">{{ t('duplicateRequestHint') }}</p>
-        <p v-else class="at-modal-hint">{{ t('chooseGroupHint') }}</p>
+      <n-modal v-model:show="pickGroupOpen" preset="card" :title="t('chooseGroup')" style="width:460px;" :mask-closable="!addSubmitting" :close-on-esc="!addSubmitting" :closable="!addSubmitting">
+        <div v-if="pendingRule" class="un-capture-summary">
+          <b>{{ pendingRule.request.method || pendingRule.request.family.toUpperCase() }}</b>
+          <code>{{ pendingRule.request.origin }}{{ pendingRule.request.pathname }}</code>
+          <span>{{ pendingRule.response.status ?? '—' }} · {{ pendingRule.response.mime || 'unknown mime' }}</span>
+          <small v-if="pendingRule.response.availability === 'unavailable' || pendingRule.response.availability === 'truncated'" class="is-danger">{{ t('captureResponseUnavailable') }}</small>
+        </div>
+        <p class="at-modal-hint">{{ t('chooseGroupHint') }}</p>
         <GroupPicker v-model="pickGroupTarget" :groups="pickGroups" />
+        <label v-if="pickTargetRules.length" class="un-capture-label">
+          <span>添加到已有规则（可选）</span>
+          <n-select v-model:value="pickGroupRuleKey" size="small" :options="pickRuleOptions" />
+        </label>
+        <section v-if="pickCandidates.length" class="un-capture-conditions">
+          <div class="un-capture-section-head"><b>响应条件</b><small>样本字段默认不选；已选字段全部满足</small></div>
+          <label v-for="candidate in pickCandidates" :key="candidate.id" class="un-capture-candidate">
+            <input v-model="selectedCandidateIds" type="checkbox" :value="candidate.id" :disabled="!candidate.op || candidate.sensitive" />
+            <code>{{ candidate.field }}.{{ candidate.key }} = {{ String(candidate.value) }}</code>
+            <small v-if="candidate.sensitive">敏感字段 · 默认不选；显式勾选后可加入</small>
+            <small v-else-if="candidate.volatile">易变字段 · 建议谨慎选择</small>
+            <small v-else-if="candidate.reason">{{ candidate.reason }}</small>
+          </label>
+        </section>
+        <p v-if="pendingRule && !pickCandidates.length" class="at-modal-hint">请求没有可安全生成的 query/body 条件；仍可按确认创建默认响应。</p>
+        <div v-if="pickPlanIssues.length" class="un-capture-conflict">
+          <b>{{ pickIssueLabel }}</b>
+          <label v-if="pickPlanIssues.includes('parent-unknown') || pickPlanIssues.includes('condition-unknown')" class="un-capture-ack">
+            <input v-model="acknowledgeUnknown" type="checkbox" /> 我了解当前样本无法验证，仍按所选规则保存
+          </label>
+          <n-radio-group v-if="pickPlanIssues.includes('same-conditions') || pickPlanIssues.includes('default-conflict')" v-model:value="pickResolution" class="un-capture-resolutions">
+            <n-radio value="update">{{ pickPlanIssues.includes('default-conflict') ? '替换目标默认响应' : '更新已有响应' }}</n-radio>
+            <n-radio value="disabled">保存为停用备选</n-radio>
+          </n-radio-group>
+        </div>
+        <p v-else-if="pickGroupDuplicate" class="at-modal-hint">当前分组有可能匹配的规则；请选择现有规则或明确新建独立规则。</p>
+        <n-alert v-if="addError" type="error">{{ addError }}</n-alert>
         <template #footer>
           <div class="ajax-tools-modal-footer">
-            <n-button size="small" @click="pickGroupOpen = false; pendingRule = null">{{ t('cancel') }}</n-button>
-            <n-button size="small" type="primary" @click="confirmAddRule">{{ t('addToIntercept') }}</n-button>
+            <n-button size="small" :disabled="addSubmitting" @click="pickGroupOpen = false; pendingRule = null">{{ t('cancel') }}</n-button>
+            <n-button size="small" type="primary" :loading="addSubmitting" :disabled="!canConfirmCapture" @click="confirmAddRule">{{ t('addToIntercept') }}</n-button>
           </div>
         </template>
       </n-modal>
@@ -203,7 +237,13 @@
 import { ref, computed, watch, onBeforeUnmount, onMounted, h, reactive } from 'vue';
 import type { DataTableColumns } from 'naive-ui';
 import type { NetworkRecord } from './types';
-import type { AjaxDataListObject, UpdatePageMessage } from '../../types';
+import { mergeNetworkRows, type NetworkRow } from './networkRows';
+import { readCapturedResponse, snapshotCapturedExchange } from './capturedExchange';
+import type { AjaxDataListObject } from '../../types';
+import { capturedRuleDraft, CapturedDraftError } from '../../utils/rules/capturedRuleDraft';
+import { classifyCapturedTarget } from '../../utils/rules/capturedIdentity';
+import { capturedConditionCandidates, conditionFromCandidate } from '../../utils/rules/capturedConditions';
+import { planResponseAddition } from '../../utils/rules/responsePlan';
 import type { HttpCapture, WsGroup } from './useCapture';
 import type { NetObservedRecord } from '../../utils/capture/types';
 import { getState, setState } from '../../utils/storage';
@@ -213,9 +253,9 @@ import { t, initLocale } from '../../utils/i18n';
 import NetworkCharts from './NetworkCharts.vue';
 import CaptureToolbar from './CaptureToolbar.vue';
 import {
-  pathOfUrl,
   commitBatchAdd,
   commitAddRule,
+  commitCapturedPlan,
   type PendingRule,
 } from './useRuleBuilder';
 import AppIcon from '../ui/AppIcon.vue';
@@ -226,7 +266,7 @@ import { themeOverrides } from '../../utils/ui/theme';
 import { initSkin, isDark } from '../../utils/ui/skin';
 import { darkTheme } from 'naive-ui';
 
-const { wsFrames, sseEvents, httpCaptures, netRecords, capabilities, wsGroups, sseGroups, connected, findHttpBody, clearAll: clearCapture, setCapture } = useCapture();
+const { wsFrames, sseEvents, httpCaptures, netRecords, capabilities, wsGroups, sseGroups, connected, clearAll: clearCapture, setCapture } = useCapture();
 /** 默认展开第一个连接组；新连接自动展开 */
 const expandedWs = ref<string[]>([]);
 const expandedSse = ref<string[]>([]);
@@ -255,14 +295,7 @@ const filteredSseGroups = computed(() => {
 /** 顶部「帧数」按分组里实际展示的帧数算，避免把 open/error 控制事件也计进去 */
 const sseEventCount = computed(() => filteredSseGroups.value.reduce((sum, g) => sum + g.events.length, 0));
 
-type Row = NetworkRecord & {
-  key: string;
-  index: number;
-  /** 行的来源：devtools 元数据最全；webRequest 提供计时与请求头；页面捕获提供 body */
-  source: 'devtools' | 'webrequest' | 'capture';
-  /** 完成时刻，两源合并时用来判断「是不是同一次请求」 */
-  at: number;
-};
+type Row = NetworkRow;
 
 /** 主视图 tab：默认 HTTP（第一个 pane） */
 const activeView = ref('http');
@@ -272,7 +305,7 @@ const sidePanelVisible = ref(false);
 /** devtools 记录（onRequestFinished 推入）与页面捕获合并后的列表 */
 const devtoolsRows = ref<Row[]>([]);
 /** devtools 预取的响应体：异步到达，放 reactive Map 里才能让合并结果重算 */
-const prefetchedBodies = reactive(new Map<string, string>());
+const prefetchedBodies = reactive(new Map<string, { text: string; encoding?: string }>());
 const filterKey = ref('');
 const filterDomain = ref<string | null>(null);
 const filterType = ref<string | null>(null); // 默认全部类型，不过滤
@@ -312,21 +345,13 @@ function onMergeWindowChange(value: number): void {
 }
 
 function queryPairsOf(url: string): { name: string; value: string }[] {
-  const index = url.indexOf('?');
-  if (index < 0) return [];
-  const query = url.slice(index + 1).split('#')[0] ?? '';
-  return query.split('&').filter(Boolean).map((pair) => {
-    const eq = pair.indexOf('=');
-    const rawName = eq < 0 ? pair : pair.slice(0, eq);
-    const rawValue = eq < 0 ? '' : pair.slice(eq + 1);
-    try { return { name: decodeURIComponent(rawName), value: decodeURIComponent(rawValue) }; } catch { return { name: rawName, value: rawValue }; }
-  });
+  try { return Array.from(new URL(url).searchParams, ([name, value]) => ({ name, value })); } catch { return []; }
 }
 
 /** 把页面捕获事件适配成和 devtools 记录同构的行 */
 function captureToRow(capture: HttpCapture): Row {
   return {
-    key: `cap:${capture.timestamp}:${capture.method}:${capture.url}`,
+    key: capture.id,
     index: 0,
     source: 'capture',
     at: capture.timestamp,
@@ -337,11 +362,17 @@ function captureToRow(capture: HttpCapture): Row {
       queryString: queryPairsOf(capture.url),
     },
     response: {
-      status: capture.status || 200,
+      status: capture.status,
       headers: capture.mime ? [{ name: 'content-type', value: capture.mime }] : [],
     },
     _resourceType: capture.transport || 'fetch',
-    cachedContent: capture.body,
+    cachedContent: capture.bodyAvailability === 'unavailable' ? undefined : capture.body,
+    cachedEncoding: capture.isBase64 ? 'base64' : undefined,
+    responseBodyAvailability: capture.bodyAvailability,
+    requestHeadersKnown: false,
+    requestBodyAvailability: 'unavailable',
+    responseBodySource: 'capture',
+    bodyAssociation: 'own',
   };
 }
 
@@ -367,7 +398,7 @@ function netToRow(record: NetObservedRecord): Row | null {
       method: record.method,
       headers: requestHeaders.map(([name, value]) => ({ name, value })),
       queryString: queryPairsOf(record.url),
-      postData: record.requestBody
+      postData: record.requestBody !== undefined
         ? { mimeType: record.requestBodyMime, text: record.requestBody }
         : undefined,
     },
@@ -379,6 +410,8 @@ function netToRow(record: NetObservedRecord): Row | null {
     _resourceType: 'fetch/xhr',
     time: record.endAt ? Math.max(0, record.endAt - record.startAt) : undefined,
     serverIPAddress: record.ip,
+    requestHeadersKnown: record.requestHeaders !== undefined,
+    requestBodyAvailability: record.requestBody !== undefined ? (record.requestBody.length ? 'available' : 'empty') : 'unavailable',
   };
 }
 
@@ -386,72 +419,13 @@ const netRows = computed<Row[]>(() => netRecords.value
   .map((record) => netToRow(record))
   .filter((row): row is Row => row !== null));
 
-/** 两行是否可能是同一次请求：URL + method + 时间窗 */
-function sameRequest(a: Row, b: Row): boolean {
-  return a.request.url === b.request.url
-    && (a.request.method || 'GET').toUpperCase() === (b.request.method || 'GET').toUpperCase()
-    && Math.abs(a.at - b.at) <= mergeWindow.value;
-}
-
-/**
- * 合并三个来源：
- *   devtools 记录（元数据最全，含计时）> webRequest（计时 + 请求头 + 状态码）> 页面捕获（body / 帧）。
- * 高优先级先入表，后面的只补它没有的请求或字段；每次合并一对一，避免同一 URL 连发两次被并成一行。
- */
 const uNetwork = computed<Row[]>(() => {
-  const rows: Row[] = [];
-  const matchedByNet = new Set<string>();
-  const matchedByCapture = new Set<string>();
-
-  // 1) devtools 行（body 取预取缓存）
-  for (const row of devtoolsRows.value) {
+  const rows = devtoolsRows.value.map((row) => {
     const body = prefetchedBodies.get(row.key);
-    rows.push(body === undefined ? { ...row } : { ...row, cachedContent: body });
-  }
-
-  // 2) webRequest 行：补 devtools 没有的请求；命中则只补空字段
-  for (const net of netRows.value) {
-    const hit = findMergeTarget(rows, net, matchedByNet, (row) => row.source === 'devtools');
-    if (!hit) { rows.push(net); continue; }
-    matchedByNet.add(hit.key);
-    if (!hit.time && net.time) hit.time = net.time;
-    if (!hit.serverIPAddress && net.serverIPAddress) hit.serverIPAddress = net.serverIPAddress;
-    if (!hit.request.headers?.length && net.request.headers?.length) hit.request.headers = net.request.headers;
-    if (!hit.request.postData && net.request.postData) hit.request.postData = net.request.postData;
-    if (!hit.response.status && net.response.status) hit.response.status = net.response.status;
-    if (!hit.response.headers?.length && net.response.headers?.length) hit.response.headers = net.response.headers;
-  }
-
-  // 3) 捕获行：补 body 与 fetch/xhr 类型；没有对应身份的请求自己成行
-  for (const capture of captureRows.value) {
-    const hit = findMergeTarget(rows, capture, matchedByCapture, () => true);
-    if (!hit) { rows.push(capture); continue; }
-    matchedByCapture.add(hit.key);
-    if (!hit.cachedContent && capture.cachedContent) hit.cachedContent = capture.cachedContent;
-    if (hit._resourceType === 'fetch/xhr' && capture._resourceType) hit._resourceType = capture._resourceType;
-  }
-
-  return rows.sort((a, b) => a.at - b.at).map((row, i) => ({ ...row, index: i + 1 }));
+    return body === undefined ? row : { ...row, cachedContent: body.text, cachedEncoding: body.encoding, responseBodySource: 'devtools' as const };
+  });
+  return mergeNetworkRows(rows, netRows.value, captureRows.value, mergeWindow.value);
 });
-
-/** 在已入表的行里找「同一次请求」，取时间最接近且没被同源消费过的那条 */
-function findMergeTarget(
-  rows: Row[],
-  incoming: Row,
-  consumed: Set<string>,
-  accept: (row: Row) => boolean,
-): Row | undefined {
-  let best: Row | undefined;
-  let bestDelta = Number.POSITIVE_INFINITY;
-  for (const row of rows) {
-    if (consumed.has(row.key) || !accept(row) || !sameRequest(row, incoming)) continue;
-    const delta = Math.abs(row.at - incoming.at);
-    if (delta >= bestDelta) continue;
-    best = row;
-    bestDelta = delta;
-  }
-  return best;
-}
 
 function onRequestFinished(raw: unknown) {
   const request = raw as NetworkRecord;
@@ -463,8 +437,10 @@ function onRequestFinished(raw: unknown) {
   const row: Row = { ...request, key: String(++seq), index: seq, source: 'devtools', at: Date.now() };
   devtoolsRows.value.push(row);
   // 立即预取响应体：DevTools 只短暂保留 body，等点开抽屉时再 getContent 往往已为空
-  request.getContent?.((content: string) => {
-    prefetchedBodies.set(row.key, content ?? '');
+  void readCapturedResponse(request).then((body) => {
+    if (typeof body.text === 'string' && devtoolsRows.value.some((entry) => entry.key === row.key)) {
+      prefetchedBodies.set(row.key, { text: body.text, encoding: body.isBase64 ? 'base64' : undefined });
+    }
   });
 }
 
@@ -658,34 +634,57 @@ const batchKeys = ref<string[]>([]);
 const batchOpen = ref(false);
 const batchTarget = ref<GroupTarget>({ target: 0, name: '' });
 const batchGroups = ref<AjaxDataListObject[]>([]);
+const batchSnapshots = ref<PendingRule[]>([]);
+const addSubmitting = ref(false);
+const capturePreparing = ref(false);
+const addError = ref('');
+
+function reportAddError(error: unknown): void {
+  addError.value = error instanceof CapturedDraftError
+    ? t(error.issue === 'empty-response' || error.issue === 'unsupported-response' ? 'captureResponseUnsupported' : 'captureResponseUnavailable')
+    : error instanceof Error && error.message === 'stale-target' ? t('captureTargetChanged') : t('captureAddFailed');
+}
 
 async function openBatchPicker(): Promise<void> {
-  if (!batchKeys.value.length) return;
-  const state = await getState(['ajaxDataList']);
-  batchGroups.value = state.ajaxDataList ?? [];
-  batchTarget.value = {
-    target: batchGroups.value.length ? 0 : -1,
-    name: `${t('batchAdd')} ${new Date().toLocaleString()}`,
-  };
-  batchOpen.value = true;
+  if (!batchKeys.value.length || capturePreparing.value || addSubmitting.value) return;
+  capturePreparing.value = true;
+  addError.value = '';
+  try {
+    const rows = uNetwork.value.filter((row) => batchKeys.value.includes(row.key));
+    const snapshots = await Promise.all(rows.map((row) => snapshotCapturedExchange(row, { captureId: row.key })));
+    for (const snapshot of snapshots) capturedRuleDraft(snapshot, 'preflight');
+    if (!snapshots.length) return;
+    const state = await getState(['ajaxDataList']);
+    batchSnapshots.value = snapshots;
+    batchGroups.value = state.ajaxDataList;
+    batchTarget.value = { target: batchGroups.value.length ? 0 : -1, name: `${t('batchAdd')} ${new Date().toLocaleString()}` };
+    batchOpen.value = true;
+  } catch (error) { reportAddError(error); } finally { capturePreparing.value = false; }
 }
 
 /** 确认批量添加：选中行 → 规则，追加到指定分组或新建分组 */
 async function confirmBatchAdd(): Promise<void> {
-  const rows = filteredRows().filter((r) => batchKeys.value.includes(r.key));
-  const target = batchTarget.value;
-  batchOpen.value = false;
-  if (!rows.length) return;
-  await commitBatchAdd(rows, target, findHttpBody);
-  batchKeys.value = [];
-  setSidePanelTip(t('batchAdded'));
-  void applySidePanel(true, false);
+  if (!batchSnapshots.value.length || addSubmitting.value) return;
+  addSubmitting.value = true;
+  addError.value = '';
+  try {
+    await commitBatchAdd(batchSnapshots.value, batchTarget.value, batchGroups.value);
+    batchOpen.value = false;
+    batchSnapshots.value = [];
+    batchKeys.value = [];
+    setSidePanelTip(t('batchAdded'));
+    void applySidePanel(true, false);
+  } catch (error) { reportAddError(error); } finally { addSubmitting.value = false; }
 }
 
 const pendingRule = ref<PendingRule | null>(null);
 const pickGroupOpen = ref(false);
 const pickGroupTarget = ref<GroupTarget>({ target: 0, name: '' });
 const pickGroups = ref<AjaxDataListObject[]>([]);
+const pickGroupRuleKey = ref('');
+const selectedCandidateIds = ref<string[]>([]);
+const pickResolution = ref<'update' | 'disabled' | 'replace-default' | undefined>();
+const acknowledgeUnknown = ref(false);
 /**
  * 待添加的请求是否已被拦截。
  * 从 pendingRule + pickGroups 推导，不另存一个布尔：多存一份就要在每条关闭路径里记得清，
@@ -694,70 +693,95 @@ const pickGroups = ref<AjaxDataListObject[]>([]);
 const pickGroupDuplicate = computed(() => {
   const payload = pendingRule.value;
   if (!payload) return false;
-  return pickGroups.value.some((group) => (group.interfaceList ?? []).some((rule) => rule.request === payload.request));
+  const target = pickGroupTarget.value;
+  const group = target.groupId ? pickGroups.value.find((entry) => entry.id === target.groupId) : pickGroups.value[target.target];
+  return group?.interfaceList.some((rule) => classifyCapturedTarget(rule, payload.request, payload.request.url) !== 'incompatible') ?? false;
 });
 
-function onAddInterceptorClick(record: NetworkRecord) {
-  const fullUrl = record.request.url;
-  const path = pathOfUrl(fullUrl);
-  const method = (record.request.method || 'GET').toUpperCase();
-  let hostname = '';
-  try { hostname = new URL(fullUrl).hostname; } catch { /* noop */ }
-  let isBase64 = false;
-  let mime = '';
-  // body 优先级：预取缓存 > 页面侧捕获 > getContent
-  const captured = findHttpBody(fullUrl);
-  let body = '';
-  const payloadFor = (content: string): PendingRule => ({
-    request: path,
-    sourceUrl: fullUrl,
-    alias: (method + ' ' + path).slice(0, 160),
-    responseText: content,
-    hostname,
-    isBase64,
-    mime,
-  });
-  if (typeof record.cachedContent === 'string') {
-    body = record.cachedContent;
-  } else if (captured) {
-    body = captured.body;
-    isBase64 = captured.isBase64;
-    mime = captured.mime;
-  } else if (record.getContent) {
-    record.getContent((content) => { void startAddRule(payloadFor(content)); });
-    return;
-  }
-  void startAddRule(payloadFor(body));
+const selectedPickGroup = computed(() => pickGroupTarget.value.groupId
+  ? pickGroups.value.find((group) => group.id === pickGroupTarget.value.groupId)
+  : pickGroups.value[pickGroupTarget.value.target]);
+const pickTargetRules = computed(() => {
+  if (!pendingRule.value || !selectedPickGroup.value) return [];
+  return selectedPickGroup.value.interfaceList.filter((rule) => classifyCapturedTarget(rule, pendingRule.value!.request, pendingRule.value!.request.url) !== 'incompatible');
+});
+const pickRuleOptions = computed(() => [
+  { label: '新建独立规则', value: '' },
+  ...pickTargetRules.value.map((rule) => ({ label: `${rule.alias || rule.requestDes || rule.request} · ${rule.matchMethod || '任意方法'} · ${rule.matchType}`, value: rule.key })),
+]);
+const pickCandidates = computed(() => pendingRule.value ? capturedConditionCandidates(pendingRule.value).candidates : []);
+const selectedPickConditions = computed(() => pickCandidates.value.filter((candidate) => selectedCandidateIds.value.includes(candidate.id) && candidate.op).map((candidate) => conditionFromCandidate(candidate)).filter((condition) => condition !== undefined));
+const pickPlan = computed(() => {
+  const snapshot = pendingRule.value;
+  const group = selectedPickGroup.value;
+  const rule = group?.interfaceList.find((item) => item.key === pickGroupRuleKey.value);
+  if (!snapshot || !group || !rule) return undefined;
+  const draft = capturedRuleDraft(snapshot, 'preview').responses![0]!;
+  draft.conditions = selectedPickConditions.value;
+  const resolution = pickResolution.value === 'update' && !selectedPickConditions.value.length ? 'replace-default' : pickResolution.value;
+  return planResponseAddition({ group, rule, draft, snapshot, resolution, acknowledgeUnknown: acknowledgeUnknown.value });
+});
+const pickPlanIssues = computed(() => pickPlan.value?.issues ?? []);
+const pickIssueLabel = computed(() => pickPlanIssues.value.map((issue) => ({
+  'invalid-condition': '条件无效或当前引擎不支持',
+  'incompatible-type': 'HTTP、流和二进制类型不兼容',
+  'same-conditions': '已有相同条件但响应不同',
+  'default-conflict': '目标已有默认响应',
+  'shadowed-sample': '已有更早变体遮挡本次样本',
+  'parent-rejects': '目标规则的上层筛选不通过本次请求',
+  'parent-unknown': '目标规则包含无法验证的上层限制',
+  'condition-rejects': '所选条件与本次请求不匹配',
+  'condition-unknown': '本次请求缺少验证所需字段',
+  'missing-target': '请选择要处理的目标响应',
+}[issue])).join(' · '));
+const canConfirmCapture = computed(() => Boolean(pendingRule.value && (pickGroupTarget.value.target < 0 || selectedPickGroup.value) && !capturePreparing.value && !addSubmitting.value
+  && (!pickPlan.value || !pickPlan.value.issues.length || pickPlanIssues.value.every((issue) => ['parent-unknown', 'condition-unknown', 'same-conditions', 'default-conflict'].includes(issue)) && !!pickResolution.value && (!(pickPlanIssues.value.includes('parent-unknown') || pickPlanIssues.value.includes('condition-unknown')) || acknowledgeUnknown.value))));
+
+async function onAddInterceptorClick(record: NetworkRecord): Promise<void> {
+  if (capturePreparing.value || addSubmitting.value) return;
+  capturePreparing.value = true;
+  addError.value = '';
+  try { await startAddRule(await snapshotCapturedExchange(record)); } catch (error) { reportAddError(error); } finally { capturePreparing.value = false; }
 }
 
 async function startAddRule(payload: PendingRule): Promise<void> {
+  capturedRuleDraft(payload, 'preflight');
   const state = await getState(['ajaxDataList']);
   const list: AjaxDataListObject[] = state.ajaxDataList ?? [];
   pendingRule.value = payload;
   pickGroups.value = list;
   pickGroupTarget.value = {
     target: list.length ? 0 : -1,
+    groupId: list[0]?.id,
     name: `${t('import')} ${new Date().toLocaleString()}`,
   };
+  pickGroupRuleKey.value = '';
+  selectedCandidateIds.value = [];
+  pickResolution.value = undefined;
+  acknowledgeUnknown.value = false;
   pickGroupOpen.value = true;
 }
 
 async function confirmAddRule(): Promise<void> {
   const payload = pendingRule.value;
   const target = pickGroupTarget.value;
-  pickGroupOpen.value = false;
-  pendingRule.value = null;
-  if (!payload) return;
-  // 加完规则要把侧栏亮出来，否则用户看不到刚复制进去的规则。
-  // 这里无条件打开：按「当前是否可见」判断会让复制按钮在收起状态下静默失效。
-  void applySidePanel(true, false);
-  const list = await commitAddRule(payload, target.target, target.name);
-  browser.runtime.sendMessage({
-    type: 'ajaxTools_updatePage',
-    to: 'mainSettingSidePage',
-    ajaxDataList: list,
-  } satisfies UpdatePageMessage);
-  setSidePanelTip(t('ruleAdded'));
+  if (!payload || addSubmitting.value) return;
+  addSubmitting.value = true;
+  addError.value = '';
+  try {
+    if (target.target < 0) await commitAddRule(payload, target, pickGroups.value, selectedPickConditions.value);
+    else {
+      const group = target.groupId ? pickGroups.value.find((entry) => entry.id === target.groupId) : pickGroups.value[target.target];
+      if (!group?.id) throw new Error('stale-target');
+      const result = await commitCapturedPlan({ snapshot: payload, targetGroupId: group.id, expectedGroup: group, targetRuleKey: pickGroupRuleKey.value || undefined, conditions: selectedPickConditions.value, resolution: pickPlan.value?.issues.includes('default-conflict') && pickResolution.value === 'update' ? 'replace-default' : pickResolution.value, acknowledgeUnknown: acknowledgeUnknown.value });
+      if (result.action === 'duplicate' || result.action === 'skipped') setSidePanelTip(t('captureAlreadyExists'));
+      else setSidePanelTip(result.action === 'updated' ? t('captureUpdated') : result.action === 'added' ? t('captureVariantAdded') : t('ruleAdded'));
+    }
+    pickGroupOpen.value = false;
+    pendingRule.value = null;
+    void applySidePanel(true, false);
+    if (target.target < 0) setSidePanelTip(t('ruleAdded'));
+  } catch (error) { reportAddError(error); } finally { addSubmitting.value = false; }
 }
 
 /* ---------------- Mock 连接的手动收发 ---------------- */
@@ -793,11 +817,8 @@ function driveMock(g: WsGroup, mode: 'send' | 'push'): void {
 }
 
 /** 把 WS/SSE 连接添加为拦截规则：URL 作为匹配项，帧/事件序列作为 mock body */
-function addStreamInterceptor(url: string, kind: 'ws' | 'sse', connectionId?: string) {
-  // 与 HTTP 版 onAddInterceptorClick 完全一致的匹配项提取（匹配用 pathname，展示用完整 URL）
-  const matchUrl = pathOfUrl(url);
-  let hostname = '';
-  try { hostname = new URL(url).hostname; } catch { /* noop */ }
+async function addStreamInterceptor(url: string, kind: 'ws' | 'sse', connectionId?: string): Promise<void> {
+  if (capturePreparing.value || addSubmitting.value) return;
   // 有 connectionId 时只取该连接的帧：同一 URL 的多条连接不该混进同一条规则
   const lines = kind === 'ws'
     ? wsFrames.value
@@ -806,16 +827,12 @@ function addStreamInterceptor(url: string, kind: 'ws' | 'sse', connectionId?: st
     : sseEvents.value
       .filter((e) => (connectionId ? e.connectionId === connectionId : e.url === url))
       .flatMap((e) => [`event: ${e.eventName}`, `data: ${e.body}`, '']); // 标准 SSE 格式，空行分隔事件
-  void startAddRule({
-    request: matchUrl,
-    sourceUrl: url,
-    alias: (kind === 'ws' ? 'WS ' : 'SSE ') + matchUrl,
-    responseText: lines.join('\n'),
-    hostname,
-    isBase64: false,
-    mime: kind === 'ws' ? 'websocket' : 'text/event-stream',
-    streamKind: kind,
-  });
+  capturePreparing.value = true;
+  addError.value = '';
+  try {
+    const snapshot = await snapshotCapturedExchange({ request: { url, method: '', headers: [], queryString: [] }, response: { status: '', headers: [{ name: 'content-type', value: kind === 'ws' ? 'websocket' : 'text/event-stream' }] }, cachedContent: lines.join('\n'), requestHeadersKnown: false, requestBodyAvailability: 'unavailable' }, { family: kind, captureId: connectionId });
+    await startAddRule(snapshot);
+  } catch (error) { reportAddError(error); } finally { capturePreparing.value = false; }
 }
 
 /** 面板里的短提示，2.5s 后自动消失 */
@@ -865,3 +882,20 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
   if (withTip) setSidePanelTip(visible ? t('sidePanelOpened') : t('sidePanelClosed'));
 }
 </script>
+
+<style lang="scss">
+.un-capture-summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--at-border); border-radius: 8px; background: var(--at-surface-2); }
+.un-capture-summary code { min-width: 0; overflow-wrap: anywhere; }
+.un-capture-summary small { flex-basis: 100%; }
+.un-capture-label { display: block; margin-top: 14px; }
+.un-capture-label > span { display: block; margin-bottom: 6px; }
+.un-capture-conditions { margin-top: 16px; padding: 12px; border: 1px solid var(--at-border); border-radius: 8px; }
+.un-capture-section-head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.un-capture-section-head small, .un-capture-candidate small { color: var(--at-text-2); font-size: 12px; }
+.un-capture-candidate { display: flex; align-items: flex-start; gap: 8px; padding: 7px 0; cursor: pointer; }
+.un-capture-candidate input, .un-capture-ack input { margin-top: 3px; accent-color: var(--at-accent); }
+.un-capture-candidate code { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.un-capture-conflict { margin-top: 14px; padding: 12px; border: 1px solid var(--at-warning); border-radius: 8px; background: var(--at-surface-2); }
+.un-capture-ack { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; }
+.un-capture-resolutions { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+</style>

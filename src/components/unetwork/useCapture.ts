@@ -27,6 +27,7 @@ export interface SseEvent {
 
 /** HTTP 捕获：devtools 记录缺失时（面板不在 DevTools 里、或它已释放 body）作为数据来源与 body 补充 */
 export interface HttpCapture {
+  id: string;
   url: string;
   method: string;
   /** 发起方：面板没有 devtools 记录时用它填 Type 列 */
@@ -36,6 +37,7 @@ export interface HttpCapture {
   isBase64: boolean;
   mime: string;
   timestamp: number;
+  bodyAvailability: 'available' | 'empty' | 'unavailable';
 }
 
 export interface WsGroup {
@@ -126,6 +128,7 @@ export function useCapture() {
       if (sseEvents.value.length > 500) sseEvents.value.splice(0, sseEvents.value.length - 500);
     } else if (e.kind === 'http') {
       httpCaptures.value.push({
+        id: `h-${++seq}`,
         url: e.url,
         method: (e.method ?? 'GET').toUpperCase(),
         transport: e.transport ?? '',
@@ -134,6 +137,7 @@ export function useCapture() {
         isBase64: e.isBase64 ?? false,
         mime: e.mime ?? '',
         timestamp: e.timestamp,
+        bodyAvailability: typeof e.body === 'string' ? (e.body.length ? 'available' : 'empty') : 'unavailable',
       });
       if (httpCaptures.value.length > 300) httpCaptures.value.splice(0, httpCaptures.value.length - 300);
     }
