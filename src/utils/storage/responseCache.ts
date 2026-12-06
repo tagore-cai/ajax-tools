@@ -145,15 +145,16 @@ export async function removeEntry(key: string): Promise<void> {
   await db.delete('entries', key);
 }
 
-/** 按规则 key 删除（新旧 store 都清） */
-export async function removeByRuleKey(ruleKey: string): Promise<number> {
+/** 按规则 key 删除（新旧 store 都清）；保留仍被其他规则引用的共享资源 */
+export async function removeByRuleKey(ruleKey: string, retainedKeys: ReadonlySet<string> = new Set()): Promise<number> {
   const db = await getDb();
   let n = 0;
   const tx = db.transaction(['entries', 'bodies'], 'readwrite');
   for (const store of ['entries', 'bodies'] as const) {
     const keys = await tx.objectStore(store).index('ruleKey').getAllKeys(ruleKey);
-    await Promise.all(keys.map((k) => tx.objectStore(store).delete(k)));
-    n += keys.length;
+    const removable = keys.filter((key) => !retainedKeys.has(String(key)));
+    await Promise.all(removable.map((key) => tx.objectStore(store).delete(key)));
+    n += removable.length;
   }
   await tx.done;
   return n;

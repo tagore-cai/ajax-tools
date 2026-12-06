@@ -28,8 +28,14 @@ export default defineBackground(() => {
       if (!oldKeys.has(key) && !(await getEntry('blob', key))) throw new Error('missing-rule-resource');
     }
     await browser.storage.local.set({ ajaxDataList: state.list, ajaxToolsRuleRevision: state.revision, ajaxToolsRuleOperations: state.operations });
-    const removedRuleKeys = new Set(oldList.flatMap((group) => group.interfaceList.map((rule) => rule.key)).filter((key) => !newRuleKeys.has(key)));
-    for (const key of removedRuleKeys) await removeByRuleKey(key).catch(() => undefined);
+    const newBinaryKeys = new Set(newKeys);
+    for (const group of oldList) {
+      for (const rule of group.interfaceList) {
+        if (newRuleKeys.has(rule.key)) continue;
+        const sharedKeys = new Set(binaryKeysOf(rule).filter((key) => newBinaryKeys.has(key)));
+        await removeByRuleKey(rule.key, sharedKeys).catch(() => undefined);
+      }
+    }
     for (const key of oldKeys) if (!newKeys.has(key)) await removeEntry(key).catch(() => undefined);
   });
   void ruleQueue.read().catch(() => undefined);
