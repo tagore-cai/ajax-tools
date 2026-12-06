@@ -198,8 +198,8 @@ async function feedRecords(panel, records) {
         _resourceType: item.resourceType,
         request: { url: item.url, method: item.method, headers: [], queryString: [] },
         response: { status: item.status, headers: [{ name: 'content-type', value: item.contentType }] },
-        getContent(cb) { cb(''); },
       };
+      if (typeof item.body === 'string') record.getContent = (callback) => callback(item.body, item.encoding);
       listeners.forEach((fn) => fn(record));
     }
     return { listeners: listeners.length, fed: list.length };
@@ -527,20 +527,42 @@ async function main() {
 
   // 6) 列表里的复制按钮（⧉）：侧栏收起状态下加规则，也要把侧栏亮出来
   //    Name 列也用同一个 class（点击是打开抽屉），这里必须按 Action 列的 title 定位
+  await clearButton.click();
+  const copiedRaw = ' { "copied": true }\n';
+  const copyUrl = `${BASE}/api/json/simple?case=captured-foundation`;
+  await feedRecords(panel, [{ url: copyUrl, resourceType: 'fetch', method: 'POST', status: 404, contentType: 'application/json', body: copiedRaw }]);
   await panel.locator('[data-testid="add-rule"]').first().click();
   await panel.waitForTimeout(700);
   // 单条添加现在一律先弹「目标分组」选择器（已有分组下拉 + 新建分组），必须先确认
   const pickerReady = await panel.locator('.n-modal .at-group-picker').count();
   const pickerOptions = await panel.locator('.n-modal .at-group-picker-select').count();
+  const captureConfirm = panel.locator('.n-modal .n-card__footer button').last();
+  const captureConfirmState = pickerReady ? await captureConfirm.evaluate((button) => ({ disabled: button.disabled, text: button.innerText, dialogs: [...document.querySelectorAll('.n-modal')].map((modal) => modal.textContent?.trim().slice(0, 260)) })) : { disabled: true, text: '', dialogs: [] };
   if (pickerReady) {
-    await panel.locator('.n-modal .n-card__footer button').last().click();
+    if (!captureConfirmState.disabled) await captureConfirm.click();
   }
   await panel.waitForTimeout(300);
   const txAfterCopy = await waitTx(appPage, (v) => v === 0);
   settingsChecks.push({
     id: 'copy-opens-side-panel',
-    ok: txAfterCopy === 0 && pickerReady > 0 && pickerOptions > 0,
-    detail: `收起状态下点复制：translateX ${txAfterCopy}（期望 0，自动展开）`,
+    ok: txAfterCopy === 0 && pickerReady > 0 && pickerOptions > 0 && !captureConfirmState.disabled,
+    detail: `收起状态下点复制：translateX ${txAfterCopy}（期望 0，自动展开） · ${JSON.stringify(captureConfirmState)}`,
+  });
+  const storedCopy = await worker.evaluate(async (sourceUrl) => {
+    const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
+    return (ajaxDataList ?? []).flatMap((group) => group.interfaceList).find((rule) => rule.sourceUrl === sourceUrl);
+  }, copyUrl);
+  const replay = await appPage.evaluate(async (url) => {
+    const post = await fetch(url, { method: 'POST' });
+    const get = await fetch(url);
+    return { postStatus: post.status, postBody: await post.text(), getStatus: get.status, getBody: await get.text() };
+  }, copyUrl);
+  settingsChecks.push({
+    id: 'capture-raw-method-status',
+    ok: storedCopy?.matchType === 'regex' && storedCopy?.matchMethod === 'POST'
+      && storedCopy?.responses?.[0]?.responseText === copiedRaw && storedCopy?.responses?.[0]?.statusCode === '404'
+      && replay.postStatus === 404 && replay.postBody === copiedRaw && replay.getStatus === 200 && replay.getBody.includes('real-server'),
+    detail: `POST status ${replay.postStatus} · raw ${replay.postBody === copiedRaw} · GET status ${replay.getStatus}`,
   });
 
   // 7) 扩展图标入口：background 的 action.onClicked 就是「service worker 向当前 tab 发 iframeToggle」，
@@ -562,6 +584,12 @@ async function main() {
     return (ajaxDataList ?? []).reduce((n, g) => n + (g.interfaceList?.length ?? 0), 0);
   });
   const beforeBatch = await totalRules();
+  await clearButton.click();
+  await feedRecords(panel, [
+    { url: `${BASE}/api/json/array?case=batch-foundation-one`, resourceType: 'fetch', method: 'GET', status: 200, contentType: 'application/json', body: '[1,2]' },
+    { url: `${BASE}/api/json/nested?case=batch-foundation-two`, resourceType: 'fetch', method: 'GET', status: 200, contentType: 'application/json', body: '{"nested":true}' },
+  ]);
+  await panel.waitForTimeout(200);
   const boxes = panel.locator('.n-data-table-tbody .n-checkbox');
   const boxCount = await boxes.count();
   await boxes.nth(0).click();
@@ -580,13 +608,25 @@ async function main() {
   await panel.waitForTimeout(300);
   await panel.locator('.n-base-select-option', { hasText: /新建分组|New group/ }).first().click();
   await panel.waitForTimeout(200);
-  await panel.locator('.n-modal .n-card__footer button').last().click();
+  const batchConfirm = panel.locator('.n-modal .n-card__footer button').last();
+  const batchConfirmState = await batchConfirm.evaluate((button) => ({ disabled: button.disabled, text: button.innerText, alerts: [...document.querySelectorAll('.n-alert')].map((alert) => alert.textContent?.trim()), dialogs: [...document.querySelectorAll('.n-modal')].map((modal) => modal.textContent?.trim().slice(0, 160)) }));
+  if (!batchConfirmState.disabled) await batchConfirm.click();
   await panel.waitForTimeout(800);
   const afterBatch = await totalRules();
   settingsChecks.push({
     id: 'batch-add-rules',
-    ok: boxCount >= 2 && /2/.test(batchBtnText) && batchTitleReady > 0 && groupSelectOptions > 0 && afterBatch === beforeBatch + 2,
-    detail: `可勾选 ${boxCount} 行 · 按钮「${batchBtnText.trim()}」· 分组选择器 ${groupSelectOptions} 个 · 规则 ${beforeBatch} → ${afterBatch}（期望 +2）`,
+    ok: boxCount >= 2 && /2/.test(batchBtnText) && batchTitleReady > 0 && groupSelectOptions > 0 && !batchConfirmState.disabled && afterBatch === beforeBatch + 2,
+    detail: `可勾选 ${boxCount} 行 · 按钮「${batchBtnText.trim()}」· 分组选择器 ${groupSelectOptions} 个 · 规则 ${beforeBatch} → ${afterBatch}（期望 +2） · ${JSON.stringify(batchConfirmState)}`,
+  });
+  await clearButton.click();
+  const beforeUnavailable = await totalRules();
+  await feedRecords(panel, [{ url: `${BASE}/api/json/simple?case=unavailable-response`, resourceType: 'fetch', method: 'GET', status: 200, contentType: 'application/json' }]);
+  await panel.locator('[data-testid="add-rule"]').first().click();
+  await panel.locator('.n-alert').first().waitFor();
+  settingsChecks.push({
+    id: 'capture-missing-response',
+    ok: await totalRules() === beforeUnavailable && await panel.locator('.n-modal .at-group-picker').count() === 0,
+    detail: '缺失正文不创建空规则，并显示持续错误提示',
   });
 
   for (const check of settingsChecks) {

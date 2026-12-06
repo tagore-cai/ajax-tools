@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>U-Network · 添加响应设计示意</title>
+<style>
+:root{color-scheme:light;--bg:#f4f6f9;--surface:#fff;--surface2:#f7f8fb;--surface3:#eef1f6;--text:#1b2330;--secondary:#4d5768;--muted:#646d7c;--border:#e6e9ef;--strong:#d5dae3;--accent:#1266d8;--soft:#eef5ff;--onaccent:#fff;--green:#0c7c46;--amber:#995c00;--red:#cc2e4e}
+[data-theme="dark"]{color-scheme:dark;--bg:#0f1216;--surface:#161a21;--surface2:#1b2029;--surface3:#222834;--text:#e9ecf2;--secondary:#c2c9d6;--muted:#8b94a4;--border:#272e39;--strong:#36404e;--accent:#5a9dff;--soft:#15243a;--onaccent:#0a1017;--green:#4ade80;--amber:#f0b45f;--red:#ff8a9b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}button,input,select{font:inherit;color:inherit}button,select,input[type=text]{min-height:34px;border:1px solid var(--strong);background:var(--surface);border-radius:7px;padding:6px 10px}button{cursor:pointer}button:hover{border-color:var(--accent)}button:disabled{opacity:.48;cursor:not-allowed}button.primary{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}button.text{border:0;background:transparent;color:var(--accent);padding:5px 0}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:16px;height:16px;flex:none}input[type=text],select{width:100%;min-width:0}a{color:var(--accent)}code{font:12px/1.6 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere}h1,h2,h3,p{margin:0}h1{font-size:18px}h2{font-size:17px}h3{font-size:13px;margin-bottom:10px}small,.muted{font-size:12px;color:var(--muted)}.secondary{color:var(--secondary)}.toolbar{background:var(--surface);border-bottom:1px solid var(--border);padding:18px 24px;display:flex;gap:20px;align-items:center;flex-wrap:wrap}.brand{flex:1;min-width:220px}.brand p{color:var(--muted);margin-top:3px}.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.controls select{width:auto;max-width:100%}.notice{margin:18px auto 0;max-width:960px;padding:0 16px;color:var(--secondary)}.workspace{margin:20px auto 32px;max-width:1000px;padding:0 16px;transition:max-width .15s}.workspace.narrow{max-width:392px}.context{display:flex;justify-content:space-between;gap:12px;color:var(--muted);margin:0 0 12px}.modal{max-width:720px;margin:auto;background:var(--surface);border:1px solid var(--strong);border-radius:12px;box-shadow:0 16px 50px #162a4812;display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-height:min(820px,90dvh);container-type:inline-size}.modal.wide{max-width:960px}.modal header{padding:18px 20px;border-bottom:1px solid var(--border)}.modal header p{margin-top:4px;color:var(--muted)}.content{overflow:auto;padding:20px;min-height:0}.section+.section{margin-top:22px}.request{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:20px}.method,.badge{font-size:11px;font-weight:600;border-radius:4px;padding:2px 6px;background:var(--soft);color:var(--accent)}.request code{flex:1;min-width:100px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.field{display:block;min-width:0}.field>span{display:block;margin-bottom:6px;font-weight:500}.hint{margin-top:8px;font-size:12px;color:var(--muted)}.box{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px;min-width:0}.choice{display:flex;align-items:flex-start;gap:8px;padding:9px 0;cursor:pointer}.choice input{margin-top:3px}.choice span{min-width:0;overflow-wrap:anywhere}.choice small{display:block}.condition{padding:8px;background:var(--surface);border:1px solid var(--border);border-radius:6px;margin-top:6px;overflow-wrap:anywhere}.status{border-radius:7px;background:var(--surface2);border-left:3px solid currentColor;padding:10px 12px;margin-top:12px;color:var(--green)}.status.warn{color:var(--amber)}.status.error{color:var(--red)}.status p{color:var(--secondary);margin-top:4px}.status a{display:inline-block;margin-top:6px}.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.stack>*+*{margin-top:10px}.list{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,1fr) minmax(110px,.6fr);gap:12px;align-items:center;border-bottom:1px solid var(--border);padding:14px 0}.list:last-child{border-bottom:0}.list>*{min-width:0}.list small{display:block}.list.title{color:var(--muted);padding-top:0;font-size:12px}.pill{display:inline-block;border:1px solid var(--border);border-radius:20px;padding:3px 9px;font-size:12px}.steps{display:grid;gap:10px}.steps .box{border-left:3px solid var(--accent)}.arrow{color:var(--muted);padding-left:15px}details{margin-top:10px}summary{cursor:pointer;color:var(--secondary)}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:var(--surface2);padding:12px;border-radius:6px}.modal footer{border-top:1px solid var(--border);padding:14px 20px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}.summary{flex:1;color:var(--secondary);min-width:150px}.result{max-width:960px;margin:12px auto;padding:0 16px}.result:not(:empty){padding:12px 16px;background:var(--soft);border:1px solid var(--accent);border-radius:8px}.legend{max-width:960px;margin:20px auto;padding:0 16px;color:var(--muted);font-size:12px}.group-card{border:1px solid var(--border);border-radius:8px;padding:12px}.group-card.selected{border-color:var(--accent);background:var(--soft)}.group-detail{padding:0 0 4px 25px}.group-detail select{margin-top:8px}.link-row{display:flex;gap:18px;flex-wrap:wrap;margin-top:8px}[hidden]{display:none!important}
+@container (max-width:599px){.grid{grid-template-columns:1fr}.content{padding:16px}.modal header{padding:16px}.modal footer{padding:12px 16px}}
+@container (max-width:679px){.list{grid-template-columns:1fr;gap:6px}.list.title{display:none}}
+@container (max-width:399px){.summary{flex-basis:100%}.modal footer button{flex:1}.request{gap:6px}.group-detail{padding-left:0}}
+@media(max-width:480px){.toolbar{padding:14px}.workspace{padding:0 8px}.controls{width:100%}.controls select{flex:1;width:100%}.notice{padding:0 12px}.context{font-size:12px}}
+@media(prefers-reduced-motion:reduce){.workspace{transition:none}}
+</style>
+</head>
+<body>
+<div class="toolbar"><div class="brand"><h1>U-Network <span class="secondary">/ 添加响应</span></h1><p>视觉与交互评审 · 2026.12.06</p></div><div class="controls"><label for="scene">场景</label><select id="scene"><option value="1">V01 单条添加</option><option value="2">V02 冲突处理</option><option value="3">V03 批量单组</option><option value="4">V04 条件层级</option><option value="5">V05 多组分发 · 阶段二</option><option value="6">V06 字段建议 · 阶段二</option><option value="7">V07 历史与撤销 · 阶段二</option></select><button id="theme" aria-pressed="false">深色</button><button id="width" aria-pressed="false">窄面板</button></div></div>
+<p class="notice"><strong>设计示意 · 模拟数据 · 不写入真实规则。</strong>可切换七个场景验证主要决策；未接入真实预检、存储或请求引擎。</p>
+<div id="result" class="result" role="status" aria-live="polite"></div>
+<main class="workspace" id="workspace"><div class="context"><span>U-Network / 捕获记录</span><span id="phase">第一阶段</span></div><section class="modal" id="modal" aria-labelledby="title"><header><h2 id="title"></h2><p id="subtitle"></p></header><div class="content" id="content"></div><footer id="footer"></footer></section></main>
+<div class="legend">示意中的确认、撤销仅改变当前页面演示状态。切换场景会重置草稿。此处以常驻画板展示弹窗内容，实际弹窗的焦点圈定、关闭保护和异步失败状态按规格实现。<div class="link-row"><a href="../unetwork-add-design.md">视觉交互规格</a><a href="../unetwork-add-implementation.md">研发执行文档</a><a href="../unetwork-add-rules-plan.md">完整产品规划</a></div></div>
+<script>
+const byId = id => document.getElementById(id);
+const request = '<div class="request"><span class="method">GET</span><code>api.example.com /orders</code><span class="pill">200 · JSON · 1.2 KB</span></div>';
+const headings = [null,['添加捕获响应','选择保存位置，并确认哪些请求使用这份响应'],['处理响应冲突','保留已有配置，明确选择本次操作'],['添加所选响应','6 条捕获记录，按接口整理到一个分组'],['规则与响应条件','先进入规则，再选择具体响应'],['同时添加到其他分组','只写入明确勾选的分组，逐组确认动作'],['从参数差异生成条件','建议来自当前样本，应用后仍可编辑'],['最近添加','查看本次变更，或撤销仍可安全恢复的内容']];
+let activeScene = 1;
+let state = {};
+function footer(summary, label, disabled = false) {
+  byId('footer').innerHTML = `<span class="summary" id="summary">${summary}</span><button data-action="reset">重置示意</button><button class="primary" id="confirm" data-action="confirm" ${disabled ? 'disabled' : ''}>${label}</button>`;
+}
+function notify(text) { byId('result').textContent = text; }
+function renderScene() {
+  activeScene = Number(byId('scene').value);
+  state = { template: false, undoConflict: false, undone: false };
+  notify('');
+  byId('title').textContent = headings[activeScene][0];
+  byId('subtitle').textContent = headings[activeScene][1];
+  byId('phase').textContent = activeScene > 4 ? '第二阶段' : '第一阶段';
+  byId('modal').classList.toggle('wide', [3,5,6].includes(activeScene));
+  const content = byId('content');
+  if (activeScene === 1) {
+    content.innerHTML = request + `<section class="section"><h3>1 保存位置</h3><div class="grid"><label class="field"><span>目标分组</span><select id="group"><option value="existing">商城开发</option><option value="new">回归测试</option></select></label><div class="field"><span>目标规则</span><div class="box" id="target">订单列表 · 已有 2 个响应</div></div></div><p class="hint" id="target-hint">唯一兼容规则已选中，确认后新增变体。</p></section><section class="section"><h3>2 响应条件 <small>全部满足（AND）</small></h3><div class="grid"><div class="box"><strong>从本次请求选择</strong><label class="choice"><input type="checkbox" id="query-id"><span><code>query.id = 8</code><small>业务参数</small></span></label><label class="choice"><input type="checkbox" id="query-page"><span><code>query.page = 1</code><small>分页参数，按需选择</small></span></label><div class="muted">请求体：无。候选不会自动变为条件。</div></div><div class="box"><strong>将生成的条件</strong><div id="conditions"></div><p class="hint">正式界面支持手工添加、编辑和删除条件。</p></div></div><div class="status warn" id="precheck"></div><details><summary>查看上层限制与接口范围</summary><p class="hint">HTTP · GET · https://api.example.com · /orders；上层无附加条件。query 不参与接口身份，勾选后才限制响应。</p></details></section><section class="section"><h3>3 响应摘要</h3><label class="field"><span>响应名称</span><input type="text" value="订单详情 · id=8" aria-label="响应名称"></label><details><summary>预览响应</summary><pre>{ "id": 8, "status": "paid" }</pre></details></section>`;
+    footer('待选择响应条件','添加变体',true);
+    updateSingle();
+  } else if (activeScene === 2) {
+    content.innerHTML = request + `<div class="box">商城开发 → 订单列表 → <strong>id=8</strong></div><div class="status warn">! 相同条件，响应内容不同<p>已有响应和新响应均匹配 query.id = 8。直接追加会被已有响应遮挡。</p></div><section class="section"><h3>如何处理本次响应</h3><div class="stack"><label class="choice"><input type="radio" name="conflict" value="update"><span>更新已有响应<small>保留变体位置和条件，替换响应内容。</small></span></label><label class="choice"><input type="radio" name="conflict" value="disabled"><span>保存为停用备选<small>保留两份内容，新响应暂不参与匹配。</small></span></label><label class="choice"><input type="radio" name="conflict" value="edit"><span>修改本次响应条件<small>返回草稿补充条件，重新检查冲突。</small></span></label></div></section><details><summary>响应差异</summary><pre>已有：{ "id": 8, "status": "pending" }
+本次：{ "id": 8, "status": "paid" }</pre></details>`;
+    footer('请选择一种处理方式','确认处理',true);
+  } else if (activeScene === 3) {
+    content.innerHTML = `<section class="section"><label class="field"><span>唯一目标分组</span><select aria-label="批量目标分组"><option>商城开发</option><option>回归测试</option></select></label><p class="hint">批量只支持一个目标组。同接口记录聚合为响应变体。</p></section><section class="section"><h3>6 条记录 / 3 个接口</h3><div class="list title"><span>接口与记录</span><span>计划动作</span><span>状态</span></div><div class="list"><div><code>GET /orders</code><small>3 条 · id = 8 / 9 / 10</small></div><span>新增 3 个变体</span><span style="color:var(--green)">✓ 可添加</span></div><div class="list"><div><code>GET /profile</code><small>1 条 · 与已有响应一致</small></div><span>跳过重复</span><span class="muted">无需写入</span></div><div class="list"><div><code>POST /checkout</code><small>2 条 · 相同条件，不同响应</small></div><span>待逐条补条件或选备选</span><span style="color:var(--amber)">! 2 条待处理</span></div><div class="status warn">存在未解决的冲突<p>示意可明确跳过这 2 条后继续。正式界面提供逐条条件编辑与冲突处理。</p></div><label class="choice"><input type="checkbox" id="skip"><span>本次明确跳过 2 条冲突记录</span></label></section>`;
+    footer('3 条可添加 · 1 条重复 · 2 条待处理','添加到此分组',true);
+  } else if (activeScene === 4) {
+    content.innerHTML = `<div class="steps"><div class="box"><h3>① 接口边界 · 始终同时满足</h3><code>HTTP · GET · api.example.com · /orders</code><p class="hint">不受下层“全部 / 任一条件”切换影响。</p></div><div class="arrow">↓</div><div class="box"><h3>② 规则筛选 · 所有响应共用</h3><div class="condition"><code>query.env 等于 staging</code></div><p class="hint">未进入规则，任何响应变体都不会参与选择。</p></div><div class="arrow">↓</div><div class="box"><h3>③ 响应变体 · 各自条件</h3><div class="condition"><code>query.id 等于 8</code> → 已支付响应</div><div class="condition">无条件 → 默认响应</div></div></div><section class="section"><label class="field"><span>切换测试样本</span><select id="sample"><option value="pass">id=8 & env=staging</option><option value="reject">id=8 & env=production</option><option value="fallback">id=9 & env=staging</option></select></label><div class="status" id="sample-result">✓ 进入规则 → 命中“已支付响应”</div></section>`;
+    footer('示意仅演示层级，不调用真实引擎','重新演示');
+  } else if (activeScene === 5) {
+    content.innerHTML = request + `<p class="secondary">共享条件：<code>query.id = 8</code>。其他组默认不选；同路径存在于多个组也不会自动全部添加。</p><section class="section stack"><div class="group-card selected"><label class="choice"><input type="checkbox" checked disabled aria-label="主目标商城开发"><span><strong>商城开发</strong> <span class="badge">主目标</span><small>订单列表 → 新增变体 · 已通过样本检查</small></span></label></div><div class="group-card"><label class="choice"><input type="checkbox" id="extra-new"><span><strong>回归测试</strong><small>无兼容规则 → 新建规则及响应</small></span></label></div><div class="group-card"><label class="choice"><input type="checkbox" id="extra-conflict"><span><strong>联调环境</strong><small>已有相同条件的不同响应，需要处理</small></span></label><div class="group-detail" id="group-conflict" hidden><label for="group-action">本组处理方式</label><select id="group-action"><option value="">请选择</option><option value="update">更新本组已有响应</option><option value="disabled">本组保存为停用备选</option></select></div></div></section><div class="status" id="multi-status">✓ 1 个目标组可提交</div>`;
+    footer('1 个组 · 新增 1 个变体','确认添加到 1 个组');
+  } else if (activeScene === 6) {
+    content.innerHTML = request + `<div class="box"><h3>建议使用 query.id</h3><p>在选中的 3 条样本中，id 可区分 3 份响应。page 相同，不作为区分建议。</p><p class="hint">仅解释当前样本，不保证未来请求始终可区分。敏感字段不自动勾选。</p><button class="text" data-action="template">应用字段模板到草稿</button></div><section class="section"><h3>每条记录读取自己的字段值</h3><div id="template-preview"><div class="list"><code>/orders?id=8</code><span>未生成条件</span><span class="muted">草稿</span></div><div class="list"><code>/orders?id=9</code><span>未生成条件</span><span class="muted">草稿</span></div><div class="list"><code>/orders?id=10</code><span>未生成条件</span><span class="muted">草稿</span></div></div><button class="text" data-action="undo-template" id="undo-template" hidden>撤销本次模板应用</button><p class="hint">正式界面保留手工条件；缺失、重复参数、不可表达值必须逐条处理。</p></section>`;
+    footer('尚未应用建议，未修改真实规则','确认草稿示意',true);
+  } else {
+    content.innerHTML = `<div class="status">✓ 已添加到 2 个分组 <span class="badge">模拟结果</span><p>新增 1 个变体 · 新建 1 条规则</p></div><section class="section"><h3>本次操作 · 刚刚</h3><div class="list"><span>商城开发 / 订单列表</span><span>新增响应 id=8</span><span class="muted">可撤销</span></div><div class="list"><span>回归测试 / 订单列表</span><span>新建规则</span><span class="muted">可撤销</span></div><p class="hint">最近 20 次 / 10 分钟内 / 去重资源 32 MiB 预算。撤销只反做本次变更，保留其他编辑。</p></section><section class="section"><label class="choice"><input type="checkbox" id="simulate-edit"><span>模拟：商城开发的新增响应已被后续编辑</span></label><div class="status warn" id="undo-warning" hidden>! 1 项存在后续编辑<p>不会覆盖后续修改。可明确只撤销“回归测试”的新建规则。</p><label class="choice"><input type="checkbox" id="partial"><span>仅撤销 1 项无冲突变更，保留 1 项</span></label></div></section>`;
+    footer('2 项可撤销','撤销本次添加');
+  }
+  byId('content').scrollTop = 0;
+}
+function updateSingle() {
+  const existing = byId('group').value === 'existing';
+  const fields = [byId('query-id').checked ? 'query.id 等于 8' : '',byId('query-page').checked ? 'query.page 等于 1' : ''].filter(Boolean);
+  byId('target').textContent = existing ? '订单列表 · 已有 2 个响应' : '新建规则 · 当前接口';
+  byId('target-hint').textContent = existing ? '唯一兼容规则已选中，确认后新增变体。' : '此组无兼容规则，将新建精确匹配当前接口的规则。';
+  byId('conditions').innerHTML = fields.length ? fields.map(field => `<div class="condition"><code>${field}</code></div>`).join('') : '<p class="hint">尚未选择条件；样本不会限制后续请求。</p>';
+  const conflict = existing && !fields.length;
+  byId('precheck').className = conflict ? 'status warn' : 'status';
+  byId('precheck').innerHTML = conflict ? '! 已有默认响应，不能直接追加无条件响应。<br><button class="text" data-action="default-conflict">处理默认响应冲突 →</button>' : fields.length ? '✓ 模拟样本可进入规则并选中新响应；原默认响应保持不变。' : '✓ 将建立当前接口的默认响应，不限制 query / body。';
+  byId('summary').textContent = `${existing ? '新增变体' : '新建规则'} · ${fields.length} 个响应条件`;
+  byId('confirm').textContent = existing ? '添加变体' : '创建规则';
+  byId('confirm').disabled = conflict;
+}
+function updateMulti() {
+  const extraNew = byId('extra-new').checked;
+  const extraConflict = byId('extra-conflict').checked;
+  const count = 1 + Number(extraNew) + Number(extraConflict);
+  const unresolved = extraConflict && !byId('group-action').value;
+  byId('group-conflict').hidden = !extraConflict;
+  for (const input of [byId('extra-new'),byId('extra-conflict')]) input.closest('.group-card').classList.toggle('selected',input.checked);
+  byId('multi-status').className = unresolved ? 'status warn' : 'status';
+  byId('multi-status').textContent = unresolved ? '! 联调环境的冲突未处理，暂不能提交。' : `✓ ${count} 个目标组可提交`;
+  byId('summary').textContent = `${count} 个组 · ${extraNew ? '含 1 条新规则' : '仅已选组'}${unresolved ? ' · 1 组待处理' : ' · 已逐组确认'}`;
+  byId('confirm').textContent = `确认添加到 ${count} 个组`;
+  byId('confirm').disabled = unresolved;
+}
+document.addEventListener('change', event => {
+  const id = event.target.id;
+  if (id === 'scene') return renderScene();
+  if (activeScene === 1) updateSingle();
+  if (activeScene === 2 && event.target.name === 'conflict') {
+    byId('confirm').disabled = false;
+    const labels = {update:'确认更新已有响应',disabled:'保存停用备选',edit:'返回修改条件'};
+    byId('confirm').textContent = labels[event.target.value];
+    byId('summary').textContent = '仅影响所选分组与目标变体';
+  }
+  if (id === 'skip') { byId('confirm').disabled = !event.target.checked; byId('summary').textContent = event.target.checked ? '添加 3 条 · 跳过 1 条重复、2 条冲突' : '3 条可添加 · 1 条重复 · 2 条待处理'; }
+  if (id === 'sample') {
+    const messages = {pass:'✓ 进入规则 → 命中“已支付响应”',reject:'! 上层 env 不满足 → 不进入规则，也不会使用默认响应',fallback:'✓ 进入规则 → id=8 不满足 → 使用默认响应'};
+    byId('sample-result').textContent = messages[event.target.value];
+    byId('sample-result').className = event.target.value === 'reject' ? 'status error' : 'status';
+  }
+  if (activeScene === 5) updateMulti();
+  if (id === 'simulate-edit' || id === 'partial') {
+    state.undoConflict = byId('simulate-edit').checked;
+    byId('undo-warning').hidden = !state.undoConflict;
+    byId('confirm').disabled = state.undone || (state.undoConflict && !byId('partial').checked);
+    byId('confirm').textContent = state.undoConflict ? '仅撤销 1 项无冲突变更' : '撤销本次添加';
+    byId('summary').textContent = state.undoConflict ? '可撤销 1 项 · 冲突 1 项' : '2 项可撤销';
+  }
+});
+document.addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.id === 'theme') {
+    const dark = document.documentElement.dataset.theme !== 'dark';
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    button.setAttribute('aria-pressed',String(dark)); button.textContent = dark ? '浅色' : '深色'; return;
+  }
+  if (button.id === 'width') { const narrow = byId('workspace').classList.toggle('narrow'); button.setAttribute('aria-pressed',String(narrow)); button.textContent = narrow ? '宽面板' : '窄面板'; return; }
+  const action = button.dataset.action;
+  if (action === 'reset') return renderScene();
+  if (action === 'default-conflict') {
+    byId('scene').value = '2'; renderScene();
+    byId('content').querySelector('.status').innerHTML = '! 已有默认响应，新增无条件响应将改变默认行为。<p>请选择替换默认响应、保存停用备选，或返回补充条件。</p>';
+    byId('content').querySelector('.box').innerHTML = '商城开发 → 订单列表 → <strong>默认响应</strong>';
+    byId('content').querySelector('details').hidden = true;
+    return;
+  }
+  if (action === 'template' || action === 'undo-template') {
+    state.template = action === 'template';
+    byId('template-preview').innerHTML = [8,9,10].map(value => `<div class="list"><code>/orders?id=${value}</code><span>${state.template ? `<code>query.id 等于 ${value}</code>` : '未生成条件'}</span><span class="muted">${state.template ? '模板生成 · 可编辑' : '草稿'}</span></div>`).join('');
+    byId('undo-template').hidden = !state.template; byId('confirm').disabled = !state.template;
+    byId('summary').textContent = state.template ? '已更新 3 条草稿 · 未写入真实规则' : '模板已撤销 · 未写入真实规则';
+    return;
+  }
+  if (action !== 'confirm') return;
+  if (activeScene === 2 && document.querySelector('input[name=conflict]:checked').value === 'edit') { byId('scene').value = '1'; renderScene(); return; }
+  if (activeScene === 4) return renderScene();
+  if (activeScene === 7) {
+    state.undone = true;
+    notify(state.undoConflict ? '模拟结果：已撤销 1 项；保留商城开发中有后续编辑的响应。' : '模拟结果：本次 2 项变更已撤销，其他规则不受影响。');
+    byId('confirm').disabled = true;
+    byId('simulate-edit').disabled = true;
+    byId('partial').disabled = true;
+    byId('summary').textContent = '模拟撤销完成';
+    return;
+  }
+  notify(`模拟完成：${byId('confirm').textContent}。${byId('summary').textContent}。未写入真实规则。`);
+});
+renderScene();
+</script>
+</body>
+</html>

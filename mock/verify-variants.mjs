@@ -23,6 +23,8 @@ const ctx = await chromium.launchPersistentContext(tmp, {
 const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
 const extId = new URL(worker.url()).host;
 const page = await ctx.newPage();
+const pageWarnings = [];
+page.on('console', (message) => { if (message.type() === 'warning') pageWarnings.push(message.text()); });
 await page.setViewportSize({ width: 1180, height: 1000 });
 
 const seed = async (rules) => worker.evaluate(async (list) => {
@@ -142,7 +144,7 @@ await page.waitForTimeout(300);
 await page.locator('.n-dropdown-option').filter({ hasText: '删除变体' }).first().click();
 await page.waitForTimeout(600);
 rule = await readRule();
-check('删除变体生效', rule?.responses?.length === before - 1, before + ' → ' + rule?.responses?.length);
+check('删除变体生效', rule?.responses?.length === before - 1, before + ' → ' + rule?.responses?.length + ' · ' + JSON.stringify(rule?.responses?.map((variant) => variant.id)) + ' · ' + await page.locator('.n-alert').allInnerTexts().catch(() => []) + ' · ' + JSON.stringify(pageWarnings));
 
 console.log('\n[6] 至少保留一个变体');
 const solo = [{ ...baseRule, responses: [{ id: 'only', name: '', open: true, conditions: [], conditionMode: 'all', responseText: '{}', language: 'json' }] }];
@@ -157,6 +159,74 @@ const moveCount = await page.locator('.n-dropdown-option').filter({ hasText: /�
 check('兜底行没有删除项', delCount === 0, String(delCount));
 check('兜底行没有移动项', moveCount === 0, String(moveCount));
 await page.keyboard.press('Escape');
+
+console.log('\n[7] 跨组复制单个变体');
+await seed([{ ...baseRule, responses: [
+  { id: 'copy-source-variant', name: '样本分支', open: true, conditions: [{ id: 'copy-source-condition', field: 'query', key: 'id', op: 'eq', value: '8' }], conditionMode: 'all', responseText: '{"code":8}', language: 'json' },
+  { id: 'copy-source-fallback', name: '兜底', open: true, conditions: [], conditionMode: 'all', responseText: '{"code":0}', language: 'json' },
+] }]);
+await worker.evaluate(async () => {
+  const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
+  ajaxDataList.push({ summaryText: '复制目标', collapsed: false, collapseActiveKeys: ['target-rule'], headerClass: 'ajax-tools-color-green', interfaceList: [{ ...ajaxDataList[0].interfaceList[0], key: 'target-rule', alias: '目标订单', responses: [{ id: 'target-fallback', name: '目标兜底', open: true, conditions: [], conditionMode: 'all', responseText: '{"target":true}', language: 'json' }] }] });
+  await chrome.storage.local.set({ ajaxDataList });
+});
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1200);
+const initialRules = await worker.evaluate(async () => (await chrome.storage.local.get('ajaxDataList')).ajaxDataList);
+const sourceRuleBeforeCopy = initialRules[0].interfaceList[0];
+await page.locator('.at-rule-item').first().locator('.at-variant').first().locator('.at-icon-btn').last().click();
+await page.locator('.n-dropdown-option').filter({ hasText: '复制到其他分组' }).click();
+await page.waitForTimeout(300);
+const targetCopyGroup = page.locator('.at-copy-field .n-base-selection').first();
+await targetCopyGroup.click();
+await page.locator('.n-base-select-option', { hasText: '复制目标' }).click();
+await page.waitForTimeout(200);
+const modeCopyVariant = page.locator('.at-copy-mode .n-radio').filter({ hasText: '只复制这个变体' });
+if (await modeCopyVariant.count()) await modeCopyVariant.click();
+await page.locator('.at-copy-field .n-base-selection').nth(1).click();
+await page.locator('.n-base-select-option', { hasText: '目标订单' }).click();
+await page.waitForTimeout(300);
+const copyPreview = await page.locator('.at-copy-counts').innerText().catch(() => '');
+const copyWarnings = await page.locator('.at-copy-warning').allInnerTexts();
+const copyConfirm = page.locator('.n-modal .n-card__footer button').last();
+const copyConfirmEnabled = await copyConfirm.isEnabled();
+const copyDialogText = await page.locator('.n-modal').last().innerText();
+if (copyConfirmEnabled) await copyConfirm.click();
+await page.waitForTimeout(700);
+const copiedGroups = await worker.evaluate(async () => (await chrome.storage.local.get('ajaxDataList')).ajaxDataList);
+const sourceRuleAfterCopy = copiedGroups[0].interfaceList.find((rule) => rule.key === sourceRuleBeforeCopy.key);
+const targetRuleAfterCopy = copiedGroups[1].interfaceList.find((rule) => rule.key === 'target-rule');
+check('单变体复制新增一行且源规则不变', copyConfirmEnabled && targetRuleAfterCopy.responses.length === 2
+  && targetRuleAfterCopy.responses[0].conditions[0].value === '8'
+  && JSON.stringify(sourceRuleAfterCopy) === JSON.stringify(sourceRuleBeforeCopy),
+`${copyPreview} · ${JSON.stringify(copyWarnings)} · confirm=${copyConfirmEnabled} · ${copyDialogText} · 目标 ${targetRuleAfterCopy.responses.length} 个响应 · 源不变 ${JSON.stringify(sourceRuleAfterCopy) === JSON.stringify(sourceRuleBeforeCopy)}`);
+
+await worker.evaluate(async () => {
+  const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
+  ajaxDataList.push({ summaryText: '完整复制目标', collapsed: false, collapseActiveKeys: [], headerClass: 'ajax-tools-color-purple', interfaceList: [] });
+  await chrome.storage.local.set({ ajaxDataList });
+});
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1200);
+const sourceBeforeFullCopy = await worker.evaluate(async () => (await chrome.storage.local.get('ajaxDataList')).ajaxDataList[0].interfaceList[0]);
+await page.locator('.at-rule-item').first().locator('.at-rule-actions .at-icon-btn').click();
+await page.locator('.n-dropdown-option').filter({ hasText: '复制整条规则到' }).click();
+await page.waitForTimeout(300);
+await page.locator('.at-copy-field .n-base-selection').first().click();
+await page.locator('.n-base-select-option', { hasText: '完整复制目标' }).click();
+await page.waitForTimeout(300);
+const fullCopyConfirm = page.locator('.n-modal .n-card__footer button').last();
+const fullCopyEnabled = await fullCopyConfirm.isEnabled();
+if (fullCopyEnabled) await fullCopyConfirm.click();
+await page.waitForTimeout(600);
+const fullCopied = await worker.evaluate(async () => (await chrome.storage.local.get('ajaxDataList')).ajaxDataList);
+const fullTarget = fullCopied[2].interfaceList[0];
+check('整条规则复制包含兜底/全部变体且源不变', fullCopyEnabled && fullTarget.responses.length === sourceBeforeFullCopy.responses.length
+  && fullTarget.responses.map((item) => item.responseText).join('|') === sourceBeforeFullCopy.responses.map((item) => item.responseText).join('|')
+  && fullTarget.key !== sourceBeforeFullCopy.key
+  && fullTarget.responses.every((item, index) => item.id !== sourceBeforeFullCopy.responses[index].id)
+  && JSON.stringify(fullCopied[0].interfaceList[0]) === JSON.stringify(sourceBeforeFullCopy),
+`目标变体 ${fullTarget.responses.length} · 唯一 id ${fullTarget.responses.every((item, index) => item.id !== sourceBeforeFullCopy.responses[index].id)} · 源不变 ${JSON.stringify(fullCopied[0].interfaceList[0]) === JSON.stringify(sourceBeforeFullCopy)}`);
 
 await ctx.close();
 fs.rmSync(tmp, { recursive: true, force: true });

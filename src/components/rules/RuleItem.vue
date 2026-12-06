@@ -121,6 +121,7 @@
         @add="emit('add-variant')"
         @remove="(id: string) => emit('remove-variant', id)"
         @duplicate="(id: string) => emit('duplicate-variant', id)"
+        @copy-to-group="(id: string) => emit('copy-variant-to-group', id)"
         @move="(id: string, placement: 'up' | 'down') => emit('move-variant', id, placement)"
         @update-variant="(id: string, patch) => emit('update-variant', id, patch)"
         @update-binary="(id: string, payload) => emit('update-variant-binary', id, payload)"
@@ -166,10 +167,12 @@ const emit = defineEmits<{
   (e: 'open-filters'): void;
   (e: 'delete'): void;
   (e: 'duplicate'): void;
+  (e: 'copy-to-group'): void;
   (e: 'move', placement: 'up' | 'down' | 'top' | 'bottom'): void;
   (e: 'add-variant'): void;
   (e: 'remove-variant', id: string): void;
   (e: 'duplicate-variant', id: string): void;
+  (e: 'copy-variant-to-group', id: string): void;
   (e: 'move-variant', id: string, placement: 'up' | 'down'): void;
   (e: 'update-variant', id: string, patch: Partial<ResponseVariant>): void;
   (e: 'update-variant-binary', id: string, payload: { binaryKey: string; binaryMeta: { name: string; size: number; mime: string } }): void;
@@ -274,6 +277,7 @@ const menuItems = computed(() => {
   return [
     { label: t('modalTitleMatchRequest'), key: 'edit', icon: () => h(AppIcon, { name: 'pencil', size: 14 }) },
     { label: t('copyRule'), key: 'duplicate', icon: () => h(AppIcon, { name: 'copy', size: 14 }) },
+    { label: t('copyRuleToGroup'), key: 'copy-to-group', icon: () => h(AppIcon, { name: 'copy', size: 14 }) },
     { type: 'divider', key: 'd0' },
     { label: t('moveUp'), key: 'up', icon: () => h(AppIcon, { name: 'arrow-up', size: 14 }) },
     { label: t('moveDown'), key: 'down', icon: () => h(AppIcon, { name: 'arrow-down', size: 14 }) },
@@ -287,6 +291,7 @@ const menuItems = computed(() => {
 function onSelect(key: string): void {
   if (key === 'edit') emit('open-editor');
   else if (key === 'duplicate') emit('duplicate');
+  else if (key === 'copy-to-group') emit('copy-to-group');
   else if (key === 'delete') emit('delete');
   else emit('move', key as 'up' | 'down' | 'top' | 'bottom');
 }

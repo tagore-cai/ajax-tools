@@ -18,6 +18,7 @@ interface DropTarget { groupIndex: number; index: number; position: 'before' | '
 export function useRuleDrag(
   ajaxDataList: { value: AjaxDataListObject[] },
   persist: () => Promise<void>,
+  requestCopy?: (sourceGroupId: string, ruleKey: string, targetGroupId: string) => void,
 ) {
   const dragState = ref<DragState | null>(null);
   const dropTarget = ref<DropTarget | null>(null);
@@ -101,6 +102,10 @@ export function useRuleDrag(
     let insertIndex = toIndex + (position === 'after' ? 1 : 0);
 
     if (copy) {
+      if (drag.groupIndex !== toGroup && sourceGroup.id && targetGroup.id && requestCopy) {
+        requestCopy(sourceGroup.id, sourceItem.key, targetGroup.id);
+        return;
+      }
       const clone = await duplicateRuleData(sourceItem);
       targetGroup.interfaceList.splice(insertIndex, 0, clone);
       targetGroup.collapsed = false;

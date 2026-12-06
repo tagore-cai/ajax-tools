@@ -262,6 +262,7 @@ const emit = defineEmits<{
   (e: 'add'): void;
   (e: 'remove', id: string): void;
   (e: 'duplicate', id: string): void;
+  (e: 'copy-to-group', id: string): void;
   (e: 'move', id: string, placement: 'up' | 'down'): void;
   (e: 'update-variant', id: string, patch: Partial<ResponseVariant>): void;
   (e: 'update-binary', id: string, payload: { binaryKey: string; binaryMeta: { name: string; size: number; mime: string } }): void;
@@ -344,6 +345,7 @@ function fallbackHint(variant: ResponseVariant): string {
 function menuOptions(index: number): Array<DropdownOption | DropdownDividerOption> {
   const options: Array<DropdownOption | DropdownDividerOption> = [
     { label: t('duplicateVariant'), key: 'duplicate', disabled: props.variants.length >= 20 },
+    { label: t('copyToGroup'), key: 'copy-to-group' },
   ];
   // 兜底不可删、不可移：不是禁用置灰，而是整项不渲染
   if (!isFallbackRow(index)) {
@@ -358,6 +360,7 @@ function menuOptions(index: number): Array<DropdownOption | DropdownDividerOptio
 }
 function onMenuSelect(key: string, variant: ResponseVariant): void {
   if (key === 'duplicate') emit('duplicate', variant.id);
+  else if (key === 'copy-to-group') emit('copy-to-group', variant.id);
   else if (key === 'remove') emit('remove', variant.id);
   else if (key === 'up' || key === 'down') emit('move', variant.id, key);
 }

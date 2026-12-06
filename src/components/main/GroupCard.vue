@@ -133,10 +133,12 @@
           @open-filters="emit('rule-filters', item)"
           @delete="emit('rule-delete', item.key)"
           @duplicate="emit('rule-duplicate', item.key)"
+          @copy-to-group="emit('rule-copy-to-group', item)"
           @move="(placement: 'up' | 'down' | 'top' | 'bottom') => emit('rule-move', item.key, placement)"
           @add-variant="emit('rule-add-variant', item)"
           @remove-variant="(id: string) => emit('rule-remove-variant', item, id)"
           @duplicate-variant="(id: string) => emit('rule-duplicate-variant', item, id)"
+          @copy-variant-to-group="(id: string) => emit('rule-copy-variant-to-group', item, id)"
           @move-variant="(id: string, placement: 'up' | 'down') => emit('rule-move-variant', item, id, placement)"
           @update-variant="(id: string, patch: Partial<ResponseVariant>) => emit('rule-update-variant', item, id, patch)"
           @update-variant-binary="(id: string, payload: { binaryKey: string; binaryMeta: { name: string; size: number; mime: string } }) => emit('rule-variant-binary', item, id, payload)"
@@ -234,10 +236,12 @@ const emit = defineEmits<{
   (e: 'rule-filters', item: DefaultInterfaceObject): void;
   (e: 'rule-delete', key: string): void;
   (e: 'rule-duplicate', key: string): void;
+  (e: 'rule-copy-to-group', item: DefaultInterfaceObject): void;
   (e: 'rule-move', key: string, placement: 'up' | 'down' | 'top' | 'bottom'): void;
   (e: 'rule-add-variant', item: DefaultInterfaceObject): void;
   (e: 'rule-remove-variant', item: DefaultInterfaceObject, id: string): void;
   (e: 'rule-duplicate-variant', item: DefaultInterfaceObject, id: string): void;
+  (e: 'rule-copy-variant-to-group', item: DefaultInterfaceObject, id: string): void;
   (e: 'rule-move-variant', item: DefaultInterfaceObject, id: string, placement: 'up' | 'down'): void;
   (e: 'rule-update-variant', item: DefaultInterfaceObject, id: string, patch: Partial<ResponseVariant>): void;
   (e: 'rule-variant-binary', item: DefaultInterfaceObject, id: string, payload: { binaryKey: string; binaryMeta: { name: string; size: number; mime: string } }): void;

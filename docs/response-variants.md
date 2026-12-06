@@ -3,6 +3,8 @@
 > 配合 `docs/sidebar-visual-interaction.md`（视觉）与 `docs/project-structure.md`（目录）。
 > 本文记录两处结构性改动的**为什么**，截图见 `docs/assets/sidebar-ui/`。
 
+> U-Network 添加规则、同接口归并、query/body 条件、已有变体/整条规则跨组复制与合并、多组分发及撤销的完整规划见 [添加与跨组复制规划](unetwork-add-rules-plan.md)。跨组复制与捕获添加纳入同一批实施，详见第 19 节及研发任务 P1-09。该文为待实施方案，与本文的现有实现说明分开维护。
+
 ## 1. 一条 URL → N 个响应
 
 ### 问题
