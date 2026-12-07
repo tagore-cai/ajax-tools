@@ -395,6 +395,8 @@ try {
   console.log('\n[8] U-Network 录制');
   // 关掉拦截开关，证明「录制」不依赖拦截开启
   await worker.evaluate(async () => chrome.storage.local.set({ ajaxToolsSwitchOn: false }));
+  await page.waitForSelector('.at-paused-banner');
+  check('外部切换拦截开关时已打开主面板同步暂停状态', await page.locator('.at-paused-banner').isVisible());
   const appPage = await ctx.newPage();
   await appPage.goto(BASE + '/page', { waitUntil: 'domcontentloaded' });
   await appPage.waitForFunction(() => window.__ajaxToolsPageScript === true, null, { timeout: 10000 });

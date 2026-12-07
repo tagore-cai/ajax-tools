@@ -17,6 +17,10 @@ import { existsSync } from 'node:fs';
 
 const SUITES = [
   { name: 'sse-parser', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-sse-parser.mjs'], pure: true },
+  { name: 'xhr-request', file: 'mock/verify-xhr-request.mjs' },
+  { name: 'rule-import-plan', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-rule-import-plan.mjs'], pure: true },
+  { name: 'capture-bodies', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-capture-bodies.mjs'], pure: true },
+  { name: 'request-body', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-request-body.mjs'], pure: true },
   { name: 'captured-foundation', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-captured-foundation.mjs'], pure: true },
   { name: 'rule-mutations', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-rule-mutations.mjs'], pure: true },
   { name: 'response-plan', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-response-plan.mjs'], pure: true },
@@ -83,7 +87,8 @@ function run(suite) {
         .filter((l) => /全部通过|全部检查通过|项失败|个问题|^\s*pass\s+\d+|fail\s+\d+/.test(l))
         .slice(-2)
         .map((l) => l.trim());
-      resolve({ name: suite.name, code, summary, tail: lines.slice(-6) });
+      const failures = lines.filter((line) => /^\s*✘|(?:Error|AssertionError|TimeoutError):|at .*mock\//.test(line));
+      resolve({ name: suite.name, code, summary, tail: [...new Set([...failures, ...lines.slice(-6)])].slice(-18) });
     });
   });
 }

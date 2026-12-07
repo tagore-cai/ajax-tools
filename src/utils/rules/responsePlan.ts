@@ -1,7 +1,7 @@
 import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, ResponseVariant, RuleFilter } from '../../types';
 import type { CapturedExchangeSnapshot } from '../../components/unetwork/capturedExchange';
 import { cloneRules } from '../storage/ruleMutations';
-import { matchesFilter, hasInvalidRegex, type FilterSubject } from './filter';
+import { matchesFilter, hasInvalidRegex, VARIANT_FILTER_FIELDS, type FilterSubject } from './filter';
 import { matchPageUrl } from './match';
 import { groupMatchesPage } from './groupScope';
 import { normalizeRule, effectiveFallbackId } from './variant';
@@ -83,7 +83,7 @@ export function planResponseAddition(input: {
   const kind = ruleKindOf(rule);
   const draftKind = variantKindOf(draft);
   if ((kind === 'binary' ? 'http' : kind) !== (draftKind === 'binary' ? 'http' : draftKind)) result.issues.push('incompatible-type');
-  if (hasInvalidRegex(draft.conditions) || draft.conditions.some((condition) => condition.field === 'status' || ['host', 'path', 'hash'].includes(condition.field))) result.issues.push('invalid-condition');
+  if (hasInvalidRegex(draft.conditions) || draft.conditions.some((condition) => !VARIANT_FILTER_FIELDS.includes(condition.field))) result.issues.push('invalid-condition');
   if (input.resolution === 'disabled') draft.open = false;
   if (draft.open) {
     if (parent === 'reject') result.issues.push('parent-rejects');

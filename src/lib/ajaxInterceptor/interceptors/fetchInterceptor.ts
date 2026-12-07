@@ -14,6 +14,7 @@ import type {
 } from '../types';
 import { formatHeaders, parseUrlParams } from '../utils';
 import { isBinaryBody, toText } from '../utils/stream';
+import { readRequestBody } from '../utils/requestBody';
 
 interface FetchInterceptorState {
   originalFetch: typeof fetch;
@@ -146,6 +147,7 @@ async function rebuildRequest(source: Request, url: string, init: RequestInit): 
     referrerPolicy: source.referrerPolicy,
     integrity: source.integrity,
     keepalive: source.keepalive,
+    signal: init.signal ?? source.signal,
   });
 }
 
@@ -165,45 +167,57 @@ export class FetchInterceptor {
     this.state = { originalFetch: window.fetch };
 
     window.fetch = async function (input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-      const requestUrl = input;
-      const url = requestUrl instanceof Request ? requestUrl.url : String(requestUrl);
+      const requestUrl = input instanceof Request ? new Request(input, init) : input;
+      const url = requestUrl instanceof Request ? requestUrl.url : new URL(String(requestUrl), document.baseURI).href;
       const method = String(
         init?.method ?? (requestUrl instanceof Request ? requestUrl.method : 'GET'),
       ).toUpperCase();
 
+      let requestBody: unknown = init?.body;
+      if (requestUrl instanceof Request && !['GET', 'HEAD'].includes(method)) {
+        requestBody = await readRequestBody(requestUrl);
+      }
       const request: AjaxRequest = {
         url,
         method,
         headers: formatHeaders(init?.headers ?? (requestUrl instanceof Request ? requestUrl.headers : undefined)),
         params: parseUrlParams(url),
-        body: init?.body as any,
+        body: requestBody,
         originalRequest: requestUrl,
-        meta: { transport: 'fetch' },
+        meta: { transport: 'fetch', bodyUnavailable: requestUrl instanceof Request && requestUrl.body !== null && requestBody === undefined },
       };
 
       const processed = chain.request(request);
 
       // 声明式 mock：拦截器已给出完整响应，不发真实请求
       if (processed.mock) {
+        const signal = init?.signal ?? (requestUrl instanceof Request ? requestUrl.signal : undefined);
+        if (signal?.aborted) throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
         if (processed.mock.delay) await sleep(processed.mock.delay);
-        return createMockResponse(processed.mock, processed.url || url, init, processed.method || method);
+        if (signal?.aborted) throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
+        return createMockResponse(processed.mock, processed.url || url, { ...init, signal }, processed.method || method);
       }
 
       // 把拦截器的修改写回 fetch 入参
-      const nextInit: RequestInit = { ...(init ?? {}) };
+      const nextInit: RequestInit = requestUrl instanceof Request ? {} : { ...(init ?? {}) };
       if (processed.method && processed.method !== method) nextInit.method = processed.method;
       if (processed.headers) nextInit.headers = processed.headers;
-      if (processed.body !== undefined) nextInit.body = processed.body as BodyInit;
-      let nextInput: RequestInfo | URL = input;
-      if (processed.url && processed.url !== url) {
-        if (requestUrl instanceof Request) {
+      if (processed.body !== undefined && processed.body !== requestBody) nextInit.body = processed.body as BodyInit;
+      let nextInput: RequestInfo | URL = requestUrl;
+      if (requestUrl instanceof Request) {
+        const headersChanged = JSON.stringify(formatHeaders(requestUrl.headers)) !== JSON.stringify(processed.headers);
+        const methodChanged = processed.method !== requestUrl.method;
+        const bodyChanged = processed.body !== undefined && processed.body !== requestBody;
+        if (processed.url !== url || methodChanged || headersChanged || bodyChanged) {
+          if (methodChanged) nextInit.method = processed.method;
+          if (headersChanged) nextInit.headers = processed.headers;
           // Request 入参：必须自己搬 method/headers/body/credentials，
           // 只传 { ...init } 会让 POST body 凭空消失；而把 Request 直接当 init 传，
           // 它的 body 是 ReadableStream，浏览器会要求 duplex:'half' 并直接失败。
           nextInput = await rebuildRequest(requestUrl, processed.url, nextInit);
-        } else {
-          nextInput = processed.url;
         }
+      } else if (processed.url && processed.url !== url) {
+        nextInput = processed.url;
       }
 
       let response: Response;

@@ -87,12 +87,19 @@ export function useCapture() {
   const netRecords = ref<NetObservedRecord[]>([]);
   const capabilities = ref<PanelCapabilities>({ webRequest: false, capture: false });
   const connected = ref(false);
+  const captureState = ref<boolean>();
   let port: ReturnType<typeof browser.runtime.connect> | null = null;
   let captureWanted: boolean | undefined;
   let disposed = false;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
   function onMessage(event: unknown) {
+    const control = event as { type?: string; on?: boolean };
+    if (control?.type === 'ajaxTools_capture_state') {
+      captureWanted = control.on === true;
+      captureState.value = captureWanted;
+      return;
+    }
     // 握手：background 告知这套环境能用哪些数据源
     const cap = event as { type?: string; capabilities?: Partial<PanelCapabilities> };
     if (cap?.type === 'ajaxTools_capabilities') {
@@ -272,5 +279,5 @@ export function useCapture() {
     try { port?.postMessage({ type: 'ajaxTools_capture_toggle', on }); } catch { /* noop */ }
   }
 
-  return { wsFrames, sseEvents, httpCaptures, netRecords, capabilities, wsGroups, sseGroups, connected, findHttpBody, clearAll, setCapture };
+  return { wsFrames, sseEvents, httpCaptures, netRecords, capabilities, wsGroups, sseGroups, connected, captureState, findHttpBody, clearAll, setCapture };
 }

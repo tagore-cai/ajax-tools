@@ -11,7 +11,7 @@
  * - 字段缺失时：eq / contains / gt / lt / regex 不命中；neq / ncontains 命中。
  */
 import type { FilterField, FilterMode, FilterOp, RuleFilter } from '../../types';
-import { strToRegExp } from './match';
+import { strToRegExp, testRegExp } from './match';
 
 /** 规则级条件可用的全部字段 */
 export const FILTER_FIELDS: FilterField[] = [
@@ -67,6 +67,7 @@ export interface FilterSubject {
   headers?: Record<string, string> | Array<[string, string]> | Array<{ name: string; value: string }>;
   /** 已解析或原始请求体 */
   body?: unknown;
+  bodyUnavailable?: boolean;
   /** 查询参数（缺省时从 url 解析） */
   query?: Record<string, unknown>;
 }
@@ -234,7 +235,7 @@ export function valueOfFilter(filter: RuleFilter, subject: FilterSubject): unkno
       return parsed.hash.replace(/^#/, '');
     }
     case 'method': return subject.method ?? '';
-    case 'protocol': return subject.protocol ?? '';
+    case 'protocol': return subject.protocol ?? parseUrl(subject.url)?.protocol.replace(/:$/, '') ?? '';
     case 'status': return subject.status;
     case 'header': return headerOf(subject, filter.key ?? '');
     case 'query': {
@@ -256,6 +257,7 @@ export function valueOfFilter(filter: RuleFilter, subject: FilterSubject): unkno
 
 /** 单条条件求值（op 语义全仓唯一实现） */
 export function matchesFilter(filter: RuleFilter, subject: FilterSubject): boolean {
+  if (filter.field === 'body' && subject.bodyUnavailable) return false;
   const actual = valueOfFilter(filter, subject);
   const isMissing = missing(actual) || actual === '';
   const expected = String(filter.value ?? '');
@@ -278,7 +280,7 @@ export function matchesFilter(filter: RuleFilter, subject: FilterSubject): boole
       const cmp = useNumber ? left - right : textOf(actual).localeCompare(expected);
       return filter.op === 'gt' ? cmp > 0 : cmp < 0;
     }
-    case 'regex': return !isMissing && strToRegExp(expected).test(textOf(actual));
+    case 'regex': return !isMissing && testRegExp(strToRegExp(expected), textOf(actual));
     default: return false;
   }
 }

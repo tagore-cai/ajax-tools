@@ -147,7 +147,7 @@ export const en = {
   payloadTab: 'Request payload',
   statusCode: 'Status code',
   statusCodeHint: 'Leave empty to keep the original status',
-  statusCodeInvalid: 'Status code must be 100-599',
+  statusCodeInvalid: 'Status code must be 200-599',
   chooseLocalFile: 'Choose local file',
   binaryMissingHint: 'Binary is selected but no file was chosen — this rule will be treated as a normal HTTP rule.',
   sseBehavior: 'SSE connection',

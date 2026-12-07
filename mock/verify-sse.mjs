@@ -231,6 +231,22 @@ await resumedPanel.locator('.n-tabs-tab').filter({ hasText: 'SSE' }).first().cli
 await resumedPanel.waitForTimeout(300);
 check('重开面板后 SSE 可见', await resumedPanel.locator('.un-group-url').filter({ hasText: '/api/fragment' }).count() === 1);
 
+const secondPanel = await ctx.newPage();
+await secondPanel.goto('chrome-extension://' + extId + '/unetwork.html?tabId=' + tabId, { waitUntil: 'domcontentloaded' });
+await secondPanel.waitForSelector('[data-testid="record"].is-record');
+await secondPanel.locator('[data-testid="record"]').click();
+await resumedPanel.waitForSelector('[data-testid="record"]:not(.is-record)');
+check('同 tab 多面板暂停状态同步', !(await resumedPanel.locator('[data-testid="record"]').getAttribute('class')).includes('is-record'));
+await page.evaluate(() => fetch('/api/fragment?paused').then((response) => response.text()));
+await resumedPanel.waitForTimeout(100);
+check('暂停时不继续向其他面板添加 SSE', await resumedPanel.locator('.un-group-url').filter({ hasText: '?paused' }).count() === 0);
+await resumedPanel.locator('[data-testid="record"]').click();
+await secondPanel.waitForSelector('[data-testid="record"].is-record');
+await page.evaluate(() => fetch('/api/fragment?both-panels').then((response) => response.text()));
+await secondPanel.locator('.n-tabs-tab').filter({ hasText: 'SSE' }).first().click();
+await secondPanel.waitForTimeout(100);
+check('同 tab 多面板恢复录制后都收到事件', await resumedPanel.locator('.un-group-url').filter({ hasText: '?both-panels' }).count() === 1 && await secondPanel.locator('.un-group-url').filter({ hasText: '?both-panels' }).count() === 1);
+
 await ctx.close();
 server.close();
 fs.rmSync(tmp, { recursive: true, force: true });

@@ -30,17 +30,21 @@ export function parseUrlParams(url: string): Record<string, string> {
 export function formatHeaders(headers: unknown): Record<string, string> {
   const formatted: Record<string, string> = {};
   if (!headers) return formatted;
+  if (Array.isArray(headers)) {
+    new Headers(headers as [string, string][]).forEach((value, key) => { formatted[key] = value; });
+    return formatted;
+  }
   if (headers instanceof Headers) {
     headers.forEach((value, key) => { formatted[key] = value; });
     return formatted;
   }
   const iterable = headers as { forEach?: (cb: (value: string, key: string) => void) => void };
   if (typeof iterable.forEach === 'function') {
-    iterable.forEach((value, key) => { formatted[key] = value; });
+    iterable.forEach((value, key) => { formatted[String(key).toLowerCase()] = String(value); });
     return formatted;
   }
   for (const [key, value] of Object.entries(headers as Record<string, string>)) {
-    formatted[key] = value;
+    formatted[key.toLowerCase()] = String(value);
   }
   return formatted;
 }

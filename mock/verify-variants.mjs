@@ -179,7 +179,7 @@ await page.locator('.n-dropdown-option').filter({ hasText: '复制到其他分�
 await page.waitForTimeout(300);
 const targetCopyGroup = page.locator('.at-copy-field .n-base-selection').first();
 await targetCopyGroup.click();
-await page.locator('.n-base-select-option', { hasText: '复制目标' }).click();
+await page.locator('.n-base-select-option').filter({ hasText: /^复制目标$/ }).click();
 await page.waitForTimeout(200);
 const modeCopyVariant = page.locator('.at-copy-mode .n-radio').filter({ hasText: '只复制这个变体' });
 if (await modeCopyVariant.count()) await modeCopyVariant.click();
@@ -227,6 +227,18 @@ check('整条规则复制包含兜底/全部变体且源不变', fullCopyEnabled
   && fullTarget.responses.every((item, index) => item.id !== sourceBeforeFullCopy.responses[index].id)
   && JSON.stringify(fullCopied[0].interfaceList[0]) === JSON.stringify(sourceBeforeFullCopy),
 `目标变体 ${fullTarget.responses.length} · 唯一 id ${fullTarget.responses.every((item, index) => item.id !== sourceBeforeFullCopy.responses[index].id)} · 源不变 ${JSON.stringify(fullCopied[0].interfaceList[0]) === JSON.stringify(sourceBeforeFullCopy)}`);
+
+await page.locator('.at-rule-item').first().locator('.at-variant').last().locator('.at-icon-btn').last().click();
+await page.locator('.n-dropdown-option').filter({ hasText: '复制到其他分组' }).click();
+await page.locator('.at-copy-field .n-base-selection').first().click();
+await page.locator('.n-base-select-option').filter({ hasText: /^复制目标$/ }).click();
+await page.locator('.at-copy-mode .n-radio').filter({ hasText: '只复制这个变体' }).click();
+await page.locator('.at-copy-field .n-base-selection').nth(1).click();
+await page.locator('.n-base-select-option', { hasText: '目标订单' }).click();
+await page.locator('.at-copy-fallback .n-radio').filter({ hasText: '保留目标兜底' }).click();
+await page.waitForTimeout(100);
+check('复制兜底的处理选择不会被预览重算清空', await page.locator('.n-modal .n-card__footer button').last().isEnabled() && await page.locator('.at-copy-fallback .n-radio--checked').count() === 1);
+await page.locator('.n-modal .n-card__footer button').first().click();
 
 await page.getByRole('button', { name: '最近操作' }).click();
 await page.locator('.at-operation-row').filter({ hasText: '已复制规则到其他分组' }).getByRole('button', { name: '撤销' }).click();

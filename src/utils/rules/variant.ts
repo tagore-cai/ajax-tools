@@ -128,7 +128,7 @@ export function isFallbackVariant(variant: ResponseVariant): boolean {
  * 只认响应体的话这类规则会被判成「还没配置」，整条规则直接不生效。
  */
 export function hasVariantContent(variant: ResponseVariant): boolean {
-  return !!(variant.bodyMode === 'replace' || variant.responseText?.length || variant.binaryKey || variant.statusCode?.trim());
+  return !!(variant.bodyMode === 'replace' || variant.responseText?.length || variant.binaryKey || variant.statusCode?.trim() || variant.responseHeaders?.trim());
 }
 
 /**

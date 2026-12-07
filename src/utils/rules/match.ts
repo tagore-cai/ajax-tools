@@ -7,6 +7,13 @@
 
 const regExpCache = new Map<string, RegExp>();
 
+export function testRegExp(regExp: RegExp, value: string): boolean {
+  regExp.lastIndex = 0;
+  const matched = regExp.test(value);
+  regExp.lastIndex = 0;
+  return matched;
+}
+
 /** 支持 `/pattern/flags` 与裸正则字符串；非法表达式退化为永不匹配 */
 export function strToRegExp(regStr: string): RegExp {
   const cached = regExpCache.get(regStr);
@@ -31,7 +38,7 @@ export function matchRuleUrl(rule: { matchType?: string; request?: string }, url
   const request = rule.request;
   if (!request) return false;
   switch (rule.matchType) {
-    case 'regex': return strToRegExp(request).test(url);
+    case 'regex': return testRegExp(strToRegExp(request), url);
     case 'eq': return url === request;
     case 'neq': return url !== request;
     case 'ncontains': return !url.includes(request);
@@ -46,7 +53,7 @@ export function matchRuleUrl(rule: { matchType?: string; request?: string }, url
 export function matchPageUrl(filter: string | undefined, pageUrl: string): boolean {
   const src = filter?.trim();
   if (!src) return true;
-  return strToRegExp(src).test(pageUrl);
+  return testRegExp(strToRegExp(src), pageUrl);
 }
 
 /** 正则是否合法：用于输入框实时提示（strToRegExp 非法时会退化成永不匹配，不能用来判错） */

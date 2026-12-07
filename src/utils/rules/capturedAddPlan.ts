@@ -4,6 +4,7 @@ import { cloneRules } from '../storage/ruleMutations';
 import { capturedRuleDraft } from './capturedRuleDraft';
 import { classifyCapturedTarget } from './capturedIdentity';
 import { planResponseAddition, verifyConditions, verifyParent, type ResponseResolution } from './responsePlan';
+import { hasInvalidRegex, VARIANT_FILTER_FIELDS } from './filter';
 
 export interface CapturedAddChoice {
   captureId: string;
@@ -58,6 +59,7 @@ export function planCapturedAdd(list: AjaxDataListObject[], snapshots: CapturedE
       if (!group) { result.issues.push('stale-target'); continue; }
       if (!choice) { result.issues.push('missing-choice'); continue; }
       if (choice.resolution === 'skip') { result.action = 'skipped'; continue; }
+      if (hasInvalidRegex(choice.conditions) || choice.conditions.some((condition) => !VARIANT_FILTER_FIELDS.includes(condition.field))) { result.issues.push('invalid-condition'); continue; }
       let draft: DefaultInterfaceObject;
       try { draft = cloneRules(preparedRules?.[index] ?? capturedRuleDraft(snapshot, crypto.randomUUID())); } catch (error) {
         result.issues.push(error instanceof Error ? error.message : 'body-unavailable');

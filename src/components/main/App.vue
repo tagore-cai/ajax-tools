@@ -181,6 +181,7 @@ import RuleOperationHistory from '../rules/RuleOperationHistory.vue';
 import { groupMatchesPage } from '../../utils/rules/groupScope';
 import { normalizeRule, defaultVariant, newVariantId, hasVariantContent, effectiveFallbackId, binaryKeysOf } from '../../utils/rules/variant';
 import { planRuleCopy, type RuleCopyFallbackAction, type RuleCopyMode } from '../../utils/rules/ruleCopyPlan';
+import { planRuleImport, uniqueImportedRules } from '../../utils/rules/ruleImportPlan';
 import { getEntry, putEntry, removeUnreferencedRuleResources } from '../../utils/storage/responseCache';
 import type { ResponseVariant } from '../../types';
 import AppIcon from '../ui/AppIcon.vue';
@@ -701,6 +702,9 @@ onMounted(async () => {
   // storage 变化实时同步：其他 main 标签页 / U-Network 面板改规则时，本页跟着更新
   browser.storage.onChanged.addListener((changes, namespace) => {
     if (namespace !== 'local') return;
+    if (changes[StorageKey.ajaxToolsSwitchOn]) ajaxToolsSwitchOn.value = changes[StorageKey.ajaxToolsSwitchOn].newValue !== false;
+    if (changes[StorageKey.ajaxToolsSwitchOnNot200]) ajaxToolsSwitchOnNot200.value = changes[StorageKey.ajaxToolsSwitchOnNot200].newValue !== false;
+    if (changes[StorageKey.ajaxToolsTopLevelOnly]) ajaxToolsTopLevelOnly.value = changes[StorageKey.ajaxToolsTopLevelOnly].newValue !== false;
     if (changes[StorageKey.ajaxToolsShowUnmatchedGroups]) {
       showUnmatched.value = changes[StorageKey.ajaxToolsShowUnmatchedGroups].newValue === true;
     }
@@ -997,23 +1001,8 @@ function openEdit(groupIndex: number, interfaceIndex: number, v: DefaultInterfac
 }
 function onImported(data: AjaxDataListObject[]) {
   if (!Array.isArray(data)) return;
-  const signature = (v: DefaultInterfaceObject) => `${v.matchType ?? ''}|${v.matchMethod ?? ''}|${v.request ?? ''}`;
-  const existing = new Set(
-    ajaxDataList.value.flatMap((g) => g.interfaceList ?? []).map(signature),
-  );
-  let added = 0;
-  const merged = ajaxDataList.value.map((g) => ({ ...g, interfaceList: [...(g.interfaceList ?? [])] }));
-  for (const group of data) {
-    const fresh = (group.interfaceList ?? []).filter((item) => {
-      const sig = signature(item);
-      if (existing.has(sig)) return false;
-      existing.add(sig);
-      added += 1;
-      return true;
-    });
-    if (fresh.length) merged.push({ ...group, interfaceList: fresh });
-  }
-  ajaxDataList.value = merged;
+  const { list, added } = planRuleImport(ajaxDataList.value, data);
+  ajaxDataList.value = list;
   persist();
   if (added === 0) showToast(t('allDuplicated'), 'info');
   else showToast(`${t('importDone')} · ${added}`, 'success');
@@ -1033,14 +1022,7 @@ function onImportedInto(payload: { groupIndex: number; groupId?: string; newGrou
     };
     ajaxDataList.value.push(group);
   }
-  const signature = (v: DefaultInterfaceObject) => `${v.matchType ?? ''}|${v.matchMethod ?? ''}|${v.request ?? ''}`;
-  const existing = new Set((group.interfaceList ?? []).map(signature));
-  const fresh = payload.rules.filter((rule) => {
-    const sig = signature(rule);
-    if (existing.has(sig)) return false;
-    existing.add(sig);
-    return true;
-  });
+  const fresh = uniqueImportedRules(group.interfaceList ?? [], payload.rules);
   if (!fresh.length) {
     showToast(t('allDuplicated'), 'info');
     return;

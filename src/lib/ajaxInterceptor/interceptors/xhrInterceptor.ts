@@ -36,6 +36,7 @@ interface XhrContext {
   openArgs: any[];
   headers: Record<string, string>;
   processed: AjaxRequest | null;
+  originalRequest: AjaxRequest | null;
   /** mock 响应被 abort，避免继续派发合成事件 */
   mockAborted: boolean;
   mockTimer: ReturnType<typeof setTimeout> | null;
@@ -103,6 +104,7 @@ export class XhrInterceptor {
         openArgs: [],
         headers: {},
         processed: null,
+        originalRequest: null,
         mockAborted: false,
         mockTimer: null,
         mockAbort: null,
@@ -170,14 +172,18 @@ export class XhrInterceptor {
         if (attr === 'open') {
           define('open', {
             value: (...args: any[]) => {
+              if (ctx.mockTimer) { clearTimeout(ctx.mockTimer); ctx.mockTimer = null; }
+              try { ctx.mockAbort?.(); } catch { /* mock 派发失败不影响新请求 */ }
               ctx.method = String(args[0] || 'GET');
-              ctx.url = String(args[1] || '');
+              ctx.url = new URL(String(args[1] || ''), document.baseURI).href;
               ctx.async = args[2] === undefined ? true : Boolean(args[2]);
               ctx.openArgs = args;
               ctx.headers = {};
               ctx.processed = null;
+              ctx.originalRequest = null;
               ctx.mockAborted = false;
               ctx.mockAbort = null;
+              delete wrapper.__headers;
               ctx.sseCaptured = false;
               sseOffset = 0;
               sseConnectionId = '';
@@ -192,7 +198,7 @@ export class XhrInterceptor {
               }
               self.clearMirrored(real);
 
-              const processed = chain.request({
+              const originalRequest: AjaxRequest = {
                 url: ctx.url,
                 method: ctx.method.toUpperCase(),
                 headers: {},
@@ -202,16 +208,9 @@ export class XhrInterceptor {
                 body: undefined,
                 originalRequest: wrapper,
                 meta: { transport: 'xhr' },
-              });
-              ctx.processed = processed;
-              if (processed.url && processed.url !== ctx.url) {
-                ctx.url = processed.url;
-                args[1] = processed.url;
-              }
-              if (processed.method && processed.method !== ctx.method) {
-                ctx.method = processed.method;
-                args[0] = processed.method;
-              }
+              };
+              ctx.originalRequest = originalRequest;
+              ctx.processed = originalRequest;
               return (real.open as any).apply(real, args);
             },
             writable: true,
@@ -223,7 +222,9 @@ export class XhrInterceptor {
           define('setRequestHeader', {
             value: (...args: any[]) => {
               // 真正的请求头在 send 阶段统一写入，以支持拦截器的覆盖
-              ctx.headers[String(args[0])] = String(args[1]);
+              const name = String(args[0]).toLowerCase();
+              const value = String(args[1]);
+              ctx.headers[name] = ctx.headers[name] === undefined ? value : `${ctx.headers[name]}, ${value}`;
             },
             writable: true,
           });
@@ -233,20 +234,19 @@ export class XhrInterceptor {
         if (attr === 'send') {
           define('send', {
             value: (...args: any[]) => {
-              const processed = ctx.processed;
-              const method = String(ctx.method).toUpperCase();
+              const original = ctx.originalRequest;
+              const method = String(original?.method ?? ctx.method).toUpperCase();
               const hasBodyMethod = !['GET', 'HEAD'].includes(method);
-              let final = processed;
+              let final = ctx.processed;
               let finalBody = args[0];
 
-              // open() 阶段还拿不到 body，规则里的「改请求体」会在 executeStringFunction 里
-              // 把函数源码当成 body 发出去（JSON.parse(undefined) 抛错 → 原样返回源码）。
-              // 这里带上真实 body 再跑一次链，只取 body / headers / url。
-              if (processed && hasBodyMethod && args[0] !== undefined) {
+              if (original) {
                 try {
-                  // 带上 setRequestHeader 收集的请求头：筛选条件里的 header/body
-                  // 只有在 send 阶段才能拿到；重新跑一遍链，匹配结果以这一次为准。
-                  const refined = chain.request({ ...processed, headers: { ...ctx.headers }, body: args[0] });
+                  const refined = chain.request({
+                    ...original,
+                    headers: { ...ctx.headers },
+                    ...(hasBodyMethod && args[0] !== undefined ? { body: args[0] } : {}),
+                  });
                   if (refined) {
                     final = refined;
                     ctx.processed = refined;
@@ -265,9 +265,10 @@ export class XhrInterceptor {
               }
 
               // 先 reopen（open 会清空请求头），再写 header，否则改 URL 时请求头会全部丢失
-              if (final && final.url && final.url !== ctx.url) {
-                (real.open as any).call(real, ctx.method, final.url, ctx.async);
-                ctx.url = final.url;
+              if (final && (final.url !== ctx.url || final.method !== ctx.method)) {
+                (real.open as any).apply(real, [final.method || method, final.url || ctx.url, ...ctx.openArgs.slice(2)]);
+                ctx.method = final.method || method;
+                ctx.url = final.url || ctx.url;
               }
 
               const finalHeaders: Record<string, string> = {
@@ -463,6 +464,7 @@ export class XhrInterceptor {
   }
 
   private applyResponseToXhr(wrapper: any, real: XMLHttpRequest, ctx: XhrContext): void {
+    if (real.status === 0) return;
     const responseType = real.responseType;
     const response: AjaxResponse = {
       url: real.responseURL || ctx.openArgs[1] || '',

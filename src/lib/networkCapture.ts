@@ -9,7 +9,7 @@
 import type { CaptureEvent } from '../utils/capture/types';
 import type { AjaxRequest, AjaxResponse, Interceptor } from './ajaxInterceptor/types';
 import { parseSseEvents } from './ajaxInterceptor/utils/stream';
-import { encodeBody } from './ajaxInterceptor/utils/encoding';
+import { bytesToBase64, encodeBody } from './ajaxInterceptor/utils/encoding';
 import { createSseParser } from './ajaxInterceptor/utils/sseParser';
 
 let enabled = false;
@@ -18,6 +18,10 @@ const captureDocumentId = `${Date.now().toString(36)}-${Math.random().toString(3
 let captureSession = 0;
 const activeSseReaders = new Set<ReadableStreamDefaultReader<Uint8Array>>();
 
+export function captureConnectionId(connectionId: string): string {
+  return `${captureDocumentId}:${connectionId}`;
+}
+
 export function emit(partial: Omit<CaptureEvent, 'type' | 'tabHost' | 'timestamp'>): void {
   if (!enabled) return;
   const event: CaptureEvent = {
@@ -25,7 +29,7 @@ export function emit(partial: Omit<CaptureEvent, 'type' | 'tabHost' | 'timestamp
     tabHost,
     timestamp: Date.now(),
     ...partial,
-    ...(partial.kind === 'sse' && partial.connectionId ? { connectionId: `${captureDocumentId}:${partial.connectionId}` } : {}),
+    ...(partial.connectionId ? { connectionId: captureConnectionId(partial.connectionId) } : {}),
   };
   window.postMessage(event, '*');
 }
@@ -121,9 +125,8 @@ export const captureInterceptor: Interceptor = {
       emitSseEvents(url, typeof response.data === 'string' ? response.data : JSON.stringify(response.data ?? ''));
       return response;
     }
-    const encoded = encodeBody(response.data);
     const transport = (origin?.meta as { transport?: string } | undefined)?.transport;
-    emit({
+    const metadata = {
       kind: 'http',
       url,
       method: origin?.method,
@@ -131,9 +134,29 @@ export const captureInterceptor: Interceptor = {
       mime,
       // 没有 devtools 记录时，面板靠它填 Type 列
       transport: transport === 'xhr' ? 'xhr' : transport === 'fetch' ? 'fetch' : undefined,
-      body: encoded.body,
-      isBase64: encoded.isBase64,
-    });
+    } as const;
+    const session = captureSession;
+    const send = (encoded: { body?: string; isBase64?: boolean }) => {
+      if (session === captureSession) emit({ ...metadata, ...encoded });
+    };
+    const original = response.originalResponse;
+    const binaryMime = !!mime && !/^(text\/|application\/(?:[^;]*json|[^;]*xml|[^;]*javascript|x-www-form-urlencoded|graphql)(?:;|$))/i.test(mime);
+    if (original instanceof Response && binaryMime) {
+      try {
+        void original.clone().arrayBuffer().then((data) => send({ body: bytesToBase64(data), isBase64: true })).catch(() => send({}));
+      } catch { send({}); }
+      return response;
+    }
+    if (transport === 'xhr' && binaryMime && response.meta?.responseType !== 'blob' && response.meta?.responseType !== 'arraybuffer') {
+      send({});
+      return response;
+    }
+    const raw = response.meta?.responseType === 'blob' || response.meta?.responseType === 'arraybuffer'
+      ? (original as XMLHttpRequest | undefined)?.response
+      : response.data;
+    if (raw instanceof Blob) {
+      void raw.arrayBuffer().then((data) => send({ body: bytesToBase64(data), isBase64: true })).catch(() => send({}));
+    } else send(encodeBody(raw));
     return response;
   },
 };

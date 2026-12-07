@@ -77,7 +77,37 @@ try {
     }
     console.log(`✔ XHR ${scenario.id}: text, Blob, ArrayBuffer and JSON`);
   }
-  console.log(`全部通过（${scenarios.length * 2} 项）`);
+  const tabId = await worker.evaluate(async (origin) => (await chrome.tabs.query({ url: `${origin}/*` }))[0].id, origin);
+  const panel = await context.newPage();
+  await panel.goto(`chrome-extension://${new URL(worker.url()).host}/unetwork.html?tabId=${tabId}`);
+  await panel.waitForSelector('[data-testid="record"]');
+  await panel.locator('[data-testid="record"]').click();
+  await panel.waitForTimeout(150);
+  await page.evaluate(async () => {
+    window.__binaryCaptures = [];
+    window.addEventListener('message', (event) => {
+      if (event.data?.type === 'ajaxTools_capture' && event.data.kind === 'http' && event.data.url.includes('/api/capture-binary-')) window.__binaryCaptures.push(event.data);
+    });
+    await fetch('/api/capture-binary-fetch').then((response) => response.arrayBuffer());
+    for (const type of ['blob', 'arraybuffer']) {
+      await new Promise((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        request.open('GET', `/api/capture-binary-${type}`);
+        request.responseType = type;
+        request.onload = resolve;
+        request.onerror = reject;
+        request.send();
+      });
+    }
+  });
+  await page.waitForFunction(() => window.__binaryCaptures.length === 3);
+  const captures = await page.evaluate(() => window.__binaryCaptures.map((event) => ({ url: event.url, isBase64: event.isBase64, bytes: Array.from(atob(event.body), (character) => character.charCodeAt(0)) })));
+  for (const capture of captures) {
+    assert.equal(capture.isBase64, true, `binary capture ${capture.url}`);
+    assert.deepEqual(capture.bytes, bytes);
+    console.log(`✔ Binary capture preserves original bytes: ${capture.url}`);
+  }
+  console.log(`全部通过（${scenarios.length * 2 + captures.length} 项）`);
 } finally {
   await context?.close();
   await new Promise((resolve) => server.close(resolve));

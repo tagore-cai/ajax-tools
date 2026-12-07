@@ -11,6 +11,14 @@ const group = { id: 'group', summaryText: 'group', headerClass: '', collapseActi
 const rule = () => ({ ...defaultInterface(), key: 'rule', request: '/orders', responses: [variant('eight', 'original', [filter('8')]), variant('default', 'fallback')] });
 const input = (draft, extra = {}) => ({ group, rule: rule(), draft, acknowledgeUnknown: true, ...extra });
 
+test('path and host variant conditions use the same fields as the engine', async () => {
+  const sample = await snapshot();
+  const conditions = [{ id: 'path', field: 'path', op: 'eq', value: '/orders' }, { id: 'host', field: 'host', op: 'eq', value: 'api.test' }];
+  const result = planResponseAddition(input(variant('path-host', 'new', conditions), { snapshot: sample }));
+  assert.equal(result.action, 'added');
+  assert.deepEqual(result.issues, []);
+});
+
 async function snapshot(url = 'https://api.test/orders?id=9') {
   return snapshotCapturedExchange({ request: { url, method: 'GET', headers: [], queryString: [] }, response: { status: 200, headers: [] }, cachedContent: 'new', requestBodyAvailability: 'unavailable', requestHeadersKnown: false });
 }

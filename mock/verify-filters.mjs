@@ -16,7 +16,7 @@ import { nextIframeVisible } from '../src/utils/ui/sidePanel.ts';
 import { normalizeRule, isFallbackVariant, binaryKeysOf } from '../src/utils/rules/variant.ts';
 import { pickVariant, hasConditionalVariants } from '../src/utils/rules/variantPick.ts';
 import { defersToStatus, filtersPassAtResponse, requestFiltersPass, ruleMatchesAtResponse, selectRule, selectRuleAtResponse, selectRuleVerdict, ruleSpecificity } from '../src/utils/rules/select.ts';
-import { matchRuleUrl } from '../src/utils/rules/match.ts';
+import { matchRuleUrl, matchPageUrl } from '../src/utils/rules/match.ts';
 import { isValidStatusCode, parseStatusCode, statusCodeState } from '../src/utils/rules/status.ts';
 
 let failed = 0;
@@ -76,6 +76,7 @@ check('url regex', matchesFilter(f('url', 'regex', '/order\\/create/'), subject)
 check('method eq', matchesFilter(f('method', 'eq', 'POST'), subject));
 check('method neq', matchesFilter(f('method', 'neq', 'GET'), subject));
 check('protocol eq', matchesFilter(f('protocol', 'eq', 'fetch'), subject));
+check('页面筛选的 protocol 从页面 URL 解析', matchesFilter(f('protocol', 'eq', 'https'), { url: 'https://shop.example.com/orders' }));
 check('header eq', matchesFilter(f('header', 'eq', 'application/json', 'content-type'), subject));
 check('header contains', matchesFilter(f('header', 'contains', 'abc', 'x-trace'), subject));
 check('header regex', matchesFilter(f('header', 'regex', '/^abc-\\d+$/', 'X-Trace'), subject));
@@ -89,8 +90,12 @@ check('body 路径 regex', matchesFilter(f('body', 'regex', '/^hello/', 'name'),
 check('body 数组下标', matchesFilter(f('body', 'eq', '3', 'list[2]'), subject));
 check('缺失 eq 不命中', !matchesFilter(f('body', 'eq', 'x', 'none.deep'), subject));
 check('缺失 ncontains 命中', matchesFilter(f('body', 'ncontains', 'x', 'none.deep'), subject));
+check('不可读正文不被 neq 或 ncontains 误判成字段不存在', !matchesFilter(f('body', 'neq', 'x', 'none'), { url: subject.url, bodyUnavailable: true }) && !matchesFilter(f('body', 'ncontains', 'x', 'none'), { url: subject.url, bodyUnavailable: true }));
 check('status gt', matchesFilter(f('status', 'gt', '200'), { ...subject, status: 500 }));
 check('status lt', !matchesFilter(f('status', 'lt', '200'), { ...subject, status: 500 }));
+check('带 g 标记的 URL 正则重复判断不交替', matchRuleUrl({ request: '/api/item/g', matchType: 'regex' }, 'https://x.com/api/item') && matchRuleUrl({ request: '/api/item/g', matchType: 'regex' }, 'https://x.com/api/item'));
+check('条件筛选的全局正则重复判断不交替', matchesFilter(f('body', 'regex', '/hello/g', 'name'), subject) && matchesFilter(f('body', 'regex', '/hello/g', 'name'), subject));
+check('带 y 标记的页面正则重复判断不交替', matchPageUrl('/^https/y', 'https://x.com/a') && matchPageUrl('/^https/y', 'https://x.com/a'));
 check('非法正则不命中', !matchesFilter(f('url', 'regex', '/[/'), subject));
 
 /* ---------- 5. 组合 / 拆分 ---------- */
@@ -115,6 +120,7 @@ check('页面 URL 正则不命中', !groupMatchesPage({ summaryText: 'g', collap
 check('组筛选命中（path 前缀）', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'starts', '/order')] }, page));
 check('组筛选不命中（path 前缀）', !groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'starts', '/cart')] }, page));
 check('组筛选不命中（host 不符）', !groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('host', 'eq', 'other.com')] }, page));
+check('组筛选 HTTPS 协议命中页面 scheme', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('protocol', 'eq', 'https')] }, page));
 check('页面未知时全部命中', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'starts', '/cart')] }, ''));
 // 组匹配只认 URL 维度：老数据里的非页面字段必须被忽略，否则会把整组藏起来
 check('老数据 method 字段被忽略', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('method', 'eq', 'POST')] }, page));
@@ -287,6 +293,8 @@ check(
 );
 // 「只改状态码、响应体留空」的规则必须仍然生效：response() 阶段要求先命中一条规则
 const statusOnly = { ...v('只改状态码', [], ''), statusCode: '200' };
+const headersOnly = { ...v('只改响应头', [], ''), responseHeaders: 'x-test: active' };
+check('只改响应头的兜底不会被后面的空行覆盖', pickVariant([headersOnly, v('空', [], '')], subj('https://x.com/a'))?.id === headersOnly.id);
 check('空响应体但有状态码覆写 → 仍算有效兜底', pickVariant([statusOnly], subj('https://x.com/a'))?.id === '只改状态码');
 const binaryOnly = { ...v('二进制兜底', [], ''), binaryKey: 'bin-1' };
 check('空响应体但有二进制文件 → 仍算有效兜底', pickVariant([binaryOnly], subj('https://x.com/a'))?.id === '二进制兜底');
@@ -346,6 +354,8 @@ check(
   ruleSpecificity({ matchType: 'neq' }) > ruleSpecificity({ matchType: 'ncontains' }),
 );
 check('没有任何规则命中返回 undefined', selectRule([r('无关', { request: '/nope' })], ctx('https://x/api/order')) === undefined);
+check('变体全部关闭的精确规则不会抢走有效规则', selectRule([r('关闭变体', { request: 'https://x/api/order', matchType: 'eq', responses: [{ ...v('disabled', [], 'x'), open: false }] }), r('有效')], ctx('https://x/api/order'))?.rule.key === '有效');
+check('没有匹配变体的精确规则不会抢走有效规则', selectRule([r('条件变体', { request: 'https://x/api/order?id=9', matchType: 'eq', responses: [v('conditional', [cond('query', 'id', 'eq', '100')], 'x')] }), r('有效')], ctx('https://x/api/order?id=9'))?.rule.key === '有效');
 check(
   '关掉的规则不参与选择',
   selectRule([r('窄', { request: 'https://x/api/order/detail', matchType: 'eq', open: false }), r('宽')],
@@ -417,7 +427,7 @@ console.log('\n[13] 状态码校验');
 // 引擎直接 Number(用户填的字符串) 赋给 response.status：'abc'→NaN、'1'→1、'999'→999，
 // 页面拿到非法状态（fetch 抛错 / 白屏），面板却毫无迹象。现在统一走 parseStatusCode。
 check('200 合法', isValidStatusCode('200'));
-check('边界 100 合法', isValidStatusCode('100'));
+check('1xx 状态不可用于响应 mock', !isValidStatusCode('100') && !isValidStatusCode('101') && !isValidStatusCode('199'));
 check('边界 599 合法', isValidStatusCode('599'));
 check('99 非法', !isValidStatusCode('99'));
 check('600 非法', !isValidStatusCode('600'));

@@ -147,7 +147,7 @@ export const zh = {
   payloadTab: '请求体',
   statusCode: '状态码',
   statusCodeHint: '留空表示不修改状态码',
-  statusCodeInvalid: '状态码需为 100–599',
+  statusCodeInvalid: '状态码需为 200–599',
   chooseLocalFile: '选择本地文件',
   binaryMissingHint: '响应类型选了 binary，但还没选择文件 —— 保存后该规则会按普通 HTTP 规则处理。',
   sseBehavior: 'SSE 连接',

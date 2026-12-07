@@ -28,7 +28,7 @@
           <label v-if="mode === 'copy-variant'" class="at-copy-ack"><input v-model="acknowledgeParentMismatch" type="checkbox" /> 我确认副本按目标规则的上层配置生效</label>
         </template>
       </div>
-      <div v-if="previewPlan.issues.includes('fallback-conflict')" class="at-copy-fallback">
+      <div v-if="previewPlan.issues.includes('fallback-conflict') || fallbackAction" class="at-copy-fallback">
         <span>目标已有兜底。选择本次处理：</span>
         <n-radio-group v-model:value="fallbackAction">
           <n-radio value="keep-target">保留目标兜底</n-radio>
@@ -36,7 +36,7 @@
           <n-radio value="disabled-source">源兜底保存为停用备选</n-radio>
         </n-radio-group>
       </div>
-      <div v-if="previewPlan.issues.includes('same-condition-response')" class="at-copy-fallback">
+      <div v-if="previewPlan.issues.includes('same-condition-response') || conflictAction" class="at-copy-fallback">
         <span>源与目标条件相同、响应不同。选择此响应的处理：</span>
         <n-radio-group v-model:value="conflictAction">
           <n-radio value="update">更新目标响应</n-radio>
@@ -97,12 +97,7 @@ const previewPlan = computed(() => {
   return plan.value;
 });
 const canSubmit = computed(() => {
-  const issues = previewPlan.value?.issues ?? [];
-  const unresolved = issues.some((issue) => issue === 'missing-source-variant' || issue === 'ambiguous-condition-conflict')
-    || issues.includes('parent-mismatch') && !(mode.value === 'copy-variant' && acknowledgeParentMismatch.value);
-  const needsFallback = issues.includes('fallback-conflict') && !fallbackAction.value;
-  const needsConflict = issues.includes('same-condition-response') && !conflictAction.value;
-  return !!targetGroup.value && !unresolved && !needsFallback && !needsConflict && (!issues.includes('parent-mismatch') || mode.value === 'copy-variant' && acknowledgeParentMismatch.value) && (mode.value === 'copy-rule' || !!targetRuleKey.value);
+  return !!targetGroup.value && !!previewPlan.value && !previewPlan.value.issues.length && previewPlan.value.action !== 'unresolved' && (mode.value === 'copy-rule' || !!targetRuleKey.value);
 });
 
 watch(() => [props.show, props.groups, props.sourceGroupId] as const, ([show]) => {
@@ -122,9 +117,6 @@ watch(targetGroupId, () => {
 });
 watch(targetRuleKey, () => { fallbackAction.value = undefined; conflictAction.value = undefined; });
 watch(mode, () => { fallbackAction.value = undefined; conflictAction.value = undefined; acknowledgeParentMismatch.value = false; });
-watch(() => plan.value?.issues, (issues) => {
-  if (!issues?.includes('fallback-conflict')) fallbackAction.value = undefined;
-});
 
 function issueText(issue: string): string {
   const text: Record<string, string> = {

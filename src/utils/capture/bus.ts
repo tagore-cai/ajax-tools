@@ -33,6 +33,9 @@ function syncCapture(tabId: number): void {
   const connected = !!panelPorts.get(tabId)?.size;
   const wanted = captureWanted.get(tabId) === true;
   const on = connected && wanted;
+  for (const port of panelPorts.get(tabId) ?? []) {
+    try { port.postMessage({ type: 'ajaxTools_capture_state', on }); } catch { /* 面板已关闭 */ }
+  }
   void browser.tabs.sendMessage(tabId, { type: 'ajaxTools_capture_control', on }).catch(() => {});
 }
 
@@ -62,6 +65,7 @@ function bindMetaSource(): void {
 
 /** 把一条网络观察记录广播给该 tab 的所有面板（webRequest 观察者调用） */
 export function broadcastNetRecord(tabId: number, record: NetObservedRecord): void {
+  if (!isObserving(tabId)) return;
   const ports = panelPorts.get(tabId);
   if (!ports?.size) return;
   for (const port of ports) {
@@ -105,8 +109,9 @@ export function setupCaptureBus(): void {
     // 接收 content script 上报，转发给对应 tab 的 devtools 面板
     if ((msg as CaptureMessage)?.type !== 'ajaxTools_capture_forward') return;
     const forward = msg as CaptureMessage;
-    const tabId = forward.tabId ?? sender.tab?.id;
+    const tabId = sender.tab?.id;
     if (tabId === undefined) return;
+    if (captureWanted.get(tabId) !== true) return;
     const ports = panelPorts.get(tabId);
     if (!ports?.size) return;
     for (const port of ports) {

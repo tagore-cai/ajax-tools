@@ -922,7 +922,7 @@
   border-color: var(--at-accent);
   box-shadow: var(--at-ring);
 }
-/* 非法状态码：填了但不是 100–599（引擎会按「不改」处理），必须当场标出来 */
+/* 非法状态码：填了但不是 200–599（引擎会按「不改」处理），必须当场标出来 */
 .at-variant-status.is-invalid {
   border-color: var(--at-red);
   background: var(--at-red-soft);

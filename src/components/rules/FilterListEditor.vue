@@ -170,13 +170,16 @@ const OP_LABEL: Record<FilterOp, MessageKey> = {
 const fieldList = computed<FilterField[]>(() => props.pageScope ? PAGE_FILTER_FIELDS : props.fields);
 const fieldOptions = computed(() => fieldList.value.map((field) => ({ label: t(FIELD_LABEL[field]), value: field })));
 const methodOptions = HTTP_METHOD_MAP.map((method) => ({ label: method, value: method }));
-const protocolOptions = [
+const protocolOptions = computed(() => props.pageScope ? [
+  { label: 'HTTP', value: 'http' },
+  { label: 'HTTPS', value: 'https' },
+] : [
   { label: 'HTTP', value: 'http' },
   { label: 'Fetch', value: 'fetch' },
   { label: 'XHR', value: 'xhr' },
   { label: 'SSE', value: 'sse' },
   { label: 'WS', value: 'ws' },
-];
+]);
 
 function needsKey(field: FilterField): boolean {
   return KEYED_FIELDS.includes(field);

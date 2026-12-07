@@ -14,6 +14,15 @@ function snapshot(captureId, text, status = 200, availability = text === undefin
 
 const group = () => ({ id: 'target', summaryText: 'Target', headerClass: '', collapseActiveKeys: [], interfaceList: [] });
 
+test('new independent rules reject invalid regex and response-only conditions', () => {
+  for (const condition of [{ id: 'bad', field: 'query', key: 'id', op: 'regex', value: '[' }, { id: 'status', field: 'status', op: 'eq', value: '200' }]) {
+    const result = planCapturedAdd([group()], [snapshot('1', 'ok')], [{ groupId: 'target', choices: [{ captureId: '1', conditions: [condition], createIndependent: true }] }]);
+    assert.equal(result.ready, false);
+    assert.deepEqual(result.items[0].issues, ['invalid-condition']);
+    assert.equal(result.list[0].interfaceList.length, 0);
+  }
+});
+
 test('batch preview identifies unavailable body per item without blocking valid items', () => {
   const samples = [snapshot('1', '{"id":1}'), snapshot('2', ''), snapshot('3', undefined)];
   const choices = samples.map((sample, index) => ({ captureId: sample.captureId, conditions: [{ id: `c${index}`, field: 'query', key: 'id', op: 'eq', value: sample.captureId }], resolution: 'append' }));

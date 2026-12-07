@@ -6,16 +6,16 @@
  * 页面拿到的就是一个非法响应状态（表现为 fetch 直接抛错 / 页面白屏），
  * 而面板里看不出任何异常 —— 属于「配置写进去了，坏在运行时」。
  *
- * 规则：只有 100–599 的整数有效；其它一律视为「不改状态码」，
+ * Fetch Response 不能构造 1xx 响应，所以规则只接受 200–599 的整数；其它一律「不改状态码」，
  * 由调用方决定是回落真实状态码（引擎）还是标红提示（UI）。
  */
 
-/** 该字符串是否为合法状态码（100–599 的整数） */
+/** 该字符串是否为可用于 HTTP mock 的状态码（200–599 的整数） */
 export function isValidStatusCode(value: unknown): boolean {
   const src = String(value ?? '').trim();
   if (!/^\d{3}$/.test(src)) return false;
   const code = Number(src);
-  return code >= 100 && code <= 599;
+  return code >= 200 && code <= 599;
 }
 
 /**

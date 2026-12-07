@@ -21,7 +21,7 @@ import {
 } from '../lib/ajaxInterceptor';
 import type { AjaxDataListObject, DefaultInterfaceObject } from '../types';
 import { base64ToBlob } from '../lib/ajaxInterceptor/utils/encoding';
-import { captureInterceptor, captureStreamingSse, emit as emitCapture, startNetworkCapture, stopNetworkCapture } from '../lib/networkCapture';
+import { captureConnectionId, captureInterceptor, captureStreamingSse, emit as emitCapture, startNetworkCapture, stopNetworkCapture } from '../lib/networkCapture';
 import { queryOf, type FilterSubject } from '../utils/rules/filter';
 import { type RuleMatchContext, filtersPassAtResponse, selectRuleAtResponse, selectRuleVerdict } from '../utils/rules/select';
 import { ruleKindOf, type RuleKind } from '../utils/rules/kind';
@@ -49,6 +49,7 @@ interface RuleContext {
   replacementStatusCode?: string;
   /** 传输层类型：fetch / xhr / eventsource / websocket（由引擎写入，拦截器只读） */
   transport?: string;
+  bodyUnavailable?: boolean;
   /**
    * 请求阶段做选择用的完整上下文。
    * 推迟判定的规则最终没命中时，要用它按「请求侧 + status」重新选一次，
@@ -82,7 +83,7 @@ const mockConnections = new Map<string, MockConnectionController>();
 /** 流捕获上报：由 ajaxInterceptor 的 EventSource/WebSocket 引擎调用（真实连接与 mock 都走这里） */
 const ajaxInterceptor = AjaxInterceptor.create({
   onStreamEvent: (event) => emitCapture(event),
-  onMockConnection: (connectionId, controller) => { mockConnections.set(connectionId, controller); },
+  onMockConnection: (connectionId, controller) => { mockConnections.set(captureConnectionId(connectionId), controller); },
   // fetch 的流式 SSE 不经过改写链，必须单独挂回去，否则捕获面板里看不到这类请求
   onStreamResponse: (info) => captureStreamingSse(info.response, info.url),
 });
@@ -280,6 +281,7 @@ function subjectOfRequest(request: AjaxRequest): FilterSubject {
     protocol: protocolOf(request),
     headers: request.headers,
     body: request.body,
+    bodyUnavailable: (request.meta as RuleContext | undefined)?.bodyUnavailable,
     query: (request.params as Record<string, unknown> | undefined) ?? queryOf(request.url),
   };
 }
@@ -551,7 +553,7 @@ const rulesInterceptor: Interceptor = {
         method: request.method,
         payload: { queryStringParameters: request.params ?? parseUrlParams(request.url), requestPayload: request.body },
       } as FuncArgs, true) as Record<string, string>;
-      request.headers = { ...request.headers, ...override };
+      request.headers = { ...normalizeHeaders(request.headers), ...normalizeHeaders(override) };
     }
 
     if (requestPayloadText) {
@@ -609,10 +611,10 @@ const rulesInterceptor: Interceptor = {
     }
 
     // 状态码改写独立于响应体：即使 responseText 为空（纯改 status / Non-200 场景）也要生效
-    if (state.ajaxToolsSwitchOnNot200 && response.status !== 200) {
+    if (state.ajaxToolsSwitchOnNot200 && response.status > 0 && response.status !== 200) {
       response.status = 200;
     }
-    // 只接受 100–599：`Number('abc')` 是 NaN，赋给 response.status 会让页面拿到非法状态
+    // 只接受 200–599：Fetch Response 禁止构造 1xx；非法状态会让页面 fetch 直接抛错
     // （fetch 直接抛错 / 页面白屏），而面板里完全看不出异常。非法值按「不改」处理。
     const nextStatus = parseStatusCode(replacementStatusCode);
     if (nextStatus !== undefined) {

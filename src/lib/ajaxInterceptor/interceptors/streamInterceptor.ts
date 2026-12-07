@@ -187,7 +187,7 @@ export class EventSourceInterceptor {
     const deps = this.deps;
 
     const Wrapped = function (this: unknown, url: string | URL, config?: EventSourceInit) {
-      const urlStr = String(url);
+      const urlStr = new URL(String(url), document.baseURI).href;
       const request = deps.resolve({
         url: urlStr,
         method: 'GET',

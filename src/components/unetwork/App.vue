@@ -222,7 +222,7 @@ import { themeOverrides } from '../../utils/ui/theme';
 import { initSkin, isDark } from '../../utils/ui/skin';
 import { darkTheme } from 'naive-ui';
 
-const { wsFrames, sseEvents, httpCaptures, netRecords, capabilities, wsGroups, sseGroups, connected, clearAll: clearCapture, setCapture } = useCapture();
+const { wsFrames, sseEvents, httpCaptures, netRecords, capabilities, wsGroups, sseGroups, connected, captureState, clearAll: clearCapture, setCapture } = useCapture();
 /** 默认展开第一个连接组；新连接自动展开 */
 const expandedWs = ref<string[]>([]);
 const expandedSse = ref<string[]>([]);
@@ -448,12 +448,19 @@ function detachListener() {
   listenerAttached = false;
 }
 
+watch(captureState, (on) => {
+  if (on === undefined) return;
+  recording.value = on;
+  if (on) attachListener();
+  else detachListener();
+});
+
 onMounted(() => {
   void initLocale();
   void initSkin();
   void getState(['unetworkMetaSource', 'unetworkMergeWindow', 'ajaxToolsCaptureOn']).then(async (state) => {
     metaSource.value = state.unetworkMetaSource === 'capture' ? 'capture' : 'auto';
-    mergeWindow.value = Number(state.unetworkMergeWindow) || 1500;
+    mergeWindow.value = Number.isFinite(state.unetworkMergeWindow) && state.unetworkMergeWindow >= 0 ? state.unetworkMergeWindow : 1500;
     // 录制状态跨面板重开保持：上次在录 → 直接恢复监听与捕获，不用再点一次
     if (state.ajaxToolsCaptureOn === true) {
       recording.value = true;
@@ -470,7 +477,10 @@ onMounted(() => {
   browser.storage.onChanged.addListener((changes, namespace) => {
     if (namespace !== 'local') return;
     if (changes.unetworkMetaSource) metaSource.value = changes.unetworkMetaSource.newValue === 'capture' ? 'capture' : 'auto';
-    if (changes.unetworkMergeWindow) mergeWindow.value = Number(changes.unetworkMergeWindow.newValue) || 1500;
+    if (changes.unetworkMergeWindow) {
+      const value = changes.unetworkMergeWindow.newValue;
+      mergeWindow.value = typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 1500;
+    }
   });
   browser.runtime.onMessage.addListener((message: unknown) => {
     const data = message as { type?: string; context?: { tabId?: number; visible?: boolean } };

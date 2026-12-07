@@ -20,6 +20,7 @@ import { matchFilters, splitFilters, type FilterSubject } from './filter';
 import { groupMatchesPage } from './groupScope';
 import { ruleKindOf, variantKindOf } from './kind';
 import { hasVariantContent } from './variant';
+import { pickVariant } from './variantPick';
 
 /** 参与选择的一条规则及其所属分组 */
 export interface RuleCandidate {
@@ -175,6 +176,7 @@ export function evaluateRuleMatch(candidate: RuleCandidate, context: RuleMatchCo
   if (!groupMatchesPage(group, context.pageUrl)) return { matched: false, deferred: false };
   if (!matchPageUrl(rule.pageUrlFilter, context.pageUrl)) return { matched: false, deferred: false };
   if (!matchRuleUrl(rule, context.requestUrl)) return { matched: false, deferred: false };
+  if (rule.responses?.length && !pickVariant(rule.responses, context.subject)) return { matched: false, deferred: false };
   // 请求侧没过，但 any 模式下 status 还可能翻盘 → 先放行到响应阶段再判
   const passed = requestFiltersPass(rule, context.subject);
   const deferred = passed ? false : defersToStatus(rule, context.subject);
@@ -211,6 +213,7 @@ export function ruleMatchesAtResponse(
   if (!groupMatchesPage(group, context.pageUrl)) return false;
   if (!matchPageUrl(rule.pageUrlFilter, context.pageUrl)) return false;
   if (!matchRuleUrl(rule, context.requestUrl)) return false;
+  if (rule.responses?.length && !pickVariant(rule.responses, context.subject)) return false;
   if (!filtersPassAtResponse(rule, context.subject, responseSubject)) return false;
   const kind = ruleKindOf(rule);
   if (kind === 'sse' || kind === 'ws') return false;
