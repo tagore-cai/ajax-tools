@@ -299,6 +299,7 @@ export const en = {
   dnrLimit: 'Limit: dynamic + session rules are capped (5000 by default).',
   dnrRefs: 'References',
   dnrLoadFailed: 'Failed to read DNR rules',
+  dnrSaveConflict: 'Rules changed in another editor. Your draft is kept; reload before saving again.',
   dnrGoRules: 'Go to interception rules',
 
   restoreDone: 'Backup restored.',

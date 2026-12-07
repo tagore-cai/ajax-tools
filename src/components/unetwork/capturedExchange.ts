@@ -92,7 +92,7 @@ export async function snapshotCapturedExchange(record: NetworkRecord, options: {
   return {
     captureId: options.captureId ?? crypto.randomUUID(),
     capturedAt,
-    pageUrl: options.pageUrl,
+    pageUrl: options.pageUrl ?? record.pageUrl,
     request,
     response: { ...response, mime: mimeOf(headers), headers, status, source: record.responseBodySource ?? 'record' },
   };

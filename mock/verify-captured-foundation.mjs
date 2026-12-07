@@ -8,6 +8,7 @@ import { capturedConditionCandidates, conditionFromCandidate } from '../src/util
 import { matchRuleUrl } from '../src/utils/rules/match.ts';
 import { matchesFilter } from '../src/utils/rules/filter.ts';
 import { selectRule } from '../src/utils/rules/select.ts';
+import { verifyParent } from '../src/utils/rules/responsePlan.ts';
 
 function record(overrides = {}) {
   return {
@@ -37,6 +38,21 @@ test('snapshot keeps raw response, actual status and request data separate', asy
   source.response.headers[0].value = 'changed';
   assert.equal(snapshot.request.headers[0].value, 'test');
   assert.equal(snapshot.response.headers[0].value, 'application/json');
+});
+
+test('snapshot uses the request-time page URL carried by a capture row', async () => {
+  const source = record({ pageUrl: 'https://site.example.com/account?tab=orders' });
+  assert.equal((await snapshotCapturedExchange(source)).pageUrl, source.pageUrl);
+  assert.equal((await snapshotCapturedExchange(source, { pageUrl: 'https://site.example.com/current' })).pageUrl, 'https://site.example.com/current');
+});
+
+test('parent verification uses the captured page URL instead of asking for unknown scope', async () => {
+  const group = { pageUrlFilter: '^https://site\\.example\\.com/', filter: [], filterMode: 'all' };
+  const rule = { pageUrlFilter: '/account', filters: [], filterMode: 'all' };
+  const snapshot = await snapshotCapturedExchange(record(), { pageUrl: 'https://site.example.com/account?tab=orders' });
+  assert.equal(verifyParent(group, rule, snapshot), 'pass');
+  assert.equal(verifyParent(group, { ...rule, pageUrlFilter: '/other' }, snapshot), 'reject');
+  assert.equal(verifyParent(group, rule, await snapshotCapturedExchange(record())), 'unknown');
 });
 
 test('snapshot freezes request and response metadata before an asynchronous body read', async () => {

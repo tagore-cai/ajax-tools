@@ -7,6 +7,7 @@ export interface CaptureEvent {
   kind: CaptureKind;
   tabHost: string;
   timestamp: number;
+  pageUrl?: string;
   url: string;
   /** HTTP only */
   method?: string;

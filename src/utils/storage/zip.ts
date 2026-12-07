@@ -134,6 +134,12 @@ export interface ZipEntry {
 export async function readZip(blob: Blob): Promise<ZipEntry[]> {
   const buf = new Uint8Array(await blob.arrayBuffer());
   const view = new DataView(buf.buffer);
+  if (buf.length < 22) throw new Error('不是有效的 zip 文件');
+  const requireRange = (offset: number, size: number, label: string): void => {
+    if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(size) || offset < 0 || size < 0 || offset + size > buf.length) {
+      throw new Error(`zip ${label}越界`);
+    }
+  };
 
   // EOCD 在文件末尾，注释最长 65535，从后往前找
   let eocd = -1;
@@ -142,29 +148,49 @@ export async function readZip(blob: Blob): Promise<ZipEntry[]> {
     if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
   }
   if (eocd < 0) throw new Error('不是有效的 zip 文件');
+  requireRange(eocd, 22, '目录尾');
   const count = view.getUint16(eocd + 10, true);
   let ptr = view.getUint32(eocd + 16, true);
+  const centralSize = view.getUint32(eocd + 12, true);
+  requireRange(ptr, centralSize, '中央目录');
+  const centralEnd = ptr + centralSize;
 
   const out: ZipEntry[] = [];
+  const names = new Set<string>();
   for (let i = 0; i < count; i++) {
+    requireRange(ptr, 46, '中央目录项');
     if (view.getUint32(ptr, true) !== 0x02014b50) throw new Error('zip 中央目录损坏');
     const method = view.getUint16(ptr + 10, true);
+    const expectedCrc = view.getUint32(ptr + 16, true);
     const compSize = view.getUint32(ptr + 20, true);
+    const uncompSize = view.getUint32(ptr + 24, true);
     const nameLen = view.getUint16(ptr + 28, true);
     const extraLen = view.getUint16(ptr + 30, true);
     const commentLen = view.getUint16(ptr + 32, true);
     const localOffset = view.getUint32(ptr + 42, true);
+    requireRange(ptr + 46, nameLen, '文件名');
     const name = decoder.decode(buf.subarray(ptr + 46, ptr + 46 + nameLen));
+    if (!name || names.has(name)) throw new Error(`zip 文件名为空或重复：${name}`);
+    names.add(name);
 
     // 局部头里的文件名/扩展区长度可能与中央目录不同，必须重新读
+    requireRange(localOffset, 30, '局部头');
     if (view.getUint32(localOffset, true) !== 0x04034b50) throw new Error(`zip 局部头损坏：${name}`);
+    const localMethod = view.getUint16(localOffset + 8, true);
+    if (localMethod !== method) throw new Error(`zip 压缩方式不一致：${name}`);
     const localNameLen = view.getUint16(localOffset + 26, true);
     const localExtraLen = view.getUint16(localOffset + 28, true);
     const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    requireRange(dataStart, compSize, name);
     const raw = buf.slice(dataStart, dataStart + compSize);
 
-    out.push({ name, data: method === 8 ? await inflateRaw(raw) : raw });
+    if (method !== 0 && method !== 8) throw new Error(`zip 压缩方式不受支持：${name}`);
+    const data = method === 8 ? await inflateRaw(raw) : raw;
+    if (data.length !== uncompSize) throw new Error(`zip 文件长度不一致：${name}`);
+    if (crc32(data) !== expectedCrc) throw new Error(`zip 校验失败：${name}`);
+    out.push({ name, data });
     ptr += 46 + nameLen + extraLen + commentLen;
   }
+  if (ptr > centralEnd) throw new Error('zip 中央目录越界');
   return out;
 }

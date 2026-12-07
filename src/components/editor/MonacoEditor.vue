@@ -166,6 +166,9 @@ onMounted(() => {
     run: () => emit('save'),
   });
   editor.value = inst;
+  if (new URLSearchParams(location.search).has('e2e')) {
+    (window as unknown as { __ajaxToolsMonaco?: monaco.editor.IStandaloneCodeEditor }).__ajaxToolsMonaco = inst;
+  }
   changeHandler = inst.onDidChangeModelContent(() => {
     emit('didChangeContent', inst.getValue());
   });

@@ -18,6 +18,8 @@ const captureDocumentId = `${Date.now().toString(36)}-${Math.random().toString(3
 let captureSession = 0;
 const activeSseReaders = new Set<ReadableStreamDefaultReader<Uint8Array>>();
 
+const currentPageUrl = (): string | undefined => typeof location === 'undefined' ? undefined : location.href;
+
 export function captureConnectionId(connectionId: string): string {
   return `${captureDocumentId}:${connectionId}`;
 }
@@ -28,6 +30,7 @@ export function emit(partial: Omit<CaptureEvent, 'type' | 'tabHost' | 'timestamp
     type: 'ajaxTools_capture',
     tabHost,
     timestamp: Date.now(),
+    pageUrl: currentPageUrl(),
     ...partial,
     ...(partial.connectionId ? { connectionId: captureConnectionId(partial.connectionId) } : {}),
   };
@@ -114,6 +117,11 @@ export function captureStreamingSse(response: Response, url: string): void {
 export const captureInterceptor: Interceptor = {
   id: 'ajax-tools-capture',
   priority: 100,
+  request(request: AjaxRequest): AjaxRequest {
+    if (!enabled) return request;
+    request.meta = { ...(request.meta ?? {}), pageUrl: currentPageUrl() };
+    return request;
+  },
   response(response: AjaxResponse): AjaxResponse {
     if (!enabled) return response;
     const origin = response.meta?.request as AjaxRequest | undefined;
@@ -134,6 +142,7 @@ export const captureInterceptor: Interceptor = {
       mime,
       // 没有 devtools 记录时，面板靠它填 Type 列
       transport: transport === 'xhr' ? 'xhr' : transport === 'fetch' ? 'fetch' : undefined,
+      pageUrl: (origin?.meta as { pageUrl?: string } | undefined)?.pageUrl,
     } as const;
     const session = captureSession;
     const send = (encoded: { body?: string; isBase64?: boolean }) => {

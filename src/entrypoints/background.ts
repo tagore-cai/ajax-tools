@@ -8,8 +8,16 @@ import { bytesToBase64 } from '../lib/ajaxInterceptor/utils/encoding';
 import { nextIframeVisible } from '../utils/ui/sidePanel';
 
 const PANEL_CONTEXT_KEY = 'ajaxToolsPanelContext';
+const DNR_REVISION_KEY = 'ajaxToolsDnrRevision';
 interface PanelContext { tabId: number; origin: string; visible: boolean; pageUrl: string }
 let panelContextQueue: Promise<unknown> = Promise.resolve();
+let dnrQueue: Promise<unknown> = Promise.resolve();
+
+function serializeDnr<Value>(action: () => Promise<Value>): Promise<Value> {
+  const result = dnrQueue.then(action);
+  dnrQueue = result.catch(() => undefined);
+  return result;
+}
 
 function serializePanelContext<Value>(action: () => Promise<Value>): Promise<Value> {
   const result = panelContextQueue.then(action);
@@ -57,6 +65,26 @@ export default defineBackground(() => {
       void browser.runtime.sendMessage({ type: 'ajaxTools_panel_context_changed', context: next }).catch(() => undefined);
       return next;
     });
+  });
+  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+    const request = message as { type?: string; action?: string; baseRevision?: number; rules?: unknown[] };
+    if (request.type !== 'ajaxTools_dnr') return undefined;
+    if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('/'))) return Promise.resolve({ error: 'dnr-sender' });
+    return serializeDnr(async () => {
+      const stored = await browser.storage.local.get(DNR_REVISION_KEY);
+      const revision = Number(stored[DNR_REVISION_KEY]) || 0;
+      const rules = await browser.declarativeNetRequest.getDynamicRules();
+      if (request.action === 'read') return { rules, revision };
+      if (request.action !== 'save' || !Array.isArray(request.rules) || !Number.isInteger(request.baseRevision)) return { error: 'dnr-protocol' };
+      if (request.baseRevision !== revision) return { conflict: true, rules, revision };
+      await browser.declarativeNetRequest.updateDynamicRules({
+        removeRuleIds: rules.map((rule) => rule.id),
+        addRules: request.rules as Parameters<typeof browser.declarativeNetRequest.updateDynamicRules>[0]['addRules'],
+      });
+      const nextRevision = revision + 1;
+      await browser.storage.local.set({ [DNR_REVISION_KEY]: nextRevision });
+      return { rules: request.rules, revision: nextRevision };
+    }).catch((error) => ({ error: error instanceof Error ? error.message : String(error) }));
   });
   browser.tabs.onRemoved.addListener((tabId) => {
     void serializePanelContext(async () => {
@@ -181,7 +209,10 @@ export default defineBackground(() => {
     const request = message as { type?: string; action?: string; version?: number; mutation?: RuleMutation };
     if (request.type !== 'ajaxTools_rules') return undefined;
     if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('/'))) return Promise.resolve({ error: 'rule-sender' });
-    if (request.action === 'read' && request.version === RULE_PROTOCOL_VERSION) return ruleQueue.read().then((snapshot) => ({ snapshot })).catch(() => ({ error: 'rule-storage' }));
+    if (request.action === 'read' && request.version === RULE_PROTOCOL_VERSION) return ruleQueue.read().then((snapshot) => ({ snapshot })).catch((error) => {
+      console.error('[Ajax Tools] rule read failed', error);
+      return { error: 'rule-storage' };
+    });
     if (request.action === 'mutate' && request.mutation) return ruleQueue.mutate(request.mutation);
     return Promise.resolve({ error: 'rule-protocol' });
   });

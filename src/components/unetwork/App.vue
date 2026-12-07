@@ -100,7 +100,7 @@
                       <span class="un-group-badge">↑{{ g.sent }} ↓{{ g.received }}</span>
                       <span v-if="g.mock" class="un-group-mock" :title="t('mockTagTip')">MOCK</span>
                       <span class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
-                            @click.stop="addStreamInterceptor(g.url, 'ws', g.id)"
+                            @click.stop="addStreamInterceptor(g.url, 'ws', g.id, g.pageUrl)"
                       >
                         <AppIcon name="plus" :size="14" />
                       </span>
@@ -147,7 +147,7 @@
                       <span class="un-group-badge">{{ g.events.length }} {{ t('events') }}</span>
                       <span class="un-group-badge">{{ t(g.state === 'connecting' ? 'sseConnecting' : g.state === 'open' ? 'sseOpen' : g.state === 'closed' ? 'sseClosed' : g.state === 'error' ? 'sseError' : 'sseObserved') }}</span>
                       <span v-if="g.events.length" class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
-                            @click.stop="addStreamInterceptor(g.url, 'sse', g.connectionId)"
+                            @click.stop="addStreamInterceptor(g.url, 'sse', g.connectionId, g.pageUrl)"
                       >
                         <AppIcon name="plus" :size="14" />
                       </span>
@@ -257,6 +257,7 @@ const activeView = ref('http');
 const recording = ref(false);
 /** 被检查页右侧栏当前是否可见：由 storage.iframeVisible 驱动（content 每次开合都会写） */
 const sidePanelVisible = ref(false);
+const inspectedPageUrl = ref('');
 /** devtools 记录（onRequestFinished 推入）与页面捕获合并后的列表 */
 const devtoolsRows = ref<Row[]>([]);
 /** devtools 预取的响应体：异步到达，放 reactive Map 里才能让合并结果重算 */
@@ -317,6 +318,7 @@ function captureToRow(capture: HttpCapture): Row {
     index: 0,
     source: 'capture',
     at: capture.timestamp,
+    pageUrl: capture.pageUrl,
     request: {
       url: capture.url,
       method: capture.method,
@@ -469,8 +471,9 @@ onMounted(() => {
     }
     const tabId = inspectedTabId();
     if (tabId !== null) {
-      const context = await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get', tabId }) as { visible?: boolean } | undefined;
+      const context = await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get', tabId }) as { visible?: boolean; pageUrl?: string } | undefined;
       sidePanelVisible.value = context?.visible === true;
+      inspectedPageUrl.value = context?.pageUrl ?? '';
     }
   });
   // 多个面板同时开着时保持一致
@@ -483,8 +486,11 @@ onMounted(() => {
     }
   });
   browser.runtime.onMessage.addListener((message: unknown) => {
-    const data = message as { type?: string; context?: { tabId?: number; visible?: boolean } };
-    if (data.type === 'ajaxTools_panel_context_changed' && data.context?.tabId === inspectedTabId()) sidePanelVisible.value = data.context.visible === true;
+    const data = message as { type?: string; context?: { tabId?: number; visible?: boolean; pageUrl?: string } };
+    if (data.type === 'ajaxTools_panel_context_changed' && data.context?.tabId === inspectedTabId()) {
+      sidePanelVisible.value = data.context.visible === true;
+      inspectedPageUrl.value = data.context.pageUrl ?? '';
+    }
   });
   // 录制状态不在打开面板时自动开启；但上次已录制会恢复（见 getState 分支）
 });
@@ -637,7 +643,7 @@ async function openBatchPicker(): Promise<void> {
   addError.value = '';
   try {
     const rows = uNetwork.value.filter((row) => batchKeys.value.includes(row.key));
-    const snapshots = await Promise.all(rows.map((row) => snapshotCapturedExchange(row, { captureId: row.key })));
+    const snapshots = await Promise.all(rows.map((row) => snapshotCapturedExchange(row, { captureId: row.key, pageUrl: row.pageUrl ?? inspectedPageUrl.value })));
     if (!snapshots.length) return;
     const state = await getState(['ajaxDataList']);
     batchSnapshots.value = snapshots;
@@ -671,7 +677,7 @@ async function retryCaptureBody(captureId: string): Promise<void> {
   capturePreparing.value = true;
   retryingCaptureId.value = captureId;
   try {
-    const snapshot = await snapshotCapturedExchange(row, { captureId });
+    const snapshot = await snapshotCapturedExchange(row, { captureId, pageUrl: row.pageUrl ?? inspectedPageUrl.value });
     if (batchOpen.value) batchSnapshots.value = batchSnapshots.value.map((entry) => entry.captureId === captureId ? snapshot : entry);
     else if (pendingRule.value?.captureId === captureId) pendingRule.value = snapshot;
   } catch (error) { reportAddError(error); } finally { capturePreparing.value = false; retryingCaptureId.value = ''; }
@@ -686,7 +692,7 @@ async function onAddInterceptorClick(record: NetworkRecord): Promise<void> {
   capturePreparing.value = true;
   addError.value = '';
   const captureId = 'key' in record && typeof record.key === 'string' ? record.key : undefined;
-  try { await startAddRule(await snapshotCapturedExchange(record, { captureId })); } catch (error) { reportAddError(error); } finally { capturePreparing.value = false; }
+  try { await startAddRule(await snapshotCapturedExchange(record, { captureId, pageUrl: record.pageUrl ?? inspectedPageUrl.value })); } catch (error) { reportAddError(error); } finally { capturePreparing.value = false; }
 }
 
 async function startAddRule(payload: PendingRule): Promise<void> {
@@ -729,7 +735,7 @@ function driveMock(g: WsGroup, mode: 'send' | 'push'): void {
 }
 
 /** 把 WS/SSE 连接添加为拦截规则：URL 作为匹配项，帧/事件序列作为 mock body */
-async function addStreamInterceptor(url: string, kind: 'ws' | 'sse', connectionId?: string): Promise<void> {
+async function addStreamInterceptor(url: string, kind: 'ws' | 'sse', connectionId?: string, pageUrl?: string): Promise<void> {
   if (capturePreparing.value || addSubmitting.value) return;
   // 有 connectionId 时只取该连接的帧：同一 URL 的多条连接不该混进同一条规则
   const lines = kind === 'ws'
@@ -742,7 +748,7 @@ async function addStreamInterceptor(url: string, kind: 'ws' | 'sse', connectionI
   capturePreparing.value = true;
   addError.value = '';
   try {
-    const snapshot = await snapshotCapturedExchange({ request: { url, method: '', headers: [], queryString: [] }, response: { status: '', headers: [{ name: 'content-type', value: kind === 'ws' ? 'websocket' : 'text/event-stream' }] }, cachedContent: lines.join('\n'), requestHeadersKnown: false, requestBodyAvailability: 'unavailable' }, { family: kind, captureId: connectionId });
+    const snapshot = await snapshotCapturedExchange({ request: { url, method: '', headers: [], queryString: [] }, response: { status: '', headers: [{ name: 'content-type', value: kind === 'ws' ? 'websocket' : 'text/event-stream' }] }, cachedContent: lines.join('\n'), requestHeadersKnown: false, requestBodyAvailability: 'unavailable' }, { family: kind, captureId: connectionId, pageUrl: pageUrl ?? inspectedPageUrl.value });
     await startAddRule(snapshot);
   } catch (error) { reportAddError(error); } finally { capturePreparing.value = false; }
 }

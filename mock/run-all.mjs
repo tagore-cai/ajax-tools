@@ -34,6 +34,7 @@ const SUITES = [
   { name: 'settings', file: 'mock/verify-settings.mjs' },
   { name: 'backup', file: 'mock/verify-backup.mjs' },
   { name: 'layout', file: 'mock/verify-layout.mjs' },
+  { name: 'dnr-save', file: 'mock/verify-dnr-save.mjs' },
   { name: 'sidebar', file: 'mock/verify-sidebar.mjs' },
   { name: 'tab-panel', file: 'mock/verify-tab-panel.mjs' },
   { name: 'empty-responses', file: 'mock/verify-empty-responses.mjs' },

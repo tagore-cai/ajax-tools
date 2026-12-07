@@ -26,6 +26,7 @@
     "test:filter": "node mock/verify-filter.mjs",
     "test:settings": "node mock/verify-settings.mjs",
     "test:backup": "node mock/verify-backup.mjs",
+    "test:dnr": "node mock/verify-dnr-save.mjs",
     "test:layout": "node mock/verify-layout.mjs",
     "test:filters": "node --import ./mock/ts-loader.mjs mock/verify-filters.mjs",
     "test:sidebar": "node mock/verify-sidebar.mjs",

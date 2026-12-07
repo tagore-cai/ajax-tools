@@ -26,4 +26,6 @@ export interface NetworkRecord {
   requestBodyAvailability?: 'available' | 'empty' | 'unavailable' | 'truncated';
   responseBodySource?: 'record' | 'devtools' | 'capture';
   bodyAssociation?: 'own' | 'unique' | 'ambiguous';
+  /** 请求发起时所在页面，用于预览页面范围规则 */
+  pageUrl?: string;
 }

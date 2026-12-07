@@ -299,6 +299,7 @@ export const zh = {
   dnrLimit: '数量上限：动态规则 + 会话规则默认合计最多 5000 条。',
   dnrRefs: '官方参考',
   dnrLoadFailed: '读取 DNR 规则失败',
+  dnrSaveConflict: '其他编辑器已修改规则。当前草稿已保留，请重新加载后再保存。',
   dnrGoRules: '去拦截规则',
 
   restoreDone: '备份已恢复。',

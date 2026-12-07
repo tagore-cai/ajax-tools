@@ -88,6 +88,56 @@ function startServer() {
   return new Promise((resolve) => server.listen(PORT, '127.0.0.1', () => resolve(server)));
 }
 
+function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+/** 生成最小 stored zip，用来构造「清单声明了资源但文件缺失」的坏包 */
+function makeZip(files) {
+  const chunks = [];
+  const central = [];
+  let offset = 0;
+  for (const file of files) {
+    const name = Buffer.from(file.name);
+    const data = Buffer.from(file.data);
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    chunks.push(local, name, data);
+    const cd = Buffer.alloc(46);
+    cd.writeUInt32LE(0x02014b50, 0);
+    cd.writeUInt16LE(20, 4);
+    cd.writeUInt16LE(20, 6);
+    cd.writeUInt16LE(0x0800, 8);
+    cd.writeUInt32LE(crc, 16);
+    cd.writeUInt32LE(data.length, 20);
+    cd.writeUInt32LE(data.length, 24);
+    cd.writeUInt16LE(name.length, 28);
+    cd.writeUInt32LE(offset, 42);
+    central.push(cd, name);
+    offset += local.length + name.length + data.length;
+  }
+  const centralSize = central.reduce((total, part) => total + part.length, 0);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(files.length, 8);
+  eocd.writeUInt16LE(files.length, 10);
+  eocd.writeUInt32LE(centralSize, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...chunks, ...central, eocd]);
+}
+
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-backup-'));
 const server = await startServer();
 const ctx = await chromium.launchPersistentContext(tmp, {
@@ -242,6 +292,32 @@ try {
   check('变体二进制回到 IDB（3 字节）', variantBlob?.size === 3 && variantBlob?.type === 'blob', JSON.stringify(variantBlob));
   const restoreToast = await page.locator('.at-toast').first().innerText().catch(() => '');
   check('恢复提示出现', /备份已恢复|Backup restored/.test(restoreToast), restoreToast);
+
+  // ---- 坏包预检：清单引用了不存在的二进制，必须在触碰现有状态前失败 ----
+  const missingZipPath = path.join(tmp, 'missing-resource.zip');
+  const missingRules = [{
+    id: 'g-missing', summaryText: 'missing', collapseActiveKeys: [], headerClass: '', interfaceList: [{
+      key: 'r-missing', open: true, matchType: 'normal', matchMethod: '', request: '/api/missing', requestDes: '',
+      replacementMethod: '', replacementUrl: '', replacementStatusCode: '', headers: '', requestPayloadText: '',
+      responseText: '', language: 'binary', binaryKey: 'absent-bin',
+    }],
+  }];
+  fs.writeFileSync(missingZipPath, makeZip([
+    { name: 'manifest.json', data: JSON.stringify({ format: 'ajax-tools-backup', version: 1, contents: { rules: true, settings: false, binaries: true, bodies: false }, assets: [{ kind: 'blob', key: 'absent-bin', hostname: 'h', ruleKey: 'r-missing', mime: 'application/octet-stream', url: '', file: 'binaries/absent' }] }) },
+    { name: 'rules.json', data: JSON.stringify({ format: 'ajax-tools-rules', version: 1, ajaxDataList: missingRules }) },
+  ]));
+  await openMenuTo(/^导入$|^Import$/);
+  await page.locator('.at-har-drop input[type=file]').setInputFiles(missingZipPath);
+  await page.waitForTimeout(300);
+  await page.locator('.n-card__footer button').last().click();
+  await page.waitForTimeout(900);
+  const missingWarn = await page.locator('.at-import-warn').innerText().catch(() => '');
+  check('缺失资源的坏包被预检拒绝', /资源缺失|缺少规则引用的资源/.test(missingWarn), missingWarn);
+  const untouched = await worker.evaluate(async () => {
+    const all = await chrome.storage.local.get(null);
+    return { rules: (all.ajaxDataList ?? []).reduce((n, g) => n + (g.interfaceList?.length ?? 0), 0), switchOn: all.ajaxToolsSwitchOn, skin: all.ajaxToolsSkin };
+  });
+  check('坏包失败后规则/设置未被部分覆盖', untouched.rules === 3 && untouched.switchOn === false && untouched.skin === 'dark', JSON.stringify(untouched));
 
   await page.close();
   // ---- 导入的规则是否真的能拦截（不是"只进了 storage"）----

@@ -182,7 +182,13 @@ async function handleOk(): Promise<void> {
   }
   try {
     if (current.kind === 'zip') {
-      const summary = await restoreBackup(picked);
+      let summary: BackupSummary;
+      try {
+        summary = await restoreBackup(picked);
+      } catch (error) {
+        console.error('[Ajax Tools] backup restore failed', error);
+        throw error;
+      }
       emit('restored', summary);
       visible.value = false;
       return;

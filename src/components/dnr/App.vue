@@ -96,6 +96,8 @@ const pipSupported = supportsDocumentPip();
 type SaveState = 'idle' | 'saving' | 'saved' | 'unsaved' | 'error';
 const saveState = ref<SaveState>('idle');
 const saveError = ref('');
+const revision = ref(0);
+let draftVersion = 0;
 
 /** 官方参考：写规则时的字段语义都在这些页面里 */
 const REFS = [
@@ -110,6 +112,7 @@ const REFS = [
 const editorRef = ref<InstanceType<typeof MonacoEditor> | null>(null);
 let changeTimer: ReturnType<typeof setTimeout> | null = null;
 let autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let saveQueue: Promise<void> = Promise.resolve();
 
 const statusText = computed(() => {
   if (loadError.value) return t('dnrLoadFailed');
@@ -134,9 +137,13 @@ function clearTimers(): void {
 }
 
 async function loadRules(): Promise<void> {
+  const loadDraft = draftVersion;
   try {
-    const rules = await browser.declarativeNetRequest.getDynamicRules();
-    text.value = JSON.stringify(rules, null, 2);
+    const result = await browser.runtime.sendMessage({ type: 'ajaxTools_dnr', action: 'read' }) as { rules?: unknown[]; revision?: number; error?: string };
+    if (!result?.rules || !Number.isInteger(result.revision)) throw new Error(result?.error ?? 'dnr-protocol');
+    if (loadDraft !== draftVersion) return;
+    revision.value = result.revision!;
+    text.value = JSON.stringify(result.rules, null, 2);
     loadError.value = '';
     saveState.value = 'saved';
   } catch (error) {
@@ -153,36 +160,56 @@ onMounted(() => {
 });
 onBeforeUnmount(clearTimers);
 
-async function updateRules(rulesStr: string): Promise<void> {
+function updateRules(rulesStr: string, version = draftVersion): Promise<void> {
   clearTimers();
-  saveState.value = 'saving';
+  const task = saveQueue.then(() => performUpdateRules(rulesStr, version));
+  saveQueue = task.catch(() => undefined);
+  return task;
+}
+
+async function performUpdateRules(rulesStr: string, version: number): Promise<void> {
+  if (version === draftVersion) saveState.value = 'saving';
   try {
     const rules = JSON.parse(rulesStr);
     if (!Array.isArray(rules)) throw new Error(t('invalidRules'));
-    const current = await browser.declarativeNetRequest.getDynamicRules();
-    await browser.declarativeNetRequest.updateDynamicRules({
-      removeRuleIds: current.map((rule) => rule.id),
-      addRules: rules,
-    });
-    saveState.value = 'saved';
-    saveError.value = '';
+    const result = await browser.runtime.sendMessage({ type: 'ajaxTools_dnr', action: 'save', rules, baseRevision: revision.value }) as { revision?: number; conflict?: boolean; error?: string };
+    if (result?.conflict) {
+      throw new Error(t('dnrSaveConflict'));
+    }
+    if (!Number.isInteger(result?.revision)) throw new Error(result?.error ?? 'dnr-save-failed');
+    revision.value = result.revision!;
+    if (version === draftVersion) {
+      saveState.value = 'saved';
+      saveError.value = '';
+    } else {
+      saveState.value = 'unsaved';
+      clearTimers();
+      changeTimer = setTimeout(() => { void updateRules(editorRef.value?.getValue() ?? text.value, draftVersion); }, 0);
+    }
   } catch (error) {
-    saveState.value = 'error';
-    saveError.value = error instanceof Error ? error.message : String(error);
+    if (version === draftVersion) {
+      saveState.value = 'error';
+      saveError.value = error instanceof Error ? error.message : String(error);
+    } else {
+      saveState.value = 'unsaved';
+      clearTimers();
+      changeTimer = setTimeout(() => { void updateRules(editorRef.value?.getValue() ?? text.value, draftVersion); }, 0);
+    }
     console.error('[Ajax Tools] DNR save failed', error);
   }
 }
 
 function onDidChange(value: string): void {
+  draftVersion += 1;
   clearTimers();
   saveState.value = 'unsaved';
   // 停手 1 秒后再开始 6 秒倒计时，避免边输入边保存把规则写坏
   changeTimer = setTimeout(() => {
-    autoSaveTimer = setTimeout(() => { void updateRules(value); }, 6000);
+    autoSaveTimer = setTimeout(() => { void updateRules(value, draftVersion); }, 6000);
   }, 1000);
 }
 
 function onSave(): void {
-  void updateRules(editorRef.value?.getValue() ?? text.value);
+  void updateRules(editorRef.value?.getValue() ?? text.value, draftVersion);
 }
 </script>

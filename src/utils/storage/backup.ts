@@ -1,7 +1,7 @@
 import { getState, type StoredState } from './index';
 import { readRules, writeRules } from './ruleClient';
 import { collectSettings, buildSettingsFile, parseSettingsFile, applySettings } from './settingsFile';
-import { listAllEntries, putEntry } from './responseCache';
+import { listAllEntries, putEntry, removeEntry, type CacheEntry, type CacheEntryInput } from './responseCache';
 import { createZip, readZip, type ZipFileInput } from './zip';
 import { binaryKeysOf } from '../rules/variant';
 
@@ -135,6 +135,7 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
     format?: string; version?: number; assets?: BackupAsset[];
   };
   if (manifest.format !== BACKUP_FORMAT) throw new Error('不是 ajax-tools 备份包');
+  if (manifest.version !== BACKUP_VERSION) throw new Error('备份包版本不受支持');
 
   const summary: BackupSummary = { rules: 0, settings: false, binaries: 0, bodies: 0 };
 
@@ -150,19 +151,28 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
   }
 
   const settingsRaw = map.get('settings.json');
+  let restoredSettings: ReturnType<typeof parseSettingsFile>['settings'] | undefined;
   if (settingsRaw) {
-    const { settings } = parseSettingsFile(JSON.parse(decoder.decode(settingsRaw)));
-    if (Object.keys(settings).length) {
-      await applySettings(settings);
-      summary.settings = true;
-    }
+    restoredSettings = parseSettingsFile(JSON.parse(decoder.decode(settingsRaw))).settings;
+    summary.settings = Object.keys(restoredSettings).length > 0;
   }
 
-  for (const asset of manifest.assets ?? []) {
+  const assets = manifest.assets ?? [];
+  const assetFiles = new Set<string>();
+  const assetKeys = new Set<string>();
+  const preparedAssets: Array<{ asset: BackupAsset; input: CacheEntryInput<'blob'> | CacheEntryInput<'text'> }> = [];
+  for (const asset of assets) {
+    if (!asset || !['blob', 'text'].includes(asset.kind) || !asset.key || !asset.file
+      || !asset.hostname || !asset.ruleKey || !asset.file.startsWith(asset.kind === 'blob' ? 'binaries/' : 'bodies/')
+      || asset.file.split(/[\\/]/).includes('..') || assetFiles.has(asset.file) || assetKeys.has(asset.key)) {
+      throw new Error('备份清单包含无效资源');
+    }
+    assetFiles.add(asset.file);
+    assetKeys.add(asset.key);
     const data = map.get(asset.file);
-    if (!data) continue;
+    if (!data) throw new Error(`备份资源缺失：${asset.file}`);
     if (asset.kind === 'blob') {
-      await putEntry({
+      preparedAssets.push({ asset, input: {
         key: asset.key,
         type: 'blob',
         blob: new Blob([data as BlobPart], { type: asset.mime || 'application/octet-stream' }),
@@ -170,12 +180,12 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
         ruleKey: asset.ruleKey,
         mime: asset.mime,
         url: asset.url,
-      });
+      } });
       summary.binaries += 1;
     } else {
       const parsed = JSON.parse(decoder.decode(data)) as { body?: string; isBase64?: boolean };
-      if (typeof parsed.body !== 'string') continue;
-      await putEntry({
+      if (typeof parsed.body !== 'string') throw new Error(`备份文本资源无效：${asset.file}`);
+      preparedAssets.push({ asset, input: {
         key: asset.key,
         type: 'text',
         body: parsed.body,
@@ -184,10 +194,67 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
         ruleKey: asset.ruleKey,
         mime: asset.mime,
         url: asset.url,
-      });
+      } });
       summary.bodies += 1;
     }
   }
-  if (restoredRules) await writeRules(restoredRules, { base, replace: true });
+
+  // 先完整解析/校验包，再触碰持久化数据。规则 revision 冲突会在资源和设置写入前失败。
+  const allPreviousEntries = new Map((await listAllEntries()).map((entry) => [entry.key, entry]));
+  const previousEntries = new Map<string, CacheEntry | null>();
+  for (const { asset } of preparedAssets) previousEntries.set(asset.key, allPreviousEntries.get(asset.key) ?? null);
+  const providedBlobKeys = new Set(preparedAssets.filter(({ input }) => input.type === 'blob').map(({ asset }) => asset.key));
+  const existingBlobKeys = new Set([...allPreviousEntries].filter(([, entry]) => entry.type === 'blob').map(([key]) => key));
+  const missingKeys: string[] = [];
+  const collectBinaryKeys = (value: unknown): void => {
+    if (Array.isArray(value)) { value.forEach(collectBinaryKeys); return; }
+    if (!value || typeof value !== 'object') return;
+    for (const [field, item] of Object.entries(value)) {
+      if (field === 'binaryKey' && typeof item === 'string' && item.length > 0 && !providedBlobKeys.has(item) && !existingBlobKeys.has(item)) missingKeys.push(item);
+      else collectBinaryKeys(item);
+    }
+  };
+  if (restoredRules) collectBinaryKeys(restoredRules);
+  if (missingKeys.length) throw new Error(`备份缺少规则引用的资源：${[...new Set(missingKeys)].join(', ')}`);
+  const previousSettings = restoredSettings ? await collectSettings() : undefined;
+  let committedRules: Awaited<ReturnType<typeof writeRules>> | undefined;
+  const writtenKeys: string[] = [];
+  let settingsAttempted = false;
+  try {
+    // 必须先落资源：后台会拒绝引用不存在二进制的规则写入。
+    // 写入前已快照同 key 旧资源，任一后续步骤失败都会整体回滚。
+    for (const { input, asset } of preparedAssets) {
+      writtenKeys.push(asset.key);
+      if (input.type === 'blob') await putEntry(input);
+      else await putEntry(input);
+    }
+    if (restoredSettings) {
+      settingsAttempted = true;
+      await applySettings(restoredSettings);
+    }
+    if (restoredRules) committedRules = await writeRules(restoredRules, { base, replace: true });
+  } catch (error) {
+    const rollbackErrors: unknown[] = [];
+    for (const key of writtenKeys.reverse()) {
+      try {
+        const previous = previousEntries.get(key);
+        if (previous) {
+          const { createdAt: _createdAt, lastAccessed: _lastAccessed, persisted: _persisted, ...entry } = previous;
+          if (entry.type === 'blob') await putEntry(entry);
+          else await putEntry(entry);
+        } else await removeEntry(key);
+      } catch (rollbackError) { rollbackErrors.push(rollbackError); }
+    }
+    if (previousSettings && settingsAttempted) {
+      try { await applySettings(previousSettings); } catch (rollbackError) { rollbackErrors.push(rollbackError); }
+    }
+    if (committedRules) {
+      try { await writeRules(base.list, { base: committedRules, replace: true }); } catch (rollbackError) { rollbackErrors.push(rollbackError); }
+    }
+    if (rollbackErrors.length) {
+      throw new Error(`备份恢复失败，且有 ${rollbackErrors.length} 项回滚未完成：${error instanceof Error ? error.message : String(error)}`);
+    }
+    throw error;
+  }
   return summary;
 }

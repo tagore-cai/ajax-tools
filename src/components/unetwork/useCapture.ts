@@ -7,6 +7,7 @@ export interface WsFrame {
   id: string;
   connectionId: string;
   url: string;
+  pageUrl?: string;
   direction: 'send' | 'recv' | 'open' | 'close' | 'error';
   body: string;
   isBase64: boolean;
@@ -18,6 +19,7 @@ export interface WsFrame {
 export interface SseEvent {
   id: string;
   url: string;
+  pageUrl?: string;
   /** 连接 ID：同一 URL 的多次 EventSource / 多次 fetch 流靠它区分 */
   connectionId?: string;
   eventName: string;
@@ -37,12 +39,14 @@ export interface HttpCapture {
   isBase64: boolean;
   mime: string;
   timestamp: number;
+  pageUrl?: string;
   bodyAvailability: 'available' | 'empty' | 'unavailable';
 }
 
 export interface WsGroup {
   id: string;
   url: string;
+  pageUrl?: string;
   frames: WsFrame[];
   startedAt: number;
   closed: boolean;
@@ -56,6 +60,7 @@ export interface SseGroup {
   /** 分组唯一键：有 connectionId 时是 `url::connectionId`，否则退回 url */
   id: string;
   url: string;
+  pageUrl?: string;
   connectionId?: string;
   events: SseEvent[];
   startedAt: number;
@@ -122,6 +127,7 @@ export function useCapture() {
         id: `f-${++seq}`,
         connectionId: e.connectionId ?? 'unknown',
         url: e.url,
+        pageUrl: e.pageUrl,
         direction: e.direction ?? 'recv',
         body: e.body ?? '',
         isBase64: e.isBase64 ?? false,
@@ -133,7 +139,7 @@ export function useCapture() {
       const key = e.connectionId ? `${e.url}::${e.connectionId}` : e.url;
       let group = sseConnections.value.get(key);
       if (!group) {
-        group = { id: key, url: e.url, connectionId: e.connectionId, events: [], startedAt: e.timestamp, lastAt: e.timestamp, ordinal: 1, duplicated: false, totalEvents: 0 };
+        group = { id: key, url: e.url, pageUrl: e.pageUrl, connectionId: e.connectionId, events: [], startedAt: e.timestamp, lastAt: e.timestamp, ordinal: 1, duplicated: false, totalEvents: 0 };
         sseConnections.value.set(key, group);
       }
       group.lastAt = e.timestamp;
@@ -144,6 +150,7 @@ export function useCapture() {
         sseEvents.value.push({
           id: `s-${++seq}`,
           url: e.url,
+          pageUrl: e.pageUrl,
           connectionId: e.connectionId,
           eventName: e.eventName ?? 'message',
           body: e.body ?? '',
@@ -167,6 +174,7 @@ export function useCapture() {
         isBase64: e.isBase64 ?? false,
         mime: e.mime ?? '',
         timestamp: e.timestamp,
+        pageUrl: e.pageUrl,
         bodyAvailability: typeof e.body === 'string' ? (e.body.length ? 'available' : 'empty') : 'unavailable',
       });
       if (httpCaptures.value.length > 300) httpCaptures.value.splice(0, httpCaptures.value.length - 300);
@@ -179,7 +187,7 @@ export function useCapture() {
     for (const f of wsFrames.value) {
       let g = map.get(f.connectionId);
       if (!g) {
-        g = { id: f.connectionId, url: f.url, frames: [], startedAt: f.timestamp, closed: false, sent: 0, received: 0, mock: false };
+        g = { id: f.connectionId, url: f.url, pageUrl: f.pageUrl, frames: [], startedAt: f.timestamp, closed: false, sent: 0, received: 0, mock: false };
         map.set(f.connectionId, g);
       }
       g.frames.push(f);
