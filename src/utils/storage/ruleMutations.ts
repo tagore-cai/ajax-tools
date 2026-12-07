@@ -23,6 +23,16 @@ export interface RuleMutation {
   basedOnRevision: number;
   patches: RulePatch[];
   replacement?: AjaxDataListObject[];
+  history?: { kind: 'captured-add' | 'captured-batch' | 'copy-rule' | 'copy-variant' | 'merge-responses'; summary: string; resourceKeys?: string[]; allowWithoutUndo?: boolean };
+  undo?: { id: string; partial?: boolean };
+}
+
+export interface RuleMutationHistory {
+  recover(state: RuleStoreState): Promise<void>;
+  prepare(mutation: RuleMutation, before: RuleStoreState, after: RuleStoreState): Promise<void>;
+  complete(mutation: RuleMutation, state: RuleStoreState): Promise<void>;
+  fail(mutation: RuleMutation): Promise<void>;
+  undo(mutation: RuleMutation, state: RuleStoreState): Promise<AjaxDataListObject[] | undefined>;
 }
 
 export interface RuleStoreState extends RuleSnapshot {
@@ -32,7 +42,7 @@ export interface RuleStoreState extends RuleSnapshot {
 export type RuleMutationResult =
   | { status: 'committed'; snapshot: RuleSnapshot; operationId: string }
   | { status: 'conflict'; snapshot: RuleSnapshot; operationId: string }
-  | { status: 'failed'; code: 'protocol' | 'invalid' | 'storage'; operationId: string };
+  | { status: 'failed'; code: 'protocol' | 'invalid' | 'storage' | 'history-budget'; operationId: string };
 
 export function cloneRules<Value>(value: Value): Value {
   return JSON.parse(JSON.stringify(value)) as Value;
@@ -164,6 +174,79 @@ export function applyRulePatches(current: AjaxDataListObject[], patches: RulePat
   } catch { return undefined; }
 }
 
+export function inverseRulePatches(patches: RulePatch[]): RulePatch[] {
+  return cloneRules(patches).reverse().map((patch) => ({
+    ...patch,
+    before: patch.after,
+    after: patch.before,
+  }));
+}
+
+export function ruleHistoryPatches(before: AjaxDataListObject[], after: AjaxDataListObject[]): RulePatch[] {
+  const stripView = (list: AjaxDataListObject[]): AjaxDataListObject[] => list.map((group) => ({ ...group, collapsed: false, collapseActiveKeys: [] }));
+  const start = stripView(before);
+  const finish = stripView(after);
+  const patches = diffRules(start, finish);
+  const arrays = new Set(patches.filter((patch) => patch.kind === 'order').map((patch) => JSON.stringify(patch.path)));
+  for (const patch of [...patches]) {
+    const token = patch.path.at(-1);
+    if (patch.kind !== 'value' || typeof token !== 'object' || patch.before.exists || !patch.after.exists) continue;
+    const path = patch.path.slice(0, -1);
+    const signature = JSON.stringify(path);
+    if (arrays.has(signature)) continue;
+    const previous = resolvePath(start, path);
+    const next = resolvePath(finish, path);
+    if (!Array.isArray(previous) || !Array.isArray(next)) continue;
+    arrays.add(signature);
+    patches.push({ kind: 'order', path, before: { exists: true, value: previous.map((item) => item[token.field]) }, after: { exists: true, value: { field: token.field, ids: next.map((item) => item[token.field]) } } });
+  }
+  return patches;
+}
+
+export function applyInverseRulePatches(current: AjaxDataListObject[], patches: RulePatch[]): AjaxDataListObject[] | undefined {
+  let next: AjaxDataListObject[] = cloneRules(current).map((group) => ({ ...group, collapsed: false, collapseActiveKeys: [] }));
+  const orders = patches.filter((patch) => patch.kind === 'order');
+  try {
+    for (const patch of orders) {
+      const values = resolvePath(next, patch.path);
+      if (!Array.isArray(values) || !patch.after.exists) return undefined;
+      const { field, ids } = patch.after.value as { field: 'id' | 'key'; ids: string[] };
+      const committed = new Set(ids);
+      if (!sameValue(values.map((value) => value[field]).filter((id) => committed.has(id)), ids)) return undefined;
+    }
+  } catch { return undefined; }
+  for (const patch of inverseRulePatches(patches).filter((entry) => entry.kind !== 'order')) {
+    const updated = applyRulePatches(next, [patch]);
+    if (!updated) return undefined;
+    next = updated;
+  }
+  try {
+    for (const patch of orders) {
+      const values = resolvePath(next, patch.path);
+      if (!Array.isArray(values) || !patch.before.exists || !patch.after.exists) return undefined;
+      const { field } = patch.after.value as { field: 'id' | 'key'; ids: string[] };
+      const originalOrder = patch.before.value as string[];
+      const currentIds = values.map((value) => value[field]);
+      if (originalOrder.some((id) => !currentIds.includes(id))) return undefined;
+      const byId = new Map(values.map((value) => [value[field], value]));
+      const restored = originalOrder.map((id) => byId.get(id));
+      const originals = new Set(originalOrder);
+      let originalIndex = 0;
+      for (let index = 0; index < values.length; index += 1) {
+        if (originals.has(values[index][field])) values[index] = restored[originalIndex++];
+      }
+    }
+    for (const group of next) {
+      const previous = current.find((entry) => entry.id === group.id);
+      if (previous) {
+        group.collapsed = previous.collapsed;
+        group.collapseActiveKeys = previous.collapseActiveKeys.filter((key) => group.interfaceList.some((rule) => rule.key === key));
+      }
+    }
+    return next;
+  } catch { return undefined; }
+}
+
 export function conflictingRulePatchPaths(current: AjaxDataListObject[], patches: RulePatch[]): string[] {
   const paths: string[] = [];
   for (const patch of patches) {
@@ -233,7 +316,7 @@ export function ensureRuleIdentities(list: AjaxDataListObject[], makeId: () => s
   return groups;
 }
 
-export function createRuleMutationQueue(read: () => Promise<RuleStoreState>, write: (state: RuleStoreState) => Promise<void>) {
+export function createRuleMutationQueue(read: () => Promise<RuleStoreState>, write: (state: RuleStoreState) => Promise<void>, history?: RuleMutationHistory) {
   let queue: Promise<unknown> = Promise.resolve();
   const serialize = <Result>(run: () => Promise<Result>): Promise<Result> => {
     const result = queue.then(run);
@@ -246,8 +329,10 @@ export function createRuleMutationQueue(read: () => Promise<RuleStoreState>, wri
     if (!sameValue(list, state.list)) {
       const migrated = { ...state, list, revision: state.revision + 1 };
       await write(migrated);
+      await history?.recover(migrated);
       return migrated;
     }
+    await history?.recover(state);
     return state;
   };
   return {
@@ -257,17 +342,25 @@ export function createRuleMutationQueue(read: () => Promise<RuleStoreState>, wri
       if (!mutation.operationId || !Array.isArray(mutation.patches)) return { status: 'failed', code: 'invalid', operationId: mutation.operationId };
       try {
         const state = await load();
-        if (state.operations.some((entry) => entry.id === mutation.operationId)) return { status: 'committed', snapshot: state, operationId: mutation.operationId };
-        const list = mutation.replacement !== undefined
+        if (state.operations.some((entry) => entry.id === mutation.operationId)) {
+          await history?.complete(mutation, state);
+          return { status: 'committed', snapshot: state, operationId: mutation.operationId };
+        }
+        const list = mutation.undo ? await history?.undo(mutation, state) : mutation.replacement !== undefined
           ? mutation.basedOnRevision === state.revision ? cloneRules(mutation.replacement) : undefined
           : applyRulePatches(state.list, mutation.patches);
         if (!list) return { status: 'conflict', snapshot: state, operationId: mutation.operationId };
-        if (!mutation.patches.length && mutation.replacement === undefined) return { status: 'committed', snapshot: state, operationId: mutation.operationId };
+        if (!mutation.patches.length && mutation.replacement === undefined && !mutation.undo) return { status: 'committed', snapshot: state, operationId: mutation.operationId };
         const revision = state.revision + 1;
         const committed = { list: ensureRuleIdentities(list), revision, operations: [...state.operations, { id: mutation.operationId, revision }].slice(-100) };
+        await history?.prepare(mutation, state, committed);
         await write(committed);
+        await history?.complete(mutation, committed).catch(() => undefined);
         return { status: 'committed', snapshot: committed, operationId: mutation.operationId };
-      } catch { return { status: 'failed', code: 'storage', operationId: mutation.operationId }; }
+      } catch (error) {
+        if (mutation.history) await history?.fail(mutation).catch(() => undefined);
+        return { status: 'failed', code: error instanceof Error && error.message === 'history-budget' ? 'history-budget' : 'storage', operationId: mutation.operationId };
+      }
     }),
   };
 }

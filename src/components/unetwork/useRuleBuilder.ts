@@ -3,7 +3,8 @@ import type { CapturedExchangeSnapshot } from './capturedExchange';
 import { capturedRuleDraft } from '../../utils/rules/capturedRuleDraft';
 import { readRules, writeRules } from '../../utils/storage/ruleClient';
 import { cloneRules } from '../../utils/storage/ruleMutations';
-import { putEntry, removeEntry } from '../../utils/storage/responseCache';
+import { putEntry, removeEntry, removeUnreferencedRuleResources } from '../../utils/storage/responseCache';
+import { binaryKeysOf } from '../../utils/rules/variant';
 import { base64ToBlob } from '../../lib/ajaxInterceptor/utils/encoding';
 import { t } from '../../utils/i18n';
 import type { GroupTarget } from '../ui/GroupPicker.vue';
@@ -62,7 +63,7 @@ export async function commitBatchAdd(snapshots: CapturedExchangeSnapshot[], targ
       list.push({ summaryText: target.name.trim() || t('newGroupName'), collapsed: false, collapseActiveKeys: rules.map((rule) => rule.key), headerClass: 'ajax-tools-color-blue', interfaceList: rules });
     } else throw new Error('invalid-target');
     publishing = true;
-    return (await writeRules(list, { base: state })).list;
+    return (await writeRules(list, { base: state, operation: { kind: 'captured-batch', summary: `${t('captureBatchHistorySummary')} · ${snapshots.length}`, resourceKeys } })).list;
   } catch (error) {
     if (!publishing) await Promise.allSettled(resourceKeys.map((key) => removeEntry(key)));
     throw error;
@@ -96,7 +97,7 @@ export async function commitCapturedPlan(input: {
       group.interfaceList.push(rule);
       group.collapseActiveKeys = [...new Set([...group.collapseActiveKeys, rule.key])];
       group.collapsed = false;
-      const result = await writeRules(list, { base });
+      const result = await writeRules(list, { base, operation: { kind: 'captured-add', summary: t('captureAddHistorySummary'), resourceKeys } });
       committed = true;
       return { list: result.list, action: 'created-rule' };
     }
@@ -111,10 +112,13 @@ export async function commitCapturedPlan(input: {
     group.interfaceList[group.interfaceList.findIndex((rule) => rule.key === input.targetRuleKey)] = plan.rule;
     group.collapsed = false;
     group.collapseActiveKeys = [...new Set([...group.collapseActiveKeys, target.key])];
-    const result = await writeRules(list, { base });
+    const result = await writeRules(list, { base, operation: { kind: 'captured-add', summary: t('captureAddHistorySummary'), resourceKeys } });
     committed = true;
     return { list: result.list, action: plan.action };
   } finally {
-    if (!committed) await Promise.allSettled(resourceKeys.map((key) => removeEntry(key)));
+    if (!committed) {
+      const current = await readRules().catch(() => undefined);
+      if (current) await removeUnreferencedRuleResources(resourceKeys, new Set(current.list.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf))));
+    }
   }
 }

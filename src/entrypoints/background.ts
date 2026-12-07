@@ -1,7 +1,7 @@
 import { StorageKey, normalizeAjaxDataList } from '../utils/storage';
-import { createRuleMutationQueue, RULE_PROTOCOL_VERSION, type RuleMutation } from '../utils/storage/ruleMutations';
+import { applyInverseRulePatches, conflictingRulePatchPaths, createRuleMutationQueue, ruleHistoryPatches, RULE_PROTOCOL_VERSION, type RuleMutation } from '../utils/storage/ruleMutations';
 import { binaryKeysOf } from '../utils/rules/variant';
-import { getEntry, removeEntry, removeByRuleKey } from '../utils/storage/responseCache';
+import { finishRuleOperation, getRuleOperation, getEntry, invalidateRuleOperations, listRuleOperations, markRuleOperationUndone, prepareRuleOperation, releaseExpiredRuleResources, removeEntry, removeByRuleKey, pinnedRuleResourceKeys } from '../utils/storage/responseCache';
 import { setupCaptureBus } from '../utils/capture/bus';
 import { setupNetObserver } from '../utils/capture/netObserver';
 import { bytesToBase64 } from '../lib/ajaxInterceptor/utils/encoding';
@@ -23,20 +23,94 @@ export default defineBackground(() => {
     const oldList = normalizeAjaxDataList(previous.ajaxDataList);
     const oldKeys = new Set(oldList.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf)));
     const newKeys = new Set(state.list.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf)));
+    const pinnedKeys = await pinnedRuleResourceKeys().catch(() => new Set<string>());
+    for (const key of pinnedKeys) newKeys.add(key);
     const newRuleKeys = new Set(state.list.flatMap((group) => group.interfaceList.map((rule) => rule.key)));
     for (const key of newKeys) {
       if (!oldKeys.has(key) && !(await getEntry('blob', key))) throw new Error('missing-rule-resource');
     }
     await browser.storage.local.set({ ajaxDataList: state.list, ajaxToolsRuleRevision: state.revision, ajaxToolsRuleOperations: state.operations });
-    const newBinaryKeys = new Set(newKeys);
     for (const group of oldList) {
       for (const rule of group.interfaceList) {
         if (newRuleKeys.has(rule.key)) continue;
-        const sharedKeys = new Set(binaryKeysOf(rule).filter((key) => newBinaryKeys.has(key)));
+        const sharedKeys = new Set(binaryKeysOf(rule).filter((key) => newKeys.has(key)));
         await removeByRuleKey(rule.key, sharedKeys).catch(() => undefined);
       }
     }
     for (const key of oldKeys) if (!newKeys.has(key)) await removeEntry(key).catch(() => undefined);
+  }, {
+    recover: async (state) => {
+      const history = await listRuleOperations();
+      for (const operation of history) {
+        if (state.operations.some((entry) => entry.id === `undo:${operation.id}`)) {
+          if (operation.status !== 'undone') await markRuleOperationUndone(operation.id);
+          continue;
+        }
+        if (operation.status === 'prepared' && state.operations.some((entry) => entry.id === operation.id)) {
+          const revision = state.operations.find((entry) => entry.id === operation.id)!.revision;
+          await finishRuleOperation(operation.id, { revision });
+        }
+      }
+      await releaseExpiredRuleResources(new Set(state.list.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf))));
+    },
+    prepare: async (mutation, before, after) => {
+      if (mutation.undo) return;
+      if (!mutation.history) return;
+      const patches = ruleHistoryPatches(before.list, after.list);
+      const resources = new Set(mutation.history.resourceKeys ?? []);
+      const collect = (value: unknown): void => {
+        if (Array.isArray(value)) { value.forEach(collect); return; }
+        if (!value || typeof value !== 'object') return;
+        for (const [field, item] of Object.entries(value)) {
+          if (field === 'binaryKey' && typeof item === 'string') resources.add(item);
+          else collect(item);
+        }
+      };
+      collect(patches);
+      for (const patch of patches) {
+        if (patch.path.at(-1) !== 'binaryKey') continue;
+        if (patch.before.exists && typeof patch.before.value === 'string') resources.add(patch.before.value);
+        if (patch.after.exists && typeof patch.after.value === 'string') resources.add(patch.after.value);
+      }
+      const operation = await prepareRuleOperation({
+        id: mutation.operationId,
+        kind: mutation.history.kind,
+        summary: mutation.history.summary,
+        resourceKeys: [...resources],
+        patches,
+      });
+      if (operation.status === 'not-undoable' && !mutation.history.allowWithoutUndo) throw new Error('history-budget');
+    },
+    complete: async (mutation, state) => {
+      if (mutation.replacement) await invalidateRuleOperations();
+      if (mutation.undo) {
+        const operation = await getRuleOperation(mutation.undo.id);
+        if (!operation) return;
+        await markRuleOperationUndone(operation.id);
+        const referenced = new Set(state.list.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf)));
+        for (const key of await pinnedRuleResourceKeys()) referenced.add(key);
+        for (const key of operation.resourceKeys) if (!referenced.has(key)) await removeEntry(key).catch(() => undefined);
+        return;
+      }
+      if (mutation.history) {
+        const entry = state.operations.find((item) => item.id === mutation.operationId);
+        if (entry) await finishRuleOperation(mutation.operationId, { revision: entry.revision });
+      }
+    },
+    fail: async (mutation) => {
+      if (mutation.history) await finishRuleOperation(mutation.operationId, { conflictPaths: ['storage'] });
+    },
+    undo: async (mutation, state) => {
+      if (!mutation.undo) return undefined;
+      const operation = await getRuleOperation(mutation.undo.id);
+      if (!operation || operation.status !== 'committed' || operation.expiresAt <= Date.now() || !operation.patches.length) return undefined;
+      const list = applyInverseRulePatches(state.list, operation.patches);
+      if (!list) {
+        await finishRuleOperation(operation.id, { conflictPaths: conflictingRulePatchPaths(state.list, operation.patches) });
+        return undefined;
+      }
+      return list;
+    },
   });
   void ruleQueue.read().catch(() => undefined);
   browser.runtime.onMessage.addListener((message: unknown, sender) => {

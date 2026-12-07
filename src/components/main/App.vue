@@ -35,6 +35,7 @@
           <n-button size="small" @click="retryRuleSave">{{ t('ruleSaveRetry') }}</n-button>
           <n-button size="small" @click="reloadRuleDraft">{{ t('ruleSaveReload') }}</n-button>
         </n-alert>
+        <RuleOperationHistory class="at-operation-entry" />
         <div v-if="!ajaxToolsSwitchOn" class="at-paused-banner">
           <AppIcon name="pause" :size="14" />
           <span>{{ t('interceptPausedHint') }}</span>
@@ -176,10 +177,11 @@ import { textKindOf, formatTextByKind } from '../../utils/rules/textKind';
 import ExportBackupModal from '../modals/ExportBackupModal.vue';
 import RuleFiltersModal from '../rules/RuleFiltersModal.vue';
 import CopyToGroupModal from '../rules/CopyToGroupModal.vue';
+import RuleOperationHistory from '../rules/RuleOperationHistory.vue';
 import { groupMatchesPage } from '../../utils/rules/groupScope';
-import { normalizeRule, defaultVariant, newVariantId, hasVariantContent, effectiveFallbackId } from '../../utils/rules/variant';
+import { normalizeRule, defaultVariant, newVariantId, hasVariantContent, effectiveFallbackId, binaryKeysOf } from '../../utils/rules/variant';
 import { planRuleCopy, type RuleCopyFallbackAction, type RuleCopyMode } from '../../utils/rules/ruleCopyPlan';
-import { getEntry, putEntry, removeEntry } from '../../utils/storage/responseCache';
+import { getEntry, putEntry, removeUnreferencedRuleResources } from '../../utils/storage/responseCache';
 import type { ResponseVariant } from '../../types';
 import AppIcon from '../ui/AppIcon.vue';
 import TopBar from './TopBar.vue';
@@ -407,8 +409,18 @@ async function confirmRuleCopy(selection: { targetGroupId: string; targetRuleKey
       target.collapseActiveKeys = [...new Set([...target.collapseActiveKeys, plan.rule.key])];
     }
     target.collapsed = false;
-    try { await writeRules(list, { base }); } catch (error) {
-      for (const key of resourceMap.values()) await removeEntry(key).catch(() => undefined);
+    try {
+      await writeRules(list, {
+        base,
+        operation: {
+          kind: selection.mode === 'copy-rule' ? 'copy-rule' : selection.mode === 'copy-variant' ? 'copy-variant' : 'merge-responses',
+          summary: selection.mode === 'copy-rule' ? t('copyRuleHistorySummary') : selection.mode === 'copy-variant' ? t('copyVariantHistorySummary') : t('mergeHistorySummary'),
+          resourceKeys: [...resourceMap.values()],
+        },
+      });
+    } catch (error) {
+      const current = await readRules().catch(() => undefined);
+      if (current) await removeUnreferencedRuleResources([...resourceMap.values()], new Set(current.list.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf))));
       throw error;
     }
     copyModalOpen.value = false;

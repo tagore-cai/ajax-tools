@@ -228,6 +228,25 @@ check('整条规则复制包含兜底/全部变体且源不变', fullCopyEnabled
   && JSON.stringify(fullCopied[0].interfaceList[0]) === JSON.stringify(sourceBeforeFullCopy),
 `目标变体 ${fullTarget.responses.length} · 唯一 id ${fullTarget.responses.every((item, index) => item.id !== sourceBeforeFullCopy.responses[index].id)} · 源不变 ${JSON.stringify(fullCopied[0].interfaceList[0]) === JSON.stringify(sourceBeforeFullCopy)}`);
 
+await page.getByRole('button', { name: '最近操作' }).click();
+await page.locator('.at-operation-row').filter({ hasText: '已复制规则到其他分组' }).getByRole('button', { name: '撤销' }).click();
+await page.waitForTimeout(500);
+const afterUndoCopy = await worker.evaluate(async () => (await chrome.storage.local.get('ajaxDataList')).ajaxDataList);
+check('操作历史撤销整条复制且保留源规则', afterUndoCopy[2].interfaceList.length === 0
+  && JSON.stringify(afterUndoCopy[0].interfaceList[0]) === JSON.stringify(sourceBeforeFullCopy),
+`目标规则数 ${afterUndoCopy[2].interfaceList.length} · 源不变 ${JSON.stringify(afterUndoCopy[0].interfaceList[0]) === JSON.stringify(sourceBeforeFullCopy)}`);
+
+await worker.evaluate(async () => {
+  const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
+  ajaxDataList[1].interfaceList.find((rule) => rule.key === 'target-rule').responses.find((variant) => variant.conditions.length).responseText = '{"edited-after-copy":true}';
+  await chrome.storage.local.set({ ajaxDataList });
+});
+await page.locator('.at-operation-row').filter({ hasText: '已复制响应到其他分组' }).getByRole('button', { name: '撤销' }).click();
+await page.waitForTimeout(400);
+const afterUndoConflict = await worker.evaluate(async () => (await chrome.storage.local.get('ajaxDataList')).ajaxDataList);
+check('撤销冲突保留后续编辑', afterUndoConflict[1].interfaceList.find((rule) => rule.key === 'target-rule').responses.some((variant) => variant.responseText === '{"edited-after-copy":true}'),
+  `编辑仍保留 ${afterUndoConflict[1].interfaceList.find((rule) => rule.key === 'target-rule').responses.some((variant) => variant.responseText === '{"edited-after-copy":true}')}`);
+
 await ctx.close();
 fs.rmSync(tmp, { recursive: true, force: true });
 const failed = results.filter((r) => !r.ok);

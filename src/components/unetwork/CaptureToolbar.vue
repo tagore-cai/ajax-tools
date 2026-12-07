@@ -30,6 +30,7 @@
       <AppIcon name="layers" :size="13" />
       <span>{{ t('batchAdd') }}{{ batchCount ? ' (' + batchCount + ')' : '' }}</span>
     </button>
+    <RuleOperationHistory />
     <span v-if="sidePanelTip" class="un-side-tip">{{ sidePanelTip }}</span>
     <div class="un-toolbar-spacer"></div>
     <span v-if="recording && connected" class="un-capture-badge" :title="t('captureHint')">
@@ -91,6 +92,7 @@
 <script setup lang="ts">
 import AppIcon from '../ui/AppIcon.vue';
 import { t } from '../../utils/i18n';
+import RuleOperationHistory from '../rules/RuleOperationHistory.vue';
 
 /**
  * U-Network 顶部动作栏 + 筛选条。
