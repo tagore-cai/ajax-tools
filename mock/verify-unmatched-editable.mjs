@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
+import { inspectedTab } from './inspected-tab.mjs';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/usr/bin/chromium';
@@ -41,6 +42,7 @@ const ctx = await chromium.launchPersistentContext(tmp, {
 });
 const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
 const extId = new URL(worker.url()).host;
+const inspected = await inspectedTab(ctx, worker, PAGE_URL);
 const page = await ctx.newPage();
 await page.setViewportSize({ width: 1180, height: 900 });
 
@@ -49,16 +51,15 @@ const readGroups = () => worker.evaluate(async () => {
   return s.ajaxDataList ?? [];
 });
 
-await page.goto('chrome-extension://' + extId + '/main.html', { waitUntil: 'domcontentloaded' });
+await page.goto('chrome-extension://' + extId + `/main.html?tabId=${inspected.tabId}`, { waitUntil: 'domcontentloaded' });
 await worker.evaluate(async (payload) => {
   await chrome.storage.local.set({
     ajaxDataList: payload.groups,
-    ajaxToolsPageUrl: payload.pageUrl,
     ajaxToolsShowUnmatchedGroups: true,
     ajaxToolsLocale: 'zh',
     ajaxToolsSkin: 'light',
   });
-}, { groups: [matched, unmatched], pageUrl: PAGE_URL });
+}, { groups: [matched, unmatched] });
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1200);
 

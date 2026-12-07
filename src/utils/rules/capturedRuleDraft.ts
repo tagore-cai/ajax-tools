@@ -4,7 +4,7 @@ import { defaultInterface } from './constants';
 import { capturedMatchFields } from './capturedIdentity';
 import { detectTextKind } from './textKind';
 
-export type CapturedDraftIssue = 'missing-response' | 'empty-response' | 'invalid-capture' | 'unsupported-response';
+export type CapturedDraftIssue = 'body-unavailable' | 'body-truncated' | 'unsupported-encoding' | 'invalid-capture' | 'unsupported-http-stream' | 'informational-status';
 
 export class CapturedDraftError extends Error {
   readonly issue: CapturedDraftIssue;
@@ -17,13 +17,16 @@ export class CapturedDraftError extends Error {
 
 export function capturedRuleDraft(snapshot: CapturedExchangeSnapshot, key: string): DefaultInterfaceObject {
   const response = snapshot.response;
-  if (response.availability === 'unavailable' || response.availability === 'truncated' || typeof response.text !== 'string') throw new CapturedDraftError('missing-response');
-  if (response.availability === 'empty' || !response.text.trim()) throw new CapturedDraftError('empty-response');
-  if (snapshot.request.method === 'HEAD' || response.status === 204 || response.status === 205 || response.status === 304) throw new CapturedDraftError('unsupported-response');
-  const kind = detectTextKind(response.text, response.mime);
+  if (response.status !== undefined && response.status < 200) throw new CapturedDraftError('informational-status');
+  const protocolNoBody = snapshot.request.method === 'HEAD' || [204, 205, 304].includes(response.status ?? 0);
+  if (!protocolNoBody && response.availability === 'truncated') throw new CapturedDraftError('body-truncated');
+  if (!protocolNoBody && (response.availability === 'unavailable' || typeof response.text !== 'string')) throw new CapturedDraftError(response.issue === 'unsupported-encoding' ? 'unsupported-encoding' : 'body-unavailable');
+  const bodyText = protocolNoBody ? '' : response.text!;
+  const isBase64 = !protocolNoBody && response.isBase64;
+  const kind = detectTextKind(bodyText, response.mime);
   const family = snapshot.request.family;
-  const language = family === 'ws' ? 'websocket' : family === 'sse' ? 'sse' : response.isBase64 ? 'binary' : kind === 'text' ? 'text/plain' : kind;
-  if (family === 'http' && (language === 'sse' || language === 'websocket')) throw new CapturedDraftError('unsupported-response');
+  const language = family === 'ws' ? 'websocket' : family === 'sse' ? 'sse' : isBase64 ? 'binary' : kind === 'text' ? 'text/plain' : kind;
+  if (family === 'http' && (language === 'sse' || language === 'websocket')) throw new CapturedDraftError('unsupported-http-stream');
   const responseHeaders = response.mime && !/[\r\n]/.test(response.mime) ? 'content-type: ' + response.mime : '';
   const statusCode = response.status === undefined ? '' : String(response.status);
   return {
@@ -34,7 +37,8 @@ export function capturedRuleDraft(snapshot: CapturedExchangeSnapshot, key: strin
     requestDes: snapshot.request.pathname,
     sourceUrl: snapshot.request.url,
     language,
-    responseText: response.isBase64 ? '' : response.text,
+    responseText: isBase64 ? '' : bodyText,
+    bodyMode: 'replace',
     replacementStatusCode: statusCode,
     streamKind: family === 'http' ? undefined : family,
     responses: [{
@@ -43,7 +47,8 @@ export function capturedRuleDraft(snapshot: CapturedExchangeSnapshot, key: strin
       open: true,
       conditions: [],
       conditionMode: 'all',
-      responseText: response.isBase64 ? '' : response.text,
+      responseText: isBase64 ? '' : bodyText,
+      bodyMode: 'replace',
       language,
       streamKind: family === 'http' ? undefined : family,
       statusCode,

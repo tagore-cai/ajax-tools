@@ -65,6 +65,7 @@ export interface ResponseVariant {
   conditionMode?: FilterMode;
   /** 响应体 */
   responseText: string;
+  bodyMode?: 'replace' | 'passthrough';
   /** 响应语言（json / javascript / sse / websocket / text / html / ... / binary） */
   language: string;
   /** 流类型（sse / ws），普通响应无此字段 */
@@ -93,6 +94,7 @@ export interface DefaultInterfaceObject {
   headers: string;
   requestPayloadText: string;
   responseText: string;
+  bodyMode?: 'replace' | 'passthrough';
   language: string; // json | javascript
   /** 流类型标记：ws/sse 规则只拦截对应协议，不误伤 HTTP（普通规则无此字段） */
   streamKind?: 'ws' | 'sse';

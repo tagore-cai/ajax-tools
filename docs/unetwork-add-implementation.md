@@ -9,10 +9,11 @@
 
 ### 当前进度（2026-12-07）
 
-- 已落地：捕获快照与正文可用状态、请求/接口身份和 query/body 条件候选、真实规则引擎预检、单条与批量单组添加流程、稳定组/规则/变体/筛选行身份、后台串行语义 mutation、跨组单变体/整条规则复制入口与规划器；资源清理会保留被副本继续引用的共享二进制。
-- 已验证：`pnpm compile`、`pnpm build`、`pnpm lint`（0 errors，47 个既有 `any` warnings）、`node mock/run-all.mjs`（22 个套件全部通过）。真实浏览器跨组复制用例分别断言源不变、目标响应数量和副本身份唯一。
-- 尚未完成第一阶段验收：复制/合并的所有上层差异、兜底决策和并发失效状态仍需逐项对照 P1-09 契约；捕获添加真实引擎命中、存储故障恢复与设计截图矩阵需补齐。P1-08 集成验收尚未签收。
-- 第二阶段实施中：IDB 操作 journal、后台队列准备/提交/恢复、主面板与 U-Network 历史入口和整次安全撤销已落地；补丁与二进制统一计入 32 MiB 预算，超预算需确认后继续。新增 5 项 inverse patch 逻辑测试；真实扩展变体套件 23 项通过，包括复制撤销及后续编辑冲突保留。部分撤销、多组分发、字段建议/模板及完整恢复故障矩阵仍待实施与验收。
+- 已落地：捕获快照与逐条正文可用状态；空/空白正文明确替换与协议无正文处理；列表状态标识和可用性筛选；逐条批量预览/跳过；手工 query/body 条件、参数建议与模板草稿撤销；稳定目标组身份；后台串行语义 mutation；单条多组分发、批量单组；跨组变体/规则复制；历史和整次安全撤销；侧栏按标签页会话隔离，页面 URL 范围也按被检查标签页解析。
+- 已验证：本轮 `pnpm compile`、`pnpm build`、`pnpm lint`（0 errors，47 warnings）、`pnpm fmt:style:check`、`pnpm fmt:sfc:check`；完整 26 个套件通过（274 秒）。真实 Fetch/XHR 空响应回归 18 项、U-Network 的缺失正文/读取重试/布局用例通过，侧栏主回归和未匹配分组回归通过。最终追加的 SPA pushState/replaceState 同步在侧栏隔离套件 7 项中通过。
+- 真实添加弹窗已检查浅色 1100px、深色 360px、720px 下 200% 缩放，无弹窗内容横向溢出；截图由 U-Network 套件输出到本地 `.shots/captured-add/`。这三项不替代尚未覆盖的所有复杂冲突/复制界面矩阵。
+- 完成第一阶段主要开发与回归；跨组复制/合并剩余上层差异、兜底决策和并发失效矩阵，以及完整亮/暗/窄屏/200% 截图验收，仍需完成后才能签收 P1-08。
+- 第二阶段实施中：IDB journal、后台队列恢复、主面板与 U-Network 历史入口和整次安全撤销已落地；补丁与二进制计入 32 MiB 预算，超预算确认后继续。剩余工作包括部分撤销、多组分发逐组恢复策略、真实模板编辑冲突用例、完整恢复故障矩阵和最终视觉验收。
 
 ## 1. 阶段与依赖
 
@@ -438,11 +439,16 @@ closed → loading → editing ↔ resolving
 
 | 工作项 | 当前状态 | 交付证据 |
 | --- | --- | --- |
-| 产品完整规划 | 已写文档 | `unetwork-add-rules-plan.md` |
-| 视觉交互规格 V01～V09 | 已写文档；V08/V09 含线框和状态 | `unetwork-add-design.md` |
+| 产品完整规划 | 已写并按真实实现补充决策 | `unetwork-add-rules-plan.md` |
+| 视觉交互规格 V01～V09 | 已写；当前真实扩展仍需窄屏、深色和缩放验收 | `unetwork-add-design.md` |
 | 可操作示意 V01～V07 | 设计示意；V08/V09 尚未接入 | `design/unetwork-add-preview.html` |
-| P1-01～P1-08 | 未实施 | 待代码、测试与真实扩展截图 |
-| P1-09 跨组复制/合并 | 未实施；安排在 P1-08 前 | 待代码、测试与真实扩展截图 |
-| P2-01～P2-06 | 未实施 | 待代码、测试与真实扩展截图 |
+| P1-01～P1-07 | 主流程已实施；仍需最终视觉验收 | `mock/e2e-unetwork.mjs`、`mock/verify-empty-responses.mjs` 和规划文档中的未完成项 |
+| P1-09 跨组复制/合并 | 主规划器和入口已实施；完整冲突矩阵待验收 | `mock/verify-rule-copy-plan.mjs`、`mock/verify-variants.mjs` |
+| P1-08 集成验收 | 进行中 | 完整套件和真实扩展截图矩阵 |
+| P2-01 历史与整次撤销 | 主流程已实施；故障矩阵/部分撤销待补 | `mock/verify-rule-history.mjs`、`mock/verify-variants.mjs` |
+| P2-02 多组分发 | UI 与统一单次提交已接入；逐组冲突及恢复测试待补 | `src/components/unetwork/CapturedAddModal.vue`、`src/utils/rules/capturedAddPlan.ts` |
+| P2-03/04 参数建议与模板 | 建议、条件编辑和撤销已接入；敏感值/编辑冲突用例待补 | `src/utils/rules/capturedSuggestions.ts`、`mock/verify-captured-add-plan.mjs` |
+| P2-05 偏好与可访问性 | 部分实现；偏好和真实键盘/读屏矩阵待补 | `docs/unetwork-add-design.md` |
+| P2-06 第二阶段集成验收 | 进行中 | 完整回归、故障恢复和视觉验收 |
 
 实施时逐项更新，不因示意可点击就将研发任务标成完成。

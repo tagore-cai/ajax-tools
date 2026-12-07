@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+
+const extension = path.resolve('.output/chrome-mv3');
+const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'empty-response-'));
+const bytes = [0, 128, 255, 65];
+const server = http.createServer((request, response) => {
+  if (request.url.startsWith('/api/')) {
+    response.writeHead(200, { 'content-type': 'application/octet-stream' });
+    response.end(Buffer.from(bytes));
+    return;
+  }
+  response.writeHead(200, { 'content-type': 'text/html' });
+  response.end('<!doctype html><title>Empty responses</title>');
+});
+await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+const origin = `http://127.0.0.1:${server.address().port}`;
+const scenarios = [
+  { id: 'empty', text: '', bodyMode: 'replace', expected: [], status: 200 },
+  { id: 'whitespace', text: ' \n', bodyMode: 'replace', expected: [32, 10], status: 200 },
+  { id: 'legacy', text: '', expected: bytes, status: 200 },
+  { id: 'passthrough', text: 'ignored', bodyMode: 'passthrough', expected: bytes, status: 200 },
+  { id: 'status-only', text: '', expected: bytes, status: 201 },
+  { id: 'head', text: 'ignored', bodyMode: 'replace', expected: [], status: 200, method: 'HEAD' },
+  ...[204, 205, 304].map((status) => ({ id: `no-body-${status}`, text: 'ignored', bodyMode: 'replace', expected: [], status })),
+];
+let context;
+try {
+  context = await chromium.launchPersistentContext(profile, { executablePath: process.env.BROWSER_BIN ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', headless: true, args: ['--no-first-run', `--disable-extensions-except=${extension}`, `--load-extension=${extension}`] });
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+  await worker.evaluate(async (cases) => chrome.storage.local.set({
+    ajaxToolsSwitchOn: true,
+    ajaxDataList: [{ id: 'empty-tests', summaryText: 'Empty tests', headerClass: '', collapsed: true, collapseActiveKeys: [], interfaceList: cases.map((scenario) => ({
+      key: scenario.id, open: true, matchType: 'normal', matchMethod: scenario.method ?? 'GET', request: `/api/${scenario.id}`, language: 'text/plain',
+      responses: [{ id: scenario.id, open: true, conditions: [], conditionMode: 'all', language: 'text/plain', responseText: scenario.text, bodyMode: scenario.bodyMode, statusCode: String(scenario.status), responseHeaders: 'x-empty-test: applied' }],
+    })) }],
+  }), scenarios);
+  const page = await context.newPage();
+  await page.goto(origin);
+  await page.locator('.ajax-interceptor-container').waitFor();
+  for (const scenario of scenarios) {
+    const result = await page.evaluate(async (entry) => {
+      const response = await fetch(`/api/${entry.id}`, { method: entry.method ?? 'GET' });
+      const cloned = response.clone();
+      return { status: response.status, header: response.headers.get('x-empty-test'), body: [...new Uint8Array(await response.arrayBuffer())], clone: [...new Uint8Array(await cloned.arrayBuffer())], url: response.url };
+    }, scenario);
+    assert.equal(result.status, scenario.status, `fetch status ${scenario.id}`);
+    assert.equal(result.header, 'applied', `fetch response headers ${scenario.id}`);
+    assert.deepEqual(result.body, scenario.expected, `fetch body ${scenario.id}`);
+    assert.deepEqual(result.clone, scenario.expected, `fetch cloned body ${scenario.id}`);
+    assert.equal(result.url, `${origin}/api/${scenario.id}`);
+    console.log(`✔ Fetch ${scenario.id}: status, headers, bytes and clone`);
+    for (const responseType of ['text', 'blob', 'arraybuffer', 'json']) {
+      const actual = await page.evaluate(({ entry, type }) => new Promise((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        request.open(entry.method ?? 'GET', `/api/${entry.id}`);
+        request.responseType = type;
+        request.onerror = () => reject(new Error('XHR failed'));
+        request.onload = async () => {
+          const value = request.response;
+          const body = value instanceof Blob ? [...new Uint8Array(await value.arrayBuffer())] : value instanceof ArrayBuffer ? [...new Uint8Array(value)] : value;
+          resolve({ status: request.status, header: request.getResponseHeader('x-empty-test'), type: value === null ? 'null' : value.constructor.name, body });
+        };
+        request.send();
+      }), { entry: scenario, type: responseType });
+      assert.equal(actual.status, scenario.status, `XHR status ${scenario.id}/${responseType}`);
+      assert.equal(actual.header, 'applied', `XHR response headers ${scenario.id}/${responseType}`);
+      if (responseType === 'blob' || responseType === 'arraybuffer') {
+        assert.equal(actual.type, responseType === 'blob' ? 'Blob' : 'ArrayBuffer', `XHR type ${scenario.id}/${responseType}`);
+        assert.deepEqual(actual.body, scenario.expected, `XHR bytes ${scenario.id}/${responseType}`);
+      } else if (!scenario.expected.length) assert.equal(actual.body, responseType === 'json' ? null : '', `XHR empty ${scenario.id}/${responseType}`);
+      else if (responseType === 'text' && scenario.id === 'whitespace') assert.equal(actual.body, ' \n');
+    }
+    console.log(`✔ XHR ${scenario.id}: text, Blob, ArrayBuffer and JSON`);
+  }
+  console.log(`全部通过（${scenarios.length * 2} 项）`);
+} finally {
+  await context?.close();
+  await new Promise((resolve) => server.close(resolve));
+  fs.rmSync(profile, { recursive: true, force: true });
+}

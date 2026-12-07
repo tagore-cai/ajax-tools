@@ -429,6 +429,43 @@
   color: var(--at-muted);
 }
 
+.un-readiness {
+  display: inline-block;
+  max-width: 136px;
+  padding: 2px 7px;
+  border: 1px solid var(--at-border);
+  border-radius: 999px;
+  background: var(--at-green-soft);
+  color: var(--at-green);
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.un-readiness.is-empty,
+.un-readiness.is-bodyless,
+.un-readiness.is-cache-validation {
+  background: var(--at-accent-soft);
+  color: var(--at-accent);
+}
+.un-readiness.needs-action,
+.un-readiness.is-reading {
+  background: var(--at-amber-soft);
+  color: var(--at-amber);
+}
+.un-readiness.is-truncated,
+.un-readiness.is-unavailable,
+.un-readiness.is-ambiguous,
+.un-readiness.is-timeout,
+.un-readiness.is-read-failed,
+.un-readiness.is-unsupported-encoding,
+.un-readiness.is-informational,
+.un-readiness.is-stream {
+  background: var(--at-red-soft);
+  color: var(--at-red);
+}
+
 /* 图表 */
 .un-charts {
   padding: 10px 0 4px;

@@ -28,6 +28,7 @@ export function defaultVariant(rule: Partial<DefaultInterfaceObject> = {}): Resp
     conditions: [],
     conditionMode: 'all',
     responseText: rule.responseText ?? '',
+    ...(rule.bodyMode ? { bodyMode: rule.bodyMode } : {}),
     language: rule.language ?? 'json',
     ...(rule.streamKind ? { streamKind: rule.streamKind } : {}),
     ...(rule.sseKeepOpen !== undefined ? { sseKeepOpen: rule.sseKeepOpen } : {}),
@@ -127,7 +128,7 @@ export function isFallbackVariant(variant: ResponseVariant): boolean {
  * 只认响应体的话这类规则会被判成「还没配置」，整条规则直接不生效。
  */
 export function hasVariantContent(variant: ResponseVariant): boolean {
-  return !!(variant.responseText?.trim() || variant.binaryKey || variant.statusCode?.trim());
+  return !!(variant.bodyMode === 'replace' || variant.responseText?.length || variant.binaryKey || variant.statusCode?.trim());
 }
 
 /**

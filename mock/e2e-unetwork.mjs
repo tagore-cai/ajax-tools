@@ -199,7 +199,13 @@ async function feedRecords(panel, records) {
         request: { url: item.url, method: item.method, headers: [], queryString: [] },
         response: { status: item.status, headers: [{ name: 'content-type', value: item.contentType }] },
       };
-      if (typeof item.body === 'string') record.getContent = (callback) => callback(item.body, item.encoding);
+      if (item.retryBody) {
+        window.__RETRY_CONTENT_CALLS = 0;
+        record.getContent = (callback) => {
+          window.__RETRY_CONTENT_CALLS += 1;
+          if (window.__RETRY_CONTENT_CALLS > 2) callback(item.retryBody, item.encoding);
+        };
+      } else if (typeof item.body === 'string') record.getContent = (callback) => callback(item.body, item.encoding);
       listeners.forEach((fn) => fn(record));
     }
     return { listeners: listeners.length, fed: list.length };
@@ -447,13 +453,17 @@ async function main() {
     return { hasContainer: !!el, transform: el ? getComputedStyle(el).transform : '' };
   });
   const sideTip = await panel.evaluate(() => document.querySelector('.un-side-tip')?.textContent?.trim() ?? '');
-  const iframeVisible = await worker.evaluate(async () => (await chrome.storage.local.get('iframeVisible')).iframeVisible);
+  const panelContext = await worker.evaluate(async (url) => {
+    const tabId = (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id;
+    const contexts = (await chrome.storage.session.get('ajaxToolsPanelContext')).ajaxToolsPanelContext;
+    return tabId === undefined ? undefined : contexts?.[String(tabId)]?.visible;
+  }, appPage.url());
   const matrix = /matrix\(([^)]+)\)/.exec(sideState.transform);
   const tx = matrix ? Number(matrix[1].split(',')[4]) : (sideState.transform === 'none' ? 0 : Number.NaN);
   settingsChecks.push({
     id: 'open-side-panel',
-    ok: sideState.hasContainer && tx === 0 && iframeVisible === true && !!sideTip && !/失败|Failed/.test(sideTip),
-    detail: `容器 ${sideState.hasContainer ? '有' : '无'} · translateX ${tx} · storage ${iframeVisible} · 提示「${sideTip}」`,
+    ok: sideState.hasContainer && tx === 0 && panelContext === true && !!sideTip && !/失败|Failed/.test(sideTip),
+    detail: `容器 ${sideState.hasContainer ? '有' : '无'} · translateX ${tx} · tab context ${panelContext} · 提示「${sideTip}」`,
   });
 
   /** 等容器动画落定：transform 有 0.28s 过渡，固定 sleep 会在中途读到 370 这种中间值 */
@@ -622,12 +632,48 @@ async function main() {
   const beforeUnavailable = await totalRules();
   await feedRecords(panel, [{ url: `${BASE}/api/json/simple?case=unavailable-response`, resourceType: 'fetch', method: 'GET', status: 200, contentType: 'application/json' }]);
   await panel.locator('[data-testid="add-rule"]').first().click();
-  await panel.locator('.n-alert').first().waitFor();
+  const unavailableRow = panel.locator('.at-captured-item').first();
+  await unavailableRow.waitFor();
+  const unavailableText = await unavailableRow.innerText();
+  const unavailableConfirm = panel.locator('.n-modal .n-card__footer button').last();
+  const unavailableDisabledBeforeSkip = await unavailableConfirm.isDisabled();
+  await unavailableRow.locator('.n-base-selection').last().click();
+  await panel.locator('.n-base-select-option', { hasText: /跳过此记录|Skip this record/ }).click();
+  const unavailableDisabledAfterSkip = await unavailableConfirm.isDisabled();
+  if (!unavailableDisabledAfterSkip) await unavailableConfirm.click();
+  await panel.waitForTimeout(400);
   settingsChecks.push({
     id: 'capture-missing-response',
-    ok: await totalRules() === beforeUnavailable && await panel.locator('.n-modal .at-group-picker').count() === 0,
-    detail: '缺失正文不创建空规则，并显示持续错误提示',
+    ok: /未取得正文|Body unavailable/.test(unavailableText) && unavailableDisabledBeforeSkip && !unavailableDisabledAfterSkip && await totalRules() === beforeUnavailable && await panel.locator('.n-modal .at-captured-item').count() === 0,
+    detail: `逐条显示原因并阻止误提交；明确跳过后结果为 no-op。${unavailableText} · disabled ${unavailableDisabledBeforeSkip}→${unavailableDisabledAfterSkip}`,
   });
+
+  await clearButton.click();
+  await feedRecords(panel, [{ url: `${BASE}/api/json/simple?case=retry-response`, resourceType: 'fetch', method: 'GET', status: 200, contentType: 'application/json', retryBody: '{"retried":true}' }]);
+  await panel.locator('[data-testid="add-rule"]').first().click();
+  const retryRow = panel.locator('.at-captured-item').first();
+  await retryRow.waitFor();
+  await panel.locator('.n-button', { hasText: /重试读取|Retry read/ }).waitFor({ timeout: 5000 });
+  await panel.locator('.n-button', { hasText: /重试读取|Retry read/ }).click();
+  await panel.locator('.at-capture-status', { hasText: /正文可用|Body available/ }).waitFor({ timeout: 3000 });
+  const retryWorked = await panel.evaluate(() => window.__RETRY_CONTENT_CALLS);
+  const originalViewport = panel.viewportSize();
+  const shotDir = path.join(ROOT, '.shots', 'captured-add');
+  fs.mkdirSync(shotDir, { recursive: true });
+  for (const appearance of [{ skin: 'light', width: 1100, height: 900, zoom: 1 }, { skin: 'dark', width: 360, height: 900, zoom: 1 }, { skin: 'light', width: 720, height: 1000, zoom: 2 }]) {
+    await worker.evaluate((skin) => chrome.storage.local.set({ ajaxToolsSkin: skin }), appearance.skin);
+    await panel.setViewportSize({ width: appearance.width, height: appearance.height });
+    await panel.evaluate((zoom) => { document.documentElement.style.zoom = String(zoom); }, appearance.zoom);
+    await panel.waitForTimeout(200);
+    const overflow = await panel.locator('.n-modal').evaluate((element) => element.scrollWidth > element.clientWidth + 2);
+    settingsChecks.push({ id: `preview-layout-${appearance.skin}-${appearance.width}-${appearance.zoom}`, ok: !overflow, detail: `弹窗内容横向溢出 ${overflow} · 缩放 ${appearance.zoom * 100}%` });
+    await panel.screenshot({ path: path.join(shotDir, `${appearance.skin}-${appearance.width}-${appearance.zoom}.png`) });
+  }
+  await panel.evaluate(() => { document.documentElement.style.zoom = ''; });
+  await panel.setViewportSize(originalViewport);
+  await worker.evaluate(() => chrome.storage.local.set({ ajaxToolsSkin: 'light' }));
+  await panel.locator('.n-modal .n-card__footer button').first().click();
+  settingsChecks.push({ id: 'capture-body-retry', ok: retryWorked === 3, detail: `读取句柄调用次数 ${retryWorked}，重试成功后状态恢复可添加` });
 
   for (const check of settingsChecks) {
     const color = check.ok ? C.green : C.red;

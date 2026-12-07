@@ -322,7 +322,8 @@ export class XhrInterceptor {
    */
   private serveMockXhr(wrapper: any, real: XMLHttpRequest, ctx: XhrContext, mock: MockResponse): void {
     const binary = isBinaryBody(mock.data);
-    const text = binary ? '' : toText(mock.data);
+    const noBody = (ctx.processed?.method || ctx.method).toUpperCase() === 'HEAD' || NULL_BODY_STATUS.includes(mock.status ?? 200);
+    const text = noBody || binary ? '' : toText(mock.data);
     const status = mock.status ?? 200;
     const headers: Record<string, string> = { ...(mock.headers ?? {}) };
     const hasContentType = Object.keys(headers).some((key) => key.toLowerCase() === 'content-type');
@@ -368,10 +369,14 @@ export class XhrInterceptor {
       // 记录合成出来的响应头：mock 不发真实请求，真实 XHR 上没有任何响应头可读
       wrapper.__headers = headers;
       const responseType = real.responseType;
-      if (binary) {
+      if (noBody) {
+        wrapper.__responseText = '';
+        wrapper.__response = responseType === 'json' ? null : responseType === 'blob' ? new Blob([]) : responseType === 'arraybuffer' ? new ArrayBuffer(0) : '';
+      } else if (binary) {
         applyBinaryResponse(wrapper, mock.data as Blob | ArrayBuffer | ArrayBufferView, responseType);
       } else if (responseType === 'json') {
-        try { wrapper.__response = JSON.parse(text); } catch { wrapper.__response = text; }
+        if (!text) wrapper.__response = null;
+        else try { wrapper.__response = JSON.parse(text); } catch { wrapper.__response = text; }
       } else if (responseType === 'blob') {
         wrapper.__response = new Blob([text], { type: headers['content-type'] || 'text/plain' });
       } else if (responseType === 'arraybuffer') {
@@ -425,7 +430,7 @@ export class XhrInterceptor {
     const processed = this.chain.response(response);
     const status = processed.status ?? real.status;
     const raw = processed.data;
-    const dataChanged = raw !== response.data;
+    const dataChanged = raw !== response.data || processed.meta?.bodyReplaced === true;
 
     wrapper.__status = status;
     wrapper.__statusText = processed.statusText ?? real.statusText;
@@ -435,10 +440,10 @@ export class XhrInterceptor {
       wrapper.__headers = { ...processed.headers };
     }
 
-    if (NULL_BODY_STATUS.includes(status)) {
+    if ((ctx.processed?.method || ctx.method).toUpperCase() === 'HEAD' || NULL_BODY_STATUS.includes(status)) {
       // 204/205/304 规范上无 body：不清理会让页面读到本不该存在的文本
       wrapper.__responseText = '';
-      wrapper.__response = responseType === 'json' ? null : '';
+      wrapper.__response = responseType === 'json' ? null : responseType === 'blob' ? new Blob([]) : responseType === 'arraybuffer' ? new ArrayBuffer(0) : '';
     } else if (!dataChanged) {
       // 响应体没被改写：不要覆盖，让 wrapper 回落到 real 的原生值 ——
       // 否则 blob / arraybuffer 这类同步读不出文本的类型会被拼成空 Blob，二进制直接丢光
@@ -447,7 +452,8 @@ export class XhrInterceptor {
     } else {
       const overrideText = typeof raw === 'string' ? raw : JSON.stringify(raw ?? '');
       if (responseType === 'json') {
-        try { wrapper.__response = JSON.parse(overrideText); } catch { wrapper.__response = overrideText; }
+        if (!overrideText) wrapper.__response = null;
+        else try { wrapper.__response = JSON.parse(overrideText); } catch { wrapper.__response = overrideText; }
         wrapper.__responseText = undefined;
       } else if (responseType === 'blob') {
         // 文本改写结果要按 responseType 落地，否则页面拿到的是 string 而不是 Blob

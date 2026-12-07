@@ -81,6 +81,10 @@
               :placeholder="t('filterStatus')" style="width:130px;"
               @update:value="(v: string | null) => emit('update:filterStatus', v)"
     />
+    <n-select :value="filterReadiness" size="small" :options="readinessOptions" clearable
+              :placeholder="t('captureReadinessColumn')" style="width:150px;"
+              @update:value="(v: string | null) => emit('update:filterReadiness', v)"
+    />
     <button v-if="hasFilters" type="button" class="un-filter-clear" @click="emit('clear-filters')">
       <AppIcon name="close" :size="12" />{{ t('clearFilters') }}
     </button>
@@ -111,6 +115,8 @@ defineProps<{
   filterDomain: string | null;
   filterType: string | null;
   filterStatus: string | null;
+  filterReadiness: string | null;
+  readinessOptions: { label: string; value: string }[];
   domainOptions: { label: string; value: string }[];
   typeOptions: { label: string; value: string }[];
   statusOptions: { label: string; value: string }[];
@@ -133,6 +139,7 @@ const emit = defineEmits<{
   (e: 'update:filterDomain', value: string | null): void;
   (e: 'update:filterType', value: string | null): void;
   (e: 'update:filterStatus', value: string | null): void;
+  (e: 'update:filterReadiness', value: string | null): void;
   (e: 'clear-filters'): void;
   (e: 'update:metaSource', value: 'auto' | 'capture'): void;
   (e: 'update:mergeWindow', value: number): void;

@@ -76,6 +76,7 @@ function effectiveRows(rule: RuleCandidate['rule']): ResponseVariant[] {
     open: rule.open !== false,
     conditions: [],
     responseText: rule.responseText ?? '',
+    bodyMode: rule.bodyMode,
     language: rule.language ?? 'json',
     ...(rule.streamKind ? { streamKind: rule.streamKind } : {}),
     ...(rule.binaryKey ? { binaryKey: rule.binaryKey } : {}),

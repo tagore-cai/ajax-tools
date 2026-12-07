@@ -9,6 +9,7 @@
  */
 
 import fs from 'node:fs';
+import { inspectedTab } from './inspected-tab.mjs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -94,23 +95,23 @@ const ctx = await chromium.launchPersistentContext(tmp, {
 try {
   const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
   const extId = new URL(worker.url()).host;
-  const MAIN = 'chrome-extension://' + extId + '/main.html';
+  const inspected = await inspectedTab(ctx, worker, 'https://shop.example.com/order/list');
+  const MAIN = 'chrome-extension://' + extId + `/main.html?tabId=${inspected.tabId}`;
   const UN = 'chrome-extension://' + extId + '/unetwork.html';
 
   const page = await ctx.newPage();
   await page.setViewportSize({ width: 1100, height: 900 });
   await page.goto(MAIN, { waitUntil: 'domcontentloaded' });
-  await worker.evaluate(async ([list, url]) => {
+  await worker.evaluate(async (list) => {
     await chrome.storage.local.set({
       ajaxDataList: list,
-      ajaxToolsPageUrl: url,
       ajaxToolsShowUnmatchedGroups: false,
       ajaxToolsSwitchOn: true,
       ajaxToolsCaptureOn: false,
       ajaxToolsLocale: 'zh',
       iframeVisible: false,
     });
-  }, [groups(), 'https://shop.example.com/order/list']);
+  }, groups());
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(900);
 

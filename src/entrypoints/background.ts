@@ -7,6 +7,28 @@ import { setupNetObserver } from '../utils/capture/netObserver';
 import { bytesToBase64 } from '../lib/ajaxInterceptor/utils/encoding';
 import { nextIframeVisible } from '../utils/ui/sidePanel';
 
+const PANEL_CONTEXT_KEY = 'ajaxToolsPanelContext';
+interface PanelContext { tabId: number; origin: string; visible: boolean; pageUrl: string }
+let panelContextQueue: Promise<unknown> = Promise.resolve();
+
+function serializePanelContext<Value>(action: () => Promise<Value>): Promise<Value> {
+  const result = panelContextQueue.then(action);
+  panelContextQueue = result.catch(() => undefined);
+  return result;
+}
+
+async function readPanelContexts(): Promise<Record<string, PanelContext>> {
+  const stored = await browser.storage.session.get(PANEL_CONTEXT_KEY);
+  return stored[PANEL_CONTEXT_KEY] && typeof stored[PANEL_CONTEXT_KEY] === 'object' ? stored[PANEL_CONTEXT_KEY] as Record<string, PanelContext> : {};
+}
+
+async function panelContext(tabId: number, origin?: string): Promise<PanelContext> {
+  const contexts = await readPanelContexts();
+  const current = contexts[String(tabId)];
+  if (!current || origin && current.origin !== origin) return { tabId, origin: origin ?? current?.origin ?? '', visible: false, pageUrl: '' };
+  return current;
+}
+
 /** 设置工具栏徽标（ON/OFF） */
 function setSwitchBadge(on: boolean): void {
   browser.action.setBadgeText({ text: on ? 'ON' : 'OFF' });
@@ -15,6 +37,48 @@ function setSwitchBadge(on: boolean): void {
 }
 
 export default defineBackground(() => {
+  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+    const request = message as { type?: string; action?: 'get' | 'set'; tabId?: number; visible?: boolean; pageUrl?: string };
+    if (request.type !== 'ajaxTools_panel_context') return undefined;
+    const extensionSender = sender.url?.startsWith(browser.runtime.getURL('/')) === true;
+    const tabId = extensionSender ? request.tabId : sender.tab?.id;
+    if (tabId === undefined) return Promise.resolve({ error: 'panel-tab' });
+    const origin = !extensionSender && sender.frameId === 0 && sender.url ? new URL(sender.url).origin : undefined;
+    return serializePanelContext(async () => {
+      if (request.action === 'get') return panelContext(tabId, origin);
+      if (request.action !== 'set' || sender.tab?.id === undefined || sender.frameId !== 0) return { error: 'panel-sender' };
+      const contexts = await readPanelContexts();
+      const previous = contexts[String(tabId)];
+      const next: PanelContext = previous?.origin === origin
+        ? { ...previous, visible: request.visible ?? previous.visible, pageUrl: request.pageUrl ?? previous.pageUrl }
+        : { tabId, origin: origin ?? '', visible: request.visible === true, pageUrl: request.pageUrl ?? '' };
+      contexts[String(tabId)] = next;
+      await browser.storage.session.set({ [PANEL_CONTEXT_KEY]: contexts });
+      void browser.runtime.sendMessage({ type: 'ajaxTools_panel_context_changed', context: next }).catch(() => undefined);
+      return next;
+    });
+  });
+  browser.tabs.onRemoved.addListener((tabId) => {
+    void serializePanelContext(async () => {
+      const contexts = await readPanelContexts();
+      delete contexts[String(tabId)];
+      await browser.storage.session.set({ [PANEL_CONTEXT_KEY]: contexts });
+    }).catch(() => undefined);
+  });
+  browser.tabs.onUpdated.addListener((tabId, change) => {
+    if (!change.url) return;
+    const pageUrl = change.url;
+    void serializePanelContext(async () => {
+      const contexts = await readPanelContexts();
+      const previous = contexts[String(tabId)];
+      if (!previous) return;
+      const origin = new URL(pageUrl).origin;
+      const next = { tabId, origin, visible: previous.origin === origin && previous.visible, pageUrl };
+      contexts[String(tabId)] = next;
+      await browser.storage.session.set({ [PANEL_CONTEXT_KEY]: contexts });
+      void browser.runtime.sendMessage({ type: 'ajaxTools_panel_context_changed', context: next }).catch(() => undefined);
+    }).catch(() => undefined);
+  });
   const ruleQueue = createRuleMutationQueue(async () => {
     const state = await browser.storage.local.get(['ajaxDataList', 'ajaxToolsRuleRevision', 'ajaxToolsRuleOperations']);
     return { list: normalizeAjaxDataList(state.ajaxDataList), revision: Number(state.ajaxToolsRuleRevision) || 0, operations: Array.isArray(state.ajaxToolsRuleOperations) ? state.ajaxToolsRuleOperations : [] };
@@ -154,19 +218,18 @@ export default defineBackground(() => {
   });
 
   // 点击图标：切换右侧规则侧栏（需求 #4：点开、再点关）。
-  // 可见性以 storage.iframeVisible 为准（content 每次开合都会写），
   // 页面不接受注入（chrome://、扩展商店、PDF 阅读器、content script 尚未注入等）时，
   // 退回打开完整配置页 —— 侧栏里的「打开新标签页」图标也仍然指向 main.html。
   browser.action.onClicked.addListener((tab) => {
     const tabId = tab.id;
     if (tabId === undefined) return;
     void (async () => {
-      const current = (await browser.storage.local.get(StorageKey.iframeVisible)) as { iframeVisible?: boolean };
-      const next = nextIframeVisible(current.iframeVisible);
+      const current = await panelContext(tabId, tab.url ? new URL(tab.url).origin : undefined);
+      const next = nextIframeVisible(current.visible);
       try {
         await browser.tabs.sendMessage(tabId, { type: 'iframeToggle', iframeVisible: next });
       } catch {
-        void browser.tabs.create({ url: browser.runtime.getURL('/main.html') });
+        void browser.tabs.create({ url: browser.runtime.getURL(`/main.html?tabId=${tabId}`) });
       }
     })();
   });

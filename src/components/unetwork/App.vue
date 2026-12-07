@@ -11,6 +11,8 @@
         :filter-domain="filterDomain"
         :filter-type="filterType"
         :filter-status="filterStatus"
+        :filter-readiness="filterReadiness"
+        :readiness-options="readinessOptions"
         :domain-options="domainOptions"
         :type-options="typeOptions"
         :status-options="statusOptions"
@@ -30,6 +32,7 @@
         @update:filter-domain="(v: string | null) => (filterDomain = v)"
         @update:filter-type="(v: string | null) => (filterType = v)"
         @update:filter-status="(v: string | null) => (filterStatus = v)"
+        @update:filter-readiness="(v: string | null) => (filterReadiness = v)"
         @clear-filters="clearFilters"
         @update:meta-source="onMetaSourceChange"
         @update:merge-window="onMergeWindowChange"
@@ -171,64 +174,18 @@
         @add-interceptor="onAddInterceptorClick"
       />
 
-      <n-modal v-model:show="batchOpen" preset="card" :title="t('batchAddTitle')" style="width:460px;" :mask-closable="!addSubmitting" :close-on-esc="!addSubmitting" :closable="!addSubmitting">
-        <div class="un-batch-row">
-          <span>{{ t('chooseGroup') }}</span>
-          <GroupPicker v-model="batchTarget" :groups="batchGroups" />
-        </div>
-        <div class="un-batch-hint">{{ batchSnapshots.length }} {{ t('batchSelected') }}</div>
-        <n-alert v-if="addError" type="error">{{ addError }}</n-alert>
-        <template #footer>
-          <div class="ajax-tools-modal-footer">
-            <n-button size="small" :disabled="addSubmitting" @click="batchOpen = false">{{ t('cancel') }}</n-button>
-            <n-button size="small" type="primary" :loading="addSubmitting" @click="confirmBatchAdd">{{ t('ok') }}</n-button>
-          </div>
-        </template>
-      </n-modal>
-
-      <n-modal v-model:show="pickGroupOpen" preset="card" :title="t('chooseGroup')" style="width:460px;" :mask-closable="!addSubmitting" :close-on-esc="!addSubmitting" :closable="!addSubmitting">
-        <div v-if="pendingRule" class="un-capture-summary">
-          <b>{{ pendingRule.request.method || pendingRule.request.family.toUpperCase() }}</b>
-          <code>{{ pendingRule.request.origin }}{{ pendingRule.request.pathname }}</code>
-          <span>{{ pendingRule.response.status ?? '—' }} · {{ pendingRule.response.mime || 'unknown mime' }}</span>
-          <small v-if="pendingRule.response.availability === 'unavailable' || pendingRule.response.availability === 'truncated'" class="is-danger">{{ t('captureResponseUnavailable') }}</small>
-        </div>
-        <p class="at-modal-hint">{{ t('chooseGroupHint') }}</p>
-        <GroupPicker v-model="pickGroupTarget" :groups="pickGroups" />
-        <label v-if="pickTargetRules.length" class="un-capture-label">
-          <span>添加到已有规则（可选）</span>
-          <n-select v-model:value="pickGroupRuleKey" size="small" :options="pickRuleOptions" />
-        </label>
-        <section v-if="pickCandidates.length" class="un-capture-conditions">
-          <div class="un-capture-section-head"><b>响应条件</b><small>样本字段默认不选；已选字段全部满足</small></div>
-          <label v-for="candidate in pickCandidates" :key="candidate.id" class="un-capture-candidate">
-            <input v-model="selectedCandidateIds" type="checkbox" :value="candidate.id" :disabled="!candidate.op || candidate.sensitive" />
-            <code>{{ candidate.field }}.{{ candidate.key }} = {{ String(candidate.value) }}</code>
-            <small v-if="candidate.sensitive">敏感字段 · 默认不选；显式勾选后可加入</small>
-            <small v-else-if="candidate.volatile">易变字段 · 建议谨慎选择</small>
-            <small v-else-if="candidate.reason">{{ candidate.reason }}</small>
-          </label>
-        </section>
-        <p v-if="pendingRule && !pickCandidates.length" class="at-modal-hint">请求没有可安全生成的 query/body 条件；仍可按确认创建默认响应。</p>
-        <div v-if="pickPlanIssues.length" class="un-capture-conflict">
-          <b>{{ pickIssueLabel }}</b>
-          <label v-if="pickPlanIssues.includes('parent-unknown') || pickPlanIssues.includes('condition-unknown')" class="un-capture-ack">
-            <input v-model="acknowledgeUnknown" type="checkbox" /> 我了解当前样本无法验证，仍按所选规则保存
-          </label>
-          <n-radio-group v-if="pickPlanIssues.includes('same-conditions') || pickPlanIssues.includes('default-conflict')" v-model:value="pickResolution" class="un-capture-resolutions">
-            <n-radio value="update">{{ pickPlanIssues.includes('default-conflict') ? '替换目标默认响应' : '更新已有响应' }}</n-radio>
-            <n-radio value="disabled">保存为停用备选</n-radio>
-          </n-radio-group>
-        </div>
-        <p v-else-if="pickGroupDuplicate" class="at-modal-hint">当前分组有可能匹配的规则；请选择现有规则或明确新建独立规则。</p>
-        <n-alert v-if="addError" type="error">{{ addError }}</n-alert>
-        <template #footer>
-          <div class="ajax-tools-modal-footer">
-            <n-button size="small" :disabled="addSubmitting" @click="pickGroupOpen = false; pendingRule = null">{{ t('cancel') }}</n-button>
-            <n-button size="small" type="primary" :loading="addSubmitting" :disabled="!canConfirmCapture" @click="confirmAddRule">{{ t('addToIntercept') }}</n-button>
-          </div>
-        </template>
-      </n-modal>
+      <CapturedAddModal
+        :show="batchOpen || pickGroupOpen"
+        :snapshots="batchOpen ? batchSnapshots : pendingRule ? [pendingRule] : []"
+        :groups="batchOpen ? batchGroups : pickGroups"
+        :retryable-capture-ids="retryableCaptureIds"
+        :retrying-capture-id="retryingCaptureId"
+        :busy="addSubmitting || capturePreparing"
+        :error="addError"
+        @close="batchOpen = false; pickGroupOpen = false; pendingRule = null"
+        @retry="retryCaptureBody"
+        @confirm="confirmCapturedAdd"
+      />
     </div>
   </n-config-provider>
 </template>
@@ -240,10 +197,9 @@ import type { NetworkRecord } from './types';
 import { mergeNetworkRows, type NetworkRow } from './networkRows';
 import { readCapturedResponse, snapshotCapturedExchange } from './capturedExchange';
 import type { AjaxDataListObject } from '../../types';
-import { capturedRuleDraft, CapturedDraftError } from '../../utils/rules/capturedRuleDraft';
-import { classifyCapturedTarget } from '../../utils/rules/capturedIdentity';
-import { capturedConditionCandidates, conditionFromCandidate } from '../../utils/rules/capturedConditions';
-import { planResponseAddition } from '../../utils/rules/responsePlan';
+import type { CapturedAddDestination } from '../../utils/rules/capturedAddPlan';
+import { captureReadiness, readinessLabel, readinessDescription, readinessNeedsAction } from './captureReadiness';
+import CapturedAddModal from './CapturedAddModal.vue';
 import type { HttpCapture, WsGroup } from './useCapture';
 import type { NetObservedRecord } from '../../utils/capture/types';
 import { getState, setState } from '../../utils/storage';
@@ -253,14 +209,11 @@ import { t, initLocale } from '../../utils/i18n';
 import NetworkCharts from './NetworkCharts.vue';
 import CaptureToolbar from './CaptureToolbar.vue';
 import {
-  commitBatchAdd,
-  commitAddRule,
-  commitCapturedPlan,
+  commitCapturedDestinations,
   type PendingRule,
 } from './useRuleBuilder';
 import AppIcon from '../ui/AppIcon.vue';
 import { useCapture } from './useCapture';
-import GroupPicker, { type GroupTarget } from '../ui/GroupPicker.vue';
 import { strToRegExp } from '../../utils/rules/match';
 import { themeOverrides } from '../../utils/ui/theme';
 import { initSkin, isDark } from '../../utils/ui/skin';
@@ -310,6 +263,12 @@ const filterKey = ref('');
 const filterDomain = ref<string | null>(null);
 const filterType = ref<string | null>(null); // 默认全部类型，不过滤
 const filterStatus = ref<string | null>(null);
+const filterReadiness = ref<string | null>(null);
+const readinessOptions = computed(() => [
+  { label: t('captureFilterUsable'), value: 'usable' },
+  { label: t('captureFilterProblems'), value: 'problems' },
+  ...(['empty', 'bodyless', 'cache-validation', 'reading', 'unavailable', 'truncated', 'ambiguous', 'unsupported-encoding', 'stream', 'informational'] as const).map((state) => ({ label: readinessLabel(state), value: state })),
+]);
 const drawerOpen = ref(false);
 const currRecord = ref<NetworkRecord | null>(null);
 let seq = 0;
@@ -325,7 +284,7 @@ const mergeWindowOptions = [
 ];
 
 const hasFilters = computed(() => Boolean(
-  filterKey.value.trim() || filterDomain.value || filterType.value || filterStatus.value,
+  filterKey.value.trim() || filterDomain.value || filterType.value || filterStatus.value || filterReadiness.value,
 ));
 
 function clearFilters(): void {
@@ -333,6 +292,7 @@ function clearFilters(): void {
   filterDomain.value = null;
   filterType.value = null;
   filterStatus.value = null;
+  filterReadiness.value = null;
 }
 
 function onMetaSourceChange(value: 'auto' | 'capture'): void {
@@ -489,10 +449,14 @@ function detachListener() {
 onMounted(() => {
   void initLocale();
   void initSkin();
-  void getState(['unetworkMetaSource', 'unetworkMergeWindow', 'ajaxToolsCaptureOn', 'iframeVisible']).then((state) => {
+  void getState(['unetworkMetaSource', 'unetworkMergeWindow', 'ajaxToolsCaptureOn']).then(async (state) => {
     metaSource.value = state.unetworkMetaSource === 'capture' ? 'capture' : 'auto';
     mergeWindow.value = Number(state.unetworkMergeWindow) || 1500;
-    sidePanelVisible.value = state.iframeVisible === true;
+    const tabId = inspectedTabId();
+    if (tabId !== null) {
+      const context = await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get', tabId }) as { visible?: boolean } | undefined;
+      sidePanelVisible.value = context?.visible === true;
+    }
     // 录制状态跨面板重开保持：上次在录 → 直接恢复监听与捕获，不用再点一次
     if (state.ajaxToolsCaptureOn === true) {
       recording.value = true;
@@ -505,7 +469,10 @@ onMounted(() => {
     if (namespace !== 'local') return;
     if (changes.unetworkMetaSource) metaSource.value = changes.unetworkMetaSource.newValue === 'capture' ? 'capture' : 'auto';
     if (changes.unetworkMergeWindow) mergeWindow.value = Number(changes.unetworkMergeWindow.newValue) || 1500;
-    if (changes.iframeVisible) sidePanelVisible.value = changes.iframeVisible.newValue === true;
+  });
+  browser.runtime.onMessage.addListener((message: unknown) => {
+    const data = message as { type?: string; context?: { tabId?: number; visible?: boolean } };
+    if (data.type === 'ajaxTools_panel_context_changed' && data.context?.tabId === inspectedTabId()) sidePanelVisible.value = data.context.visible === true;
   });
   // 录制状态不在打开面板时自动开启；但上次已录制会恢复（见 getState 分支）
 });
@@ -531,6 +498,10 @@ function matchesUrlAndDomain(url: string): boolean {
 }
 const filteredRows = () => uNetwork.value.filter((v) => {
   if (!matchesUrlAndDomain(v.request.url)) return false;
+  const readiness = captureReadiness(v);
+  if (filterReadiness.value === 'usable' && readinessNeedsAction(readiness)) return false;
+  if (filterReadiness.value === 'problems' && !readinessNeedsAction(readiness)) return false;
+  if (filterReadiness.value && !['usable', 'problems'].includes(filterReadiness.value) && filterReadiness.value !== readiness) return false;
   if (filterStatus.value && filterStatus.value !== statusClass(v.response.status)) return false;
   if (!filterType.value) return true;
   const type = (v._resourceType || '').toLowerCase();
@@ -587,6 +558,13 @@ const columns = computed<DataTableColumns<Row>>(() => [
   },
   { title: t('colType'), key: 'type', width: 86, align: 'center', render: (row) => row._resourceType || '' },
   {
+    title: t('captureReadinessColumn'), key: 'readiness', width: 142,
+    render: (row) => {
+      const state = captureReadiness(row);
+      return h('span', { class: ['un-readiness', `is-${state}`, { 'needs-action': readinessNeedsAction(state) }], title: readinessDescription(state), 'data-readiness': state }, `${readinessNeedsAction(state) ? '△' : '✓'} ${readinessLabel(state)}`);
+    },
+  },
+  {
     title: t('colAction'), key: 'action', width: 72, align: 'center',
     render: (row) => h('span', {
       class: 'ajax-tools-devtools-text-btn un-add-btn',
@@ -632,17 +610,16 @@ function clearRows() {
 
 const batchKeys = ref<string[]>([]);
 const batchOpen = ref(false);
-const batchTarget = ref<GroupTarget>({ target: 0, name: '' });
 const batchGroups = ref<AjaxDataListObject[]>([]);
 const batchSnapshots = ref<PendingRule[]>([]);
 const addSubmitting = ref(false);
 const capturePreparing = ref(false);
+const retryingCaptureId = ref('');
 const addError = ref('');
+const retryableCaptureIds = computed(() => uNetwork.value.filter((row) => typeof row.getContent === 'function').map((row) => row.key));
 
 function reportAddError(error: unknown): void {
-  addError.value = error instanceof CapturedDraftError
-    ? t(error.issue === 'empty-response' || error.issue === 'unsupported-response' ? 'captureResponseUnsupported' : 'captureResponseUnavailable')
-    : error instanceof Error && error.message === 'stale-target' ? t('captureTargetChanged') : t('captureAddFailed');
+  addError.value = error instanceof Error && error.message === 'stale-target' ? t('captureTargetChanged') : t('captureAddFailed');
 }
 
 async function openBatchPicker(): Promise<void> {
@@ -652,138 +629,64 @@ async function openBatchPicker(): Promise<void> {
   try {
     const rows = uNetwork.value.filter((row) => batchKeys.value.includes(row.key));
     const snapshots = await Promise.all(rows.map((row) => snapshotCapturedExchange(row, { captureId: row.key })));
-    for (const snapshot of snapshots) capturedRuleDraft(snapshot, 'preflight');
     if (!snapshots.length) return;
     const state = await getState(['ajaxDataList']);
     batchSnapshots.value = snapshots;
     batchGroups.value = state.ajaxDataList;
-    batchTarget.value = { target: batchGroups.value.length ? 0 : -1, name: `${t('batchAdd')} ${new Date().toLocaleString()}` };
     batchOpen.value = true;
   } catch (error) { reportAddError(error); } finally { capturePreparing.value = false; }
 }
 
 /** 确认批量添加：选中行 → 规则，追加到指定分组或新建分组 */
-async function confirmBatchAdd(): Promise<void> {
-  if (!batchSnapshots.value.length || addSubmitting.value) return;
+async function confirmCapturedAdd(destinations: CapturedAddDestination[]): Promise<void> {
+  const snapshots = batchOpen.value ? batchSnapshots.value : pendingRule.value ? [pendingRule.value] : [];
+  if (!snapshots.length || addSubmitting.value) return;
   addSubmitting.value = true;
   addError.value = '';
   try {
-    await commitBatchAdd(batchSnapshots.value, batchTarget.value, batchGroups.value);
+    const results = await commitCapturedDestinations(snapshots, destinations, batchOpen.value ? batchGroups.value : pickGroups.value);
     batchOpen.value = false;
     batchSnapshots.value = [];
     batchKeys.value = [];
-    setSidePanelTip(t('batchAdded'));
+    pickGroupOpen.value = false;
+    pendingRule.value = null;
+    setSidePanelTip(`${t('captureResult')} · ${results.filter((item) => item.action === 'created').length} ${t('captureCreated')} · ${results.filter((item) => item.action === 'added').length} ${t('captureAdded')} · ${results.filter((item) => item.action === 'updated').length} ${t('captureUpdatedCount')} · ${results.filter((item) => item.action === 'duplicate').length} ${t('captureDuplicateCount')} · ${results.filter((item) => item.action === 'skipped').length} ${t('captureSkippedCount')}`);
     void applySidePanel(true, false);
   } catch (error) { reportAddError(error); } finally { addSubmitting.value = false; }
 }
 
+async function retryCaptureBody(captureId: string): Promise<void> {
+  if (capturePreparing.value || addSubmitting.value) return;
+  const row = uNetwork.value.find((entry) => entry.key === captureId && typeof entry.getContent === 'function');
+  if (!row) return;
+  capturePreparing.value = true;
+  retryingCaptureId.value = captureId;
+  try {
+    const snapshot = await snapshotCapturedExchange(row, { captureId });
+    if (batchOpen.value) batchSnapshots.value = batchSnapshots.value.map((entry) => entry.captureId === captureId ? snapshot : entry);
+    else if (pendingRule.value?.captureId === captureId) pendingRule.value = snapshot;
+  } catch (error) { reportAddError(error); } finally { capturePreparing.value = false; retryingCaptureId.value = ''; }
+}
+
 const pendingRule = ref<PendingRule | null>(null);
 const pickGroupOpen = ref(false);
-const pickGroupTarget = ref<GroupTarget>({ target: 0, name: '' });
 const pickGroups = ref<AjaxDataListObject[]>([]);
-const pickGroupRuleKey = ref('');
-const selectedCandidateIds = ref<string[]>([]);
-const pickResolution = ref<'update' | 'disabled' | 'replace-default' | undefined>();
-const acknowledgeUnknown = ref(false);
-/**
- * 待添加的请求是否已被拦截。
- * 从 pendingRule + pickGroups 推导，不另存一个布尔：多存一份就要在每条关闭路径里记得清，
- * 漏一次就会出现「下一条不重复的规则也顶着重复警告」。
- */
-const pickGroupDuplicate = computed(() => {
-  const payload = pendingRule.value;
-  if (!payload) return false;
-  const target = pickGroupTarget.value;
-  const group = target.groupId ? pickGroups.value.find((entry) => entry.id === target.groupId) : pickGroups.value[target.target];
-  return group?.interfaceList.some((rule) => classifyCapturedTarget(rule, payload.request, payload.request.url) !== 'incompatible') ?? false;
-});
-
-const selectedPickGroup = computed(() => pickGroupTarget.value.groupId
-  ? pickGroups.value.find((group) => group.id === pickGroupTarget.value.groupId)
-  : pickGroups.value[pickGroupTarget.value.target]);
-const pickTargetRules = computed(() => {
-  if (!pendingRule.value || !selectedPickGroup.value) return [];
-  return selectedPickGroup.value.interfaceList.filter((rule) => classifyCapturedTarget(rule, pendingRule.value!.request, pendingRule.value!.request.url) !== 'incompatible');
-});
-const pickRuleOptions = computed(() => [
-  { label: '新建独立规则', value: '' },
-  ...pickTargetRules.value.map((rule) => ({ label: `${rule.alias || rule.requestDes || rule.request} · ${rule.matchMethod || '任意方法'} · ${rule.matchType}`, value: rule.key })),
-]);
-const pickCandidates = computed(() => pendingRule.value ? capturedConditionCandidates(pendingRule.value).candidates : []);
-const selectedPickConditions = computed(() => pickCandidates.value.filter((candidate) => selectedCandidateIds.value.includes(candidate.id) && candidate.op).map((candidate) => conditionFromCandidate(candidate)).filter((condition) => condition !== undefined));
-const pickPlan = computed(() => {
-  const snapshot = pendingRule.value;
-  const group = selectedPickGroup.value;
-  const rule = group?.interfaceList.find((item) => item.key === pickGroupRuleKey.value);
-  if (!snapshot || !group || !rule) return undefined;
-  const draft = capturedRuleDraft(snapshot, 'preview').responses![0]!;
-  draft.conditions = selectedPickConditions.value;
-  const resolution = pickResolution.value === 'update' && !selectedPickConditions.value.length ? 'replace-default' : pickResolution.value;
-  return planResponseAddition({ group, rule, draft, snapshot, resolution, acknowledgeUnknown: acknowledgeUnknown.value });
-});
-const pickPlanIssues = computed(() => pickPlan.value?.issues ?? []);
-const pickIssueLabel = computed(() => pickPlanIssues.value.map((issue) => ({
-  'invalid-condition': '条件无效或当前引擎不支持',
-  'incompatible-type': 'HTTP、流和二进制类型不兼容',
-  'same-conditions': '已有相同条件但响应不同',
-  'default-conflict': '目标已有默认响应',
-  'shadowed-sample': '已有更早变体遮挡本次样本',
-  'parent-rejects': '目标规则的上层筛选不通过本次请求',
-  'parent-unknown': '目标规则包含无法验证的上层限制',
-  'condition-rejects': '所选条件与本次请求不匹配',
-  'condition-unknown': '本次请求缺少验证所需字段',
-  'missing-target': '请选择要处理的目标响应',
-}[issue])).join(' · '));
-const canConfirmCapture = computed(() => Boolean(pendingRule.value && (pickGroupTarget.value.target < 0 || selectedPickGroup.value) && !capturePreparing.value && !addSubmitting.value
-  && (!pickPlan.value || !pickPlan.value.issues.length || pickPlanIssues.value.every((issue) => ['parent-unknown', 'condition-unknown', 'same-conditions', 'default-conflict'].includes(issue)) && !!pickResolution.value && (!(pickPlanIssues.value.includes('parent-unknown') || pickPlanIssues.value.includes('condition-unknown')) || acknowledgeUnknown.value))));
 
 async function onAddInterceptorClick(record: NetworkRecord): Promise<void> {
   if (capturePreparing.value || addSubmitting.value) return;
   capturePreparing.value = true;
   addError.value = '';
-  try { await startAddRule(await snapshotCapturedExchange(record)); } catch (error) { reportAddError(error); } finally { capturePreparing.value = false; }
+  const captureId = 'key' in record && typeof record.key === 'string' ? record.key : undefined;
+  try { await startAddRule(await snapshotCapturedExchange(record, { captureId })); } catch (error) { reportAddError(error); } finally { capturePreparing.value = false; }
 }
 
 async function startAddRule(payload: PendingRule): Promise<void> {
-  capturedRuleDraft(payload, 'preflight');
   const state = await getState(['ajaxDataList']);
   const list: AjaxDataListObject[] = state.ajaxDataList ?? [];
   pendingRule.value = payload;
   pickGroups.value = list;
-  pickGroupTarget.value = {
-    target: list.length ? 0 : -1,
-    groupId: list[0]?.id,
-    name: `${t('import')} ${new Date().toLocaleString()}`,
-  };
-  pickGroupRuleKey.value = '';
-  selectedCandidateIds.value = [];
-  pickResolution.value = undefined;
-  acknowledgeUnknown.value = false;
   pickGroupOpen.value = true;
 }
-
-async function confirmAddRule(): Promise<void> {
-  const payload = pendingRule.value;
-  const target = pickGroupTarget.value;
-  if (!payload || addSubmitting.value) return;
-  addSubmitting.value = true;
-  addError.value = '';
-  try {
-    if (target.target < 0) await commitAddRule(payload, target, pickGroups.value, selectedPickConditions.value);
-    else {
-      const group = target.groupId ? pickGroups.value.find((entry) => entry.id === target.groupId) : pickGroups.value[target.target];
-      if (!group?.id) throw new Error('stale-target');
-      const result = await commitCapturedPlan({ snapshot: payload, targetGroupId: group.id, expectedGroup: group, targetRuleKey: pickGroupRuleKey.value || undefined, conditions: selectedPickConditions.value, resolution: pickPlan.value?.issues.includes('default-conflict') && pickResolution.value === 'update' ? 'replace-default' : pickResolution.value, acknowledgeUnknown: acknowledgeUnknown.value });
-      if (result.action === 'duplicate' || result.action === 'skipped') setSidePanelTip(t('captureAlreadyExists'));
-      else setSidePanelTip(result.action === 'updated' ? t('captureUpdated') : result.action === 'added' ? t('captureVariantAdded') : t('ruleAdded'));
-    }
-    pickGroupOpen.value = false;
-    pendingRule.value = null;
-    void applySidePanel(true, false);
-    if (target.target < 0) setSidePanelTip(t('ruleAdded'));
-  } catch (error) { reportAddError(error); } finally { addSubmitting.value = false; }
-}
-
 /* ---------------- Mock 连接的手动收发 ---------------- */
 const mockInput = reactive<Record<string, string>>({});
 const mockTip = reactive<Record<string, string>>({});
@@ -878,7 +781,6 @@ async function applySidePanel(visible: boolean, withTip: boolean): Promise<void>
   }
   // 落库与提示分开：storage 写失败不该把「已经打开成功」报成失败
   sidePanelVisible.value = visible;
-  void setState({ iframeVisible: visible });
   if (withTip) setSidePanelTip(visible ? t('sidePanelOpened') : t('sidePanelClosed'));
 }
 </script>

@@ -37,7 +37,7 @@ function stable(value: unknown): string {
 }
 
 function parentSignature(rule: DefaultInterfaceObject): string {
-  const { key: _key, alias: _alias, requestDes: _requestDes, sourceUrl: _sourceUrl, responses: _responses, responseText: _responseText, language: _language, binaryKey: _binaryKey, binaryMeta: _binaryMeta, replacementStatusCode: _status, ...parent } = rule;
+  const { key: _key, alias: _alias, requestDes: _requestDes, sourceUrl: _sourceUrl, responses: _responses, responseText: _responseText, bodyMode: _bodyMode, language: _language, binaryKey: _binaryKey, binaryMeta: _binaryMeta, replacementStatusCode: _status, ...parent } = rule;
   return stable(Object.fromEntries(Object.entries(parent).filter(([field]) => !['key', 'alias', 'requestDes', 'sourceUrl'].includes(field))));
 }
 

@@ -67,9 +67,10 @@ test('empty, missing and truncated bodies remain distinct', async () => {
   assert.equal(empty.response.availability, 'empty');
   assert.equal(missing.response.availability, 'unavailable');
   assert.equal(truncated.response.availability, 'truncated');
-  assert.throws(() => capturedRuleDraft(empty, 'key'), /empty-response/);
-  assert.throws(() => capturedRuleDraft(missing, 'key'), /missing-response/);
-  assert.throws(() => capturedRuleDraft(truncated, 'key'), /missing-response/);
+  assert.equal(capturedRuleDraft(empty, 'key').responses[0].bodyMode, 'replace');
+  assert.equal(capturedRuleDraft(empty, 'key').responses[0].responseText, '');
+  assert.throws(() => capturedRuleDraft(missing, 'key'), /body-unavailable/);
+  assert.throws(() => capturedRuleDraft(truncated, 'key'), /body-truncated/);
 });
 
 test('missing request headers and body are not reported as known empty data', async () => {
@@ -161,13 +162,23 @@ test('real rule selector enforces method and URL boundary even with ordinary fil
   assert(!select('https://api.example.com/orders/child?id=8', 'POST'));
 });
 
-test('bodyless status and whitespace-only responses are rejected before resource preparation', async () => {
+test('protocol no-body responses and whitespace-only bodies remain accurately representable', async () => {
   for (const status of [204, 205, 304]) {
-    const source = record(); source.response.status = status;
+    const source = record({ cachedContent: undefined }); source.response.status = status;
     const snapshot = await snapshotCapturedExchange(source);
-    assert.throws(() => capturedRuleDraft(snapshot, 'rule'), /unsupported-response/);
+    const draft = capturedRuleDraft(snapshot, 'rule');
+    assert.equal(draft.responses[0].statusCode, String(status));
+    assert.equal(draft.responses[0].responseText, '');
+    assert.equal(draft.responses[0].bodyMode, 'replace');
   }
-  assert.throws(() => capturedRuleDraft({ request: {}, response: { availability: 'available', text: ' \n' } }, 'rule'), /empty-response/);
+  const whitespace = await snapshotCapturedExchange(record({ cachedContent: ' \n' }));
+  assert.equal(capturedRuleDraft(whitespace, 'rule').responses[0].responseText, ' \n');
+  const head = await snapshotCapturedExchange(record({ cachedContent: undefined }));
+  head.request.method = 'HEAD';
+  assert.equal(capturedRuleDraft(head, 'rule').responses[0].responseText, '');
+  const interim = await snapshotCapturedExchange(record());
+  interim.response.status = 103;
+  assert.throws(() => capturedRuleDraft(interim, 'rule'), /informational-status/);
 });
 
 test('base64 draft does not treat encoded bytes as response text', async () => {

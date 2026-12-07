@@ -61,8 +61,20 @@ function isStreamingResponse(response: Response): boolean {
     || contentType.includes('application/stream+json');
 }
 
+function makeFetchResponse(body: BodyInit | null, status: number, statusText: string, headers: HeadersInit, url?: string): Response {
+  const response = new Response(body, { status, statusText, headers });
+  return new Proxy(response, {
+    get(target, name) {
+      if (name === 'url' && url !== undefined) return url;
+      if (name === 'clone') return () => makeFetchResponse(target.clone().body, status, statusText, target.headers, url);
+      const value = (target as unknown as Record<string, unknown>)[name as string];
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  });
+}
+
 /** 由 mock 声明构造 Response：不发真实请求，可选保持长连接 */
-function createMockResponse(mock: MockResponse, url: string, init?: RequestInit): Response {
+function createMockResponse(mock: MockResponse, url: string, init?: RequestInit, method?: string): Response {
   const status = mock.status ?? 200;
   const binary = isBinaryBody(mock.data);
   const headers = new Headers(mock.headers ?? {});
@@ -75,7 +87,7 @@ function createMockResponse(mock: MockResponse, url: string, init?: RequestInit)
           ? 'application/octet-stream'
           : 'text/plain; charset=utf-8');
   }
-  const noBody = [204, 205, 304].includes(status);
+  const noBody = method === 'HEAD' || [204, 205, 304].includes(status);
 
   let body: BodyInit | null = null;
   if (!noBody) {
@@ -102,11 +114,7 @@ function createMockResponse(mock: MockResponse, url: string, init?: RequestInit)
     }
   }
 
-  const response = new Response(body, { status, statusText: mock.statusText ?? 'OK', headers });
-  try {
-    Object.defineProperty(response, 'url', { value: url, configurable: true, enumerable: true });
-  } catch { /* url 只读，忽略 */ }
-  return response;
+  return makeFetchResponse(body, status, mock.statusText ?? 'OK', headers, url);
 }
 
 /**
@@ -178,7 +186,7 @@ export class FetchInterceptor {
       // 声明式 mock：拦截器已给出完整响应，不发真实请求
       if (processed.mock) {
         if (processed.mock.delay) await sleep(processed.mock.delay);
-        return createMockResponse(processed.mock, processed.url || url, init);
+        return createMockResponse(processed.mock, processed.url || url, init, processed.method || method);
       }
 
       // 把拦截器的修改写回 fetch 入参
@@ -244,29 +252,28 @@ export class FetchInterceptor {
 
       const processedResponse = chain.response(ajaxResponse);
 
-      const dataChanged = processedResponse.data !== ajaxResponse.data;
+      const dataChanged = processedResponse.data !== ajaxResponse.data || processedResponse.meta?.bodyReplaced === true;
       const statusChanged = processedResponse.status !== ajaxResponse.status;
       const statusTextChanged = processedResponse.statusText !== ajaxResponse.statusText;
-      if (!dataChanged && !statusChanged && !statusTextChanged) {
+      const headersChanged = JSON.stringify(processedResponse.headers) !== JSON.stringify(ajaxResponse.headers);
+      if (!dataChanged && !statusChanged && !statusTextChanged && !headersChanged) {
         // 数据未改：返回原始 response（body 未消费），保留 url/type 等全部属性
         return response;
       }
 
       const status = processedResponse.status;
-      const requiresNullBody = [204, 205, 304].includes(status);
+      const requiresNullBody = (processed.method || method) === 'HEAD' || [204, 205, 304].includes(status);
       const raw = processedResponse.data;
       const binary = isBinaryBody(raw);
       const body = requiresNullBody
         ? null
+        : !dataChanged
+          ? response.clone().body
         : (typeof raw === 'string' || binary)
           ? raw as BodyInit
           : JSON.stringify(raw ?? '');
 
-      const newResponse = new Response(body, {
-        status,
-        statusText: processedResponse.statusText,
-        headers: processedResponse.headers ?? response.headers,
-      });
+      const newResponse = makeFetchResponse(body, status, processedResponse.statusText, processedResponse.headers ?? response.headers, response.url);
 
       // 保留原始响应的只读属性（url / type / redirected 等）
       return new Proxy(newResponse, {

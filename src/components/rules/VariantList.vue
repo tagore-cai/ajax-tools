@@ -339,6 +339,7 @@ function showElseConnector(index: number): boolean {
  * 而不是琥珀警告（放行是合法配置，不是脏数据）。
  */
 function fallbackHint(variant: ResponseVariant): string {
+  if (variant.bodyMode === 'replace' && !variant.responseText.length) return t('fallbackExplicitEmpty');
   return (variant.responseText ?? '').trim() ? t('variantFallbackHint') : t('fallbackEmptyBody');
 }
 

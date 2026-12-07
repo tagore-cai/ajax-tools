@@ -345,6 +345,7 @@ function applyVariant(
   return {
     ...rule,
     responseText: variant.responseText,
+    bodyMode: variant.bodyMode,
     language: variant.language,
     streamKind: variant.streamKind,
     sseKeepOpen: variant.sseKeepOpen,
@@ -631,7 +632,7 @@ const rulesInterceptor: Interceptor = {
     }
 
     // 没有响应体内容时，只改状态码，不动 body
-    if (!matched.responseText) return response;
+    if (matched.bodyMode === 'passthrough' || !matched.responseText && matched.bodyMode !== 'replace') return response;
 
     const originalResponse = typeof response.data === 'string'
       ? response.data
@@ -650,6 +651,7 @@ const rulesInterceptor: Interceptor = {
 
     const overrideText = getOverrideText(matched.responseText, funcArgs) as string;
     response.data = overrideText;
+    response.meta = { ...response.meta, bodyReplaced: true };
 
     console.groupCollapsed(
       `%cMatched Response modified：${matched.request}`,

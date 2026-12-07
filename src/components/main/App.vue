@@ -543,6 +543,7 @@ function onCollapseChangeGuarded(index: number, names: string[]): void {
  * 别的面板写 storage 就会把本页正在编辑的内容整块换掉。
  */
 let localPersistCount = 0;
+let panelContextTabId: number | null = null;
 const ruleSaveError = ref('');
 let ruleViewBase: RuleSnapshot = { list: [], revision: 0 };
 let ruleWriteInFlight = false;
@@ -662,11 +663,12 @@ onMounted(async () => {
   // 只要 storage 里存在就用（包括用户主动清空的空数组），否则会错误回退到默认模板
   if (state.ajaxDataList) ajaxDataList.value = state.ajaxDataList;
   ruleViewBase = cachedRuleSnapshot() ?? { list: cloneRules(state.ajaxDataList), revision: 0 };
-  // 页面 URL 只认 content script 写进 storage 的那份（顶层页面才会写，见 content.ts syncPageUrl）。
-  // 不能拿 document.referrer 兜底：独立标签页里它要么是 opener 遗留的地址、要么干脆是空，
-  // 一旦当成「当前页面」，组规则匹配就会按一个不相干的 URL 求值，表现为整组规则莫名变灰/失效。
-  // 取不到就留空 = pageKnown=false = 不做页面过滤，全部显示（与 storage 监听分支同源）。
-  pageUrl.value = state.ajaxToolsPageUrl || '';
+  const requestedTabId = Number(new URLSearchParams(location.search).get('tabId'));
+  panelContextTabId = Number.isInteger(requestedTabId) && requestedTabId > 0 ? requestedTabId : null;
+  if (panelContextTabId !== null) {
+    const context = await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get', tabId: panelContextTabId }) as { pageUrl?: string } | undefined;
+    pageUrl.value = context?.pageUrl ?? '';
+  } else pageUrl.value = '';
   showUnmatched.value = state.ajaxToolsShowUnmatchedGroups === true;
   // 迁移旧数据：getState 已把顶层 {"0":...} 和嵌套的 collapseActiveKeys:{} 归一化，
   // 这里对比原始值做一次写回洗白（setState 内部会 JSON 序列化，避免再次写坏）。
@@ -677,6 +679,11 @@ onMounted(async () => {
 
   browser.runtime.onMessage.addListener((request: unknown) => {
     const msg = request as UpdatePageMessage;
+    const contextMessage = request as { type?: string; context?: { tabId?: number; pageUrl?: string } };
+    if (contextMessage?.type === 'ajaxTools_panel_context_changed' && contextMessage.context?.tabId === panelContextTabId) {
+      pageUrl.value = contextMessage.context.pageUrl ?? '';
+      return;
+    }
     if (msg?.type === 'ajaxTools_updatePage' && msg.to === 'mainSettingSidePage') {
       // 外部消息统一归一化：防止非数组 / 嵌套 {} 导致 .flatMap 崩溃、Naive UI 渲染异常
       if (!Array.isArray(msg.ajaxDataList)) return;
@@ -694,9 +701,6 @@ onMounted(async () => {
   // storage 变化实时同步：其他 main 标签页 / U-Network 面板改规则时，本页跟着更新
   browser.storage.onChanged.addListener((changes, namespace) => {
     if (namespace !== 'local') return;
-    if (changes[StorageKey.ajaxToolsPageUrl]) {
-      pageUrl.value = String(changes[StorageKey.ajaxToolsPageUrl].newValue ?? '');
-    }
     if (changes[StorageKey.ajaxToolsShowUnmatchedGroups]) {
       showUnmatched.value = changes[StorageKey.ajaxToolsShowUnmatchedGroups].newValue === true;
     }

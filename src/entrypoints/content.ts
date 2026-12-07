@@ -1,6 +1,6 @@
 import { createApp } from 'vue';
 import ActionBar from '../components/content/ActionBar.vue';
-import { PAGE_SYNC_KEYS, StorageKey, getState } from '../utils/storage';
+import { PAGE_SYNC_KEYS, StorageKey } from '../utils/storage';
 import { broadcastPageStateFromStorage, postToPageScript } from '../utils/storage/messaging';
 import { assetUrl } from '../utils/storage/runtime';
 
@@ -165,22 +165,22 @@ function onPageScriptLoaded(script: HTMLScriptElement | undefined, target: Windo
 
 /* ---------------- 面板 DOM 操作（Vue 通过 emit 调用这些函数） ---------------- */
 
-function setContainerTransform(container: HTMLElement, visible: boolean): void {
+function renderContainerTransform(container: HTMLElement, visible: boolean): void {
   container.style.setProperty(
     'transform',
     visible ? 'translateX(0)' : 'translateX(calc(100% + 20px))',
     'important',
   );
-  syncIframeVisible(visible);
 }
 
-/**
- * 面板可见状态落库：iframeVisible 的唯一语义是「容器当前是否可见（true=可见）」。
- * 所有改动容器显示/隐藏的地方都必须经过 setContainerTransform，别再单独写这个键，
- * 否则又会出现「关闭时写 true」这种与实际状态相反的记录。
- */
 function syncIframeVisible(visible: boolean): void {
-  void browser.storage.local.set({ [StorageKey.iframeVisible]: visible });
+  if (!isRuntimeAlive()) return;
+  void browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'set', visible, pageUrl: location.href }).catch(() => undefined);
+}
+
+function setContainerTransform(container: HTMLElement, visible: boolean): void {
+  renderContainerTransform(container, visible);
+  syncIframeVisible(visible);
 }
 
 function onZoom(container: HTMLElement, small: boolean): void {
@@ -245,14 +245,18 @@ async function openPictureInPicture(container: HTMLElement, iframe: HTMLIFrameEl
   doc.head.appendChild(style);
 
   // 先带 pip=1 再搬过去：跨文档移动会重载，重载后主面板按查询参数切到"独立窗口"形态
-  iframe.src = `${assetUrl('main.html')}?pip=1`;
+  const current = new URL(iframe.src);
+  current.searchParams.set('pip', '1');
+  iframe.src = current.toString();
   doc.body.append(iframe);
-  setContainerTransform(container, false);
+  renderContainerTransform(container, false);
 
   pipWindow.addEventListener('pagehide', () => {
-    setContainerTransform(container, true);
+    renderContainerTransform(container, true);
     // 搬回宿主页：去掉 pip 标记并恢复"动作条 + 内容"的高度
-    iframe.src = assetUrl('main.html');
+    const restored = new URL(iframe.src);
+    restored.searchParams.delete('pip');
+    iframe.src = restored.toString();
     iframe.style.removeProperty('height');
     container.appendChild(iframe);
   });
@@ -283,11 +287,7 @@ function syncPageUrl(): void {
   if (window.self !== window.top) return;
   if (!isRuntimeAlive()) return;
   const url = location.href;
-  void browser.storage.local.get(StorageKey.ajaxToolsPageUrl)
-    .then((raw) => {
-      if ((raw as Record<string, unknown>)[StorageKey.ajaxToolsPageUrl] === url) return;
-      return browser.storage.local.set({ [StorageKey.ajaxToolsPageUrl]: url });
-    })
+  void browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'set', pageUrl: url })
     .catch(() => { /* 扩展上下文失效，忽略 */ });
 }
 
@@ -363,21 +363,17 @@ export default defineContentScript({
       };
     }
 
-    /**
-     * 挂载右侧面板容器。
-     * 初始可见性沿用上次的状态：从 U-Network 打开过侧栏后，刷新 / 换页仍然展开；
-     * 用户关掉之后也不会自己弹回来（关闭时 setContainerTransform 会把状态写回去）。
-     */
+    /** 按当前标签页恢复侧栏；新标签页默认收起，不继承全局状态。 */
     async function mountPanel(): Promise<void> {
-      const { iframeVisible } = await getState(['iframeVisible']);
+      const context = await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get' }) as { tabId?: number; visible?: boolean; pageUrl?: string } | undefined;
       const container = document.createElement('div');
       container.className = 'ajax-interceptor-container';
-      setContainerTransform(container, iframeVisible);
+      renderContainerTransform(container, context?.visible === true);
 
       const actionBarHost = document.createElement('div');
       container.appendChild(actionBarHost);
       const iframe = document.createElement('iframe');
-      iframe.src = assetUrl('main.html');
+      iframe.src = context?.tabId === undefined ? assetUrl('main.html') : `${assetUrl('main.html')}?tabId=${context.tabId}`;
       iframe.className = 'ajax-interceptor-iframe';
       container.appendChild(iframe);
       document.body?.appendChild(container);
