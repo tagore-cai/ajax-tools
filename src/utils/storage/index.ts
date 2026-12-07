@@ -46,12 +46,11 @@ export interface StoredState {
  * 需要实时同步到页面 MAIN world 的键（唯一来源）。
  * broadcastPageState 与 content 的 storage.onChanged 都遍历它，避免三处各写一遍字符串。
  */
-export const PAGE_SYNC_KEYS: readonly PageSyncKey[] = [
+export const PAGE_SYNC_KEYS = [
   StorageKey.ajaxDataList,
   StorageKey.ajaxToolsSwitchOn,
   StorageKey.ajaxToolsSwitchOnNot200,
-  StorageKey.ajaxToolsCaptureOn,
-];
+] as const satisfies readonly PageSyncKey[];
 
 export const DEFAULTS: StoredState = {
   ajaxDataList: [],

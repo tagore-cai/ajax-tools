@@ -16,6 +16,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
 const SUITES = [
+  { name: 'sse-parser', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-sse-parser.mjs'], pure: true },
   { name: 'captured-foundation', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-captured-foundation.mjs'], pure: true },
   { name: 'rule-mutations', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-rule-mutations.mjs'], pure: true },
   { name: 'response-plan', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-response-plan.mjs'], pure: true },

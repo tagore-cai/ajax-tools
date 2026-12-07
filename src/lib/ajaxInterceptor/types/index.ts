@@ -124,6 +124,7 @@ export interface StreamEvent {
   kind: 'sse' | 'ws' | 'ws-state';
   url: string;
   eventName?: string;
+  sseState?: 'connecting' | 'open' | 'closed' | 'error';
   connectionId?: string;
   direction?: 'send' | 'recv' | 'open' | 'close' | 'error';
   body?: string;

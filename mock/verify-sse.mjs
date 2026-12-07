@@ -15,6 +15,36 @@ const check = (n, ok, d = '') => { results.push({ n, ok }); console.log((ok ? '\
 
 function startServer() {
   const server = http.createServer((req, res) => {
+    if (req.url?.startsWith('/api/xhr-live')) {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('event: tick\ndata: live\n\n');
+      const timer = setInterval(() => res.write(': heartbeat\n\n'), 100);
+      req.on('close', () => clearInterval(timer));
+      return;
+    }
+    if (req.url?.startsWith('/api/idle')) {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write(': heartbeat\n\n');
+      const timer = setInterval(() => res.write(': heartbeat\n\n'), 100);
+      req.on('close', () => clearInterval(timer));
+      return;
+    }
+    if (req.url?.startsWith('/api/fragment')) {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      const parts = ['event: tick\r', '\ndata:  leading \r', '\ndata: 中文🙂\r', '\n\r', '\nevent: error\ndata:\n\n'];
+      let index = 0;
+      const timer = setInterval(() => {
+        if (index < parts.length) res.write(parts[index++]);
+        else { clearInterval(timer); res.end(); }
+      }, 25);
+      req.on('close', () => clearInterval(timer));
+      return;
+    }
+    if (req.url?.startsWith('/api/flood')) {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.end(Array.from({ length: 530 }, (_, index) => `data: ${index}\n\n`).join(''));
+      return;
+    }
     if (req.url?.startsWith('/api/stream')) {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       // 故意把 \r\n 拆在两个 chunk 之间：\r 在 A 尾、\n 在 B 头
@@ -51,6 +81,18 @@ const tabId = await new Promise((resolve) => {
 console.log('  目标 tabId:', tabId);
 
 const panel = await ctx.newPage();
+await panel.addInitScript(() => {
+  const originalConnect = chrome.runtime.connect.bind(chrome.runtime);
+  window.__capturePorts = [];
+  chrome.runtime.connect = (...args) => {
+    const port = originalConnect(...args);
+    const callbacks = [];
+    const originalAdd = port.onDisconnect.addListener.bind(port.onDisconnect);
+    port.onDisconnect.addListener = (callback) => { callbacks.push(callback); originalAdd(callback); };
+    window.__capturePorts.push({ port, callbacks });
+    return port;
+  };
+});
 await panel.goto('chrome-extension://' + extId + '/unetwork.html?tabId=' + tabId, { waitUntil: 'domcontentloaded' });
 await worker.evaluate(async () => { await chrome.storage.local.set({ ajaxToolsLocale: 'zh' }); });
 await panel.reload({ waitUntil: 'domcontentloaded' });
@@ -86,8 +128,112 @@ console.log('  面板状态:', JSON.stringify(state));
 check('SSE 分组存在', state.groupCount >= 1, String(state.groupCount));
 check('没有误显示空态', !state.emptyShown, String(state.emptyShown));
 
+async function groupState(suffix) {
+  return panel.evaluate((suffix) => {
+    const group = [...document.querySelectorAll('.n-collapse-item')].find((item) => item.querySelector('.un-group-url')?.getAttribute('title')?.includes(suffix));
+    return group ? { text: group.textContent, badges: [...group.querySelectorAll('.un-group-badge')].map((badge) => badge.textContent), hasAdd: !!group.querySelector('.un-group-add') } : null;
+  }, suffix);
+}
+
+await page.evaluate(() => {
+  window.__idle = new EventSource('/api/idle');
+  window.__idle.onmessage = () => {};
+});
+await panel.waitForFunction(() => [...document.querySelectorAll('.un-group-url')].some((item) => item.getAttribute('title')?.includes('/api/idle')));
+await panel.waitForTimeout(200);
+const idle = await groupState('/api/idle');
+check('只有心跳的空闲连接仍显示，且不允许生成空规则', idle?.badges.includes('已连接') && !idle.hasAdd, JSON.stringify(idle));
+await page.evaluate(() => window.__idle.close());
+await panel.waitForTimeout(100);
+check('主动关闭 EventSource 显示已结束', (await groupState('/api/idle'))?.badges.includes('已结束'));
+
+await page.evaluate(async () => {
+  window.__captured = [];
+  window.addEventListener('message', (event) => {
+    if (event.data?.type === 'ajaxTools_capture' && event.data.url.includes('/api/fragment')) window.__captured.push(event.data);
+  });
+  window.__fragmentText = await fetch('/api/fragment').then((response) => response.text());
+});
+await panel.waitForTimeout(300);
+const fragment = await page.evaluate(() => ({
+  text: window.__fragmentText,
+  events: window.__captured.filter((event) => !event.sseState).map((event) => [event.eventName, event.body]),
+  states: window.__captured.filter((event) => event.sseState).map((event) => event.sseState),
+}));
+check('fetch 跨块 CRLF、多行内容和空 error 数据帧完整', JSON.stringify(fragment.events) === JSON.stringify([['tick', ' leading \n中文🙂'], ['error', '']]), JSON.stringify(fragment));
+check('fetch 起止状态可见且不影响页面读取', JSON.stringify(fragment.states) === JSON.stringify(['open', 'closed']) && fragment.text.includes('data: 中文🙂'));
+check('空 error 数据帧保留为事件', (await groupState('/api/fragment'))?.badges.includes('2 个事件'), JSON.stringify(await groupState('/api/fragment')));
+
+await page.evaluate(() => {
+  window.__xhr = new XMLHttpRequest();
+  window.__xhr.open('GET', '/api/xhr-live');
+  window.__xhr.send();
+});
+await panel.waitForTimeout(300);
+check('XHR SSE 不等响应结束就显示事件', (await groupState('/api/xhr-live'))?.badges.includes('1 个事件'), JSON.stringify(await groupState('/api/xhr-live')));
+await page.evaluate(() => window.__xhr.abort());
+await panel.waitForTimeout(100);
+check('XHR SSE 取消后保留连接与已捕获事件', (await groupState('/api/xhr-live'))?.badges.includes('已结束'));
+
+await page.evaluate(() => new Promise((resolve) => {
+  const xhr = new XMLHttpRequest();
+  xhr.open('GET', '/api/fragment?xhr');
+  xhr.onloadend = resolve;
+  xhr.send();
+}));
+await panel.waitForTimeout(100);
+check('XHR SSE 结束时不重复捕获', (await groupState('/api/fragment?xhr'))?.badges.includes('2 个事件'), JSON.stringify(await groupState('/api/fragment?xhr')));
+
+await page.evaluate(() => fetch('/api/flood').then((response) => response.text()));
+await panel.waitForTimeout(1200);
+await panel.locator('.n-collapse-item').filter({ has: panel.locator('.un-group-url[title$="/api/fragment"]') }).locator('.n-collapse-item__header').click();
+await panel.waitForTimeout(150);
+check('其他连接超过 500 帧后，旧连接仍显示保留上限提示', !!(await groupState('/api/fragment'))?.text.includes('500'));
+const query = await page.evaluate(() => new Promise((resolve) => {
+  const listener = (event) => {
+    if (event.data?.type === 'ajaxTools' && event.data.key === 'ajaxToolsCaptureOn') {
+      window.removeEventListener('message', listener);
+      resolve(event.data.value);
+    }
+  };
+  window.addEventListener('message', listener);
+  window.postMessage({ type: 'ajaxTools', to: 'content', action: 'ready' }, '*');
+}));
+check('Chrome 后台查询能够恢复当前标签页录制状态', query === true);
+
+await panel.evaluate(() => {
+  const entry = window.__capturePorts.at(-1);
+  entry.port.disconnect();
+  entry.callbacks.forEach((callback) => callback());
+});
+await panel.waitForFunction(() => window.__capturePorts.length >= 2);
+await page.evaluate(() => fetch('/api/fragment?reconnect').then((response) => response.text()));
+await panel.waitForTimeout(200);
+check('模拟端口断开后自动重连并恢复 SSE 捕获', !!(await groupState('/api/fragment?reconnect'))?.badges.includes('2 个事件'));
+
+const originalConnections = await panel.locator('.un-group-url').filter({ hasText: '/api/fragment' }).count();
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.waitForFunction(() => window.__ajaxToolsPageScript === true);
+await page.waitForTimeout(300);
+await page.evaluate(() => fetch('/api/fragment').then((response) => response.text()));
+await panel.waitForTimeout(300);
+check('刷新后继续捕获，同 URL 新连接不与旧连接混合', await panel.locator('.un-group-url').filter({ hasText: '/api/fragment' }).count() === originalConnections + 1);
+
+await panel.close();
+await page.waitForTimeout(200);
+check('关闭面板不会抹掉用户录制偏好', await worker.evaluate(async () => (await chrome.storage.local.get('ajaxToolsCaptureOn')).ajaxToolsCaptureOn === true));
+const resumedPanel = await ctx.newPage();
+await resumedPanel.goto('chrome-extension://' + extId + '/unetwork.html?tabId=' + tabId, { waitUntil: 'domcontentloaded' });
+await resumedPanel.waitForTimeout(500);
+check('重开面板自动恢复录制', (await resumedPanel.locator('[data-testid="record"]').getAttribute('class'))?.includes('is-record'));
+await page.evaluate(() => fetch('/api/fragment').then((response) => response.text()));
+await resumedPanel.locator('.n-tabs-tab').filter({ hasText: 'SSE' }).first().click();
+await resumedPanel.waitForTimeout(300);
+check('重开面板后 SSE 可见', await resumedPanel.locator('.un-group-url').filter({ hasText: '/api/fragment' }).count() === 1);
+
 await ctx.close();
 server.close();
 fs.rmSync(tmp, { recursive: true, force: true });
 const failed = results.filter((r) => !r.ok);
 console.log('\n' + (failed.length ? '\x1b[31m' + failed.length + ' 项失败\x1b[0m' : '\x1b[32m全部通过\x1b[0m') + '（' + results.length + ' 项）');
+if (failed.length) process.exitCode = 1;

@@ -64,6 +64,8 @@ export interface SseGroup {
   ordinal: number;
   /** 该 URL 是否有多条连接 */
   duplicated: boolean;
+  state?: CaptureEvent['sseState'];
+  totalEvents: number;
 }
 
 /** 面板握手拿到的运行期能力：这套环境实际能用哪些数据源 */
@@ -79,12 +81,16 @@ let seq = 0;
 export function useCapture() {
   const wsFrames = ref<WsFrame[]>([]);
   const sseEvents = ref<SseEvent[]>([]);
+  const sseConnections = ref(new Map<string, SseGroup>());
   const httpCaptures = ref<HttpCapture[]>([]);
   /** webRequest 观察到的请求（background 提供，面板不在 DevTools 时的元数据来源） */
   const netRecords = ref<NetObservedRecord[]>([]);
   const capabilities = ref<PanelCapabilities>({ webRequest: false, capture: false });
   const connected = ref(false);
   let port: ReturnType<typeof browser.runtime.connect> | null = null;
+  let captureWanted: boolean | undefined;
+  let disposed = false;
+  let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
   function onMessage(event: unknown) {
     // 握手：background 告知这套环境能用哪些数据源
@@ -117,15 +123,32 @@ export function useCapture() {
       });
       if (wsFrames.value.length > 500) wsFrames.value.splice(0, wsFrames.value.length - 500);
     } else if (e.kind === 'sse') {
-      sseEvents.value.push({
-        id: `s-${++seq}`,
-        url: e.url,
-        connectionId: e.connectionId,
-        eventName: e.eventName ?? 'message',
-        body: e.body ?? '',
-        timestamp: e.timestamp,
-      });
+      const key = e.connectionId ? `${e.url}::${e.connectionId}` : e.url;
+      let group = sseConnections.value.get(key);
+      if (!group) {
+        group = { id: key, url: e.url, connectionId: e.connectionId, events: [], startedAt: e.timestamp, lastAt: e.timestamp, ordinal: 1, duplicated: false, totalEvents: 0 };
+        sseConnections.value.set(key, group);
+      }
+      group.lastAt = e.timestamp;
+      if (e.sseState) group.state = e.sseState;
+      else {
+        group.totalEvents += 1;
+        if (!group.state || group.state === 'connecting') group.state = 'open';
+        sseEvents.value.push({
+          id: `s-${++seq}`,
+          url: e.url,
+          connectionId: e.connectionId,
+          eventName: e.eventName ?? 'message',
+          body: e.body ?? '',
+          timestamp: e.timestamp,
+        });
+      }
       if (sseEvents.value.length > 500) sseEvents.value.splice(0, sseEvents.value.length - 500);
+      if (sseConnections.value.size > 100) {
+        const oldest = sseConnections.value.keys().next().value!;
+        sseConnections.value.delete(oldest);
+        sseEvents.value = sseEvents.value.filter((item) => (item.connectionId ? `${item.url}::${item.connectionId}` : item.url) !== oldest);
+      }
     } else if (e.kind === 'http') {
       httpCaptures.value.push({
         id: `h-${++seq}`,
@@ -167,34 +190,12 @@ export function useCapture() {
    * 帧交错在一起、连接数也永远显示 1。没有 connectionId 的旧事件退回按 URL 分组。
    */
   const sseGroups = computed<SseGroup[]>(() => {
-    const map = new Map<string, SseGroup>();
+    const map = new Map<string, SseGroup>([...sseConnections.value].map(([key, group]) => [key, { ...group, events: [] }]));
     for (const e of sseEvents.value) {
       const key = e.connectionId ? `${e.url}::${e.connectionId}` : e.url;
-      let g = map.get(key);
-      if (!g) {
-        g = {
-          id: key,
-          url: e.url,
-          connectionId: e.connectionId,
-          events: [],
-          startedAt: e.timestamp,
-          lastAt: e.timestamp,
-          ordinal: 1,
-          duplicated: false,
-        };
-        map.set(key, g);
-      }
-      // 过滤掉 open / error 这类没有 data 的控制事件；自定义事件名的空帧要保留。
-      // 但这类事件仍用于建组（连接确实存在），组本身要标记出来，
-      // 否则界面会显示「还没有捕获到事件」却又多出一个空组。
-      const isControl = !e.body && ['open', 'error'].includes(e.eventName ?? '');
-      if (!isControl) g.events.push(e);
-      g.lastAt = e.timestamp;
+      map.get(key)?.events.push(e);
     }
-
-    // 只有控制事件（open/error 无 body）的连接不算有效分组：
-    // 连接确实建立过，但没有可展示的帧，留着只会制造一个点不开的空组。
-    const groups = [...map.values()].filter((g) => g.events.length > 0);
+    const groups = [...map.values()];
     const counts = new Map<string, number>();
     for (const g of groups) counts.set(g.url, (counts.get(g.url) ?? 0) + 1);
     const seen = new Map<string, number>();
@@ -208,16 +209,36 @@ export function useCapture() {
     return groups;
   });
 
-  onMounted(() => {
+  function connect() {
+    clearTimeout(reconnectTimer);
+    if (disposed || port) return;
     try {
-      port = browser.runtime.connect({ name: 'ajax-tools-devtools' });
-      port.onMessage.addListener(onMessage);
-      port.onDisconnect.addListener(() => { connected.value = false; });
+      const nextPort = browser.runtime.connect({ name: 'ajax-tools-devtools' });
+      port = nextPort;
+      nextPort.onMessage.addListener(onMessage);
+      nextPort.onDisconnect.addListener(() => {
+        if (port !== nextPort) return;
+        connected.value = false;
+        port = null;
+        clearTimeout(reconnectTimer);
+        if (!disposed) reconnectTimer = setTimeout(connect, 500);
+      });
+      if (captureWanted !== undefined) nextPort.postMessage({ type: 'ajaxTools_capture_toggle', on: captureWanted });
       connected.value = true;
-    } catch { connected.value = false; }
-  });
+    } catch {
+      const failedPort = port;
+      port = null;
+      try { failedPort?.disconnect(); } catch { /* noop */ }
+      connected.value = false;
+      clearTimeout(reconnectTimer);
+      reconnectTimer = setTimeout(connect, 1000);
+    }
+  }
+  onMounted(connect);
 
   onBeforeUnmount(() => {
+    disposed = true;
+    clearTimeout(reconnectTimer);
     try { port?.disconnect(); } catch { /* noop */ }
   });
 
@@ -240,12 +261,14 @@ export function useCapture() {
   function clearAll() {
     wsFrames.value = [];
     sseEvents.value = [];
+    sseConnections.value.clear();
     httpCaptures.value = [];
     netRecords.value = [];
   }
 
   /** 通知 background 开/关该 tab 的捕获（叠加在面板连接状态之上） */
   function setCapture(on: boolean) {
+    captureWanted = on;
     try { port?.postMessage({ type: 'ajaxTools_capture_toggle', on }); } catch { /* noop */ }
   }
 

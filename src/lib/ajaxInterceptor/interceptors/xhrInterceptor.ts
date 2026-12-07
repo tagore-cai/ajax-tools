@@ -10,9 +10,13 @@ import type {
   AjaxResponse,
   MockResponse,
   InterceptorChain,
+  StreamEvent,
 } from '../types';
 import { parseUrlParams } from '../utils';
 import { isBinaryBody, toText } from '../utils/stream';
+import { createSseParser } from '../utils/sseParser';
+
+let sseXhrSequence = 0;
 
 interface XhrInterceptorState {
   originalXHR: typeof XMLHttpRequest;
@@ -40,6 +44,7 @@ interface XhrContext {
    * 补发 readystatechange(4)/abort/loadend —— 否则 SSE polyfill 关不掉，页面一直 pending。
    */
   mockAbort: (() => void) | null;
+  sseCaptured: boolean;
 }
 
 function parseHeaders(raw: string): Record<string, string> {
@@ -79,7 +84,7 @@ function applyBinaryResponse(wrapper: any, data: Blob | ArrayBuffer | ArrayBuffe
 export class XhrInterceptor {
   private state: XhrInterceptorState | null = null;
 
-  constructor(private chain: InterceptorChain) {}
+  constructor(private chain: InterceptorChain, private onStreamEvent?: (event: StreamEvent) => void) {}
 
   start(): void {
     if (this.state) return;
@@ -101,7 +106,42 @@ export class XhrInterceptor {
         mockAborted: false,
         mockTimer: null,
         mockAbort: null,
+        sseCaptured: false,
       };
+      let sseOffset = 0;
+      let sseConnectionId = '';
+      let sseUrl = '';
+      let sseEnded = false;
+      let sseReadDone = false;
+      const emitSse = (event: Partial<StreamEvent>) => self.onStreamEvent?.({ kind: 'sse', url: sseUrl, connectionId: sseConnectionId, ...event });
+      let sseParser = createSseParser((frame) => emitSse({ eventName: frame.event, body: frame.data }));
+      const captureSse = () => {
+        if (!self.onStreamEvent || ctx.processed?.mock || sseReadDone || real.readyState < 2) return;
+        if (real.responseType && real.responseType !== 'text') return;
+        if (!ctx.sseCaptured) {
+          const mime = real.getResponseHeader('content-type')?.toLowerCase() ?? '';
+          if (!mime.includes('text/event-stream')) return;
+          ctx.sseCaptured = true;
+          sseConnectionId = `sse-xhr-${++sseXhrSequence}`;
+          sseUrl = real.responseURL || ctx.url;
+          emitSse({ sseState: 'open' });
+        }
+        if (real.readyState >= 3) {
+          const text = real.responseText;
+          sseParser.push(text.slice(sseOffset));
+          sseOffset = text.length;
+          if (real.readyState === 4) sseReadDone = true;
+        }
+      };
+      real.addEventListener('readystatechange', captureSse);
+      real.addEventListener('progress', captureSse);
+      for (const name of ['load', 'abort', 'error', 'timeout']) {
+        real.addEventListener(name, () => {
+          if (!ctx.sseCaptured || sseEnded) return;
+          sseEnded = true;
+          emitSse({ sseState: name === 'load' || name === 'abort' ? 'closed' : 'error' });
+        });
+      }
 
       const define = (attr: string, descriptor: PropertyDescriptor) => {
         Object.defineProperty(wrapper, attr, { configurable: true, enumerable: true, ...descriptor });
@@ -138,6 +178,13 @@ export class XhrInterceptor {
               ctx.processed = null;
               ctx.mockAborted = false;
               ctx.mockAbort = null;
+              ctx.sseCaptured = false;
+              sseOffset = 0;
+              sseConnectionId = '';
+              sseUrl = '';
+              sseEnded = false;
+              sseReadDone = false;
+              sseParser = createSseParser((frame) => emitSse({ eventName: frame.event, body: frame.data }));
               // 同一实例可被复用（abort 后重新 open）：清掉上一次的改写值与镜像属性，
               // 否则第二次请求会读到上一次请求的 status / responseText
               for (const key of RESPONSE_ATTRS) {
@@ -424,7 +471,7 @@ export class XhrInterceptor {
       headers: parseHeaders(real.getAllResponseHeaders?.() ?? ''),
       data: this.readOriginalText(real),
       originalResponse: real,
-      meta: { request: ctx.processed, responseType },
+      meta: { request: ctx.processed, responseType, sseCaptured: ctx.sseCaptured },
     };
 
     const processed = this.chain.response(response);

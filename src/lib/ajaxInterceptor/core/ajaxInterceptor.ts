@@ -51,7 +51,7 @@ export class AjaxInterceptor {
     const streamDeps = { resolve: chain.request, onEvent, onMockConnection: config.onMockConnection };
 
     this.fetchInterceptor = new FetchInterceptor(chain, config.onStreamResponse);
-    this.xhrInterceptor = new XhrInterceptor(chain);
+    this.xhrInterceptor = new XhrInterceptor(chain, onEvent);
     this.eventSourceInterceptor = new EventSourceInterceptor(streamDeps);
     this.webSocketInterceptor = new WebSocketInterceptor(streamDeps);
 

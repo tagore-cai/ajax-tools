@@ -604,6 +604,15 @@
 .un-group-status.sse {
   background: var(--at-amber);
 }
+.un-group-status.sse.open {
+  background: var(--at-green);
+}
+.un-group-status.sse.closed {
+  background: var(--at-muted);
+}
+.un-group-status.sse.error {
+  background: var(--at-red);
+}
 .un-group-url {
   flex: 1;
   min-width: 0;

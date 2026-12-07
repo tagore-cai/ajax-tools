@@ -1,7 +1,7 @@
 import { createApp } from 'vue';
 import ActionBar from '../components/content/ActionBar.vue';
 import { PAGE_SYNC_KEYS, StorageKey } from '../utils/storage';
-import { broadcastPageStateFromStorage, postToPageScript } from '../utils/storage/messaging';
+import { broadcastPageStateFromStorage, postCaptureControl, postToPageScript } from '../utils/storage/messaging';
 import { assetUrl } from '../utils/storage/runtime';
 
 /** 扩展重载后旧 content script 的 runtime 会失效；访问 .id 会抛错，用它探测 */
@@ -150,16 +150,6 @@ function onPageScriptLoaded(script: HTMLScriptElement | undefined, target: Windo
   script.addEventListener('load', () => {
     if (!isRuntimeAlive()) return; // 扩展已重载，旧 content script 不再工作
     void broadcastPageStateFromStorage(target).catch(() => {});
-    // 若 U-Network 面板已连接（面板先开、页面后刷新的场景），主动开启捕获
-    try {
-      void browser.runtime.sendMessage({ type: 'ajaxTools_capture_query' })
-        .then((resp: unknown) => {
-          if ((resp as { on?: boolean } | undefined)?.on) {
-            postToPageScript('ajaxToolsCaptureOn', true, target);
-          }
-        })
-        .catch(() => {});
-    } catch { /* 扩展上下文已失效，忽略 */ }
   });
 }
 
@@ -404,9 +394,7 @@ export default defineContentScript({
         return true;
       }
       if (msg?.type !== 'ajaxTools_capture_control') return undefined;
-      postToPageScript('ajaxToolsCaptureOn', !!msg.on);
-      // 录制意愿同步落库：页面后注入的 pageScript、其它面板都靠它恢复
-      void browser.storage.local.set({ [StorageKey.ajaxToolsCaptureOn]: !!msg.on });
+      postCaptureControl(!!msg.on);
       return undefined;
     });
 

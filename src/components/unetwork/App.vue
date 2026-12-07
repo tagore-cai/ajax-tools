@@ -141,11 +141,12 @@
                 <n-collapse-item v-for="g in filteredSseGroups" :key="g.id" :name="g.id">
                   <template #header>
                     <div class="un-group-header">
-                      <span class="un-group-status sse"></span>
+                      <span class="un-group-status sse" :class="g.state"></span>
                       <span class="un-group-url" :title="g.url">{{ g.url }}</span>
                       <span v-if="g.duplicated" class="un-group-conn" :title="t('connectionTip')">#{{ g.ordinal }}</span>
                       <span class="un-group-badge">{{ g.events.length }} {{ t('events') }}</span>
-                      <span class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
+                      <span class="un-group-badge">{{ t(g.state === 'connecting' ? 'sseConnecting' : g.state === 'open' ? 'sseOpen' : g.state === 'closed' ? 'sseClosed' : g.state === 'error' ? 'sseError' : 'sseObserved') }}</span>
+                      <span v-if="g.events.length" class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
                             @click.stop="addStreamInterceptor(g.url, 'sse', g.connectionId)"
                       >
                         <AppIcon name="plus" :size="14" />
@@ -160,6 +161,8 @@
                       </div>
                     </template>
                   </n-virtual-list>
+                  <div v-if="!g.events.length" class="un-stream-hint">{{ g.totalEvents ? t('sseHistoryTrimmed') : t('sseWaiting') }}</div>
+                  <div v-else-if="g.totalEvents > g.events.length" class="un-stream-hint">{{ t('sseHistoryTrimmed') }}</div>
                 </n-collapse-item>
               </n-collapse>
             </template>
@@ -242,8 +245,7 @@ const filteredSseGroups = computed(() => {
   if (filterType.value && filterType.value !== 'sse') return [];
   return sseGroups.value
     .filter((g) => matchesUrlAndDomain(g.url))
-    .map((g) => ({ ...g, events: g.events.filter((e) => matchesUrlAndDomain(e.url)) }))
-    .filter((g) => g.events.length || (filterKey.value === '' && !filterDomain.value));
+    .map((g) => ({ ...g, events: g.events.filter((e) => matchesUrlAndDomain(e.url)) }));
 });
 /** 顶部「帧数」按分组里实际展示的帧数算，避免把 open/error 控制事件也计进去 */
 const sseEventCount = computed(() => filteredSseGroups.value.reduce((sum, g) => sum + g.events.length, 0));
@@ -452,16 +454,16 @@ onMounted(() => {
   void getState(['unetworkMetaSource', 'unetworkMergeWindow', 'ajaxToolsCaptureOn']).then(async (state) => {
     metaSource.value = state.unetworkMetaSource === 'capture' ? 'capture' : 'auto';
     mergeWindow.value = Number(state.unetworkMergeWindow) || 1500;
-    const tabId = inspectedTabId();
-    if (tabId !== null) {
-      const context = await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get', tabId }) as { visible?: boolean } | undefined;
-      sidePanelVisible.value = context?.visible === true;
-    }
     // 录制状态跨面板重开保持：上次在录 → 直接恢复监听与捕获，不用再点一次
     if (state.ajaxToolsCaptureOn === true) {
       recording.value = true;
       attachListener();
       setCapture(true);
+    }
+    const tabId = inspectedTabId();
+    if (tabId !== null) {
+      const context = await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get', tabId }) as { visible?: boolean } | undefined;
+      sidePanelVisible.value = context?.visible === true;
     }
   });
   // 多个面板同时开着时保持一致
@@ -595,9 +597,6 @@ function toggleRecording() {
   else detachListener();
   // HTTP 与 SSE/WS 捕获一起暂停/继续（SSE/WS 经 port → background → content → pageScript）
   setCapture(recording.value);
-  // 关键：录制意愿写进 storage。即使 port/页面 hook 还没就绪，
-  // content 的 storage 监听也会把 ajaxToolsCaptureOn 同步给 pageScript，
-  // 并且页面刷新 / 面板重开后仍能恢复录制（需求 #1）。
   void setState({ ajaxToolsCaptureOn: recording.value });
 }
 function clearRows() {
@@ -729,7 +728,7 @@ async function addStreamInterceptor(url: string, kind: 'ws' | 'sse', connectionI
       .map((f) => `${f.direction === 'send' ? '>' : '<'} ${f.body}`)
     : sseEvents.value
       .filter((e) => (connectionId ? e.connectionId === connectionId : e.url === url))
-      .flatMap((e) => [`event: ${e.eventName}`, `data: ${e.body}`, '']); // 标准 SSE 格式，空行分隔事件
+      .flatMap((e) => [`event: ${e.eventName}`, ...e.body.split('\n').map((line) => `data: ${line}`), '', '']);
   capturePreparing.value = true;
   addError.value = '';
   try {

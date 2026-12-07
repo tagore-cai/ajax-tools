@@ -10,9 +10,13 @@ import type { CaptureEvent } from '../utils/capture/types';
 import type { AjaxRequest, AjaxResponse, Interceptor } from './ajaxInterceptor/types';
 import { parseSseEvents } from './ajaxInterceptor/utils/stream';
 import { encodeBody } from './ajaxInterceptor/utils/encoding';
+import { createSseParser } from './ajaxInterceptor/utils/sseParser';
 
 let enabled = false;
 let tabHost = '';
+const captureDocumentId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+let captureSession = 0;
+const activeSseReaders = new Set<ReadableStreamDefaultReader<Uint8Array>>();
 
 export function emit(partial: Omit<CaptureEvent, 'type' | 'tabHost' | 'timestamp'>): void {
   if (!enabled) return;
@@ -21,6 +25,7 @@ export function emit(partial: Omit<CaptureEvent, 'type' | 'tabHost' | 'timestamp
     tabHost,
     timestamp: Date.now(),
     ...partial,
+    ...(partial.kind === 'sse' && partial.connectionId ? { connectionId: `${captureDocumentId}:${partial.connectionId}` } : {}),
   };
   window.postMessage(event, '*');
 }
@@ -59,41 +64,45 @@ export function captureStreamingSse(response: Response, url: string): void {
   const mime = String(response.headers.get('content-type') ?? '').toLowerCase();
   if (!mime.includes('text/event-stream')) return;
 
-  let stream: ReadableStream<Uint8Array> | null = null;
-  try { stream = response.clone().body; } catch { stream = null; } // body 已被消费 / 不可克隆
-  if (!stream) return;
-
   const connectionId = `sse-fetch-${++sseStreamSeq}`;
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-
-  const flushBlock = (block: string): void => {
-    for (const frame of parseSseEvents(block)) {
-      emit({ kind: 'sse', url, connectionId, eventName: frame.event, body: frame.data });
-    }
+  const session = captureSession;
+  const emitSse = (partial: Partial<CaptureEvent>) => {
+    if (session === captureSession) emit({ kind: 'sse', url, connectionId, ...partial });
   };
+  emitSse({ sseState: 'open' });
+
+  let stream: ReadableStream<Uint8Array> | null = null;
+  try { stream = response.clone().body; } catch {
+    emitSse({ sseState: 'error' });
+    return;
+  }
+  if (!stream) {
+    emitSse({ sseState: 'closed' });
+    return;
+  }
+
+  const reader = stream.getReader();
+  activeSseReaders.add(reader);
+  const decoder = new TextDecoder();
+  const parser = createSseParser((frame) => {
+    emitSse({ eventName: frame.event, body: frame.data });
+  });
 
   void (async () => {
     try {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        // 先拼接再统一换行：如果对每个 chunk 单独 replace，
-        // \r 落在 chunk 末尾、\n 落在下一个 chunk 开头时会漏替换，
-        // 导致 \n\n 边界找不到，整帧被推迟（顺序错乱 / 丢帧）。
-        buffer += decoder.decode(value, { stream: true });
-        buffer = buffer.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-        let index = buffer.indexOf('\n\n');
-        while (index >= 0) {
-          flushBlock(buffer.slice(0, index));
-          buffer = buffer.slice(index + 2);
-          index = buffer.indexOf('\n\n');
-        }
+        parser.push(decoder.decode(value, { stream: true }));
       }
-      buffer += decoder.decode();
-      if (buffer.trim()) flushBlock(buffer);
-    } catch { /* 页面取消 / 连接中断：已上报的帧保留 */ }
+      parser.push(decoder.decode());
+      emitSse({ sseState: 'closed' });
+    } catch {
+      emitSse({ sseState: 'error' });
+    } finally {
+      activeSseReaders.delete(reader);
+      reader.releaseLock();
+    }
   })();
 }
 
@@ -104,10 +113,11 @@ export const captureInterceptor: Interceptor = {
   response(response: AjaxResponse): AjaxResponse {
     if (!enabled) return response;
     const origin = response.meta?.request as AjaxRequest | undefined;
-    const mime = String(response.headers?.['content-type'] ?? response.headers?.['Content-Type'] ?? '');
+    const mime = String(response.headers?.['content-type'] ?? response.headers?.['Content-Type'] ?? '').toLowerCase();
     const url = response.url || origin?.url || '';
     // fetch/XHR 实现的 SSE（如 POST 流式）：pageScript 捕获 emit 到 SSE tab，不依赖 devtools API
     if (mime.includes('text/event-stream')) {
+      if (response.meta?.sseCaptured) return response;
       emitSseEvents(url, typeof response.data === 'string' ? response.data : JSON.stringify(response.data ?? ''));
       return response;
     }
@@ -141,4 +151,7 @@ export function startNetworkCapture(host: string): void {
 
 export function stopNetworkCapture(): void {
   enabled = false;
+  captureSession += 1;
+  for (const reader of activeSseReaders) void reader.cancel().catch(() => {});
+  activeSseReaders.clear();
 }

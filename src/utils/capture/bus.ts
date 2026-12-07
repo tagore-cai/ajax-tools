@@ -93,13 +93,14 @@ export function setupCaptureBus(): void {
   // 持久化 body 的 TTL 兜底清理
   void pruneExpired().catch(() => {});
 
-  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+  browser.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
     const msg = message as CaptureMessage | CaptureQuery;
     // 页面加载后查询：该 tab 是否已有 U-Network 面板连接（面板先开、页面后刷新的场景）
     if ((msg as CaptureQuery)?.type === 'ajaxTools_capture_query') {
       const tabId = sender.tab?.id;
       const on = tabId !== undefined && !!panelPorts.get(tabId)?.size && captureWanted.get(tabId) === true;
-      return { on };
+      sendResponse({ on });
+      return undefined;
     }
     // 接收 content script 上报，转发给对应 tab 的 devtools 面板
     if ((msg as CaptureMessage)?.type !== 'ajaxTools_capture_forward') return;

@@ -128,9 +128,11 @@ function createMockEventSource(url: string, mock: MockResponse, deps: StreamInte
   };
 
   mockEs.close = () => {
+    if (state.closed) return;
     state.closed = true;
     setState(2);
     scheduler.clear();
+    deps.onEvent?.({ kind: 'sse', url, connectionId, sseState: 'closed', mock: true });
   };
 
   // SSE 是单向的：没有“客户端发送”，但支持从外部注入一条服务端事件
@@ -152,6 +154,7 @@ function createMockEventSource(url: string, mock: MockResponse, deps: StreamInte
   scheduler.later(() => {
     if (state.closed) return;
     setState(1);
+    deps.onEvent?.({ kind: 'sse', url, connectionId, sseState: 'open', mock: true });
     dispatch(new Event('open'));
     const events = parseSseEvents(toText(mock.data));
     events.forEach((item, index) => {
@@ -162,6 +165,7 @@ function createMockEventSource(url: string, mock: MockResponse, deps: StreamInte
       scheduler.later(() => {
         if (state.closed || state.readyState !== 1) return;
         setState(2);
+        deps.onEvent?.({ kind: 'sse', url, connectionId, sseState: 'closed', mock: true });
         dispatch(new Event('close'));
       }, (mock.delay ?? 0) * events.length + 1);
     }
@@ -197,13 +201,16 @@ export class EventSourceInterceptor {
       const es = new Original(request.url || urlStr, config);
       // 一条 EventSource 实例（含浏览器自动重连）就是一条连接，帧带同一个 id 归组
       const connectionId = `sse-${++wsSeq}`;
+      deps.onEvent?.({ kind: 'sse', url: urlStr, connectionId, sseState: 'connecting' });
       const seen = new Set<string>();
       const forward = (name: string): void => {
         if (seen.has(name)) return;
         seen.add(name);
         es.addEventListener(name, (event: Event) => {
           const data = (event as MessageEvent).data;
-          deps.onEvent?.({ kind: 'sse', url: urlStr, eventName: name, connectionId, body: typeof data === 'string' ? data : String(data ?? '') });
+          if (!(event instanceof MessageEvent) && (name === 'open' || name === 'error')) {
+            deps.onEvent?.({ kind: 'sse', url: urlStr, connectionId, sseState: name === 'open' ? 'open' : es.readyState === 2 ? 'closed' : 'error' });
+          } else deps.onEvent?.({ kind: 'sse', url: urlStr, eventName: name, connectionId, body: typeof data === 'string' ? data : String(data ?? '') });
         });
       };
       ['message', 'open', 'error', 'update', 'data', 'notification'].forEach(forward);
@@ -212,6 +219,11 @@ export class EventSourceInterceptor {
         forward(type);
         return originalAdd(type, listener, options);
       }) as typeof es.addEventListener;
+      const originalClose = es.close.bind(es);
+      es.close = () => {
+        originalClose();
+        deps.onEvent?.({ kind: 'sse', url: urlStr, connectionId, sseState: 'closed' });
+      };
       return es;
     } as unknown as typeof EventSource;
 

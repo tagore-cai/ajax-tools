@@ -20,6 +20,7 @@ export interface CaptureEvent {
   durationMs?: number;
   /** SSE only */
   eventName?: string;
+  sseState?: 'connecting' | 'open' | 'closed' | 'error';
   /** WS only：帧方向 */
   direction?: 'send' | 'recv' | 'open' | 'close' | 'error';
   /** WS 连接 ID（同一连接帧归组） */
