@@ -1,0 +1,81 @@
+<template>
+  <div class="un-stream-panel">
+    <div class="un-stream-hint">{{ t('captureHint') }}</div>
+    <div v-if="!filteredGroups.length" class="un-stream-empty">
+      <AppIcon name="activity" :size="18" />
+      <div>{{ t('noEvents') }}</div>
+    </div>
+    <template v-else>
+      <div class="un-stream-meta">{{ t('connections') }}: {{ filteredGroups.length }} · {{ t('frames') }}: {{ eventCount }}</div>
+      <n-collapse v-model:expanded-names="expandedNames">
+        <n-collapse-item v-for="group in filteredGroups" :key="group.id" :name="group.id">
+          <template #header>
+            <div class="un-group-header">
+              <span class="un-group-status sse" :class="group.state"></span>
+              <span class="un-group-url" :title="group.url">{{ group.url }}</span>
+              <span v-if="group.duplicated" class="un-group-conn" :title="t('connectionTip')">#{{ group.ordinal }}</span>
+              <span class="un-group-badge">{{ group.events.length }} {{ t('events') }}</span>
+              <span class="un-group-badge">{{ t(group.state === 'connecting' ? 'sseConnecting' : group.state === 'open' ? 'sseOpen' : group.state === 'closed' ? 'sseClosed' : group.state === 'error' ? 'sseError' : 'sseObserved') }}</span>
+              <span v-if="group.events.length" class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
+                    @click.stop="emit('add', group)"
+              >
+                <AppIcon name="plus" :size="14" />
+              </span>
+            </div>
+          </template>
+          <n-virtual-list v-if="group.events.length" :items="group.events" :item-size="72" style="height:360px;max-width:100%;">
+            <template #default="{ item }">
+              <div class="un-frame un-frame-recv" style="padding:6px 8px;">
+                <span class="un-frame-dir">{{ item.eventName }}</span>
+                <pre class="un-frame-body un-frame-body-virtual">{{ item.body }}</pre>
+              </div>
+            </template>
+          </n-virtual-list>
+          <div v-if="!group.events.length" class="un-stream-hint">{{ group.totalEvents ? t('sseHistoryTrimmed') : t('sseWaiting') }}</div>
+          <div v-else-if="group.totalEvents > group.events.length" class="un-stream-hint">{{ t('sseHistoryTrimmed') }}</div>
+        </n-collapse-item>
+      </n-collapse>
+    </template>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import type { SseGroup } from './useCapture';
+import AppIcon from '../ui/AppIcon.vue';
+import { t } from '../../utils/i18n';
+import { strToRegExp } from '../../utils/rules/match';
+
+const props = defineProps<{
+  groups: SseGroup[];
+  filterKey: string;
+  filterDomain: string | null;
+  filterType: string | null;
+}>();
+
+const expandedNames = ref<string[]>([]);
+const emit = defineEmits<{ add: [group: SseGroup] }>();
+
+watch(() => props.groups.map((group) => group.id), (ids, previousIds = []) => {
+  const currentIds = new Set(ids);
+  const previous = new Set(previousIds);
+  const added = previousIds.length ? ids.filter((id) => !previous.has(id)) : ids.slice(0, 1);
+  expandedNames.value = [...new Set([...expandedNames.value.filter((id) => currentIds.has(id)), ...added])];
+}, { immediate: true });
+
+function matchesUrl(url: string): boolean {
+  if (props.filterKey && !url.match(strToRegExp(props.filterKey))) return false;
+  if (props.filterDomain) {
+    try { if (new URL(url).hostname !== props.filterDomain) return false; } catch { return false; }
+  }
+  return true;
+}
+
+const filteredGroups = computed(() => {
+  if (props.filterType && props.filterType !== 'sse') return [];
+  return props.groups
+    .filter((group) => matchesUrl(group.url))
+    .map((group) => ({ ...group, events: group.events.filter((event) => matchesUrl(event.url)) }));
+});
+const eventCount = computed(() => filteredGroups.value.reduce((count, group) => count + group.events.length, 0));
+</script>

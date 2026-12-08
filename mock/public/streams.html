@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#f4f7fb" />
+  <title>SSE / WebSocket 专项测试</title>
+  <link rel="stylesheet" href="/streams.css" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="back-link" href="/">← 返回 Mock 测试台</a>
+    <div class="top-actions">
+      <button class="button quiet" id="clear-log" type="button">清空记录</button>
+      <button class="button" id="stop-all" type="button">全部断开</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="intro">
+      <div>
+        <p class="eyebrow">STREAM LAB</p>
+        <h1>SSE / WebSocket 专项测试</h1>
+        <p class="intro-copy">每种连接单独开关。可以只测一种，也可以同时运行几种，再到 U-Network 检查归属、帧内容和断开后的记录。</p>
+      </div>
+      <div class="tip"><strong>建议</strong><span>在此页打开 U-Network 面板，其他测试流量不会混进来。</span></div>
+    </section>
+
+    <section class="connection-grid" aria-label="连接控制">
+      <article class="connection-card" data-connection="eventsource">
+        <div class="card-heading">
+          <div><span class="protocol-icon eventsource-icon">ES</span><div class="protocol-label"><h2>EventSource</h2><p>浏览器原生 SSE</p></div></div>
+          <label class="switch"><input id="toggle-eventsource" data-transport="eventsource" type="checkbox" aria-label="EventSource"><span></span></label>
+        </div>
+        <div class="connection-meta"><span class="status" data-status="eventsource">已断开</span><span class="counter" data-count="eventsource">0 条事件</span></div>
+        <div class="event-list" data-events="eventsource" aria-live="polite"><p class="empty">打开开关以建立连接</p></div>
+      </article>
+
+      <article class="connection-card" data-connection="fetch">
+        <div class="card-heading">
+          <div><span class="protocol-icon fetch-icon">F</span><div class="protocol-label"><h2>Fetch SSE</h2><p>ReadableStream 逐块读取</p></div></div>
+          <label class="switch"><input id="toggle-fetch" data-transport="fetch" type="checkbox" aria-label="Fetch SSE"><span></span></label>
+        </div>
+        <div class="connection-meta"><span class="status" data-status="fetch">已断开</span><span class="counter" data-count="fetch">0 条事件</span></div>
+        <div class="event-list" data-events="fetch" aria-live="polite"><p class="empty">打开开关以建立连接</p></div>
+      </article>
+
+      <article class="connection-card" data-connection="xhr">
+        <div class="card-heading">
+          <div><span class="protocol-icon xhr-icon">X</span><div class="protocol-label"><h2>XHR SSE</h2><p>progress 增量读取</p></div></div>
+          <label class="switch"><input id="toggle-xhr" data-transport="xhr" type="checkbox" aria-label="XHR SSE"><span></span></label>
+        </div>
+        <div class="connection-meta"><span class="status" data-status="xhr">已断开</span><span class="counter" data-count="xhr">0 条事件</span></div>
+        <div class="event-list" data-events="xhr" aria-live="polite"><p class="empty">打开开关以建立连接</p></div>
+      </article>
+
+      <article class="connection-card" data-connection="websocket">
+        <div class="card-heading">
+          <div><span class="protocol-icon ws-icon">WS</span><div class="protocol-label"><h2>WebSocket</h2><p>双向消息与服务端推送</p></div></div>
+          <label class="switch"><input id="toggle-websocket" data-transport="websocket" type="checkbox" aria-label="WebSocket"><span></span></label>
+        </div>
+        <div class="connection-meta"><span class="status" data-status="websocket">已断开</span><span class="counter" data-count="websocket">0 条消息</span></div>
+        <div class="ws-send">
+          <input id="ws-message" type="text" maxlength="300" placeholder="输入要发送的消息" aria-label="WebSocket 消息" />
+          <button id="send-ws" class="button small" type="button" disabled>发送</button>
+        </div>
+        <div class="event-list" data-events="websocket" aria-live="polite"><p class="empty">打开开关以建立连接</p></div>
+      </article>
+    </section>
+    <footer class="footnote">SSE 接口：<code>/api/sse</code> · WebSocket 接口：<code>/ws/echo</code> · 每次页面加载会生成独立连接标识</footer>
+  </main>
+  <script type="module" src="/streams.js"></script>
+</body>
+</html>

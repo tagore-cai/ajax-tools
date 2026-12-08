@@ -19,6 +19,7 @@ pnpm test:e2e             # 自动化全量回归（真实浏览器 + 真实扩�
 | `server.mjs` | 零依赖 mock 服务：静态托管测试页 + 各类接口 + 请求日志（`/__log`） |
 | `cases.mjs` | 用例的唯一来源：请求路径、规则、断言都在这里，页面与自动化脚本共用 |
 | `public/index.html` `app.css` `app.js` | 测试页：每个用例一组按钮，点完即时判定「通过 / 失败 / 未命中」 |
+| `public/streams.html` `streams.css` `streams.js` | SSE / WebSocket 独立测试页：EventSource、Fetch SSE、XHR SSE、WebSocket 可分别启停 |
 | `e2e.mjs` | 端到端脚本：加载扩展 → 写入规则 → 逐个点按钮 → 汇总（`mock/report.json`） |
 
 ## 判定原理
@@ -75,8 +76,11 @@ pnpm build && pnpm test:unetwork
 
 做法：真实浏览器里打开 U-Network 面板（`unetwork.html?tabId=`），对它依赖的
 `chrome.devtools.network` 打桩，把「devtools 会回报的网络记录」按真实 `resourceType` /
-响应头喂进去；同时在测试页里真实触发 10 个场景（EventSource、fetch 流式 SSE、
-POST SSE、500 的 SSE、大小写不同的 content-type、自定义事件名、NDJSON、普通 JSON）。
+请求和响应头喂进去；同时在测试页里真实触发 EventSource、Fetch SSE、XHR SSE、
+无 Content-Type 但 Accept 为 SSE、POST SSE、500 SSE、大小写不同的 Content-Type、
+自定义事件名、NDJSON、SSE 样式 JSON 等场景。另有 `pnpm test:streams` 验证独立流量台的四种开关和消息路径。
+
+`pnpm test:stream-tabs` 验证停止后的 SSE / WebSocket / HTTP 标签切换、折叠状态和各面板筛选。
 
 判定四件事：落点是否唯一（要么 HTTP 要么 SSE）、SSE 分组里的帧数是否 > 0、
 页面自己读到的字节数是否 > 0（证明捕获的 `clone` 没截走页面的流）、

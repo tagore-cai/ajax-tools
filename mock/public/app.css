@@ -76,6 +76,8 @@ h1 { margin: 0; font-size: 16px; font-weight: 600; }
 .btn.primary:hover { background: #0f83d6; }
 .btn.ghost { color: var(--text-dim); }
 .btn[disabled] { opacity: 0.5; cursor: not-allowed; }
+.stream-lab-link { color: #075985; border-color: #bae6fd; background: #f0f9ff; text-decoration: none; }
+.stream-lab-link:hover { border-color: #7dd3fc; background: #e0f2fe; }
 
 /* ---------------- 说明与统计 ---------------- */
 .hintbar {

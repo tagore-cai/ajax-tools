@@ -1,6 +1,6 @@
 {
   "name": "ajax-interceptor-tools",
-  "version": "0.0.11",
+  "version": "0.0.12",
   "private": true,
   "description": "Modify the response text of Ajax requests",
   "type": "module",
@@ -20,6 +20,8 @@
     "mock": "node mock/server.mjs",
     "test:e2e": "node mock/e2e.mjs",
     "test:unetwork": "node mock/e2e-unetwork.mjs",
+    "test:streams": "node mock/verify-streams-page.mjs",
+    "test:stream-tabs": "node mock/verify-stream-tabs.mjs",
     "postinstall": "wxt prepare",
     "test:json": "node mock/verify-json.mjs",
     "test:har": "node mock/verify-har.mjs",

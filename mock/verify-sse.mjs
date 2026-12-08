@@ -133,7 +133,7 @@ await panel.waitForTimeout(600);
 const state = await panel.evaluate(() => {
   const groups = [...document.querySelectorAll('.n-collapse-item')];
   return {
-    emptyShown: !!document.querySelector('.un-stream-empty'),
+    emptyShown: [...document.querySelectorAll('.un-stream-empty')].some((element) => element.getClientRects().length > 0),
     groupCount: groups.length,
     meta: document.querySelector('.un-stream-meta')?.textContent?.trim() ?? '',
   };

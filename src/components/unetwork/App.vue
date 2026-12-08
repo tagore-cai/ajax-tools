@@ -19,7 +19,7 @@
         :has-filters="hasFilters"
         :source-label="sourceLabel"
         :source-tip="sourceTip"
-        :shown-count="filteredRows().length"
+        :shown-count="shownHttpCount"
         :total-count="uNetwork.length"
         :meta-source="metaSource"
         :merge-window="mergeWindow"
@@ -41,132 +41,45 @@
       <n-alert v-if="addError && !batchOpen && !pickGroupOpen" type="error" closable @close="addError = ''">{{ addError }}</n-alert>
 
       <n-tabs v-model:value="activeView" type="line" size="small" class="un-tabs">
-        <n-tab-pane name="http" :tab="`${t('httpTab')}${uNetwork.length ? ` · ${uNetwork.length}` : ''}`">
-          <div class="un-http-pane">
-            <div v-if="!uNetwork.length" class="un-empty-guide">
-              <div class="un-empty-icon"><AppIcon name="activity" :size="22" /></div>
-              <div class="un-empty-title">{{ t('noRequests') }}</div>
-              <div class="un-empty-sub">{{ t('emptyNetworkDesc') }}</div>
-              <div v-if="missingSources.length" class="un-empty-warn">{{ missingSources.join('；') }}</div>
-              <n-button v-if="!recording" size="small" type="primary" @click="toggleRecording">
-                <template #icon><AppIcon name="play" :size="14" /></template>
-                {{ t('startRecording') }}
-              </n-button>
-            </div>
-            <template v-else>
-              <NetworkCharts :records="uNetwork" />
-              <div class="un-table-wrap">
-                <n-data-table
-                  :columns="columns"
-                  :data="filteredRows()"
-                  :row-key="(row: Row) => row.key"
-                  v-model:checked-row-keys="batchKeys"
-                  :bordered="false"
-                  size="small"
-                  :scroll-x="760"
-                  virtual-scroll
-                  flex-height
-                  style="height:100%"
-                  :row-height="28"
-                >
-                  <template #empty>
-                    <div class="un-table-empty">
-                      <div class="un-empty-title">{{ t('noMatchRequests') }}</div>
-                      <div class="un-empty-sub">{{ t('noMatchDesc') }}</div>
-                      <n-button v-if="hasFilters" size="small" @click="clearFilters">{{ t('clearFilters') }}</n-button>
-                    </div>
-                  </template>
-                </n-data-table>
-              </div>
-            </template>
-          </div>
+        <n-tab-pane name="http" display-directive="show" :tab="`${t('httpTab')}${uNetwork.length ? ` · ${uNetwork.length}` : ''}`">
+          <HttpTabPane
+            :total-count="uNetwork.length"
+            :rows="uNetwork"
+            :checked-row-keys="batchKeys"
+            :recording="recording"
+            :missing-sources="missingSources"
+            :filter-key="filterKey"
+            :filter-domain="filterDomain"
+            :filter-type="filterType"
+            :filter-status="filterStatus"
+            :filter-readiness="filterReadiness"
+            @update:checked-row-keys="(keys: string[]) => (batchKeys = keys)"
+            @shown-count="shownHttpCount = $event"
+            @open-drawer="openDrawer"
+            @add-rule="onAddInterceptorClick"
+            @toggle-recording="toggleRecording"
+            @clear-filters="clearFilters"
+          />
         </n-tab-pane>
 
-        <n-tab-pane name="websocket" :tab="`${t('websocket')}${wsGroups.length ? ` · ${wsGroups.length}` : ''}`">
-          <div class="un-stream-panel">
-            <div class="un-stream-hint">{{ t('captureHint') }}</div>
-            <div v-if="!wsGroups.length" class="un-stream-empty">
-              <AppIcon name="activity" :size="18" />
-              <div>{{ t('noFrames') }}</div>
-            </div>
-            <template v-else>
-              <div class="un-stream-meta">{{ t('connections') }}: {{ filteredWsGroups.length }} · {{ t('frames') }}: {{ wsFrames.length }}</div>
-              <n-collapse v-model:expanded-names="expandedWs">
-                <n-collapse-item v-for="g in filteredWsGroups" :key="g.id" :name="g.id">
-                  <template #header>
-                    <div class="un-group-header">
-                      <span class="un-group-status" :class="{ closed: g.closed }"></span>
-                      <span class="un-group-url" :title="g.url">{{ g.url }}</span>
-                      <span class="un-group-badge">↑{{ g.sent }} ↓{{ g.received }}</span>
-                      <span v-if="g.mock" class="un-group-mock" :title="t('mockTagTip')">MOCK</span>
-                      <span class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
-                            @click.stop="addStreamInterceptor(g.url, 'ws', g.id, g.pageUrl)"
-                      >
-                        <AppIcon name="plus" :size="14" />
-                      </span>
-                    </div>
-                  </template>
-                  <div v-if="g.mock" class="un-mock-send" @click.stop>
-                    <n-input v-model:value="mockInput[g.id]" size="small" :placeholder="t('mockFramePlaceholder')"
-                             @keyup.enter="driveMock(g, 'send')"
-                    />
-                    <n-button size="small" type="primary" @click="driveMock(g, 'send')">↑ {{ t('mockSend') }}</n-button>
-                    <n-button size="small" @click="driveMock(g, 'push')">↓ {{ t('mockPush') }}</n-button>
-                  </div>
-                  <div v-if="mockTip[g.id]" class="un-mock-tip">{{ mockTip[g.id] }}</div>
-                  <n-virtual-list v-if="g.frames.length" :items="g.frames" :item-size="72" style="height:360px;max-width:100%;">
-                    <template #default="{ item }">
-                      <div class="un-frame" :class="['un-frame-' + item.direction]" style="padding:6px 8px;">
-                        <span class="un-frame-dir">{{ item.direction === 'send' ? '↑ ' + t('send') : item.direction === 'recv' ? '↓ ' + t('recv') : item.direction }}</span>
-                        <pre class="un-frame-body un-frame-body-virtual">{{ item.isBase64 ? '[' + t('binary') + ' base64] ' + item.body : item.body }}</pre>
-                      </div>
-                    </template>
-                  </n-virtual-list>
-                </n-collapse-item>
-              </n-collapse>
-            </template>
-          </div>
+        <n-tab-pane name="websocket" display-directive="show" :tab="`${t('websocket')}${wsGroups.length ? ` · ${wsGroups.length}` : ''}`">
+          <WebSocketTabPane
+            :groups="wsGroups"
+            :filter-key="filterKey"
+            :filter-domain="filterDomain"
+            :filter-type="filterType"
+            @add="(group: WsGroup) => addStreamInterceptor(group.url, 'ws', group.id, group.pageUrl)"
+          />
         </n-tab-pane>
 
-        <n-tab-pane name="sse" :tab="`${t('sse')}${sseGroups.length ? ` · ${sseGroups.length}` : ''}`">
-          <div class="un-stream-panel">
-            <div class="un-stream-hint">{{ t('captureHint') }}</div>
-            <div v-if="!sseGroups.length" class="un-stream-empty">
-              <AppIcon name="activity" :size="18" />
-              <div>{{ t('noEvents') }}</div>
-            </div>
-            <template v-else>
-              <div class="un-stream-meta">{{ t('connections') }}: {{ filteredSseGroups.length }} · {{ t('frames') }}: {{ sseEventCount }}</div>
-              <n-collapse v-model:expanded-names="expandedSse">
-                <n-collapse-item v-for="g in filteredSseGroups" :key="g.id" :name="g.id">
-                  <template #header>
-                    <div class="un-group-header">
-                      <span class="un-group-status sse" :class="g.state"></span>
-                      <span class="un-group-url" :title="g.url">{{ g.url }}</span>
-                      <span v-if="g.duplicated" class="un-group-conn" :title="t('connectionTip')">#{{ g.ordinal }}</span>
-                      <span class="un-group-badge">{{ g.events.length }} {{ t('events') }}</span>
-                      <span class="un-group-badge">{{ t(g.state === 'connecting' ? 'sseConnecting' : g.state === 'open' ? 'sseOpen' : g.state === 'closed' ? 'sseClosed' : g.state === 'error' ? 'sseError' : 'sseObserved') }}</span>
-                      <span v-if="g.events.length" class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
-                            @click.stop="addStreamInterceptor(g.url, 'sse', g.connectionId, g.pageUrl)"
-                      >
-                        <AppIcon name="plus" :size="14" />
-                      </span>
-                    </div>
-                  </template>
-                  <n-virtual-list v-if="g.events.length" :items="g.events" :item-size="72" style="height:360px;max-width:100%;">
-                    <template #default="{ item }">
-                      <div class="un-frame un-frame-recv" style="padding:6px 8px;">
-                        <span class="un-frame-dir">{{ item.eventName }}</span>
-                        <pre class="un-frame-body un-frame-body-virtual">{{ item.body }}</pre>
-                      </div>
-                    </template>
-                  </n-virtual-list>
-                  <div v-if="!g.events.length" class="un-stream-hint">{{ g.totalEvents ? t('sseHistoryTrimmed') : t('sseWaiting') }}</div>
-                  <div v-else-if="g.totalEvents > g.events.length" class="un-stream-hint">{{ t('sseHistoryTrimmed') }}</div>
-                </n-collapse-item>
-              </n-collapse>
-            </template>
-          </div>
+        <n-tab-pane name="sse" display-directive="show" :tab="`${t('sse')}${sseGroups.length ? ` · ${sseGroups.length}` : ''}`">
+          <SseTabPane
+            :groups="sseGroups"
+            :filter-key="filterKey"
+            :filter-domain="filterDomain"
+            :filter-type="filterType"
+            @add="(group: SseGroup) => addStreamInterceptor(group.url, 'sse', group.connectionId, group.pageUrl)"
+          />
         </n-tab-pane>
       </n-tabs>
 
@@ -194,62 +107,35 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onBeforeUnmount, onMounted, h, reactive } from 'vue';
-import type { DataTableColumns } from 'naive-ui';
+import { ref, computed, watch, onBeforeUnmount, onMounted, reactive } from 'vue';
 import type { NetworkRecord } from './types';
 import { mergeNetworkRows, type NetworkRow } from './networkRows';
 import { readCapturedResponse, snapshotCapturedExchange } from './capturedExchange';
 import type { AjaxDataListObject } from '../../types';
 import type { CapturedAddDestination } from '../../utils/rules/capturedAddPlan';
-import { captureReadiness, readinessLabel, readinessDescription, readinessNeedsAction } from './captureReadiness';
+import { readinessLabel } from './captureReadiness';
 import CapturedAddModal from './CapturedAddModal.vue';
-import type { HttpCapture, WsGroup } from './useCapture';
+import type { HttpCapture, SseGroup, WsGroup } from './useCapture';
 import type { NetObservedRecord } from '../../utils/capture/types';
 import { getState, setState } from '../../utils/storage';
 import { isEventStreamMime, isSseNetworkRequest } from '../../utils/capture/classify';
 import { nextIframeVisible } from '../../utils/ui/sidePanel';
 import RequestDrawer from './RequestDrawer.vue';
+import HttpTabPane from './HttpTabPane.vue';
+import WebSocketTabPane from './WebSocketTabPane.vue';
+import SseTabPane from './SseTabPane.vue';
 import { t, initLocale } from '../../utils/i18n';
-import NetworkCharts from './NetworkCharts.vue';
 import CaptureToolbar from './CaptureToolbar.vue';
 import {
   commitCapturedDestinations,
   type PendingRule,
 } from './useRuleBuilder';
-import AppIcon from '../ui/AppIcon.vue';
 import { useCapture } from './useCapture';
-import { strToRegExp } from '../../utils/rules/match';
 import { themeOverrides } from '../../utils/ui/theme';
 import { initSkin, isDark } from '../../utils/ui/skin';
 import { darkTheme } from 'naive-ui';
 
 const { wsFrames, sseEvents, httpCaptures, netRecords, capabilities, wsGroups, sseGroups, connected, captureState, clearAll: clearCapture, setCapture } = useCapture();
-/** 默认展开第一个连接组；新连接自动展开 */
-const expandedWs = ref<string[]>([]);
-const expandedSse = ref<string[]>([]);
-watch(wsGroups, (groups) => {
-  if (groups.length && !expandedWs.value.length) expandedWs.value = [groups[0]!.id];
-}, { immediate: true });
-watch(sseGroups, (groups) => {
-  if (groups.length && !expandedSse.value.length) expandedSse.value = [groups[0]!.id];
-}, { immediate: true });
-
-/** 过滤后的 WS/SSE 分组（域名/文本/类型过滤；status 过滤对 WS/SSE 无意义） */
-const filteredWsGroups = computed(() => {
-  if (filterType.value && filterType.value !== 'websocket') return [];
-  return wsGroups.value
-    .filter((g) => matchesUrlAndDomain(g.url))
-    .map((g) => ({ ...g, frames: g.frames.filter((f) => matchesUrlAndDomain(f.url)) }))
-    .filter((g) => g.frames.length || (filterKey.value === '' && !filterDomain.value));
-});
-const filteredSseGroups = computed(() => {
-  if (filterType.value && filterType.value !== 'sse') return [];
-  return sseGroups.value
-    .filter((g) => matchesUrlAndDomain(g.url))
-    .map((g) => ({ ...g, events: g.events.filter((e) => matchesUrlAndDomain(e.url)) }));
-});
-/** 顶部「帧数」按分组里实际展示的帧数算，避免把 open/error 控制事件也计进去 */
-const sseEventCount = computed(() => filteredSseGroups.value.reduce((sum, g) => sum + g.events.length, 0));
 
 type Row = NetworkRow;
 
@@ -267,6 +153,7 @@ const filterDomain = ref<string | null>(null);
 const filterType = ref<string | null>(null); // 默认全部类型，不过滤
 const filterStatus = ref<string | null>(null);
 const filterReadiness = ref<string | null>(null);
+const shownHttpCount = ref(0);
 const readinessOptions = computed(() => [
   { label: t('captureFilterUsable'), value: 'usable' },
   { label: t('captureFilterProblems'), value: 'problems' },
@@ -505,31 +392,6 @@ onBeforeUnmount(() => {
 function hostOf(url: string): string {
   try { return new URL(url, location.href).hostname; } catch { return ''; }
 }
-/** 状态码归类：2xx/3xx/4xx/5xx */
-function statusClass(status: string | number): string {
-  const n = Number(status);
-  return n >= 500 ? '5xx' : n >= 400 ? '4xx' : n >= 300 ? '3xx' : n >= 200 ? '2xx' : 'other';
-}
-/** 通用 URL/域名过滤（对 HTTP/WS/SSE 都适用） */
-function matchesUrlAndDomain(url: string): boolean {
-  if (filterKey.value && !url.match(strToRegExp(filterKey.value))) return false;
-  if (filterDomain.value && hostOf(url) !== filterDomain.value) return false;
-  return true;
-}
-const filteredRows = () => uNetwork.value.filter((v) => {
-  if (!matchesUrlAndDomain(v.request.url)) return false;
-  const readiness = captureReadiness(v);
-  if (filterReadiness.value === 'usable' && readinessNeedsAction(readiness)) return false;
-  if (filterReadiness.value === 'problems' && !readinessNeedsAction(readiness)) return false;
-  if (filterReadiness.value && !['usable', 'problems'].includes(filterReadiness.value) && filterReadiness.value !== readiness) return false;
-  if (filterStatus.value && filterStatus.value !== statusClass(v.response.status)) return false;
-  if (!filterType.value) return true;
-  const type = (v._resourceType || '').toLowerCase();
-  // webRequest 行只知道是 xmlhttprequest，按 fetch / xhr 过滤时都应命中
-  if (type === 'fetch/xhr' && (filterType.value === 'fetch' || filterType.value === 'xhr')) return true;
-  return filterType.value === type;
-});
-
 /** 域名选项（从所有来源汇总） */
 const domainOptions = computed(() => {
   const set = new Set<string>();
@@ -550,60 +412,6 @@ const statusOptions = computed(() => [
   { label: t('status4xx'), value: '4xx' },
   { label: t('status5xx'), value: '5xx' },
 ]);
-
-/** 表格列依赖 t()，用 computed 才能在切换语言后立即更新 */
-const columns = computed<DataTableColumns<Row>>(() => [
-  // 批量添加用：勾选多行后一次性生成规则
-  { type: 'selection' },
-  { title: '#', key: 'index', width: 56, align: 'center' },
-  {
-    title: t('colName'), key: 'name', minWidth: 280, ellipsis: true,
-    render: (row) => h('span', {
-      class: 'un-name-cell',
-      title: row.request.url,
-      'data-testid': 'open-drawer',
-      onClick: () => openDrawer(row),
-    }, [
-      h('span', { class: 'un-name' }, nameOf(row.request.url)),
-      h('span', { class: 'un-name-host' }, hostOf(row.request.url)),
-    ]),
-  },
-  {
-    title: t('colMethod'), key: 'method', width: 82, align: 'center',
-    render: (row) => h('span', { class: `un-method un-method-${String(row.request.method || '').toLowerCase()}` }, row.request.method),
-  },
-  {
-    title: t('colStatus'), key: 'status', width: 84, align: 'center',
-    render: (row) => h('span', { class: `un-status un-status-${statusClass(row.response.status)}` }, String(row.response.status)),
-  },
-  { title: t('colType'), key: 'type', width: 86, align: 'center', render: (row) => row._resourceType || '' },
-  {
-    title: t('captureReadinessColumn'), key: 'readiness', width: 142,
-    render: (row) => {
-      const state = captureReadiness(row);
-      return h('span', { class: ['un-readiness', `is-${state}`, { 'needs-action': readinessNeedsAction(state) }], title: readinessDescription(state), 'data-readiness': state }, `${readinessNeedsAction(state) ? '△' : '✓'} ${readinessLabel(state)}`);
-    },
-  },
-  {
-    title: t('colAction'), key: 'action', width: 72, align: 'center',
-    render: (row) => h('span', {
-      class: 'ajax-tools-devtools-text-btn un-add-btn',
-      title: t('addToIntercept'),
-      'data-testid': 'add-rule',
-      onClick: () => onAddInterceptorClick(row),
-    }, [h(AppIcon, { name: 'plus', size: 14 })]),
-  },
-]);
-
-function nameOf(url: string): string {
-  try {
-    const u = new URL(url);
-    const last = u.pathname.split('/').filter(Boolean).pop();
-    return last ? `/${last}` : u.hostname;
-  } catch {
-    return url;
-  }
-}
 
 function openDrawer(record: NetworkRecord) {
   currRecord.value = record;
@@ -704,38 +512,6 @@ async function startAddRule(payload: PendingRule): Promise<void> {
   pickGroups.value = list;
   pickGroupOpen.value = true;
 }
-/* ---------------- Mock 连接的手动收发 ---------------- */
-const mockInput = reactive<Record<string, string>>({});
-const mockTip = reactive<Record<string, string>>({});
-
-function setMockTip(id: string, text: string): void {
-  mockTip[id] = text;
-  setTimeout(() => { if (mockTip[id] === text) mockTip[id] = ''; }, 2500);
-}
-
-function driveMock(g: WsGroup, mode: 'send' | 'push'): void {
-  const data = (mockInput[g.id] ?? '').trim();
-  if (!data) { setMockTip(g.id, t('mockNeedPayload')); return; }
-  const evalInPage = (browser.devtools as unknown as {
-    inspectedWindow?: { eval?: (code: string, cb: (result: unknown, err?: unknown) => void) => void };
-  })?.inspectedWindow?.eval;
-  if (!evalInPage) {
-    setMockTip(g.id, t('mockUnavailable'));
-    return;
-  }
-  const code = `(() => {
-    const b = window.__ajaxToolsMockWs;
-    if (!b) return 'NO_BRIDGE';
-    return b.${mode}(${JSON.stringify(g.id)}, ${JSON.stringify(data)}) ? 'OK' : 'NOT_MOCK';
-  })()`;
-  evalInPage(code, (result, err) => {
-    if (err) { setMockTip(g.id, t('mockExecFailed') + String((err as { value?: string }).value ?? err)); return; }
-    if (result === 'OK') { setMockTip(g.id, mode === 'send' ? t('mockSent') : t('mockPushed')); return; }
-    if (result === 'NO_BRIDGE') { setMockTip(g.id, t('mockNoBridge')); return; }
-    setMockTip(g.id, t('mockNotMock'));
-  });
-}
-
 /** 把 WS/SSE 连接添加为拦截规则：URL 作为匹配项，帧/事件序列作为 mock body */
 async function addStreamInterceptor(url: string, kind: 'ws' | 'sse', connectionId?: string, pageUrl?: string): Promise<void> {
   if (capturePreparing.value || addSubmitting.value) return;

@@ -249,6 +249,7 @@ const SSE_VARIANTS = {
   'with-charset': { status: 200, contentType: 'text/event-stream; charset=utf-8', count: 5 },
   plain: { status: 200, contentType: 'text/event-stream', count: 5 },
   upper: { status: 200, contentType: 'TEXT/EVENT-STREAM', count: 3 },
+  'no-mime': { status: 200, count: 3 },
   error: { status: 500, contentType: 'text/event-stream', count: 2 },
   post: { status: 200, contentType: 'text/event-stream', count: 3 },
   named: { status: 200, contentType: 'text/event-stream; charset=utf-8', count: 3, named: true },
@@ -258,7 +259,7 @@ function streamSse(req, res, url, variant) {
   const config = SSE_VARIANTS[variant] ?? SSE_VARIANTS['with-charset'];
   const keep = url.searchParams.get('keep') === '1';
   res.writeHead(config.status, {
-    'content-type': config.contentType,
+    ...(config.contentType ? { 'content-type': config.contentType } : {}),
     'cache-control': 'no-cache, no-store',
     connection: 'keep-alive',
     'x-accel-buffering': 'no',
@@ -328,6 +329,9 @@ async function handle(req, res) {
   // —— 基础 JSON ——
   if (pathname === '/api/json/simple') {
     return json(res, { code: 0, msg: 'ok', data: { id: 1, name: 'real-server', tags: ['a', 'b'] } });
+  }
+  if (pathname === '/api/json/sse-shaped') {
+    return json(res, { payload: 'event: message\ndata: this is JSON text, not an SSE frame\n\n' });
   }
   if (pathname === '/api/json/array') {
     return json(res, Array.from({ length: 3 }, (_, i) => ({ id: i + 1, title: `real item ${i + 1}` })));
@@ -488,7 +492,7 @@ async function handle(req, res) {
 
   // —— 流式 ——
   // /api/sse（等价 /api/sse/with-charset）、/api/sse/plain、/api/sse/upper、
-  // /api/sse/error、/api/sse/post、/api/sse/named：同一套帧，故意换 content-type / 状态码 / 事件名
+  // /api/sse/no-mime 不回 Content-Type，用于验证 Accept 请求头分类；其他变体改 content-type / 状态码 / 事件名
   if (pathname === '/api/sse' || pathname.startsWith('/api/sse/')) {
     const variant = pathname === '/api/sse' ? 'with-charset' : pathname.slice('/api/sse/'.length);
     return streamSse(req, res, url, variant);

@@ -31,6 +31,12 @@ const C = {
   dim: '\x1b[2m', reset: '\x1b[0m', red: '\x1b[31m', green: '\x1b[32m',
   yellow: '\x1b[33m', bold: '\x1b[1m',
 };
+const regressionChecks = [];
+function check(label, ok, detail = '') {
+  regressionChecks.push({ label, ok, detail });
+  const color = ok ? C.green : C.red;
+  console.log(`${color}${ok ? '✓' : '✗'}${C.reset} ${label}${detail ? `：${detail}` : ''}`);
+}
 
 /** 场景表：id / 触发方式 / 路径 / 预期落点 */
 const SCENARIOS = [
@@ -41,9 +47,13 @@ const SCENARIOS = [
   // 同一 URL 连两次：必须分成两组，不能并成一组
   { id: 'es-dup', title: 'EventSource 同一 URL 连两次', transport: 'eventsource', url: '/api/sse?case=un-es-dup', expect: 'sse', repeat: 2 },
   { id: 'fetch-sse', title: 'fetch 流式 SSE（LLM 常见用法）', transport: 'fetch-sse', url: '/api/sse?case=un-fetch-sse', expect: 'sse' },
+  { id: 'xhr-sse', title: 'XHR 流式 SSE', transport: 'xhr-sse', url: '/api/sse?case=un-xhr-sse', expect: 'sse' },
+  { id: 'fetch-sse-no-mime', title: 'fetch SSE（无 Content-Type，按 Accept 判断）', transport: 'fetch-sse-no-mime', url: '/api/sse/no-mime?case=un-fetch-sse-no-mime', expect: 'sse' },
+  { id: 'xhr-sse-no-mime', title: 'XHR SSE（无 Content-Type，按 Accept 判断）', transport: 'xhr-sse-no-mime', url: '/api/sse/no-mime?case=un-xhr-sse-no-mime', expect: 'sse' },
   { id: 'fetch-sse-post', title: 'fetch POST 流式 SSE', transport: 'fetch-sse-post', url: '/api/sse/post?case=un-fetch-sse-post', expect: 'sse' },
   { id: 'fetch-sse-500', title: 'fetch SSE（HTTP 500）', transport: 'fetch-sse', url: '/api/sse/error?case=un-fetch-sse-500', expect: 'sse' },
   { id: 'fetch-ndjson', title: 'fetch NDJSON 流', transport: 'fetch-stream', url: '/api/ndjson?case=un-fetch-ndjson', expect: 'http' },
+  { id: 'fetch-json-sse-shaped', title: 'JSON 正文包含 SSE 样式文本', transport: 'fetch-json', url: '/api/json/sse-shaped?case=un-fetch-json-sse-shaped', expect: 'http' },
   // 这两个不喂 devtools 记录：验证「仅靠页面捕获」也能在 HTTP 表格里出行（面板不在 DevTools 时的路径）
   { id: 'fetch-json', title: 'fetch 普通 JSON（不喂 devtools）', transport: 'fetch-json', url: '/api/json/simple?case=un-fetch-json', expect: 'http', noDevtools: true },
   { id: 'xhr-json', title: 'XHR 普通 JSON（不喂 devtools）', transport: 'xhr-json', url: '/api/json/simple?case=un-xhr-json', expect: 'http', noDevtools: true },
@@ -116,10 +126,10 @@ async function runScenario(page, scenario) {
       });
     }
 
-    if (transport === 'fetch-sse' || transport === 'fetch-sse-post' || transport === 'fetch-stream') {
+    if (transport.startsWith('fetch-sse') || transport === 'fetch-stream') {
       const init = transport === 'fetch-sse-post'
-        ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt: 'hi' }) }
-        : {};
+        ? { method: 'POST', headers: { 'content-type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify({ prompt: 'hi' }) }
+        : transport.endsWith('no-mime') ? { headers: { Accept: 'text/event-stream' } } : {};
       const res = await fetch(full, init);
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -137,6 +147,21 @@ async function runScenario(page, scenario) {
         const xhr = new XMLHttpRequest();
         xhr.open('GET', full);
         xhr.onload = () => resolve({ bytes: xhr.responseText.length, status: xhr.status });
+        xhr.send();
+      });
+    }
+
+    if (transport.startsWith('xhr-sse')) {
+      return new Promise((resolve) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', full);
+        xhr.setRequestHeader('Accept', 'text/event-stream');
+        xhr.onload = () => resolve({
+          bytes: xhr.responseText.length,
+          status: xhr.status,
+          ct: xhr.getResponseHeader('content-type') ?? '',
+        });
+        xhr.onerror = () => resolve({ bytes: 0, status: xhr.status, error: 'XHR error' });
         xhr.send();
       });
     }
@@ -196,7 +221,12 @@ async function feedRecords(panel, records) {
     for (const item of list) {
       const record = {
         _resourceType: item.resourceType,
-        request: { url: item.url, method: item.method, headers: [], queryString: [] },
+        request: {
+          url: item.url,
+          method: item.method,
+          headers: Object.entries(item.requestHeaders ?? {}).map(([name, value]) => ({ name, value })),
+          queryString: [],
+        },
         response: { status: item.status, headers: [{ name: 'content-type', value: item.contentType }] },
       };
       if (item.retryBody) {
@@ -231,14 +261,15 @@ async function readPanel(panel) {
   await panel.click('.n-tabs-tab >> nth=2');
   await panel.waitForTimeout(200);
   const sse = await panel.evaluate(() => {
-    const urls = [...document.querySelectorAll('.un-group-url')].map((el) => el.getAttribute('title') ?? el.textContent);
+    const pane = [...document.querySelectorAll('.un-tabs > .n-tab-pane')].find((element) => element.getClientRects().length > 0);
+    const urls = [...pane.querySelectorAll('.un-group-url')].map((el) => el.getAttribute('title') ?? el.textContent);
     // 每个分组头里的「N events」，用来确认不是空分组
-    const groups = [...document.querySelectorAll('.n-collapse-item')].map((item) => ({
+    const groups = [...pane.querySelectorAll('.n-collapse-item')].map((item) => ({
       url: item.querySelector('.un-group-url')?.getAttribute('title') ?? '',
       badge: item.querySelector('.un-group-badge')?.textContent?.trim() ?? '',
     }));
-    const meta = document.querySelector('.un-stream-meta')?.innerText ?? '';
-    const empty = !!document.querySelector('.un-stream-empty');
+    const meta = pane.querySelector('.un-stream-meta')?.innerText ?? '';
+    const empty = !!pane.querySelector('.un-stream-empty');
     return { urls, groups, meta, empty };
   });
 
@@ -281,11 +312,13 @@ async function main() {
     if (!url.includes(`localhost:${PORT}`)) return;
     const response = await request.response();
     const headers = response ? await response.allHeaders() : {};
+    const requestHeaders = await request.allHeaders();
     observed.set(url, {
       resourceType: request.resourceType(),
       method: request.method(),
       status: response?.status() ?? 0,
       contentType: headers['content-type'] ?? '',
+      requestHeaders,
     });
   });
 
@@ -311,10 +344,11 @@ async function main() {
     const info = observed.get(url) ?? {};
     const record = {
       url,
-      resourceType: info.resourceType ?? (scenario.transport.startsWith('eventsource') ? 'eventsource' : 'fetch'),
+      resourceType: info.resourceType ?? (scenario.transport.startsWith('eventsource') ? 'eventsource' : scenario.transport.startsWith('xhr') ? 'xmlhttprequest' : 'fetch'),
       method: info.method ?? 'GET',
       status: info.status ?? result.status ?? 200,
       contentType: info.contentType ?? result.ct ?? '',
+      requestHeaders: info.requestHeaders ?? {},
     };
     records.push(record);
     const fedOnce = await feedRecords(panel, [record]);
@@ -325,11 +359,33 @@ async function main() {
   const { http, httpCount, chartValues, sse } = await readPanel(panel);
   const avgMs = Number((chartValues.find((v) => /ms|毫秒/i.test(v)) ?? '').replace(/[^\d.]/g, '')) || 0;
 
+  // 折叠状态必须在 SSE / WebSocket 标签切换后保留，且折叠后仍可重新展开。
+  await panel.locator('.n-tabs-tab').filter({ hasText: 'SSE' }).first().click();
+  const foldProbe = panel.locator('.n-collapse-item:has(.un-group-url[title*="un-es-charset"])').first();
+  await foldProbe.waitFor({ state: 'visible' });
+  await foldProbe.locator('.n-collapse-item__header-main').click();
+  await panel.waitForFunction(() => {
+    const item = [...document.querySelectorAll('.n-collapse-item')]
+      .find((node) => node.querySelector('.un-group-url')?.getAttribute('title')?.includes('un-es-charset'));
+    return item && !item.classList.contains('n-collapse-item--active');
+  });
+  await panel.locator('.n-tabs-tab').filter({ hasText: 'WebSocket' }).first().click();
+  await panel.locator('.n-tabs-tab').filter({ hasText: 'SSE' }).first().click();
+  const stayedFolded = await foldProbe.evaluate((item) => !item.classList.contains('n-collapse-item--active'));
+  check('SSE / WebSocket 标签切换后折叠状态保留', stayedFolded);
+  await foldProbe.locator('.n-collapse-item__header-main').click();
+  await panel.waitForFunction(() => {
+    const item = [...document.querySelectorAll('.n-collapse-item')]
+      .find((node) => node.querySelector('.un-group-url')?.getAttribute('title')?.includes('un-es-charset'));
+    return item?.classList.contains('n-collapse-item--active');
+  });
+  check('切换标签后仍可重新展开 SSE 分组', await foldProbe.evaluate((item) => item.classList.contains('n-collapse-item--active')));
+
   /* ---------------- 判定 ---------------- */
-  const inHttp = (url) => http.some((text) => text.includes(url) || text.includes(url.split('?')[0]));
-  const inSse = (url) => sse.urls.some((u) => u === url || u.startsWith(url));
+  const inHttp = (url) => http.includes(url);
+  const inSse = (url) => sse.urls.includes(url);
   /** 该 URL 的所有 SSE 分组（同一 URL 多连接时会有多个） */
-  const groupsOf = (url) => sse.groups.filter((g) => g.url === url || g.url.startsWith(url));
+  const groupsOf = (url) => sse.groups.filter((group) => group.url === url);
   const eventsOf = (group) => {
     const match = /(\d+)/.exec(group?.badge ?? '');
     return match ? Number(match[1]) : 0;
@@ -372,6 +428,7 @@ async function main() {
   }
 
   /* ---------------- 设置与降级（放到主判定之后，清空面板不会影响上面的结果） ---------------- */
+  await panel.locator('.n-tabs-tab').filter({ hasText: 'HTTP' }).first().click();
   const setSetting = async (key, value) => {
     await worker.evaluate(async ([k, v]) => { await chrome.storage.local.set({ [k]: v }); }, [key, value]);
     await panel.waitForTimeout(350);
@@ -537,6 +594,7 @@ async function main() {
 
   // 6) 列表里的复制按钮（⧉）：侧栏收起状态下加规则，也要把侧栏亮出来
   //    Name 列也用同一个 class（点击是打开抽屉），这里必须按 Action 列的 title 定位
+  await panel.locator('.n-tabs-tab').filter({ hasText: 'HTTP' }).first().click();
   await clearButton.click();
   const copiedRaw = ' { "copied": true }\n';
   const copyUrl = `${BASE}/api/json/simple?case=captured-foundation`;
@@ -682,8 +740,9 @@ async function main() {
   }
 
   const bad = rows.filter((r) => r.verdict.state !== 'pass');
+  const badRegressionChecks = regressionChecks.filter((item) => !item.ok);
   const badSettings = settingsChecks.filter((check) => !check.ok);
-  console.log(`\n${C.bold}汇总：${bad.length + badSettings.length ? C.red + (bad.length + badSettings.length) + ' 个问题' : C.green + '全部检查通过'}${C.reset}`);
+  console.log(`\n${C.bold}汇总：${bad.length + badSettings.length + badRegressionChecks.length ? C.red + (bad.length + badSettings.length + badRegressionChecks.length) + ' 个问题' : C.green + '全部检查通过'}${C.reset}`);
   if (stubError) console.log(`${C.yellow}stub 错误：${stubError}${C.reset}`);
   if (!fed.listeners) console.log(`${C.yellow}警告：devtools.network 未被面板接管，HTTP 表格不可信${C.reset}`);
 
@@ -697,6 +756,7 @@ async function main() {
     sseGroups: sse,
     records,
     rows,
+    regressionChecks,
     settingsChecks,
   }, null, 2));
   console.log(`${C.dim}报告：${reportPath}${C.reset}`);
@@ -704,7 +764,7 @@ async function main() {
   await context.close();
   fs.rmSync(dir, { recursive: true, force: true });
   serverChild?.kill();
-  process.exitCode = bad.length + badSettings.length ? 1 : 0;
+  process.exitCode = bad.length + badSettings.length + badRegressionChecks.length ? 1 : 0;
 }
 
 main().catch((error) => {

@@ -45,6 +45,8 @@ const SUITES = [
   { name: 'headers', file: 'mock/verify-response-headers.mjs' },
   { name: 'fnargs', file: 'mock/verify-fn-args.mjs' },
   { name: 'sse', file: 'mock/verify-sse.mjs' },
+  { name: 'streams-page', file: 'mock/verify-streams-page.mjs' },
+  { name: 'stream-tabs', file: 'mock/verify-stream-tabs.mjs' },
   { name: 'veditor', file: 'mock/verify-variant-editor.mjs' },
   { name: 'e2e', file: 'mock/e2e.mjs' },
   { name: 'unetwork', file: 'mock/e2e-unetwork.mjs' },
