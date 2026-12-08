@@ -32,7 +32,7 @@ await worker.evaluate(async () => {
     ajaxDataList: [{
       summaryText: '订单', collapseActiveKeys: ['r1'], headerClass: 'ajax-tools-color-blue', pageUrlFilter: '',
       interfaceList: [{
-        key: 'r1', open: true, matchType: 'normal', matchMethod: 'POST',
+        key: 'r1', open: true, matchType: 'normal', matchMethod: '',
         request: '/api/order/detail', requestDes: '订单详情', alias: '订单详情',
         sourceUrl: 'https://api.example.com/api/order/detail?from=web',
         replacementMethod: '', replacementUrl: '', replacementStatusCode: '',
@@ -67,6 +67,19 @@ check('弹窗打开即有 URL 输入框', await urlInput.count() === 1);
 check('别名回显正确', (await aliasInput.inputValue()) === '订单详情', await aliasInput.inputValue());
 check('URL 回显正确', (await urlInput.inputValue()) === '/api/order/detail', await urlInput.inputValue());
 check('无需切标签页', (await page.locator('.at-identity-url').count()) === 1);
+check('主行优先展示匹配 URL', (await page.locator('.at-identity-url').boundingBox())?.width
+  > (await page.locator('.at-identity-alias').boundingBox())?.width);
+check('空筛选不显示 0', await page.locator('.ajax-tools-modal-identity.is-match-rule .at-identity-secondary > .at-filter-chip span').count() === 0);
+const identityControlHeights = await page.locator('.ajax-tools-modal-identity').evaluate((identity) => [
+  '.at-identity-alias', '.at-identity-match', '.at-identity-url', '.at-identity-method', '.at-kind-badge', '.at-identity-secondary > .at-filter-chip',
+].map((selector) => Math.round(identity.querySelector(selector)?.getBoundingClientRect().height ?? 0)));
+check('紧凑弹窗身份栏输入、下拉和徽标高度统一为 28px', identityControlHeights.length === 6
+  && identityControlHeights.every((height) => height === 28), JSON.stringify(identityControlHeights));
+check('HTTP 状态不显示流式改写说明', !(await page.locator('.n-modal').innerText()).includes('只对普通 HTTP 规则生效'));
+check('空请求头编辑器高度已收紧', (await page.locator('.n-modal .monaco-editor').first().boundingBox())?.height < 170);
+check('默认没有改写内容时改写区收起', await page.locator('.at-rewrite-toggle').getAttribute('aria-expanded') === 'false');
+check('方法 * 悬浮说明为任意方法', await page.locator('.at-identity-method').getAttribute('title') === '任意方法：匹配所有请求方法（GET / POST / …）',
+  await page.locator('.at-identity-method').getAttribute('title') ?? '');
 
 console.log('\n[2] 修改别名');
 await aliasInput.fill('订单详情（改）');
@@ -74,6 +87,8 @@ await page.waitForTimeout(300);
 console.log('\n[3] 修改 URL');
 await urlInput.fill('/api/order/v2/detail');
 await page.waitForTimeout(300);
+await page.locator('.at-rewrite-toggle').click();
+await page.locator('.at-rewrite .n-input input').first().fill('/api/order/v2/proxy');
 
 console.log('\n[4] 保存并落库');
 await page.locator('.ajax-tools-modal-footer button', { hasText: /保存|Save/ }).click();
@@ -82,6 +97,7 @@ const rule = await readRule();
 check('别名已落库', rule?.alias === '订单详情（改）', JSON.stringify(rule?.alias));
 check('requestDes 同步（旧字段兼容）', rule?.requestDes === '订单详情（改）', JSON.stringify(rule?.requestDes));
 check('URL 已落库', rule?.request === '/api/order/v2/detail', JSON.stringify(rule?.request));
+check('改写 URL 已落库', rule?.replacementUrl === '/api/order/v2/proxy', JSON.stringify(rule?.replacementUrl));
 
 console.log('\n[5] 行头同步更新');
 // 行头是 input，读 value 而不是 innerText
@@ -91,7 +107,16 @@ check('行头显示新别名', rowAlias === '订单详情（改）', rowAlias);
 // 改 URL 后 sourceUrl 被清空，行头回落到 request，不再显示旧的 ?from=web
 check('行头显示新路径', rowPath === '/api/order/v2/detail', rowPath);
 
-console.log('\n[6] 变体编辑器不混入规则级字段');
+console.log('\n[6] 已配置的改写内容打开时展开');
+await page.locator('.at-rule-item').first().locator('.at-rule-actions .at-icon-btn').click();
+await page.waitForTimeout(250);
+await page.locator('.n-dropdown-option', { hasText: '匹配与请求' }).first().click();
+await page.waitForTimeout(800);
+check('已有改写 URL 时自动展开改写区', await page.locator('.at-rewrite-toggle').getAttribute('aria-expanded') === 'true');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(300);
+
+console.log('\n[7] 变体编辑器不混入规则级字段');
 await page.locator('.at-variant').first().locator('.ajax-tools-textarea-edit').click();
 await page.waitForTimeout(1400);
 check('变体编辑器没有 URL 输入框', await page.locator('.at-identity-url input').count() === 0);

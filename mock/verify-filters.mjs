@@ -231,10 +231,27 @@ check(
   String(pickVariant(fallbackFirst, subj('https://x.com/a?id=999'))?.id),
 );
 check(
-  'normalize 把兜底重排到最后',
+  'normalize 只把已配置兜底移到最后',
   (() => {
     const n = normalizeRule({ responses: [v('c', [], 'C'), v('a', [cond('query', 'id', 'eq', '1')], 'A')] });
     return n.responses[n.responses.length - 1].id === 'c' && n.responses[0].id === 'a';
+  })(),
+);
+check(
+  '给第二条空变体加条件时保持用户行序',
+  (() => {
+    const rows = [v('blank-one', [], ''), v('blank-two', [], '')];
+    rows[1].conditions = [cond('query', 'id', 'eq', '2')];
+    const normalized = normalizeRule({ responses: rows });
+    return normalized.responses.map((row) => row.id).join(',') === 'blank-one,blank-two';
+  })(),
+);
+check(
+  '移动已配置兜底时保留空行和条件行的相对顺序',
+  (() => {
+    const rows = [v('fallback', [], 'C'), v('blank', [], ''), v('conditional', [cond('query', 'id', 'eq', '1')], 'A')];
+    const normalized = normalizeRule({ responses: rows });
+    return normalized.responses.map((row) => row.id).join(',') === 'blank,conditional,fallback';
   })(),
 );
 check(

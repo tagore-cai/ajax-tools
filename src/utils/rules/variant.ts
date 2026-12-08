@@ -75,7 +75,7 @@ function sanitizeConditions(rows: ResponseVariant['conditions']): ResponseVarian
 }
 
 /**
- * 归一化：保证任何规则都有非空的 responses 数组，且**只有一个兜底、固定在最后**。
+ * 归一化：保证任何规则都有非空的 responses 数组，并把已配置的兜底放到最后。
  *
  * 幂等：已经规范的数据原样返回（顺序不变时不重建数组，避免无谓的响应式触发）。
  * 关键：结果**写回原对象**，否则每次调用生成新变体 id，视图层与写操作对不上。
@@ -104,9 +104,20 @@ export function normalizeRule<T extends Partial<DefaultInterfaceObject>>(rule: T
     if (kept !== variant.conditions) variant.conditions = kept;
   }
 
-  // 兜底钉到最后：条件变体在前、无条件变体在后（稳定分区）
-  const ordered = [...rows.filter((variant) => variant.conditions.length), ...rows.filter((variant) => !variant.conditions.length)];
-  if (ordered.some((variant, index) => variant !== rows[index])) attached.responses = ordered;
+  // 只把已配置的兜底放到最后；空白占位行保持原位，避免逐条配置时下方行突然跳到上面。
+  // 条件变体的优先级由 pickVariant 按数组顺序扫描，无条件空行不需要被整体分组。
+  let fallbackIndex = -1;
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const variant = rows[index];
+    if (variant && !variant.conditions.length && hasVariantContent(variant)) {
+      fallbackIndex = index;
+      break;
+    }
+  }
+  if (fallbackIndex >= 0 && fallbackIndex !== rows.length - 1) {
+    const fallback = rows[fallbackIndex];
+    if (fallback) attached.responses = [...rows.filter((_, index) => index !== fallbackIndex), fallback];
+  }
   return attached;
 }
 

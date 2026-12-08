@@ -1,6 +1,6 @@
 <template>
   <div class="at-operation-history">
-    <n-button size="small" secondary @click="open">{{ t('operationHistory') }}</n-button>
+    <n-button v-if="showTrigger" size="small" secondary @click="open">{{ t('operationHistory') }}</n-button>
     <n-modal v-model:show="show" preset="card" :title="t('recentOperations')" style="width:620px;max-width:96vw;">
       <div v-if="!operations.length" class="at-operation-empty">{{ t('operationNothing') }}</div>
       <div v-for="operation in operations" :key="operation.id" class="at-operation-row">
@@ -34,6 +34,8 @@ import { ref } from 'vue';
 import type { RuleOperationRecord } from '../../utils/storage/responseCache';
 import { recentRuleOperations, undoRuleOperation } from '../../utils/storage/ruleClient';
 import { t } from '../../utils/i18n';
+
+withDefaults(defineProps<{ showTrigger?: boolean }>(), { showTrigger: true });
 
 const show = ref(false);
 const operations = ref<RuleOperationRecord[]>([]);
@@ -73,6 +75,8 @@ function statusLabel(operation: RuleOperationRecord): string {
   if (operation.status === 'expired') return t('operationExpired');
   return t('operationNotUndoable');
 }
+
+defineExpose({ open });
 </script>
 
 <style scoped lang="scss">

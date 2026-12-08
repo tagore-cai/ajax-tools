@@ -50,14 +50,25 @@
    不能按视口断点。窄到一行放不下四段时换两行，而不是把删除按钮推出面板外。 */
 .at-cond-panel {
   container-type: inline-size;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
 }
 .at-cond-panel .at-filter-row {
   gap: 4px;
-  flex-wrap: nowrap;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
 }
-@container (max-width: 300px) {
-  .at-cond-panel .at-filter-row {
+@container (max-width: 240px) {
+  .at-cond-panel .at-filter-foot {
     flex-wrap: wrap;
+  }
+  .at-cond-panel .at-filter-mode {
+    flex: 1 1 100%;
+  }
+  .at-cond-panel .at-filter-foot .at-filter-add {
+    margin-left: auto;
   }
   .at-cond-panel .at-filter-key,
   .at-cond-panel .at-filter-value {
@@ -82,6 +93,8 @@
 .at-cond-panel .at-filter-remove {
   width: 22px;
   height: 22px;
+  flex: none;
+  margin-left: auto;
 }
 /* 控件降一档字号：面板窄，12px 的表单字会让四段比内容还抢眼 */
 .at-cond-panel .at-filter-row .n-input,
@@ -293,10 +306,13 @@
   position: relative;
   --n-font-size: 10.5px;
   margin-right: 10px;
+  display: inline-flex;
+  align-items: center;
 }
-/* 模式按钮（全部 / 任一）视觉是 10.5px 字 + 14px 圆点，实际可点高度只有 ~16px。
-   伪元素把命中区撑到 ≥24px，视觉尺寸和横向排布都不动；
-   伪元素的事件目标是 radio 本身，点上去仍然会切换。 */
+.at-filter-mode .n-radio--checked .n-radio__label {
+  color: var(--at-accent-on-soft);
+}
+/* The compact radio options need a larger hit area without changing their layout. */
 .at-filter-mode .n-radio::after {
   content: '';
   position: absolute;

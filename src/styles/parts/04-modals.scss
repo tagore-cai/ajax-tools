@@ -276,6 +276,104 @@
   padding-bottom: 12px;
   border-bottom: 1px solid var(--at-border);
 }
+/* 弹窗身份栏保持紧凑：小号输入框本身为 28px，同排下拉、徽标也对齐到 28px。 */
+.ajax-tools-modal-identity .n-input {
+  --n-height: 28px;
+  box-sizing: border-box;
+  height: 28px;
+}
+.ajax-tools-modal-identity .n-input .n-input-wrapper {
+  box-sizing: border-box;
+  height: 28px;
+}
+.ajax-tools-modal-identity .n-base-selection {
+  box-sizing: border-box;
+  height: 28px;
+}
+.ajax-tools-modal-identity .at-identity-match,
+.ajax-tools-modal-identity .at-filter-chip,
+.ajax-tools-modal-identity .at-kind-badge {
+  box-sizing: border-box;
+  height: 28px;
+  min-width: 28px;
+}
+.ajax-tools-modal-identity.is-match-rule {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 8px;
+}
+.at-identity-primary,
+.at-identity-secondary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ajax-tools-modal-identity.is-match-rule .at-identity-url {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+.at-identity-match {
+  flex: none;
+}
+.at-identity-secondary {
+  flex-wrap: wrap;
+}
+.at-identity-alias-field,
+.at-identity-method-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.at-identity-alias-field {
+  flex: 1 1 220px;
+  max-width: 380px;
+}
+.at-identity-method-field {
+  flex: none;
+}
+.at-identity-field-label {
+  flex: none;
+  color: var(--at-muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.ajax-tools-modal-identity.is-match-rule .at-identity-alias {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+.at-identity-method {
+  flex: none;
+  width: 84px;
+}
+.ajax-tools-modal-identity.is-match-rule .at-kind-badge.kind-http {
+  opacity: 0.68;
+}
+.at-help-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--at-muted);
+  cursor: help;
+}
+.at-help-tip:hover,
+.at-help-tip:focus-visible {
+  color: var(--at-accent);
+}
+.at-help-tip:focus-visible {
+  outline: none;
+  box-shadow: var(--at-ring);
+}
 .at-identity-alias {
   flex: 0 0 190px;
 }
@@ -303,6 +401,17 @@
   .ajax-tools-modal-identity {
     flex-wrap: wrap;
   }
+  .ajax-tools-modal-identity.is-match-rule {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .at-identity-primary,
+  .at-identity-secondary {
+    gap: 6px;
+  }
+  .at-identity-alias-field {
+    flex-basis: 160px;
+  }
   .at-identity-alias {
     flex: 1 1 100%;
   }
@@ -316,9 +425,13 @@
    —— 只含变体字段：条件 / 响应体 / 响应头 / 状态码 / 类型
    ========================================================================== */
 .ajax-tools-modal-identity.is-readonly .at-identity-request {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
   flex: 1 1 auto;
   min-width: 0;
-  padding: 4px 8px;
+  height: 28px;
+  padding: 0 8px;
   border: 1px solid var(--at-border);
   border-radius: var(--at-radius-sm);
   background: var(--at-surface-2);

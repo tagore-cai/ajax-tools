@@ -8,14 +8,14 @@
   position: relative;
 }
 .at-rule-item .n-collapse-item__header {
-  padding: 7px 10px 7px 6px;
+  padding: 7px 10px 7px 6px !important;
 }
 /* 上面这条是 0,2,0，压不过 02-main-panel 里
    `.ajax-tools-iframe-body .n-collapse-item .n-collapse-item__header`（0,3,0，padding: 8px 10px），
    实测行头被撑到 43px。这里用同特异性、但更靠后的选择器只把「规则行」拉回紧凑密度；
    分组卡头不是 .at-rule-item，因此不受影响。 */
 .ajax-tools-iframe-body .at-rule-item .n-collapse-item__header {
-  padding: 7px 10px 7px 6px;
+  padding: 7px 10px 7px 6px !important;
 }
 .at-rule-item.is-dragging {
   opacity: 0.4;
@@ -815,6 +815,11 @@
  * 宽度由 VariantList 按触发点位置实测后传给 popover（naive 2.45 没有 x-offset）。
  */
 .at-cond-popover {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  overflow: auto;
   padding: 0;
 }
 .at-cond-panel {

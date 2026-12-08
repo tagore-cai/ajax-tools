@@ -5,57 +5,68 @@
       响应数据（响应体、类型、状态码、响应头）已整体移到侧栏的响应变体表，
       这个弹窗只负责「匹配 + 请求改写」，所以不再需要页签。
     -->
-    <div class="ajax-tools-modal-identity">
-      <n-input
-        v-model:value="alias"
-        class="at-identity-alias"
-        size="small"
-        :placeholder="t('aliasPlaceholder')"
-      />
-      <n-dropdown trigger="click" :options="matchTypeOptions" @select="onMatchTypeSelect">
+    <div class="ajax-tools-modal-identity is-match-rule">
+      <div class="at-identity-primary">
+        <n-dropdown trigger="click" :options="matchTypeOptions" @select="onMatchTypeSelect">
+          <button
+            type="button"
+            class="at-filter-chip at-identity-match"
+            :class="{ 'is-on': matchType !== 'normal' }"
+            :title="matchTypeTitle"
+          >
+            <AppIcon name="filter" :size="11" />
+            <span>{{ matchTypeLabel }}</span>
+            <AppIcon name="chevron-down" :size="9" />
+          </button>
+        </n-dropdown>
+        <n-input
+          v-model:value="request"
+          class="at-identity-url"
+          size="small"
+          spellcheck="false"
+          :placeholder="t('matchingUrl')"
+        >
+          <template #prefix>
+            <span class="at-identity-kicker">{{ t('matchedUrl') }}</span>
+          </template>
+        </n-input>
+
+      </div>
+      <div class="at-identity-secondary">
+        <label class="at-identity-alias-field">
+          <span class="at-identity-field-label">{{ t('aliasLabel') }}</span>
+          <n-input
+            v-model:value="alias"
+            class="at-identity-alias"
+            size="small"
+            :placeholder="t('aliasPlaceholder')"
+          />
+        </label>
+        <label class="at-identity-method-field">
+          <span class="at-identity-field-label">{{ t('methodLabel') }}</span>
+          <n-select
+            v-model:value="matchMethod"
+            class="at-identity-method"
+            size="tiny"
+            :title="matchMethodTitle"
+            :options="methodOptions"
+          />
+        </label>
+        <span class="at-kind-badge" :class="`kind-${currentRuleKind === 'binary' ? 'bin' : currentRuleKind}`">
+          {{ RULE_KIND_LABEL[currentRuleKind] }}
+        </span>
         <button
           type="button"
-          class="at-filter-chip at-identity-match"
-          :class="{ 'is-on': matchType !== 'normal' }"
-          :title="matchTypeTitle"
+          class="at-filter-chip"
+          :class="{ 'is-on': filters.length > 0 }"
+          :title="`${t('filtersEntryTip')} · ${t('filterCountTip')} ${filters.length}`"
+          :aria-label="t('filtersEntryTip')"
+          @click="emit('open-filters', ruleKey)"
         >
           <AppIcon name="filter" :size="11" />
-          <span>{{ matchTypeLabel }}</span>
-          <AppIcon name="chevron-down" :size="9" />
+          <span v-if="filters.length">{{ filters.length }}</span>
         </button>
-      </n-dropdown>
-      <n-input
-        v-model:value="request"
-        class="at-identity-url"
-        size="small"
-        spellcheck="false"
-        :placeholder="t('matchingUrl')"
-      >
-        <template #prefix>
-          <span class="at-identity-kicker">{{ t('matchedUrl') }}</span>
-        </template>
-      </n-input>
-      <n-select
-        v-model:value="matchMethod"
-        class="at-identity-method"
-        size="tiny"
-        style="width:84px;flex:none;"
-        :title="t('methodLabel')"
-        :options="methodOptions"
-      />
-      <span class="at-kind-badge" :class="`kind-${currentRuleKind === 'binary' ? 'bin' : currentRuleKind}`">
-        {{ RULE_KIND_LABEL[currentRuleKind] }}
-      </span>
-      <button
-        type="button"
-        class="at-filter-chip"
-        :class="{ 'is-on': filters.length > 0 }"
-        :title="`${t('filtersEntryTip')} · ${t('filterCountTip')} ${filters.length}`"
-        @click="emit('open-filters', ruleKey)"
-      >
-        <AppIcon name="filter" :size="11" />
-        <span>{{ filters.length }}</span>
-      </button>
+      </div>
     </div>
 
     <!--
@@ -64,15 +75,17 @@
     -->
     <section class="at-ve-section">
       <div class="at-ve-label">
-        {{ t('requestHeadersLabel') }}
-        <span class="at-ve-hint">{{ t('requestHeadersHint') }}</span>
+        <span>{{ t('requestHeadersLabel') }}</span>
+        <button type="button" class="at-help-tip" :title="t('requestHeadersHint')" :aria-label="t('requestHeadersHint')">
+          <AppIcon name="help" :size="13" />
+        </button>
       </div>
       <MonacoEditor
         language="json"
         :language-select-options="[]"
         :text="headersText"
         :examples="HEADERS_EXAMPLES"
-        :editor-height="180"
+        :editor-height="132"
         @didChangeContent="(value: string) => (headersText = value)"
         @save="handleOk"
       />
@@ -95,7 +108,7 @@
           <AppIcon :name="rewriteOpen ? 'chevron-down' : 'chevron-right'" :size="12" />
           <span class="at-editor-btn-label">{{ t('requestRewrite') }}</span>
         </button>
-        <span class="at-ve-hint">{{ t('requestRewriteHint') }}</span>
+        <span v-if="rewriteDisabled" class="at-ve-hint">{{ t('requestRewriteHint') }}</span>
       </div>
       <div v-show="rewriteOpen" class="at-rewrite" :class="{ 'is-disabled': rewriteDisabled }">
         <div class="ajax-tools-field">
@@ -249,6 +262,9 @@ const methodOptions = computed(() => [
   { label: t('anyMethod'), value: '' },
   ...HTTP_METHOD_MAP.map((method) => ({ label: method, value: method })),
 ]);
+const matchMethodTitle = computed(() => matchMethod.value
+  ? t('filterFieldMethod') + ': ' + matchMethod.value
+  : t('methodAnyTip'));
 
 /** 匹配方式的取值是引擎语义（utils/rules/match.ts），只有标签走 i18n */
 /*
@@ -295,7 +311,7 @@ function openModal(p: OpenModalProps): void {
   binaryMeta.value = p.binaryMeta;
   streamKind.value = p.streamKind;
   sseKeepOpen.value = p.sseKeepOpen ?? false;
-  rewriteOpen.value = false;
+  rewriteOpen.value = !!(p.replacementUrl || p.replacementMethod || p.requestPayloadText?.trim());
   visible.value = true;
 }
 

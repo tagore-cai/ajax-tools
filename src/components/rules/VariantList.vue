@@ -1,5 +1,5 @@
 <template>
-  <div class="at-variants">
+  <div ref="variantsRoot" class="at-variants">
     <!-- 响应顺序：1 条变体时没有顺序可言，不占高度 -->
     <div v-if="variants.length > 1" class="at-variant-order">
       <span>{{ t('responseOrder') }}</span>
@@ -106,7 +106,6 @@
             :flip="false"
             content-class="at-cond-popover"
             style="padding: 0;"
-            @click="measureCondSpace"
           >
             <template #trigger>
               <button
@@ -116,7 +115,7 @@
                 :title="t('editConditions')"
                 :aria-expanded="!!openCond[variant.id]"
                 :aria-label="t('editConditions')"
-                @click="measureCondSpace"
+                @click="measureCondSpace(variant.id, $event)"
               >
                 <AppIcon name="filter" :size="11" />
                 <span>{{ variant.conditions.length ? t('editConditions') : t('addCondition') }}</span>
@@ -431,7 +430,7 @@ function conditionEmptyText(variant: ResponseVariant, index: number): string {
 }
 
 /**
- * 浮层宽度按「触发点到视口右边缘」的可用空间算，并用 `flip: false` 关掉自动翻转。
+ * 浮层尺寸与方向按当前变体的触发点计算，并用 `flip: false` 关掉二次自动翻转。
  *
  * naive 2.45 的 popover **没有** x-offset / y-offset（只有 placement / width / flip），
  * 所以横向位置只能是「左边缘 = 触发点」。写死 640px 会在 580 侧栏里溢出 iframe
@@ -439,42 +438,50 @@ function conditionEmptyText(variant: ResponseVariant, index: number): string {
  * 唯一可控的杠杆就是宽度：取可用空间的实测值，并留 10px 呼吸位。
  */
 const condWidth = ref(360);
-const condPlacement = ref<'bottom-start' | 'bottom-end'>('bottom-start');
+const condPlacement = ref<'bottom-start' | 'bottom-end' | 'top-start' | 'top-end'>('bottom-start');
+const variantsRoot = ref<HTMLElement | null>(null);
 
 /**
  * 触发点不在固定位置：420 侧栏里它在 x≈48（卡片窄、胶囊少），580 里却在 x≈339
  * （卡片宽、胶囊占位把它推到右边）。所以单一锚点必然一头溢出：
  * 左对齐在 580 下右缘越界，右对齐在 420 下没有向左的空间。
  *
- * 这里按实测位置选锚点 + 算宽度，两种情况都不越界：
- * - 右侧放得下 360 → bottom-start，宽度受右侧可用空间限制；
- * - 否则 → bottom-end，宽度受左侧可用空间限制（从触发点右缘往左展开）。
+ * 这里按实测位置选锚点 + 算宽度，保证面板贴锚点、最多 360px；靠近视口边缘时收窄，
+ * 纵向空间不足时翻到触发点上方。当前规则一次只展开一个面板，避免共用尺寸状态互相影响。
  */
-function measureCondSpace(event?: MouseEvent): void {
-  const el = (event?.currentTarget as HTMLElement | undefined)
-    ?? document.querySelector<HTMLElement>('.at-cond-edit');
+function measureCondSpace(variantId: string, event?: MouseEvent): void {
+  const trigger = event?.currentTarget as HTMLElement | null;
+  const row = [...(variantsRoot.value?.querySelectorAll<HTMLElement>('.at-variant[data-variant-id]') ?? [])]
+    .find((element) => element.dataset.variantId === variantId);
+  const el = trigger?.classList.contains('at-cond-edit') ? trigger : row?.querySelector<HTMLElement>('.at-cond-edit');
   const rect = el?.getBoundingClientRect();
   if (!rect) return;
-  const viewport = window.innerWidth;
-  // 两侧各自能拿到多少空间：向右 = 视口右缘 - 触发点左缘；向左 = 触发点右缘
-  const spaceRight = viewport - rect.left - 10;
-  const spaceLeft = rect.right - 10;
-  // 哪边宽用哪边；右侧放得下 240 时优先右侧（贴近触发点，视线不用跳）
-  const useRight = spaceRight >= 240 || spaceRight >= spaceLeft;
-  condPlacement.value = useRight ? 'bottom-start' : 'bottom-end';
+  const viewport = document.documentElement.clientWidth;
+  const viewportHeight = document.documentElement.clientHeight;
+  const edgeGap = 12;
+  // 正常固定为 360px；靠近边缘时贴锚点向空间更大的一侧展开并收窄。
+  const spaceRight = Math.max(0, viewport - rect.left - edgeGap);
+  const spaceLeft = Math.max(0, rect.right - edgeGap);
+  const preferredWidth = 360;
+  const useRight = spaceRight >= preferredWidth || (spaceRight >= spaceLeft && spaceRight > 0);
+  const spaceBelow = Math.max(0, viewportHeight - rect.bottom - edgeGap);
+  const spaceAbove = Math.max(0, rect.top - edgeGap);
+  const useBottom = spaceBelow >= 240 || spaceBelow >= spaceAbove;
+  if (useBottom) condPlacement.value = useRight ? 'bottom-start' : 'bottom-end';
+  else condPlacement.value = useRight ? 'top-start' : 'top-end';
   const available = useRight ? spaceRight : spaceLeft;
-  // 下限只防「宽度为负」，不再设 240 这种可能超过可用空间的地板（338 侧栏里它会直接把面板推出视口）
-  condWidth.value = Math.max(180, Math.min(400, available));
+  condWidth.value = Math.max(1, Math.min(preferredWidth, available));
 }
 
 function setConditionsOpen(variant: ResponseVariant, open: boolean): void {
-  if (open) measureCondSpace();
-  openCond.value = { ...openCond.value, [variant.id]: open };
+  openCond.value = open
+    ? { [variant.id]: true }
+    : { ...openCond.value, [variant.id]: false };
 }
 
 function openConditions(variant: ResponseVariant): void {
-  measureCondSpace();
-  openCond.value = { ...openCond.value, [variant.id]: true };
+  measureCondSpace(variant.id);
+  openCond.value = { [variant.id]: true };
 }
 
 function closeConditions(variant: ResponseVariant): void {

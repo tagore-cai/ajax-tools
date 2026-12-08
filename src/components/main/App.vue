@@ -35,7 +35,6 @@
           <n-button size="small" @click="retryRuleSave">{{ t('ruleSaveRetry') }}</n-button>
           <n-button size="small" @click="reloadRuleDraft">{{ t('ruleSaveReload') }}</n-button>
         </n-alert>
-        <RuleOperationHistory class="at-operation-entry" />
         <div v-if="!ajaxToolsSwitchOn" class="at-paused-banner">
           <AppIcon name="pause" :size="14" />
           <span>{{ t('interceptPausedHint') }}</span>
@@ -138,6 +137,7 @@
         :page-url-filter="filtersRule?.pageUrlFilter ?? ''"
         @save="onFiltersSave"
       />
+      <RuleOperationHistory ref="operationHistoryRef" :show-trigger="false" />
       <ModifyDataModal ref="modifyModalRef" @save="onInterfaceListSave" @open-filters="onModalOpenFilters" />
       <VariantEditorModal ref="variantModalRef" @save="onVariantSave" />
       <CopyToGroupModal
@@ -205,6 +205,7 @@ const variantModalRef = ref<InstanceType<typeof VariantEditorModal> | null>(null
 const importModalRef = ref<InstanceType<typeof ImportJsonModal> | null>(null);
 const harModalRef = ref<InstanceType<typeof ImportHarModal> | null>(null);
 const backupModalRef = ref<InstanceType<typeof ExportBackupModal> | null>(null);
+const operationHistoryRef = ref<InstanceType<typeof RuleOperationHistory> | null>(null);
 const copyModalOpen = ref(false);
 const copySourceGroupId = ref('');
 const copySourceRuleKey = ref('');
@@ -449,7 +450,7 @@ function onVariantUpdate(item: DefaultInterfaceObject, id: string, patch: Partia
   const target = list.find((variant) => variant.id === id);
   if (!target) return;
   Object.assign(target, patch);
-  // 条件增删会改变「谁是兜底」：重新分区，保证兜底仍在最后
+  // 条件增删会改变「谁是兜底」：只将已配置兜底放到最后，空行保持用户配置顺序
   normalizeRule(item);
   void persist();
 }
@@ -1061,6 +1062,7 @@ function runMenu(key: string) {
   if (key === 'import' || key === 'importSettings') importModalRef.value?.open();
   else if (key === 'importHar') harModalRef.value?.open();
   else if (key === 'exportBackup') backupModalRef.value?.open();
+  else if (key === 'operationHistory') operationHistoryRef.value?.open();
   else if (key === 'exportSettings') void onExportSettings();
   else if (key === 'collapseAllGroups') setAllGroupsCollapsed(true);
   else if (key === 'expandAllGroups') setAllGroupsCollapsed(false);

@@ -207,6 +207,7 @@ const menuItems = computed(() => [
   { label: t('import'), key: 'import', icon: iconOf('inbox') },
   { label: t('importHar'), key: 'importHar', icon: iconOf('file') },
   { label: t('exportBackup'), key: 'exportBackup', icon: iconOf('download') },
+  { label: t('operationHistory'), key: 'operationHistory', icon: iconOf('history') },
   { type: 'divider' as const, key: 'd1' },
   { label: t('importSettings'), key: 'importSettings', icon: iconOf('settings') },
   { label: t('exportSettings'), key: 'exportSettings', icon: iconOf('download') },

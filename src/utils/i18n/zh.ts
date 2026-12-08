@@ -230,6 +230,7 @@ export const zh = {
   normal: '普通',
   regex: '正则',
   anyMethod: '*',
+  methodAnyTip: '任意方法：匹配所有请求方法（GET / POST / …）',
   matchingUrl: '匹配 URL / 模式',
   remark: '添加备注...',
   groupName: '分组名称',

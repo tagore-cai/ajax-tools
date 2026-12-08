@@ -30,7 +30,7 @@
         >
           <AppIcon name="grip" :size="12" />
         </span>
-        <span class="at-rule-method" :class="methodClass">{{ method }}</span>
+        <span class="at-rule-method" :class="methodClass" :title="methodTip">{{ method }}</span>
         <!--
           路径与别名就地可编辑：它们是最常改的两个字段，过去只有只读文本，
           要改必须打开弹窗再翻到「筛选」页，实际用起来就像「不能改」。
@@ -221,6 +221,8 @@ const filterTip = computed(() => t('filtersEntryTip') + ' · ' + t('filterCountT
 
 const method = computed(() => props.item.matchMethod || '*');
 const methodClass = computed(() => ('method-' + (props.item.matchMethod || 'any')).toLowerCase());
+/** 方法徽标说明：空值 = 任意方法（星号容易看不懂），否则标明当前锁定的方法 */
+const methodTip = computed(() => props.item.matchMethod ? t('filterFieldMethod') + ': ' + method.value : t('methodAnyTip'));
 const alias = computed(() => props.item.alias || props.item.requestDes || '');
 /**
  * 行头展示的路径：优先 sourceUrl（捕获时的完整 URL，带查询串），

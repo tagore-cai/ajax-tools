@@ -230,6 +230,7 @@ export const en = {
   normal: 'Normal',
   regex: 'Regex',
   anyMethod: '*',
+  methodAnyTip: 'Any method: matches all request methods (GET / POST / …)',
   matchingUrl: 'Matching URL / pattern',
   remark: 'Add a remark...',
   groupName: 'Group Name',

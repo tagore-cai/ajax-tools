@@ -515,11 +515,11 @@ html[data-at-skin='dark'] .ajax-tools-color-purple {
 .at-scope-chip {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 4px;
   flex: none;
   height: 22px;
-  min-width: 24px;
+  min-width: 45px;
   padding: 0 5px;
   border: 1px solid transparent;
   border-radius: 5px;
@@ -700,6 +700,7 @@ html[data-at-skin='dark'] .ajax-tools-color-purple {
 }
 .ajax-tools-iframe-body .n-collapse-item {
   border-top: 1px solid var(--at-border);
+  border-bottom: 1px solid var(--at-border);
 }
 .ajax-tools-iframe-body .n-collapse-item:first-child {
   border-top: 0;

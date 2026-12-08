@@ -100,9 +100,39 @@ check('二进制可以切回 JSON（修复卡死）', rule?.responses?.[1]?.lang
 check('切回后二进制引用已清空', !rule?.responses?.[1]?.binaryKey);
 
 console.log('\n[4] 条件分流（条件挂在兜底之上的那一行）');
-// 新加的条件响应排在兜底前面：nth(0) 是它，nth(1) 是无条件的兜底（没有条件可编）
-check('兜底行不渲染条件编辑按钮', (await page.locator('.at-variant').nth(1).locator('.at-cond-edit').count()) === 0);
-check('兜底行有锁标记', (await page.locator('.at-variant').nth(1).locator('.at-fallback-chip').count()) === 1);
+// 连续新建两个空变体后，在第二行加条件必须仍落在第二行，第一行不应被「自动归属」。
+await page.locator('.at-variant-add').click();
+await page.waitForTimeout(500);
+check('连续添加后有两个空变体和一个默认响应', await page.locator('.at-variant').count() === 3);
+await page.locator('.at-variant').nth(1).locator('.at-cond-edit').click();
+await page.locator('.at-cond-panel .at-filter-add').click();
+await page.locator('.at-cond-panel .at-filter-value input').first().fill('/second-row');
+await page.waitForTimeout(400);
+rule = await readRule();
+check('第二条空变体加条件后仍在第二行', rule?.responses?.[1]?.conditions?.[0]?.value === '/second-row'
+  && (rule?.responses?.[0]?.conditions?.length ?? 0) === 0,
+JSON.stringify(rule?.responses?.map((row) => ({ id: row.id, conditions: row.conditions }))));
+check('第二行显示自己刚添加的条件', await page.locator('.at-variant').nth(1).locator('.at-cond-chip').count() === 1);
+await page.locator('.at-cond-panel-head .at-link-btn').filter({ hasText: '收起' }).click();
+await page.waitForTimeout(250);
+check('第一行仍是独立空变体', await page.locator('.at-variant').nth(0).locator('.at-cond-chip').count() === 0);
+await page.setViewportSize({ width: 430, height: 1000 });
+await page.locator('.at-variant').nth(1).locator('.at-cond-edit').click();
+await page.waitForTimeout(350);
+await page.locator('.at-cond-popover:visible').waitFor({ state: 'visible', timeout: 2000 });
+const popoverBounds = await page.locator('.at-cond-popover:visible').last().evaluate((panel) => {
+  const rect = panel.getBoundingClientRect();
+  const add = panel.querySelector('.at-filter-add')?.getBoundingClientRect();
+  return { left: Math.round(rect.left), right: Math.round(rect.right), viewport: document.documentElement.clientWidth,
+    addVisible: !!add && add.width > 0 && add.height > 0 && add.left >= 0 && add.right <= document.documentElement.clientWidth };
+});
+check('窄侧栏条件弹层不越界且添加按钮可见', popoverBounds.left >= 0 && popoverBounds.right <= popoverBounds.viewport && popoverBounds.addVisible,
+  JSON.stringify(popoverBounds));
+await page.locator('.at-cond-panel-head .at-link-btn').filter({ hasText: '收起' }).click();
+await page.setViewportSize({ width: 1180, height: 1000 });
+await page.waitForTimeout(250);
+check('默认响应行不渲染条件编辑按钮', (await page.locator('.at-variant').nth(2).locator('.at-cond-edit').count()) === 0);
+check('默认响应行有锁标记', (await page.locator('.at-variant').nth(2).locator('.at-fallback-chip').count()) === 1);
 await page.locator('.at-variant').nth(0).locator('.at-cond-edit').click();
 await page.waitForTimeout(400);
 // 新行是「无条件且无内容」的惰性行，条件编辑器里不该有伪造的占位行
@@ -121,10 +151,16 @@ await page.waitForTimeout(400);
 rule = await readRule();
 check('条件行已落库', (rule?.responses?.[0]?.conditions?.length ?? 0) === 1,
   JSON.stringify(rule?.responses?.[0]?.conditions));
-check('条件写的是条件行而不是兜底', (rule?.responses?.[1]?.conditions?.length ?? 0) === 0,
+check('第二行条件仍写在第二个变体', rule?.responses?.[1]?.conditions?.[0]?.value === '/second-row',
   JSON.stringify(rule?.responses?.[1]?.conditions));
+check('默认响应没有条件', (rule?.responses?.[2]?.conditions?.length ?? 0) === 0,
+  JSON.stringify(rule?.responses?.[2]?.conditions));
 const chip = page.locator('.at-variant').nth(0).locator('.at-cond-chip');
 check('条件胶囊显示', await chip.count() === 1, await chip.innerText().catch(() => ''));
+const rowControlHeights = await page.locator('.at-rule-item').first().evaluate((row) => [
+  '.at-rule-method', 'input.at-rule-path', 'input.at-rule-alias', '.at-filter-chip', '.at-variant-count', '.at-type-chip',
+].map((selector) => Math.round(row.querySelector(selector)?.getBoundingClientRect().height ?? 0)));
+check('折叠规则行输入框和徽标高度统一为 22px', rowControlHeights.length === 6 && rowControlHeights.every((height) => height === 22), JSON.stringify(rowControlHeights));
 
 console.log('\n[5] 复制 / 删除 / 排序');
 await page.keyboard.press('Escape');
@@ -134,7 +170,7 @@ await moreBtn.click();
 await page.waitForTimeout(300);
 await page.locator('.n-dropdown-option').filter({ hasText: '复制变体' }).first().click();
 await page.waitForTimeout(600);
-check('复制变体后共 3 个', await page.locator('.at-variant').count() === 3);
+check('复制变体后共 4 个', await page.locator('.at-variant').count() === 4);
 
 const before = (await readRule())?.responses?.length;
 // 最后一行是兜底（不渲染删除项），要删就删中间那条副本
