@@ -30,6 +30,7 @@
         <div class="at-capture-status" :class="{ 'needs-action': readinessNeedsAction(snapshotReadiness(snapshot)) }" :title="readinessDescription(snapshotReadiness(snapshot))" role="status">
           {{ readinessNeedsAction(snapshotReadiness(snapshot)) ? '△' : '✓' }} {{ readinessLabel(snapshotReadiness(snapshot)) }} · {{ readinessDescription(snapshotReadiness(snapshot)) }}
         </div>
+        <small v-if="!snapshot.pageUrl" class="at-captured-page-unknown" role="status">{{ t('capturePageContextUnknown') }}</small>
         <n-button v-if="retryableCaptureIds.includes(snapshot.captureId) && ['timeout', 'read-failed', 'unavailable'].includes(snapshotReadiness(snapshot))" size="tiny" :loading="retryingCaptureId === snapshot.captureId" :disabled="busy || !!retryingCaptureId" @click="emit('retry', snapshot.captureId)">{{ t('captureRetryRead') }}</n-button>
         <n-select v-model:value="destination.choices[index]!.targetRuleKey" :options="ruleOptions(destination.groupId, snapshot)" size="small" :disabled="busy" />
         <label class="at-captured-independent"><input v-model="destination.choices[index]!.createIndependent" type="checkbox" :disabled="busy" /> {{ t('captureIndependent') }}</label>
@@ -242,6 +243,7 @@ function actionLabel(action?: string): string {
 .at-captured-additional { display: flex; flex-wrap: wrap; gap: 12px; padding: 12px 0; }
 .at-captured-item { display: grid; gap: 8px; padding: 12px; margin-top: 12px; border: 1px solid var(--at-border); border-radius: 8px; overflow-wrap: anywhere; }
 .at-captured-item > small { color: var(--at-muted); }
+.at-captured-item > .at-captured-page-unknown { color: var(--at-warning); }
 .at-captured-candidate { display: flex; align-items: flex-start; gap: 8px; margin: 6px 0; }
 .at-captured-candidate > span { overflow-wrap: anywhere; min-width: 0; }
 .at-captured-preview { padding: 8px; background: var(--at-surface-2); }

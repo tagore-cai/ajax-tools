@@ -125,6 +125,7 @@ export const en = {
   captureInformationalDescription: '1xx is an interim response. It cannot be constructed as a final Fetch response. Capture the final response instead.',
   captureReadingDescription: 'The body has not been read yet. Opening the add preview will attempt to read it.',
   captureReadyDescription: 'The complete response body is available. Whitespace is preserved exactly.',
+  capturePageContextUnknown: 'The page URL at capture time was not recorded. Page scope is treated as unknown; the current page is not assumed.',
   captureOnlyProblems: 'Only show records needing attention',
   captureSkipProblems: 'Explicitly skip records needing attention',
   captureRetryRead: 'Retry reading',

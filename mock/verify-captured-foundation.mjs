@@ -46,6 +46,16 @@ test('snapshot uses the request-time page URL carried by a capture row', async (
   assert.equal((await snapshotCapturedExchange(source, { pageUrl: 'https://site.example.com/current' })).pageUrl, 'https://site.example.com/current');
 });
 
+test('missing historical page URL stays unknown instead of inheriting the inspected page', async () => {
+  const snapshot = await snapshotCapturedExchange(record());
+  assert.equal(snapshot.pageUrl, undefined);
+  assert.equal(verifyParent(
+    { pageUrlFilter: '^https://site\\.example\\.com/', filter: [], filterMode: 'all' },
+    { pageUrlFilter: '/account', filters: [], filterMode: 'all' },
+    snapshot,
+  ), 'unknown');
+});
+
 test('parent verification uses the captured page URL instead of asking for unknown scope', async () => {
   const group = { pageUrlFilter: '^https://site\\.example\\.com/', filter: [], filterMode: 'all' };
   const rule = { pageUrlFilter: '/account', filters: [], filterMode: 'all' };

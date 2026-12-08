@@ -546,6 +546,7 @@ async function main() {
   // 单条添加现在一律先弹「目标分组」选择器（已有分组下拉 + 新建分组），必须先确认
   const pickerReady = await panel.locator('.n-modal .at-group-picker').count();
   const pickerOptions = await panel.locator('.n-modal .at-group-picker-select').count();
+  const pageContextUnknown = await panel.locator('.n-modal .at-captured-page-unknown').count();
   const captureConfirm = panel.locator('.n-modal .n-card__footer button').last();
   const captureConfirmState = pickerReady ? await captureConfirm.evaluate((button) => ({ disabled: button.disabled, text: button.innerText, dialogs: [...document.querySelectorAll('.n-modal')].map((modal) => modal.textContent?.trim().slice(0, 260)) })) : { disabled: true, text: '', dialogs: [] };
   if (pickerReady) {
@@ -555,8 +556,8 @@ async function main() {
   const txAfterCopy = await waitTx(appPage, (v) => v === 0);
   settingsChecks.push({
     id: 'copy-opens-side-panel',
-    ok: txAfterCopy === 0 && pickerReady > 0 && pickerOptions > 0 && !captureConfirmState.disabled,
-    detail: `收起状态下点复制：translateX ${txAfterCopy}（期望 0，自动展开） · ${JSON.stringify(captureConfirmState)}`,
+    ok: txAfterCopy === 0 && pickerReady > 0 && pickerOptions > 0 && pageContextUnknown > 0 && !captureConfirmState.disabled,
+    detail: `收起状态下点复制：translateX ${txAfterCopy}（期望 0，自动展开） · 历史记录页上下文未知提示 ${pageContextUnknown} · ${JSON.stringify(captureConfirmState)}`,
   });
   const storedCopy = await worker.evaluate(async (sourceUrl) => {
     const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');

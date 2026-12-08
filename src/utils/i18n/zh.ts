@@ -125,6 +125,7 @@ export const zh = {
   captureInformationalDescription: '1xx 是临时响应，不能构造为最终 Fetch 响应。请捕获最终响应。',
   captureReadingDescription: '尚未读取正文，打开添加预览后会尝试读取。',
   captureReadyDescription: '完整正文可用，空格、换行等字符会原样保留。',
+  capturePageContextUnknown: '未记录请求发生时的页面地址。页面范围按未知处理，不会自动套用当前页面。',
   captureOnlyProblems: '仅看待处理记录',
   captureSkipProblems: '明确跳过当前待处理记录',
   captureRetryRead: '重试读取',

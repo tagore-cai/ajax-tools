@@ -199,34 +199,72 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
     }
   }
 
-  // 先完整解析/校验包，再触碰持久化数据。规则 revision 冲突会在资源和设置写入前失败。
+  // 先完整解析/校验包，再触碰持久化数据。规则 revision 冲突在提交时检查，发生时会回滚暂存资源和设置。
   const allPreviousEntries = new Map((await listAllEntries()).map((entry) => [entry.key, entry]));
   const previousEntries = new Map<string, CacheEntry | null>();
   for (const { asset } of preparedAssets) previousEntries.set(asset.key, allPreviousEntries.get(asset.key) ?? null);
   const providedBlobKeys = new Set(preparedAssets.filter(({ input }) => input.type === 'blob').map(({ asset }) => asset.key));
   const existingBlobKeys = new Set([...allPreviousEntries].filter(([, entry]) => entry.type === 'blob').map(([key]) => key));
-  const missingKeys: string[] = [];
-  const collectBinaryKeys = (value: unknown): void => {
-    if (Array.isArray(value)) { value.forEach(collectBinaryKeys); return; }
-    if (!value || typeof value !== 'object') return;
+  const collectBinaryKeys = (value: unknown, keys = new Set<string>()): Set<string> => {
+    if (Array.isArray(value)) { value.forEach((item) => collectBinaryKeys(item, keys)); return keys; }
+    if (!value || typeof value !== 'object') return keys;
     for (const [field, item] of Object.entries(value)) {
-      if (field === 'binaryKey' && typeof item === 'string' && item.length > 0 && !providedBlobKeys.has(item) && !existingBlobKeys.has(item)) missingKeys.push(item);
-      else collectBinaryKeys(item);
+      if (field === 'binaryKey' && typeof item === 'string' && item.length > 0) keys.add(item);
+      else collectBinaryKeys(item, keys);
     }
+    return keys;
   };
-  if (restoredRules) collectBinaryKeys(restoredRules);
+  const restoredBinaryKeys = restoredRules ? collectBinaryKeys(restoredRules) : new Set<string>();
+  const missingKeys = [...restoredBinaryKeys].filter((key) => !providedBlobKeys.has(key) && !existingBlobKeys.has(key));
   if (missingKeys.length) throw new Error(`备份缺少规则引用的资源：${[...new Set(missingKeys)].join(', ')}`);
+  const activeBinaryKeys = new Set(base.list.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf)));
+  const conflictingTextKeys = preparedAssets
+    .filter(({ input, asset }) => input.type === 'text' && activeBinaryKeys.has(asset.key))
+    .map(({ asset }) => asset.key);
+  if (conflictingTextKeys.length) throw new Error(`备份文本资源与当前活动规则的二进制引用冲突：${[...new Set(conflictingTextKeys)].join(', ')}`);
+
+  const binaryAssets = preparedAssets.filter(({ input }) => input.type === 'blob');
+  if (binaryAssets.length && !restoredRules) throw new Error('备份二进制资源需要同时恢复规则');
+  for (const { asset } of binaryAssets) {
+    if (!restoredBinaryKeys.has(asset.key)) throw new Error(`备份包含未被规则引用的二进制资源：${asset.key}`);
+  }
+
+  // 二进制资源始终先写入新 key，再让规则一次切换到新 key。
+  // 这样正在运行的旧规则不会在恢复过程中读到被覆盖的新响应内容。
+  const occupiedKeys = new Set([...allPreviousEntries.keys(), ...providedBlobKeys, ...restoredBinaryKeys]);
+  const stagedBinaryKeys = new Map<string, string>();
+  for (const { asset } of binaryAssets) {
+    let stagedKey = '';
+    do { stagedKey = `restore-${crypto.randomUUID()}`; } while (occupiedKeys.has(stagedKey));
+    occupiedKeys.add(stagedKey);
+    stagedBinaryKeys.set(asset.key, stagedKey);
+  }
+  if (restoredRules && stagedBinaryKeys.size) {
+    const remapBinaryKeys = (value: unknown): void => {
+      if (Array.isArray(value)) { value.forEach(remapBinaryKeys); return; }
+      if (!value || typeof value !== 'object') return;
+      for (const [field, item] of Object.entries(value)) {
+        if (field === 'binaryKey' && typeof item === 'string' && stagedBinaryKeys.has(item)) {
+          (value as Record<string, unknown>)[field] = stagedBinaryKeys.get(item)!;
+        } else remapBinaryKeys(item);
+      }
+    };
+    remapBinaryKeys(restoredRules);
+  }
+
+  const assetsToWrite = preparedAssets.map(({ asset, input }) => {
+    const key = stagedBinaryKeys.get(asset.key) ?? asset.key;
+    return { key, input: { ...input, key } as CacheEntryInput<'blob'> | CacheEntryInput<'text'> };
+  });
   const previousSettings = restoredSettings ? await collectSettings() : undefined;
   let committedRules: Awaited<ReturnType<typeof writeRules>> | undefined;
   const writtenKeys: string[] = [];
   let settingsAttempted = false;
   try {
-    // 必须先落资源：后台会拒绝引用不存在二进制的规则写入。
-    // 写入前已快照同 key 旧资源，任一后续步骤失败都会整体回滚。
-    for (const { input, asset } of preparedAssets) {
-      writtenKeys.push(asset.key);
-      if (input.type === 'blob') await putEntry(input);
-      else await putEntry(input);
+    // 后台会在规则提交时校验二进制存在；新 key 已写好，旧规则仍能继续读取旧资源。
+    for (const { input, key } of assetsToWrite) {
+      writtenKeys.push(key);
+      await putEntry(input);
     }
     if (restoredSettings) {
       settingsAttempted = true;

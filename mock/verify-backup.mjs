@@ -229,23 +229,25 @@ try {
   const exportToast = await page.locator('.at-toast').first().innerText().catch(() => '');
   check('导出提示包含内容摘要', /备份已导出|Backup exported/.test(exportToast), exportToast);
 
-  // ---- 清空后再导入 ----
-  await worker.evaluate(async (s) => chrome.storage.local.set({ ajaxDataList: [], ...s }), SETTINGS_B);
-  await page.evaluate(async (dbName) => {
+  // ---- 覆盖仍在使用的资源并恢复 ----
+  // 旧规则继续引用原 key；恢复过程应写入新 key，不能提前替换它们的响应。
+  await worker.evaluate(async ([r, s]) => chrome.storage.local.set({ ajaxDataList: r, ...s }), [rules, SETTINGS_B]);
+  await page.evaluate(async ([dbName, keys]) => {
     const db = await new Promise((resolve) => { const req = indexedDB.open(dbName); req.onsuccess = () => resolve(req.result); });
-    await new Promise((resolve) => {
+    for (const [key, ruleKey, bytes] of keys) await new Promise((resolve, reject) => {
       const tx = db.transaction('entries', 'readwrite');
-      tx.objectStore('entries').clear();
+      const now = Date.now();
+      tx.objectStore('entries').put({ key, type: 'blob', blob: new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }), hostname: 'h', ruleKey, mime: 'application/octet-stream', url: '', createdAt: now, lastAccessed: now, persisted: true });
       tx.oncomplete = () => resolve(null);
+      tx.onerror = () => reject(tx.error);
     });
     db.close();
-  }, DB_NAME);
+  }, [DB_NAME, [[BIN_KEY, 'r2', [9, 9]], [VAR_BIN_KEY, 'r3', [8, 8]]]]);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.at-topbar', { timeout: 10000 });
   await page.waitForTimeout(1500);
 
-  // 规则清空后处于空状态，直接用空状态里的「导入」按钮（比走下拉菜单稳定）
-  await page.locator('.at-empty .n-button', { hasText: /导入|Import/ }).first().click();
+  await openMenuTo(/^导入$|^Import$/);
   await page.waitForTimeout(600);
   await page.locator('.at-har-drop input[type=file]').setInputFiles(zipPath);
   await page.waitForTimeout(300);
@@ -266,13 +268,13 @@ try {
     };
   });
   check('规则恢复（3 条）', restored.rules === 3, String(restored.rules));
-  check('binaryKey 恢复', restored.binaryKey === BIN_KEY, String(restored.binaryKey));
-  check('变体 binaryKey 恢复', restored.variantBinaryKey === VAR_BIN_KEY, String(restored.variantBinaryKey));
+  check('规则引用切换到隔离的新二进制 key', restored.binaryKey !== BIN_KEY && restored.binaryKey.startsWith('restore-'), String(restored.binaryKey));
+  check('变体引用切换到隔离的新二进制 key', restored.variantBinaryKey !== VAR_BIN_KEY && restored.variantBinaryKey.startsWith('restore-'), String(restored.variantBinaryKey));
   check('设置恢复（开关/皮肤/窗口/语言）',
     restored.switchOn === false && restored.skin === 'dark' && restored.window === 3000 && restored.locale === 'zh',
     JSON.stringify(restored));
 
-  // 两条二进制都要读回来：只挂在变体上的那条（VAR_BIN_KEY）曾经会被备份静默丢掉
+  // 两条二进制都要读回来：规则级与仅挂在变体上的资源都使用切换后的 key。
   const blobBack = await page.evaluate(async ([dbName, keys]) => {
     const db = await new Promise((resolve) => { const req = indexedDB.open(dbName); req.onsuccess = () => resolve(req.result); });
     const rec = {};
@@ -285,11 +287,21 @@ try {
     }
     db.close();
     return keys.map((key) => ({ key, size: rec[key]?.blob?.size ?? -1, type: rec[key]?.type ?? null }));
-  }, [DB_NAME, [BIN_KEY, VAR_BIN_KEY]]);
-  const ruleBlob = blobBack?.find((b) => b.key === BIN_KEY);
-  const variantBlob = blobBack?.find((b) => b.key === VAR_BIN_KEY);
+  }, [DB_NAME, [restored.binaryKey, restored.variantBinaryKey]]);
+  const ruleBlob = blobBack?.find((b) => b.key === restored.binaryKey);
+  const variantBlob = blobBack?.find((b) => b.key === restored.variantBinaryKey);
   check('规则二进制回到 IDB（5 字节）', ruleBlob?.size === 5 && ruleBlob?.type === 'blob', JSON.stringify(ruleBlob));
   check('变体二进制回到 IDB（3 字节）', variantBlob?.size === 3 && variantBlob?.type === 'blob', JSON.stringify(variantBlob));
+  const oldResources = await page.evaluate(async ([dbName, keys]) => {
+    const db = await new Promise((resolve) => { const req = indexedDB.open(dbName); req.onsuccess = () => resolve(req.result); });
+    const results = await Promise.all(keys.map((key) => new Promise((resolve) => {
+      const request = db.transaction('entries', 'readonly').objectStore('entries').get(key);
+      request.onsuccess = () => resolve(request.result ?? null);
+    })));
+    db.close();
+    return results;
+  }, [DB_NAME, [BIN_KEY, VAR_BIN_KEY]]);
+  check('规则切换后清理旧二进制资源', oldResources.every((entry) => entry === null), JSON.stringify(oldResources.map((entry) => entry?.key ?? null)));
   const restoreToast = await page.locator('.at-toast').first().innerText().catch(() => '');
   check('恢复提示出现', /备份已恢复|Backup restored/.test(restoreToast), restoreToast);
 
