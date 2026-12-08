@@ -11,6 +11,7 @@ import type { AjaxRequest, AjaxResponse, Interceptor } from './ajaxInterceptor/t
 import { parseSseEvents } from './ajaxInterceptor/utils/stream';
 import { bytesToBase64, encodeBody } from './ajaxInterceptor/utils/encoding';
 import { createSseParser } from './ajaxInterceptor/utils/sseParser';
+import { headerValue, isEventStreamMime } from '../utils/capture/classify';
 
 let enabled = false;
 let tabHost = '';
@@ -56,7 +57,7 @@ function emitSseEvents(url: string, text: string): void {
 }
 
 /**
- * 流式 SSE 捕获（fetch + text/event-stream）。
+ * 流式 SSE 捕获（fetch + text/event-stream，或缺失响应 MIME 但请求明确协商 SSE）。
  *
  * fetch 引擎对这类响应不做缓冲（读了会一直挂起），因此它既不进改写链、也不会产生
  * captureInterceptor 的 response 事件；而 devtools 又按 content-type 把它排除在 HTTP 外。
@@ -66,10 +67,10 @@ function emitSseEvents(url: string, text: string): void {
 /** fetch 流式 SSE 的连接序号：一次请求 = 一条流，帧之间靠它归组 */
 let sseStreamSeq = 0;
 
-export function captureStreamingSse(response: Response, url: string): void {
+export function captureStreamingSse(response: Response, url: string, identifiedByRequest = false): void {
   if (!enabled) return;
   const mime = String(response.headers.get('content-type') ?? '').toLowerCase();
-  if (!mime.includes('text/event-stream')) return;
+  if (!identifiedByRequest && !isEventStreamMime(mime)) return;
 
   const connectionId = `sse-fetch-${++sseStreamSeq}`;
   const session = captureSession;
@@ -125,11 +126,13 @@ export const captureInterceptor: Interceptor = {
   response(response: AjaxResponse): AjaxResponse {
     if (!enabled) return response;
     const origin = response.meta?.request as AjaxRequest | undefined;
-    const mime = String(response.headers?.['content-type'] ?? response.headers?.['Content-Type'] ?? '').toLowerCase();
+    const mime = String(headerValue(response.headers, 'content-type') ?? '').toLowerCase();
     const url = response.url || origin?.url || '';
+    // XHR streaming capture already emitted this response through the SSE path.
+    // Do not emit a second generic HTTP row, even if MIME lookup differs by case.
+    if (response.meta?.sseCaptured) return response;
     // fetch/XHR 实现的 SSE（如 POST 流式）：pageScript 捕获 emit 到 SSE tab，不依赖 devtools API
-    if (mime.includes('text/event-stream')) {
-      if (response.meta?.sseCaptured) return response;
+    if (isEventStreamMime(mime)) {
       emitSseEvents(url, typeof response.data === 'string' ? response.data : JSON.stringify(response.data ?? ''));
       return response;
     }

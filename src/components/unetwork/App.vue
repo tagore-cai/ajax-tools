@@ -206,6 +206,7 @@ import CapturedAddModal from './CapturedAddModal.vue';
 import type { HttpCapture, WsGroup } from './useCapture';
 import type { NetObservedRecord } from '../../utils/capture/types';
 import { getState, setState } from '../../utils/storage';
+import { isEventStreamMime, isSseNetworkRequest } from '../../utils/capture/classify';
 import { nextIframeVisible } from '../../utils/ui/sidePanel';
 import RequestDrawer from './RequestDrawer.vue';
 import { t, initLocale } from '../../utils/i18n';
@@ -339,14 +340,15 @@ function captureToRow(capture: HttpCapture): Row {
   };
 }
 
-const captureRows = computed<Row[]>(() => httpCaptures.value.map((capture) => captureToRow(capture)));
+const captureRows = computed<Row[]>(() => httpCaptures.value
+  .filter((capture) => !isEventStreamMime(capture.mime))
+  .map((capture) => captureToRow(capture)));
 
 /** webRequest 记录 → 行（面板不在 DevTools 时，元数据就靠它） */
 function netToRow(record: NetObservedRecord): Row | null {
   const responseHeaders = record.responseHeaders ?? [];
-  // SSE 归 SSE 分组，不进 HTTP 表格（与 devtools 侧的 content-type 过滤口径一致）
-  const contentType = responseHeaders.find(([name]) => name === 'content-type')?.[1] ?? '';
-  if (contentType.toLowerCase().includes('text/event-stream')) return null;
+  // webRequest 把 EventSource 也报告为 xmlhttprequest；优先看响应 MIME，缺失时看请求 Accept。
+  if (isSseNetworkRequest({ resourceType: record.type, requestHeaders: record.requestHeaders, responseHeaders })) return null;
   // 失败且没有状态码的请求：devtools 也不列，避免表格里出现 status 0 的行
   if (record.error && !record.status) return null;
 
@@ -392,11 +394,14 @@ const uNetwork = computed<Row[]>(() => {
 
 function onRequestFinished(raw: unknown) {
   const request = raw as NetworkRecord;
+  if (isSseNetworkRequest({
+    resourceType: request._resourceType,
+    requestHeaders: request.request.headers,
+    responseHeaders: request.response?.headers,
+  })) return;
   if (!['fetch', 'xhr'].includes(request._resourceType || '')) return;
   // SSE 的拦截/事件内容全由 pageScript 负责；devtools 这里只做显示归类：
   // 靠响应头识别 SSE 请求，不塞进 HTTP 列表（避免和 SSE tab 重复），不尝试拿 body
-  const ct = request.response?.headers?.find((h) => h.name.toLowerCase() === 'content-type')?.value || '';
-  if (ct.toLowerCase().includes('text/event-stream')) return;
   const row: Row = { ...request, key: String(++seq), index: seq, source: 'devtools', at: Date.now() };
   devtoolsRows.value.push(row);
   // 立即预取响应体：DevTools 只短暂保留 body，等点开抽屉时再 getContent 往往已为空

@@ -42,3 +42,15 @@
 - `mock/e2e-unetwork.mjs`：原有 EventSource、同 URL 多连接、命名事件、GET/POST fetch、HTTP 500 SSE 及 HTTP/NDJSON 归类回归。
 
 本轮全量回归 27 个套件通过；解析器专项 144 项通过。TypeScript 编译、生产构建、SFC 顺序和样式检查通过；ESLint 为 0 errors，保留原有 47 条 any 警告。
+
+## 2026-12-08 归属与漏捕复查
+
+复查发现 XHR SSE 的结束路径有重复上报缺陷：增量监听器已把流识别并送进 SSE，但结束时 `captureInterceptor` 只按 `content-type` 和 `Content-Type` 两种属性名查找 MIME。响应头合法但大小写不同会查不到，随后同一响应又被作为普通 HTTP 捕获。现已改为大小写无关读取，并在 `sseCaptured` 为真时直接结束 HTTP 捕获路径。
+
+另一处漏捕原因是 XHR/fetch 都只凭响应 `Content-Type: text/event-stream` 识别流。对于响应头缺失但请求明确声明 `Accept: text/event-stream` 的长连接，XHR 没有 DONE 事件可上报 HTTP，fetch 则会等待整个 body，结果两个列表都没有记录。现在两种引擎都把请求头作为响应 MIME 缺失时的识别依据；U-Network 的 DevTools 与 webRequest 行使用同一分类规则，避免归属冲突。
+
+之前的测试没有发现：旧 SSE 浏览器测试覆盖了标准 MIME 的 EventSource、fetch 和 XHR 事件捕获，但没有断言这些请求不出现在 HTTP 表；跨列表测试把 DevTools 响应头重建成规范的小写字段，且没有 XHR SSE 和无响应 MIME 场景。因此它能证明常见流帧可见，却没覆盖重复上报和双列表均漏失的分支。
+
+本次新增 XHR SSE 重复上报逻辑断言、混合大小写响应头解析、无 Content-Type 但声明 Accept 的 XHR/fetch 长流真实浏览器回归，以及 HTTP 表排除断言。解析与分类套件 154 项通过，真实浏览器 SSE 套件 25 项通过，U-Network 综合浏览器套件全部通过，TypeScript 编译、生产构建、lint 和格式检查通过。
+
+若一个自定义 fetch/XHR 同时缺少 `Content-Type`，也没有声明 `Accept: text/event-stream`，仅凭 HTTP 元数据无法可靠区分 SSE 与普通文本流；自动猜测正文格式可能误判正常 HTTP 内容。标准 EventSource 不受此限制，因为它的连接创建会直接进入 SSE 路径。

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createSseParser } from '../src/lib/ajaxInterceptor/utils/sseParser.ts';
-import { captureStreamingSse, startNetworkCapture, stopNetworkCapture } from '../src/lib/networkCapture.ts';
+import { captureInterceptor, captureStreamingSse, startNetworkCapture, stopNetworkCapture } from '../src/lib/networkCapture.ts';
+import { headerValue, isEventStreamMime, isSseNetworkRequest } from '../src/utils/capture/classify.ts';
 
 const text = '\uFEFF: heartbeat\r\nevent: tick\r\ndata:  leading \r\ndata: 中文🙂\r\n\r\ndata:\r\n\r\nevent: error\rdata:\r\rid: 12\nretry: 20\nunknown: ignored\ndata: final\n\n';
 const expected = [
@@ -62,6 +63,33 @@ assert.equal(captured.length, countBeforeResume);
 const empty = new Response(null, { status: 204, headers: { 'content-type': 'text/event-stream' } });
 captureStreamingSse(empty, 'https://example.test/no-body');
 assert.deepEqual(captured.slice(-2).map((event) => event.sseState), ['open', 'closed']);
+checks += 3;
+stopNetworkCapture();
+
+assert.equal(headerValue({ 'cOnTeNt-TyPe': 'text/event-stream; charset=utf-8' }, 'content-type'), 'text/event-stream; charset=utf-8');
+assert.equal(isEventStreamMime('TEXT/EVENT-STREAM; charset=utf-8'), true);
+assert.equal(isEventStreamMime('application/x-ndjson'), false);
+assert.equal(isSseNetworkRequest({ resourceType: 'xmlhttprequest', requestHeaders: [['Accept', 'text/event-stream, */*']] }), true);
+assert.equal(isSseNetworkRequest({ resourceType: 'eventsource' }), true);
+assert.equal(isSseNetworkRequest({ resourceType: 'xmlhttprequest', requestHeaders: [['Accept', 'application/json']], responseHeaders: [] }), false);
+assert.equal(isSseNetworkRequest({ resourceType: 'xmlhttprequest', requestHeaders: [['Accept', 'text/event-stream']], responseHeaders: [['content-type', 'application/json']] }), false);
+checks += 7;
+
+const beforeXhrCompletion = captured.length;
+startNetworkCapture('test');
+captureInterceptor.response({
+  url: 'https://example.test/xhr-sse', status: 200, statusText: 'OK',
+  headers: { 'cOnTeNt-TyPe': 'text/event-stream' }, data: 'data: already captured\n\n', originalResponse: {},
+  meta: { sseCaptured: true, request: { url: 'https://example.test/xhr-sse', method: 'GET', meta: { transport: 'xhr' } } },
+});
+assert.equal(captured.length, beforeXhrCompletion, 'XHR SSE completion must not emit a second generic HTTP capture');
+captureInterceptor.response({
+  url: 'https://example.test/json', status: 200, statusText: 'OK',
+  headers: { 'cOnTeNt-TyPe': 'application/json' }, data: '{"ok":true}', originalResponse: {},
+  meta: { request: { url: 'https://example.test/json', method: 'GET', meta: { transport: 'xhr' } } },
+});
+assert.equal(captured.at(-1).kind, 'http');
+assert.equal(captured.at(-1).mime, 'application/json');
 checks += 3;
 stopNetworkCapture();
 console.log(`全部通过（${checks} 项：所有字符分界、逐字节 UTF-8、空事件、原流不变）`);

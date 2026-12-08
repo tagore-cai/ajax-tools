@@ -15,6 +15,7 @@ import type {
 import { formatHeaders, parseUrlParams } from '../utils';
 import { isBinaryBody, toText } from '../utils/stream';
 import { readRequestBody } from '../utils/requestBody';
+import { acceptsEventStream, headerValue, isEventStreamMime } from '../../../utils/capture/classify';
 
 interface FetchInterceptorState {
   originalFetch: typeof fetch;
@@ -55,11 +56,13 @@ function createDecoder(contentType: string | null): TextDecoder {
  * 流式响应（SSE / NDJSON）：读完整 body 会永远等不到结束 → 页面一直 loading。
  * 这类响应不做缓冲改写，原样返回给页面。
  */
-function isStreamingResponse(response: Response): boolean {
-  const contentType = String(response.headers.get('content-type') ?? '').toLowerCase();
-  return contentType.includes('text/event-stream')
-    || contentType.includes('application/x-ndjson')
-    || contentType.includes('application/stream+json');
+function isStreamingResponse(response: Response, requestHeaders: Record<string, string>): boolean {
+  const contentType = String(response.headers.get('content-type') ?? '');
+  const normalizedType = contentType.toLowerCase();
+  const missingMimeSse = !contentType.trim() && acceptsEventStream(headerValue(requestHeaders, 'accept'));
+  return isEventStreamMime(contentType) || missingMimeSse
+    || normalizedType.includes('application/x-ndjson')
+    || normalizedType.includes('application/stream+json');
 }
 
 function makeFetchResponse(body: BodyInit | null, status: number, statusText: string, headers: HeadersInit, url?: string): Response {
@@ -237,14 +240,18 @@ export class FetchInterceptor {
 
       // SSE / 流式响应不能被缓冲，直接透传，避免 readBody 永远挂起。
       // 但必须告知宿主，否则这类请求既进不了「改写链」（不缓冲），
-      // 也会被 devtools 按 content-type 排除在 HTTP 列表外 —— 面板里彻底查无此请求。
-      if (isStreamingResponse(response)) {
+      // 也会被 U-Network 从 HTTP 列表排除 —— 面板里彻底查无此请求。
+      if (isStreamingResponse(response, processed.headers ?? request.headers)) {
+        const responseContentType = response.headers.get('content-type') ?? '';
+        const isSse = isEventStreamMime(responseContentType)
+          || !responseContentType.trim() && acceptsEventStream(headerValue(processed.headers ?? request.headers, 'accept'));
         try {
           onStreamResponse?.({
             url: response.url || url,
             method,
             status: response.status,
             headers: formatHeaders(response.headers),
+            isSse,
             response,
           });
         } catch (error) {

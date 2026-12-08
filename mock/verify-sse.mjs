@@ -22,6 +22,20 @@ function startServer() {
       req.on('close', () => clearInterval(timer));
       return;
     }
+    if (req.url?.startsWith('/api/xhr-no-mime')) {
+      res.writeHead(200, { 'cache-control': 'no-store' });
+      res.write('event: tick\ndata: no-mime\n\n');
+      const timer = setInterval(() => res.write(': heartbeat\n\n'), 100);
+      req.on('close', () => clearInterval(timer));
+      return;
+    }
+    if (req.url?.startsWith('/api/fetch-no-mime')) {
+      res.writeHead(200, { 'cache-control': 'no-store' });
+      res.write('event: tick\ndata: fetch-no-mime\n\n');
+      const timer = setInterval(() => res.write(': heartbeat\n\n'), 100);
+      req.on('close', () => clearInterval(timer));
+      return;
+    }
     if (req.url?.startsWith('/api/idle')) {
       res.writeHead(200, { 'content-type': 'text/event-stream' });
       res.write(': heartbeat\n\n');
@@ -174,6 +188,47 @@ check('XHR SSE 不等响应结束就显示事件', (await groupState('/api/xhr-l
 await page.evaluate(() => window.__xhr.abort());
 await panel.waitForTimeout(100);
 check('XHR SSE 取消后保留连接与已捕获事件', (await groupState('/api/xhr-live'))?.badges.includes('已结束'));
+
+await page.evaluate(() => {
+  window.__xhrNoMime = new XMLHttpRequest();
+  window.__xhrNoMime.open('GET', '/api/xhr-no-mime');
+  window.__xhrNoMime.setRequestHeader('Accept', 'text/event-stream');
+  window.__xhrNoMime.send();
+});
+await panel.waitForFunction(() => [...document.querySelectorAll('.un-group-url')].some((item) => item.getAttribute('title')?.includes('/api/xhr-no-mime')));
+await panel.waitForFunction(() => [...document.querySelectorAll('.n-collapse-item')].some((item) => item.querySelector('.un-group-url')?.getAttribute('title')?.includes('/api/xhr-no-mime') && item.textContent?.includes('no-mime')));
+await page.evaluate(() => window.__xhrNoMime.abort());
+await panel.waitForTimeout(100);
+check('XHR 缺少 Content-Type 时按 Accept 捕获 SSE 事件', (await groupState('/api/xhr-no-mime'))?.badges.includes('已结束'));
+await panel.locator('.n-tabs-tab').filter({ hasText: 'HTTP' }).first().click();
+await panel.waitForTimeout(250);
+const noMimeHttpRows = await panel.locator('.n-data-table-tbody tr').filter({ hasText: '/api/xhr-no-mime' }).count();
+check('XHR SSE 不会同时进入 HTTP 列表', noMimeHttpRows === 0, String(noMimeHttpRows));
+await panel.locator('.n-tabs-tab').filter({ hasText: 'SSE' }).first().click();
+
+await page.evaluate(() => {
+  window.__fetchNoMimeAbort = new AbortController();
+  window.__fetchNoMimePromise = fetch('/api/fetch-no-mime', {
+    headers: { Accept: 'text/event-stream' },
+    signal: window.__fetchNoMimeAbort.signal,
+  }).then(async (response) => {
+    const reader = response.body.getReader();
+    const { value } = await reader.read();
+    window.__fetchNoMimeChunk = new TextDecoder().decode(value);
+    return reader;
+  });
+});
+await panel.waitForFunction(() => [...document.querySelectorAll('.n-collapse-item')].some((item) => item.querySelector('.un-group-url')?.getAttribute('title')?.includes('/api/fetch-no-mime') && item.textContent?.includes('fetch-no-mime')));
+const fetchNoMimeChunk = await page.evaluate(() => window.__fetchNoMimeChunk ?? '');
+check('fetch 缺少 Content-Type 时按 Accept 捕获 SSE 且页面仍收到原始流', fetchNoMimeChunk.includes('fetch-no-mime'), fetchNoMimeChunk);
+await page.evaluate(() => window.__fetchNoMimeAbort.abort());
+await panel.waitForTimeout(100);
+check('fetch SSE 中断后保留已捕获帧', (await groupState('/api/fetch-no-mime'))?.badges.includes('1 个事件'));
+await panel.locator('.n-tabs-tab').filter({ hasText: 'HTTP' }).first().click();
+await panel.waitForTimeout(250);
+const fetchNoMimeHttpRows = await panel.locator('.n-data-table-tbody tr').filter({ hasText: '/api/fetch-no-mime' }).count();
+check('fetch SSE 不会同时进入 HTTP 列表', fetchNoMimeHttpRows === 0, String(fetchNoMimeHttpRows));
+await panel.locator('.n-tabs-tab').filter({ hasText: 'SSE' }).first().click();
 
 await page.evaluate(() => new Promise((resolve) => {
   const xhr = new XMLHttpRequest();

@@ -82,4 +82,6 @@ P1 表示可能导致请求、响应或规则数据错误；P2 表示操作受�
 
 2026-12-08 边界补修：备份恢复的二进制写入暂存 key，规则提交切换引用后再清理旧 key；DevTools 历史记录缺少 pageUrl 时保留 unknown，并在添加弹窗提示。针对性验证中，备份浏览器回归、U-Network 浏览器回归、28 项捕获逻辑用例、TypeScript 编译、生产构建、lint、SFC/SCSS 格式检查均通过。
 
+2026-12-08 SSE 复查：修正 XHR SSE 在特殊响应头大小写下结束时重复上报 HTTP 的缺陷；响应 MIME 缺失时按 `Accept: text/event-stream` 识别 XHR/fetch 长流，并统一过滤 DevTools/webRequest 行。此前测试只用规范 MIME 的 DevTools 模拟记录，没有 XHR SSE、不完整响应头或 HTTP 列表排除断言。本次 154 项解析/分类用例、25 项 SSE 浏览器用例和 U-Network 综合浏览器回归通过。
+
 测试通过只表示当前覆盖路径通过，不意味着所有异常组合都已验证。备份恢复可观察窗口与历史页面地址误用已补齐；ZIP 格式和内存限制仍属于明确的能力边界。

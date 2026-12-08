@@ -115,6 +115,7 @@ export interface StreamResponseInfo {
   method: string;
   status: number;
   headers: Record<string, string>;
+  isSse?: boolean;
   /** 原始 Response：宿主可 clone 后自行逐帧读取，不要消费原 body */
   response: Response;
 }

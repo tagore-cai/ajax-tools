@@ -85,7 +85,9 @@ const ajaxInterceptor = AjaxInterceptor.create({
   onStreamEvent: (event) => emitCapture(event),
   onMockConnection: (connectionId, controller) => { mockConnections.set(captureConnectionId(connectionId), controller); },
   // fetch 的流式 SSE 不经过改写链，必须单独挂回去，否则捕获面板里看不到这类请求
-  onStreamResponse: (info) => captureStreamingSse(info.response, info.url),
+  onStreamResponse: (info) => {
+    if (info.isSse) captureStreamingSse(info.response, info.url, true);
+  },
 });
 
 /**

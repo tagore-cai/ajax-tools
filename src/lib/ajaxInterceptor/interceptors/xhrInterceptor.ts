@@ -15,6 +15,7 @@ import type {
 import { parseUrlParams } from '../utils';
 import { isBinaryBody, toText } from '../utils/stream';
 import { createSseParser } from '../utils/sseParser';
+import { isSseNetworkRequest } from '../../../utils/capture/classify';
 
 let sseXhrSequence = 0;
 
@@ -121,8 +122,8 @@ export class XhrInterceptor {
         if (!self.onStreamEvent || ctx.processed?.mock || sseReadDone || real.readyState < 2) return;
         if (real.responseType && real.responseType !== 'text') return;
         if (!ctx.sseCaptured) {
-          const mime = real.getResponseHeader('content-type')?.toLowerCase() ?? '';
-          if (!mime.includes('text/event-stream')) return;
+          const responseHeaders = parseHeaders(real.getAllResponseHeaders?.() ?? '');
+          if (!isSseNetworkRequest({ requestHeaders: ctx.headers, responseHeaders })) return;
           ctx.sseCaptured = true;
           sseConnectionId = `sse-xhr-${++sseXhrSequence}`;
           sseUrl = real.responseURL || ctx.url;
