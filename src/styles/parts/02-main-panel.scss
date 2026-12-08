@@ -50,7 +50,7 @@
   width: 24px;
   height: 24px;
   border-radius: 7px;
-  background: linear-gradient(135deg, #3d91f2, #1a6fd0);
+  background: #1266d8;
   color: #fff;
   box-shadow: 0 1px 4px rgba(32, 128, 240, 0.35);
   transition:
@@ -774,11 +774,7 @@ html[data-at-skin='dark'] .ajax-tools-color-purple {
   font-weight: 650;
   letter-spacing: 0.02em;
   white-space: nowrap;
-  cursor: pointer;
-}
-.at-kind-badge:hover {
-  filter: brightness(0.97);
-  box-shadow: var(--at-ring);
+  cursor: default;
 }
 .at-kind-badge.kind-http {
   border-color: var(--at-border);

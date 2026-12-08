@@ -70,7 +70,9 @@ export default defineConfig({
     ],
     host_permissions: ['http://*/*', 'https://*/*'],
     icons: {
-      48: '/icons/tools128.png',
+      16: '/icons/tools16.png',
+      32: '/icons/tools32.png',
+      48: '/icons/tools48.png',
       128: '/icons/tools128.png',
     },
     action: {

@@ -2,7 +2,7 @@
   <header class="ajax-interceptor-action-bar" :class="{ 'is-mini': mini }">
     <div class="abar-left">
       <span class="abar-brand" :title="t('brand')">
-        <span class="abar-logo"><AppIcon name="zap" :size="13" /></span>
+        <span class="abar-logo"><AppIcon name="brand" :size="16" :stroke-width="2.2" /></span>
         <span class="abar-title ajax-interceptor-hide-mini">{{ t('brand') }}</span>
       </span>
       <button

@@ -72,7 +72,7 @@ const ACTION_BAR_CSS = `
 .abar-logo {
   display: inline-flex; align-items: center; justify-content: center;
   flex: none; width: 22px; height: 22px; border-radius: 6px;
-  background: linear-gradient(135deg, #3d91f2, #1a6fd0); color: #fff;
+  background: #1266d8; color: #fff;
 }
 .abar-title {
   overflow: hidden; color: var(--abar-text); font-size: 12px; font-weight: 650;

@@ -37,11 +37,16 @@ async function panelContext(tabId: number, origin?: string): Promise<PanelContex
   return current;
 }
 
-/** 设置工具栏徽标（ON/OFF） */
-function setSwitchBadge(on: boolean): void {
-  browser.action.setBadgeText({ text: on ? 'ON' : 'OFF' });
-  browser.action.setBadgeTextColor?.({ color: on ? '#ffffff' : '#333333' });
-  browser.action.setBadgeBackgroundColor({ color: on ? '#4480f7' : '#bfbfbf' });
+function setSwitchIcon(on: boolean): void {
+  const prefix = on ? 'tools' : 'tools-off';
+  const icon = {
+    16: `icons/${prefix}16.png`,
+    24: `icons/${prefix}24.png`,
+    32: `icons/${prefix}32.png`,
+  };
+  browser.action.setBadgeText({ text: '' });
+  browser.action.setIcon({ path: icon });
+  browser.action.setTitle({ title: `${browser.runtime.getManifest().name} · ${on ? 'ON' : 'OFF'}` });
 }
 
 export default defineBackground(() => {
@@ -265,13 +270,13 @@ export default defineBackground(() => {
     })();
   });
 
-  // 初始化徽标
-  void browser.storage.local.get('ajaxToolsSwitchOn').then((state) => setSwitchBadge(state.ajaxToolsSwitchOn !== false));
+  // 初始化图标状态；不叠加文本徽标，避免小尺寸下遮挡图形。
+  void browser.storage.local.get('ajaxToolsSwitchOn').then((state) => setSwitchIcon(state.ajaxToolsSwitchOn !== false));
 
-  // 开关变化时更新徽标
+  // 开关变化时更新图标
   browser.storage.onChanged.addListener((changes, namespace) => {
     if (namespace !== 'local') return;
     const change = changes[StorageKey.ajaxToolsSwitchOn];
-    if (change) setSwitchBadge(change.newValue as boolean);
+    if (change) setSwitchIcon(change.newValue as boolean);
   });
 });

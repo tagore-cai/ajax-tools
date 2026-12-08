@@ -3,7 +3,7 @@
     <div class="at-topbar">
       <div v-if="!embedded" class="at-brand">
         <span class="at-brand-mark" :class="{ 'is-off': !switchOn }">
-          <AppIcon name="zap" :size="15" />
+          <AppIcon name="brand" :size="18" :stroke-width="2.2" />
         </span>
         <span class="at-brand-name">{{ t('brand') }}</span>
       </div>

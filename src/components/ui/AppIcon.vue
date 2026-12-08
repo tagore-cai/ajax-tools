@@ -33,6 +33,7 @@ const props = withDefaults(defineProps<{
 });
 
 const paths: Record<string, string> = {
+  brand: '<path d="M5 7h14m-4-4 4 4-4 4M19 17H5m4-4-4 4 4 4"/>',
   search: '<circle cx="11" cy="11" r="6.6"/><path d="m20 20-4.3-4.3"/>',
   plus: '<path d="M12 5.5v13M5.5 12h13"/>',
   minus: '<path d="M5.5 12h13"/>',
