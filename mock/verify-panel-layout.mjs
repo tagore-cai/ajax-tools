@@ -97,9 +97,9 @@ try {
 
   const brand = await page.locator('.abar-brand').boundingBox();
   if (!brand) throw new Error('missing mini brand');
-  await page.mouse.move(brand.x + 30, brand.y + brand.height / 2);
+  await page.mouse.move(brand.x + brand.width / 2, brand.y + brand.height / 2);
   await page.mouse.down();
-  await page.mouse.move(brand.x + 30 - 780, brand.y + brand.height / 2 + 180, { steps: 10 });
+  await page.mouse.move(brand.x + brand.width / 2 - 780, brand.y + brand.height / 2 + 180, { steps: 10 });
   await page.mouse.up();
   await page.waitForTimeout(300);
   const moved = await box();
@@ -135,9 +135,9 @@ try {
   check('收起后顶栏立即切换为迷你条，无需刷新', miniBarState.mini && miniZoomLabel === '展开',
     JSON.stringify({ ...miniBarState, zoomLabel: miniZoomLabel }));
   const reBrand = await page.locator('.abar-brand').boundingBox();
-  await page.mouse.move(reBrand.x + 30, reBrand.y + reBrand.height / 2);
+  await page.mouse.move(reBrand.x + reBrand.width / 2, reBrand.y + reBrand.height / 2);
   await page.mouse.down();
-  await page.mouse.move(reBrand.x + 30 - 68, reBrand.y + reBrand.height / 2 - 112, { steps: 6 });
+  await page.mouse.move(reBrand.x + reBrand.width / 2 - 68, reBrand.y + reBrand.height / 2 - 112, { steps: 6 });
   await page.mouse.up();
   await page.waitForTimeout(300);
   const parked = await box();
@@ -155,7 +155,7 @@ try {
   check('刷新后宽度仍保留', near(restoredContext.width, resized.width, 12), String(restoredContext.width));
 
   const parkedBrand = await page.locator('.abar-brand').boundingBox();
-  await page.mouse.move(parkedBrand.x + 30, parkedBrand.y + parkedBrand.height / 2);
+  await page.mouse.move(parkedBrand.x + parkedBrand.width / 2, parkedBrand.y + parkedBrand.height / 2);
   await page.mouse.down();
   await page.mouse.move(700, 650, { steps: 10 });
   await page.mouse.up();
@@ -171,8 +171,17 @@ try {
   check('收敛后的位置落库', clampedContext.miniX <= 320 && clampedContext.miniY <= 362,
     JSON.stringify({ x: clampedContext.miniX, y: clampedContext.miniY }));
 
-  await page.locator('.abar-close').click();
+  // 迷你态关闭：按住时允许几像素的真实手抖，不能被拖动状态机吞掉 click
+  const closeBox = await page.locator('.abar-close').boundingBox();
+  if (!closeBox) throw new Error('missing mini close button');
+  const closeX = closeBox.x + closeBox.width / 2;
+  const closeY = closeBox.y + closeBox.height / 2;
+  await page.mouse.move(closeX, closeY);
+  await page.mouse.down();
+  await page.mouse.move(closeX + 5, closeY, { steps: 2 });
+  await page.mouse.up();
   await waitVisible(false);
+  check('迷你态轻微手抖仍能点击关闭', true);
   await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: true }), tabId);
   await waitVisible(true);
   await page.waitForTimeout(250);

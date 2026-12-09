@@ -613,6 +613,10 @@ export default defineContentScript({
 
       actionBarHost.addEventListener('pointerdown', (event: PointerEvent) => {
         if (!layout.mini || event.button !== 0) return;
+        // 迷你条整体可拖，但从按钮开始的指针必须留给按钮自己：
+        // 否则按住关闭/展开按钮时几像素的抖动会被判成拖动，pointerup 后
+        // suppressMiniClick 会把真正的 click 吞掉，表现就是“点关闭没反应”。
+        if ((event.target as Element | null)?.closest('button, a, input, select, textarea, [role="button"]')) return;
         miniDrag = {
           pointerId: event.pointerId,
           startX: event.clientX,
