@@ -31,7 +31,7 @@
           <AppIcon name="book" :size="13" />
           <span class="at-editor-btn-label">{{ t('examples') }}</span>
         </button>
-        <button type="button" class="at-editor-btn" :title="t('formatDoc')" @click="formatDocument">
+        <button v-if="showFormat" type="button" class="at-editor-btn" :title="t('formatDoc')" @click="formatDocument">
           <AppIcon name="format" :size="13" />
           <span class="at-editor-btn-label">{{ t('formatDoc') }}</span>
         </button>
@@ -101,6 +101,8 @@ const props = withDefaults(defineProps<{
   editorHeight?: number | string;
   /** 撑满父容器剩余高度（父容器需为 flex 列）；适合整页编辑器，头部固定、内容区滚动 */
   fill?: boolean;
+  /** 是否显示工具栏里的原生格式化按钮；调用方已有自己的格式化动作时可关闭 */
+  showFormat?: boolean;
   text?: string;
   examples?: ExampleItem[];
   theme?: string;
@@ -108,6 +110,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   language: 'json',
   languageSelectOptions: () => ['json', 'javascript'],
+  showFormat: true,
   text: '',
   examples: () => [],
   theme: 'vs',

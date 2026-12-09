@@ -1,95 +1,139 @@
 <template>
-  <n-modal v-model:show="visible" preset="card" :title="t('editVariant')" style="width:96%;max-width:1040px;" :bordered="false">
-    <!-- 只展示这条变体所属规则的 URL，只读：改 URL 是规则级操作，不在变体编辑器里做 -->
-    <div class="ajax-tools-modal-identity is-readonly">
-      <n-input
-        v-model:value="variantName"
-        class="at-identity-alias"
-        size="small"
-        :placeholder="t('variantNamePlaceholder')"
-      />
-      <code class="at-identity-request" :title="request">{{ request }}</code>
-      <span class="at-kind-badge" :class="`kind-${currentRuleKind === 'binary' ? 'bin' : currentRuleKind}`">
-        {{ RULE_KIND_LABEL[currentRuleKind] }}
-      </span>
-    </div>
-
-    <!-- 条件：这是变体独有的，放最上面 -->
-    <div class="at-ve-section">
-      <div class="at-ve-label">
-        {{ t('variantConditions') }}
-        <span class="at-ve-hint">{{ t('variantConditionsHint') }}</span>
-      </div>
-      <FilterListEditor v-model="conditions" v-model:mode="conditionMode" :empty-text="t('variantCondEmpty')" />
-    </div>
-
-    <!-- 响应头 + 状态码 -->
-    <div class="at-ve-section at-ve-row">
-      <div class="at-ve-headers">
-        <div class="at-ve-label">{{ t('responseHeaders') }}</div>
-        <textarea
-          v-model="responseHeaders"
-          class="at-ve-headers-input"
-          :placeholder="'content-type: application/json'"
-          spellcheck="false"
-          rows="2"
-        ></textarea>
-      </div>
-      <div class="at-ve-status">
-        <div class="at-ve-label">{{ t('statusCode') }}</div>
+  <n-modal
+    v-model:show="visible"
+    preset="card"
+    :title="t('editVariant')"
+    class="at-ve-modal"
+    content-class="at-ve-modal-content"
+    :bordered="false"
+    :mask-closable="false"
+    :close-on-esc="false"
+    :on-esc="requestClose"
+    :on-close="onModalClose"
+    style="width:100%;max-width:none;height:100vh;margin:0;border-radius:0;"
+  >
+    <div class="at-ve-shell">
+      <!-- 只展示这条变体所属规则的 URL，只读：改 URL 是规则级操作，不在变体编辑器里做 -->
+      <div class="ajax-tools-modal-identity is-readonly at-ve-identity">
         <n-input
-          v-model:value="statusCode"
+          v-model:value="variantName"
+          class="at-identity-alias"
           size="small"
-          maxlength="3"
-          inputmode="numeric"
-          placeholder="200"
-          :status="statusInvalid ? 'error' : undefined"
-          :title="statusInvalid ? t('statusCodeInvalid') : t('statusCodeHint')"
+          :placeholder="t('variantNamePlaceholder')"
         />
+        <code class="at-identity-request" :title="request">{{ request }}</code>
+        <span class="at-kind-badge" :class="`kind-${currentRuleKind === 'binary' ? 'bin' : currentRuleKind}`">
+          {{ RULE_KIND_LABEL[currentRuleKind] }}
+        </span>
       </div>
-      <!-- SSE 变体独有：发完是否保持长连接。放在响应头/状态码这一行旁边，不额外占一块 -->
-      <div v-if="currentRuleKind === 'sse'" class="at-modal-behavior at-ve-sse-keep">
-        <span>{{ t('sseBehavior') }}</span>
-        <n-switch v-model:value="sseKeepOpen" size="small" />
-        <span class="at-modal-hint" style="margin:0;">{{ sseKeepOpen ? t('sseKeepOpenHint') : t('sseCloseHint') }}</span>
-      </div>
-    </div>
 
-    <!-- 响应体 -->
-    <div class="at-ve-section">
-      <div class="at-ve-label">
-        {{ t('responseTab') }}
-        <span class="at-ve-hint">{{ typeHint }}</span>
-        <button
-          v-if="!isBinaryMode && (isSseRule || isWsRule || responseLanguage === 'json')"
-          type="button"
-          class="at-ve-format"
-          @click="onFormat"
-        >
-          {{ isSseRule || isWsRule ? t('formatStream') : t('formatJson') }}
-        </button>
+      <button type="button" class="at-ve-meta-bar" :aria-expanded="metaOpen" @click="toggleMeta">
+        <AppIcon name="settings" :size="12" />
+        <span class="at-ve-meta-title">{{ t('variantSettings') }}</span>
+        <span class="at-ve-meta-summary">{{ metaSummary }}</span>
+        <AppIcon :name="metaOpen ? 'chevron-up' : 'chevron-down'" :size="12" />
+      </button>
+
+      <div v-show="metaOpen" class="at-ve-meta-panel">
+        <div class="at-ve-section">
+          <div class="at-ve-label">
+            {{ t('variantConditions') }}
+            <span class="at-ve-hint">{{ t('variantConditionsHint') }}</span>
+          </div>
+          <FilterListEditor v-model="conditions" v-model:mode="conditionMode" :empty-text="t('variantCondEmpty')" />
+        </div>
+
+        <div class="at-ve-section at-ve-row">
+          <div class="at-ve-headers">
+            <div class="at-ve-label">{{ t('responseHeaders') }}</div>
+            <textarea
+              v-model="responseHeaders"
+              class="at-ve-headers-input"
+              :placeholder="'content-type: application/json'"
+              spellcheck="false"
+              rows="2"
+            ></textarea>
+          </div>
+          <div class="at-ve-status">
+            <div class="at-ve-label">{{ t('statusCode') }}</div>
+            <n-input
+              v-model:value="statusCode"
+              size="small"
+              maxlength="3"
+              inputmode="numeric"
+              placeholder="200"
+              :status="statusInvalid ? 'error' : undefined"
+              :title="statusInvalid ? t('statusCodeInvalid') : t('statusCodeHint')"
+            />
+          </div>
+          <div v-if="currentRuleKind === 'sse'" class="at-modal-behavior at-ve-sse-keep">
+            <span>{{ t('sseBehavior') }}</span>
+            <n-switch v-model:value="sseKeepOpen" size="small" />
+            <span class="at-modal-hint" style="margin:0;">{{ sseKeepOpen ? t('sseKeepOpenHint') : t('sseCloseHint') }}</span>
+          </div>
+        </div>
       </div>
-      <BinaryRuleEditor
-        v-if="isBinaryMode"
-        :item="binaryItem"
-        @update="onBinaryUpdate"
-        @clear="onBinaryClear"
-      />
-      <template v-else>
+
+      <div class="at-ve-editor">
+        <div class="at-ve-editor-head">
+          <div class="at-ve-label at-ve-editor-label">
+            {{ t('responseTab') }}
+            <span class="at-ve-hint">{{ typeHint }}</span>
+          </div>
+          <button
+            v-if="!isBinaryMode && (isSseRule || isWsRule || responseLanguage === 'json')"
+            type="button"
+            class="at-ve-format"
+            @click="onFormat"
+          >
+            {{ isSseRule || isWsRule ? t('formatStream') : t('formatJson') }}
+          </button>
+        </div>
+        <BinaryRuleEditor
+          v-if="isBinaryMode"
+          class="at-ve-binary"
+          :item="binaryItem"
+          @update="onBinaryUpdate"
+          @clear="onBinaryClear"
+        />
         <MonacoEditor
+          v-else
           ref="editorRef"
+          class="at-ve-monaco"
+          fill
           :language="responseLanguage"
+          :language-select-options="responseLanguageOptions"
+          :show-format="showNativeFormat"
           :text="responseText"
           :examples="responseExamples"
           @did-change-content="(v: string) => (responseText = v)"
+          @update:language="onLanguageChange"
+          @save="onSave"
         />
-      </template>
+      </div>
     </div>
 
     <template #footer>
-      <div class="ajax-tools-modal-footer">
-        <n-button size="small" @click="visible = false">{{ t('cancel') }}</n-button>
+      <div class="ajax-tools-modal-footer at-ve-footer">
+        <span class="at-ve-shortcut">{{ t('editorShortcutHint') }}</span>
+        <n-button size="small" @click="requestClose">{{ t('cancel') }}</n-button>
         <n-button size="small" type="primary" @click="onSave">{{ t('save') }}</n-button>
+      </div>
+    </template>
+  </n-modal>
+
+  <n-modal
+    v-model:show="discardOpen"
+    preset="card"
+    :title="t('discardVariantTitle')"
+    style="width:420px;max-width:calc(100vw - 32px);"
+    :bordered="false"
+  >
+    <p class="at-ve-discard-text">{{ t('discardVariantMessage') }}</p>
+    <template #footer>
+      <div class="ajax-tools-modal-footer">
+        <n-button size="small" @click="discardOpen = false">{{ t('keepEditing') }}</n-button>
+        <n-button size="small" type="error" @click="discardAndClose">{{ t('discardChanges') }}</n-button>
       </div>
     </template>
   </n-modal>
@@ -107,10 +151,11 @@
  * - 这里：条件、响应体、响应头、状态码、类型
  * - 规则弹窗：别名、URL、方法、页面范围、替换 URL、请求体
  */
-import { ref, computed } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, computed } from 'vue';
 import MonacoEditor from '../editor/MonacoEditor.vue';
 import BinaryRuleEditor from '../rules/BinaryRuleEditor.vue';
 import FilterListEditor from '../rules/FilterListEditor.vue';
+import AppIcon from '../ui/AppIcon.vue';
 import type { BinaryMetaInfo, FilterMode, RuleFilter } from '../../types';
 import { textKindOf, formatTextByKind } from '../../utils/rules/textKind';
 import { ruleKindOf, RULE_KIND_LABEL } from '../../utils/rules/kind';
@@ -170,6 +215,9 @@ const streamKind = ref<'ws' | 'sse' | undefined>();
 const sseKeepOpen = ref(false);
 const conditions = ref<RuleFilter[]>([]);
 const conditionMode = ref<FilterMode>('all');
+const metaOpen = ref(false);
+const discardOpen = ref(false);
+const baseline = ref('');
 
 const emit = defineEmits<{
   (e: 'save', payload: VariantEditorSave): void;
@@ -194,6 +242,10 @@ const responseExamples = computed(() => {
   if (responseLanguage.value === 'javascript' || responseLanguage.value === 'js') return JS_RESPONSE_EXAMPLES;
   return [];
 });
+/** 流类型的协议由 streamKind 决定，不允许在正文编辑器里改成 JSON/JS；普通 HTTP 才显示语言选择 */
+const responseLanguageOptions = computed(() => (isSseRule.value || isWsRule.value ? [] : ['json', 'javascript']));
+/** JSON / SSE / WS 用弹窗自己的格式化按钮；JS 没有自定义格式化，保留 Monaco 原生按钮 */
+const showNativeFormat = computed(() => !isSseRule.value && !isWsRule.value && responseLanguage.value !== 'json');
 
 /** 状态码只在「填了但不合法」时报错；留空是合法配置（不改状态码） */
 const statusInvalid = computed(() => statusCodeState(statusCode.value) === 'invalid');
@@ -224,9 +276,41 @@ const typeHint = computed(() => {
   if (kind === 'ws') return t('typeHintWs');
   return responseLanguage.value === 'javascript' ? t('typeHintJs') : t('typeHintJson');
 });
+const metaSummary = computed(() => {
+  const parts = [
+    conditions.value.length ? `${t('variantConditions')} ${conditions.value.length}` : t('noConditionsShort'),
+  ];
+  if (responseHeaders.value.trim()) parts.push(t('headersConfigured'));
+  parts.push(statusCode.value.trim() ? `${t('statusCode')} ${statusCode.value}` : t('statusDefault'));
+  return parts.join(' · ');
+});
+const dirty = computed(() => snapshot() !== baseline.value);
 
 /** 响应体多行编辑器（Monaco 单实例，避免多实例创建 worker 死锁） */
 const editorRef = ref<InstanceType<typeof MonacoEditor> | null>(null);
+
+function snapshot(): string {
+  return JSON.stringify({
+    variantName: variantName.value,
+    responseText: responseText.value,
+    responseLanguage: responseLanguage.value,
+    responseHeaders: responseHeaders.value,
+    statusCode: statusCode.value,
+    binaryKey: binaryKey.value,
+    binaryMeta: binaryMeta.value,
+    streamKind: streamKind.value,
+    sseKeepOpen: sseKeepOpen.value,
+    conditions: conditions.value,
+    conditionMode: conditionMode.value,
+  });
+}
+
+function relayoutEditor(): void {
+  void nextTick(() => {
+    editorRef.value?.layout();
+    window.setTimeout(() => editorRef.value?.layout(), 0);
+  });
+}
 
 function openModal(props: OpenProps): void {
   ruleKey.value = props.ruleKey;
@@ -243,8 +327,48 @@ function openModal(props: OpenProps): void {
   sseKeepOpen.value = props.sseKeepOpen ?? false;
   conditions.value = (props.conditions ?? []).map((c) => ({ ...c }));
   conditionMode.value = props.conditionMode ?? 'all';
+  metaOpen.value = false;
+  discardOpen.value = false;
+  baseline.value = snapshot();
   visible.value = true;
+  window.setTimeout(relayoutEditor, 280);
 }
+
+function toggleMeta(): void {
+  metaOpen.value = !metaOpen.value;
+  relayoutEditor();
+}
+
+function requestClose(): void {
+  if (discardOpen.value) return;
+  if (!dirty.value) {
+    visible.value = false;
+    return;
+  }
+  discardOpen.value = true;
+}
+
+/** 标题栏 X 也走同一套未保存确认，避免绕过 dirty 检查直接丢内容 */
+function onModalClose(): boolean {
+  requestClose();
+  return false;
+}
+
+function discardAndClose(): void {
+  discardOpen.value = false;
+  visible.value = false;
+}
+
+function onGlobalKeydown(event: KeyboardEvent): void {
+  if (!visible.value || discardOpen.value) return;
+  if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return;
+  event.preventDefault();
+  event.stopPropagation();
+  onSave();
+}
+
+onMounted(() => window.addEventListener('keydown', onGlobalKeydown, true));
+onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown, true));
 
 function onBinaryUpdate(payload: { binaryKey: string; binaryMeta: BinaryMetaInfo }): void {
   binaryKey.value = payload.binaryKey;
@@ -266,6 +390,10 @@ function onFormat(): void {
     streamKind: streamKind.value,
   } as never));
   if (pretty !== responseText.value) responseText.value = pretty;
+}
+
+function onLanguageChange(language: string): void {
+  responseLanguage.value = language;
 }
 
 function onSave(): void {

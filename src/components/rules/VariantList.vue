@@ -160,8 +160,10 @@
             :formatable="formatableOf(variant)"
             :format-label="kindOf(variant) === 'json' ? t('formatJson') : t('formatStream')"
             :examples="examplesOf(variant)"
+            :expandable="!readonly"
             @update:model-value="(value: string) => onField(variant, 'responseText', value)"
             @format="emit('format', variant.id)"
+            @expand="emit('open-variant-editor', variant.id)"
           />
         </template>
 

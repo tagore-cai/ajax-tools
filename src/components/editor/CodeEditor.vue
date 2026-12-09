@@ -20,7 +20,18 @@
         @keydown="onKeydown"
         @blur="emit('blur')"
       ></textarea>
-      <div v-if="!readonly && (examples.length > 0 || formatable)" class="at-code-actions">
+      <div v-if="!readonly && (examples.length > 0 || formatable || expandable)" class="at-code-actions">
+        <button
+          v-if="expandable"
+          type="button"
+          class="at-code-format at-code-expand"
+          :title="t('expandEditor')"
+          :aria-label="t('expandEditor')"
+          @mousedown.prevent
+          @click="emit('expand')"
+        >
+          <AppIcon name="maximize" :size="12" />
+        </button>
         <n-dropdown
           v-if="examples.length > 0"
           trigger="click"
@@ -65,6 +76,7 @@
 import { computed, nextTick, ref } from 'vue';
 import { t } from '../../utils/i18n';
 import type { ExampleItem } from '../../types';
+import AppIcon from '../ui/AppIcon.vue';
 
 /**
  * 轻量代码编辑器：高亮层（pre）+ 透明文本域（textarea）叠在一起。
@@ -92,6 +104,8 @@ const props = withDefaults(defineProps<{
   formatLabel?: string;
   /** 可插入的模板；SSE / WS 编辑器各用自己的一组 */
   examples?: ExampleItem[];
+  /** 是否显示「放大编辑」入口 */
+  expandable?: boolean;
 }>(), {
   modelValue: '',
   language: 'json',
@@ -99,12 +113,14 @@ const props = withDefaults(defineProps<{
   formatable: false,
   formatLabel: '',
   examples: () => [],
+  expandable: false,
 });
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
   (e: 'blur'): void;
   (e: 'format'): void;
+  (e: 'expand'): void;
 }>();
 
 const taRef = ref<HTMLTextAreaElement | null>(null);

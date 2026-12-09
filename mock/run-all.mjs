@@ -42,6 +42,7 @@ const SUITES = [
   { name: 'unmatched', file: 'mock/verify-unmatched-editable.mjs' },
   { name: 'variants', file: 'mock/verify-variants.mjs' },
   { name: 'templates', file: 'mock/verify-templates.mjs' },
+  { name: 'fullscreen-editor', file: 'mock/verify-fullscreen-editor.mjs' },
   { name: 'identity', file: 'mock/verify-identity.mjs' },
   { name: 'inline', file: 'mock/verify-inline-edit.mjs' },
   { name: 'headers', file: 'mock/verify-response-headers.mjs' },

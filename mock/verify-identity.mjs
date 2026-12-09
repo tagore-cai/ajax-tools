@@ -51,11 +51,11 @@ const readRule = async () => {
 };
 
 console.log('\n[1] 打开弹窗默认就能看到 URL 与别名');
-// 规则编辑器入口：规则行「⋯」→ 匹配与请求（0 页签；响应侧已移到变体表）
+// 规则编辑器入口：规则行「⋯」→ 规则设置（0 页签；响应侧已移到变体表）
 // （变体铅笔打开的是变体编辑器，只含变体字段，不含 URL）
 await page.locator('.at-rule-item').first().locator('.at-rule-actions .at-icon-btn').click();
 await page.waitForTimeout(600);
-await page.locator('.n-dropdown-option', { hasText: '匹配与请求' }).first().click();
+await page.locator('.n-dropdown-option', { hasText: '规则设置' }).first().click();
 await page.waitForTimeout(1600);
 check('规则弹窗没有标签页', (await page.locator('.n-modal .n-tabs-tab').count()) === 0);
 check('规则弹窗不编辑响应体', (await page.locator('.n-modal').innerText()).includes('请求头')
@@ -110,7 +110,7 @@ check('行头显示新路径', rowPath === '/api/order/v2/detail', rowPath);
 console.log('\n[6] 已配置的改写内容打开时展开');
 await page.locator('.at-rule-item').first().locator('.at-rule-actions .at-icon-btn').click();
 await page.waitForTimeout(250);
-await page.locator('.n-dropdown-option', { hasText: '匹配与请求' }).first().click();
+await page.locator('.n-dropdown-option', { hasText: '规则设置' }).first().click();
 await page.waitForTimeout(800);
 check('已有改写 URL 时自动展开改写区', await page.locator('.at-rewrite-toggle').getAttribute('aria-expanded') === 'true');
 await page.keyboard.press('Escape');

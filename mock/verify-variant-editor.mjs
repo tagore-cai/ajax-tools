@@ -87,6 +87,9 @@ check(
 );
 
 console.log('\n[5] 改条件并保存');
+// 全屏编辑器默认把条件 / 响应头折叠成摘要条，先展开再改条件
+await page.locator('.n-modal .at-ve-meta-bar').click();
+await page.waitForTimeout(250);
 await page.locator('.n-modal .at-filter-value input').first().fill('888');
 await page.locator('.ajax-tools-modal-footer button', { hasText: /保存|Save/ }).click();
 await page.waitForTimeout(900);

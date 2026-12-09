@@ -200,6 +200,7 @@ try {
   await editorModal.waitFor({ state: 'visible', timeout: 5000 });
   check('全屏编辑器不再重复展示帧预览', await editorModal.locator('.at-frames').count() === 0);
   check('全屏编辑器有 Monaco', await editorModal.locator('.monaco-editor').count() >= 1);
+  check('SSE 全屏编辑器不显示无意义的类型下拉', await editorModal.locator('.ajax-tools-monaco-language-select').count() === 0);
   const exampleBtn = editorModal.locator('.at-editor-btn', { hasText: '示例' });
   check('全屏编辑器有模板入口', await exampleBtn.count() === 1);
   await exampleBtn.click();
