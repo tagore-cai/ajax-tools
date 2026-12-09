@@ -84,6 +84,25 @@ try {
   const widthContext = await waitForContext((state) => state.width >= 690);
   check('宽度按标签页落库', near(widthContext.width, resized.width, 12), String(widthContext.width));
 
+  // 展开态关闭：必须按展开宽度（700）移出，不能误用迷你宽度
+  await page.locator('.abar-close').click();
+  await waitVisible(false);
+  await page.waitForTimeout(450);
+  const expandedCloseRect = await container.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return { left: rect.left, right: rect.right, width: rect.width };
+  });
+  check('展开态关闭按展开宽度完整移出视口',
+    expandedCloseRect.right <= 0 || expandedCloseRect.left >= 1100,
+    JSON.stringify(expandedCloseRect));
+  await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: true }), tabId);
+  await waitVisible(true);
+  await page.waitForTimeout(350);
+  const reopenedExpanded = await box();
+  check('展开态关闭再打开恢复展开宽度',
+    !(await container.evaluate((el) => el.classList.contains('is-mini'))) && near(reopenedExpanded.width, resized.width, 12),
+    JSON.stringify(reopenedExpanded));
+
   await page.locator('.abar-right button').first().click();
   await page.waitForTimeout(420);
   const mini = await box();
@@ -161,6 +180,24 @@ try {
   await page.mouse.up();
   await page.waitForTimeout(300);
   await waitForContext((state) => state.miniX >= 650);
+
+  // 迷你条停在屏幕中间时，关闭必须按当前坐标完整移出视口；
+  // 旧逻辑只平移自身宽度，会在中间留下一条“动了一点”的迷你条。
+  await page.locator('.abar-close').click();
+  await waitVisible(false);
+  await page.waitForTimeout(450);
+  const midCloseRect = await container.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return { left: rect.left, right: rect.right, width: rect.width };
+  });
+  check('迷你态从屏幕中间关闭后完全移出视口',
+    midCloseRect.right <= 0 || midCloseRect.left >= 1100,
+    JSON.stringify(midCloseRect));
+  await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: true }), tabId);
+  await waitVisible(true);
+  await page.waitForTimeout(350);
+  check('从屏幕中间关闭后再打开仍恢复迷你态',
+    await container.evaluate((el) => el.classList.contains('is-mini')));
 
   await page.setViewportSize({ width: 500, height: 400 });
   await page.waitForTimeout(500);

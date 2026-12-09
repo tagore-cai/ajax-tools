@@ -295,7 +295,24 @@ function applyPanelGeometry(container: HTMLElement, layout: PanelLayout): void {
 }
 
 function renderContainerTransform(container: HTMLElement, visible: boolean, layout: PanelLayout): void {
-  const hidden = panelAnchor(layout) === 'left' ? 'translateX(calc(-100% - 20px))' : 'translateX(calc(100% + 20px))';
+  // 展开态贴着视口边缘，按自身宽度移出即可；
+  // 迷你态可以停在屏幕任意位置，必须按当前坐标算到最近边的完整距离，
+  // 否则在屏幕中间关闭时只会平移 180px，仍然留在视口里（看起来像“没关掉、只动了一点”）。
+  let hidden: string;
+  if (layout.mini) {
+    // 迷你条的实际宽度是 MINI_WIDTH（180），不能用展开态的 layout.width
+    const miniWidth = MINI_WIDTH;
+    // 往左移出：把右边缘推到视口左侧，距离 = 左边位置 + 迷你宽度 + 20
+    // 往右移出：把左边缘推到视口右侧，距离 = 视口宽度 - 左边位置 + 20
+    const leftDistance = layout.miniX + miniWidth + 20;
+    const rightDistance = viewportWidth() - layout.miniX + 20;
+    hidden = leftDistance <= rightDistance
+      ? `translateX(-${leftDistance}px)`
+      : `translateX(${rightDistance}px)`;
+  } else {
+    // 展开态始终贴左/右边缘，按实际宽度移出即可；这部分沿用原逻辑，不做改动
+    hidden = panelAnchor(layout) === 'left' ? 'translateX(calc(-100% - 20px))' : 'translateX(calc(100% + 20px))';
+  }
   container.style.setProperty(
     'transform',
     visible ? 'translateX(0)' : hidden,
