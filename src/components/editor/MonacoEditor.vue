@@ -19,7 +19,7 @@
           trigger="click"
           placement="bottom-end"
           :options="examples.map((eg, i) => ({ label: eg.egTitle || `${t('examples')} ${i + 1}`, key: String(i) }))"
-          @select="(key: string) => addExample(examples[Number(key)])"
+          @select="(key: string) => requestExample(examples[Number(key)])"
         >
           <button type="button" class="at-editor-btn" :title="t('examples')">
             <AppIcon name="book" :size="13" />
@@ -27,7 +27,7 @@
             <AppIcon name="chevron-down" :size="11" />
           </button>
         </n-dropdown>
-        <button v-else type="button" class="at-editor-btn" :title="t('examples')" @click="addExample(examples[0])">
+        <button v-else-if="examples.length === 1" type="button" class="at-editor-btn" :title="t('examples')" @click="requestExample(examples[0])">
           <AppIcon name="book" :size="13" />
           <span class="at-editor-btn-label">{{ t('examples') }}</span>
         </button>
@@ -38,6 +38,22 @@
         <slot name="right-most" />
       </div>
     </header>
+    <n-modal
+      :show="confirmOpen"
+      preset="card"
+      :title="t('templateReplaceTitle')"
+      style="width:420px;max-width:calc(100vw - 32px);"
+      :bordered="false"
+      @update:show="onConfirmVisible"
+    >
+      <p class="at-code-template-confirm">{{ t('templateReplaceMessage') }}</p>
+      <template #footer>
+        <div class="ajax-tools-modal-footer">
+          <n-button size="small" @click="onConfirmVisible(false)">{{ t('cancel') }}</n-button>
+          <n-button size="small" type="primary" @click="applyPendingExample">{{ t('templateInsert') }}</n-button>
+        </div>
+      </template>
+    </n-modal>
     <!-- 高度放在外层 wrapper：monaco.editor.create 会改写传入容器节点的 style，
          直接把 height 绑在 containerRef 上会被它冲掉（编辑器塌成 5px）。容器自身用 CSS 类撑满。 -->
     <div class="ajax-tools-monaco-editor-wrap" :class="{ 'is-fill': fill }"
@@ -93,7 +109,7 @@ const props = withDefaults(defineProps<{
   language: 'json',
   languageSelectOptions: () => ['json', 'javascript'],
   text: '',
-  examples: () => [{ egTitle: '', egText: 'e.g.', egType: 'json' }],
+  examples: () => [],
   theme: 'vs',
 });
 
@@ -108,6 +124,8 @@ const containerRef = ref<HTMLElement | null>(null);
 // 导致切 tab / setModelLanguage 时主线程死锁；shallowRef 只代理 .value 这一层，实例本身保持原样。
 const editor = shallowRef<monaco.editor.IStandaloneCodeEditor | null>(null);
 const currentLang = ref(props.language);
+const confirmOpen = ref(false);
+const pendingExample = ref<ExampleItem | null>(null);
 let changeHandler: monaco.IDisposable | null = null;
 
 /**
@@ -214,9 +232,29 @@ function changeLanguage(lang: string) {
   if (model) monaco.editor.setModelLanguage(model, monacoLang(lang));
   emit('update:language', lang);
 }
-function addExample(eg: ExampleItem) {
+function applyExample(eg: ExampleItem) {
   if (eg.egType) changeLanguage(eg.egType);
   editor.value?.getModel()?.setValue(eg.egText);
+}
+function requestExample(eg: ExampleItem) {
+  if (!editor.value) return;
+  if (editor.value.getValue().trim()) {
+    pendingExample.value = eg;
+    confirmOpen.value = true;
+    return;
+  }
+  applyExample(eg);
+}
+function onConfirmVisible(show: boolean) {
+  confirmOpen.value = show;
+  if (!show) pendingExample.value = null;
+}
+function applyPendingExample() {
+  if (!pendingExample.value) return;
+  const example = pendingExample.value;
+  pendingExample.value = null;
+  confirmOpen.value = false;
+  applyExample(example);
 }
 function getValue(): string {
   return editor.value?.getValue() ?? '';

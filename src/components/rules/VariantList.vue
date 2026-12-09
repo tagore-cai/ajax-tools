@@ -151,11 +151,6 @@
           @clear="emit('clear-binary', variant.id)"
         />
         <template v-else>
-          <StreamFrames
-            v-if="streamKindOf(variant)"
-            :text="variant.responseText"
-            :kind="streamKindOf(variant)!"
-          />
           <CodeEditor
             :model-value="variant.responseText"
             :language="editorLanguageOf(variant)"
@@ -164,6 +159,7 @@
             :placeholder="t('responsePlaceholder')"
             :formatable="formatableOf(variant)"
             :format-label="kindOf(variant) === 'json' ? t('formatJson') : t('formatStream')"
+            :examples="examplesOf(variant)"
             @update:model-value="(value: string) => onField(variant, 'responseText', value)"
             @format="emit('format', variant.id)"
           />
@@ -225,10 +221,10 @@ import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
 import type { DefaultInterfaceObject, FilterMode, ResponseVariant, RuleFilter } from '../../types';
 import AppIcon from '../ui/AppIcon.vue';
 import FilterListEditor from './FilterListEditor.vue';
-import StreamFrames from './StreamFrames.vue';
 import CodeEditor, { type EditorLanguage } from '../editor/CodeEditor.vue';
 import BinaryRuleEditor from './BinaryRuleEditor.vue';
 import { t } from '../../utils/i18n';
+import { JSON_RESPONSE_EXAMPLES, JS_RESPONSE_EXAMPLES, SSE_EXAMPLES, WS_EXAMPLES } from '../../utils/rules/examples';
 import { VARIANT_FILTER_FIELDS } from '../../utils/rules/filter';
 import { isFallbackVariant } from '../../utils/rules/variant';
 import { statusCodeState } from '../../utils/rules/status';
@@ -376,11 +372,14 @@ function editorLanguageOf(variant: ResponseVariant): EditorLanguage {
   };
   return map[kindOf(variant)];
 }
-function streamKindOf(variant: ResponseVariant): 'sse' | 'websocket' | null {
-  const kind = kindOf(variant);
-  if (kind === 'sse') return 'sse';
-  if (kind === 'websocket') return 'websocket';
-  return null;
+function examplesOf(variant: ResponseVariant) {
+  switch (kindOf(variant)) {
+    case 'json': return JSON_RESPONSE_EXAMPLES;
+    case 'javascript': return JS_RESPONSE_EXAMPLES;
+    case 'sse': return SSE_EXAMPLES;
+    case 'websocket': return WS_EXAMPLES;
+    default: return [];
+  }
 }
 function formatableOf(variant: ResponseVariant): boolean {
   return !props.readonly && isFormattableKind(kindOf(variant));

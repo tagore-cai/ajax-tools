@@ -76,16 +76,11 @@
         @clear="onBinaryClear"
       />
       <template v-else>
-        <StreamFrames
-          v-if="isSseRule || isWsRule"
-          :text="responseText"
-          :kind="isSseRule ? 'sse' : 'websocket'"
-          :limit="4"
-        />
         <MonacoEditor
           ref="editorRef"
           :language="responseLanguage"
           :text="responseText"
+          :examples="responseExamples"
           @did-change-content="(v: string) => (responseText = v)"
         />
       </template>
@@ -116,11 +111,11 @@ import { ref, computed } from 'vue';
 import MonacoEditor from '../editor/MonacoEditor.vue';
 import BinaryRuleEditor from '../rules/BinaryRuleEditor.vue';
 import FilterListEditor from '../rules/FilterListEditor.vue';
-import StreamFrames from '../rules/StreamFrames.vue';
 import type { BinaryMetaInfo, FilterMode, RuleFilter } from '../../types';
 import { textKindOf, formatTextByKind } from '../../utils/rules/textKind';
 import { ruleKindOf, RULE_KIND_LABEL } from '../../utils/rules/kind';
 import { statusCodeState } from '../../utils/rules/status';
+import { JSON_RESPONSE_EXAMPLES, JS_RESPONSE_EXAMPLES, SSE_EXAMPLES, WS_EXAMPLES } from '../../utils/rules/examples';
 import { t } from '../../utils/i18n';
 
 export interface VariantEditorSave {
@@ -192,6 +187,13 @@ const currentRuleKind = computed(() => ruleKindOf({
 const isBinaryMode = computed(() => currentRuleKind.value === 'binary');
 const isSseRule = computed(() => currentRuleKind.value === 'sse');
 const isWsRule = computed(() => currentRuleKind.value === 'ws');
+const responseExamples = computed(() => {
+  if (isSseRule.value) return SSE_EXAMPLES;
+  if (isWsRule.value) return WS_EXAMPLES;
+  if (responseLanguage.value === 'json') return JSON_RESPONSE_EXAMPLES;
+  if (responseLanguage.value === 'javascript' || responseLanguage.value === 'js') return JS_RESPONSE_EXAMPLES;
+  return [];
+});
 
 /** 状态码只在「填了但不合法」时报错；留空是合法配置（不改状态码） */
 const statusInvalid = computed(() => statusCodeState(statusCode.value) === 'invalid');

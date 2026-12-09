@@ -241,9 +241,13 @@ check('XHR SSE 结束时不重复捕获', (await groupState('/api/fragment?xhr')
 
 await page.evaluate(() => fetch('/api/flood').then((response) => response.text()));
 await panel.waitForTimeout(1200);
-await panel.locator('.n-collapse-item').filter({ has: panel.locator('.un-group-url[title$="/api/fragment"]') }).locator('.n-collapse-item__header').click();
+const fragmentGroup = panel.locator('.n-collapse-item').filter({ has: panel.locator('.un-group-url[title$="/api/fragment"]') });
+if (!await fragmentGroup.evaluate((element) => element.classList.contains('n-collapse-item--active'))) {
+  await fragmentGroup.locator('.n-collapse-item__header').click();
+}
 await panel.waitForTimeout(150);
-check('其他连接超过 500 帧后，旧连接仍显示保留上限提示', !!(await groupState('/api/fragment'))?.text.includes('500'));
+const fragmentAfterFlood = await groupState('/api/fragment');
+check('其他连接超过 500 帧后，旧连接仍显示保留上限提示', !!fragmentAfterFlood?.text.includes('500'), JSON.stringify(fragmentAfterFlood));
 const query = await page.evaluate(() => new Promise((resolve) => {
   const listener = (event) => {
     if (event.data?.type === 'ajaxTools' && event.data.key === 'ajaxToolsCaptureOn') {

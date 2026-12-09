@@ -8,7 +8,11 @@
     <template v-else>
       <div class="un-stream-meta">{{ t('connections') }}: {{ filteredGroups.length }} · {{ t('frames') }}: {{ eventCount }}</div>
       <n-collapse v-model:expanded-names="expandedNames">
-        <n-collapse-item v-for="group in filteredGroups" :key="group.id" :name="group.id">
+        <n-collapse-item
+          v-for="group in filteredGroups"
+          :key="`${group.id}:${group.totalEvents > group.events.length}`"
+          :name="group.id"
+        >
           <template #header>
             <div class="un-group-header">
               <span class="un-group-status sse" :class="group.state"></span>

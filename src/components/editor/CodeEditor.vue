@@ -20,14 +20,43 @@
         @keydown="onKeydown"
         @blur="emit('blur')"
       ></textarea>
-      <button
-        v-if="formatable"
-        type="button"
-        class="at-code-format"
-        :title="formatLabel || t('formatDoc')"
-        @mousedown.prevent
-        @click="emit('format')"
-      >≡ {{ formatLabel || t('formatDoc') }}</button>
+      <div v-if="!readonly && (examples.length > 0 || formatable)" class="at-code-actions">
+        <n-dropdown
+          v-if="examples.length > 0"
+          trigger="click"
+          placement="bottom-end"
+          :options="templateOptions"
+          @select="onTemplateSelect"
+        >
+          <button type="button" class="at-code-format" :title="t('examples')">
+            ▤ {{ t('examples') }}
+          </button>
+        </n-dropdown>
+        <button
+          v-if="formatable"
+          type="button"
+          class="at-code-format"
+          :title="formatLabel || t('formatDoc')"
+          @mousedown.prevent
+          @click="emit('format')"
+        >≡ {{ formatLabel || t('formatDoc') }}</button>
+      </div>
+      <n-modal
+        :show="confirmOpen"
+        preset="card"
+        :title="t('templateReplaceTitle')"
+        style="width:420px;max-width:calc(100vw - 32px);"
+        :bordered="false"
+        @update:show="onConfirmVisible"
+      >
+        <p class="at-code-template-confirm">{{ t('templateReplaceMessage') }}</p>
+        <template #footer>
+          <div class="ajax-tools-modal-footer">
+            <n-button size="small" @click="onConfirmVisible(false)">{{ t('cancel') }}</n-button>
+            <n-button size="small" type="primary" @click="applyPendingExample">{{ t('templateInsert') }}</n-button>
+          </div>
+        </template>
+      </n-modal>
     </div>
   </div>
 </template>
@@ -35,6 +64,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
 import { t } from '../../utils/i18n';
+import type { ExampleItem } from '../../types';
 
 /**
  * 轻量代码编辑器：高亮层（pre）+ 透明文本域（textarea）叠在一起。
@@ -60,12 +90,15 @@ const props = withDefaults(defineProps<{
   formatable?: boolean;
   /** 格式化按钮文案（按类型显示「美化 JSON / 规范帧」） */
   formatLabel?: string;
+  /** 可插入的模板；SSE / WS 编辑器各用自己的一组 */
+  examples?: ExampleItem[];
 }>(), {
   modelValue: '',
   language: 'json',
   height: 112,
   formatable: false,
   formatLabel: '',
+  examples: () => [],
 });
 
 const emit = defineEmits<{
@@ -77,8 +110,43 @@ const emit = defineEmits<{
 const taRef = ref<HTMLTextAreaElement | null>(null);
 const hlRef = ref<HTMLElement | null>(null);
 const gutterRef = ref<HTMLElement | null>(null);
+const confirmOpen = ref(false);
+const pendingExample = ref<ExampleItem | null>(null);
 
 const lineCount = computed(() => props.modelValue.split('\n').length);
+const templateOptions = computed(() => props.examples.map((example, index) => ({
+  label: example.egTitle || `${t('examples')} ${index + 1}`,
+  key: String(index),
+})));
+
+function applyExample(example: ExampleItem): void {
+  emitValue(example.egText);
+  void nextTick(() => taRef.value?.focus());
+}
+
+function onTemplateSelect(key: string): void {
+  const example = props.examples[Number(key)];
+  if (!example || props.readonly) return;
+  if (props.modelValue.trim()) {
+    pendingExample.value = example;
+    confirmOpen.value = true;
+    return;
+  }
+  applyExample(example);
+}
+
+function onConfirmVisible(show: boolean): void {
+  confirmOpen.value = show;
+  if (!show) pendingExample.value = null;
+}
+
+function applyPendingExample(): void {
+  if (!pendingExample.value) return;
+  const example = pendingExample.value;
+  pendingExample.value = null;
+  confirmOpen.value = false;
+  applyExample(example);
+}
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

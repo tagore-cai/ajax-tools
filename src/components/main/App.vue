@@ -179,7 +179,7 @@ import RuleFiltersModal from '../rules/RuleFiltersModal.vue';
 import CopyToGroupModal from '../rules/CopyToGroupModal.vue';
 import RuleOperationHistory from '../rules/RuleOperationHistory.vue';
 import { groupMatchesPage } from '../../utils/rules/groupScope';
-import { normalizeRule, defaultVariant, newVariantId, hasVariantContent, effectiveFallbackId, binaryKeysOf } from '../../utils/rules/variant';
+import { normalizeRule, defaultVariant, newVariantId, effectiveFallbackId, binaryKeysOf } from '../../utils/rules/variant';
 import { planRuleCopy, type RuleCopyFallbackAction, type RuleCopyMode } from '../../utils/rules/ruleCopyPlan';
 import { planRuleImport, uniqueImportedRules } from '../../utils/rules/ruleImportPlan';
 import { getEntry, putEntry, removeUnreferencedRuleResources } from '../../utils/storage/responseCache';
@@ -316,7 +316,11 @@ function onVariantAdd(item: DefaultInterfaceObject): void {
   // （见 variant.ts 的 effectiveFallbackId），所以这行在用户填完之前不参与匹配，
   // 既不会盖住已有 mock，也不用给它伪造一条假条件去污染条件编辑器。
   const row: ResponseVariant = { ...defaultVariant(), name: '' };
-  const fallbackIndex = list.findIndex((variant) => !variant.conditions.length && hasVariantContent(variant));
+  // 必须按「有效兜底」定位，而不是找第一条无条件行：
+  // 存量里可能有多条无条件行，第一条并不一定是响应表地板。
+  // 按第一条插会把新行插到列表顶部（用户看到「在第二条添加却跑到第一条上面」）。
+  const fallbackId = effectiveFallbackId(list);
+  const fallbackIndex = fallbackId ? list.findIndex((variant) => variant.id === fallbackId) : -1;
   if (fallbackIndex >= 0) list.splice(fallbackIndex, 0, row);
   else list.push(row);
   void persist();

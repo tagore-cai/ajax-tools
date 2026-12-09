@@ -276,7 +276,8 @@ await page.waitForTimeout(100);
 check('复制兜底的处理选择不会被预览重算清空', await page.locator('.n-modal .n-card__footer button').last().isEnabled() && await page.locator('.at-copy-fallback .n-radio--checked').count() === 1);
 await page.locator('.n-modal .n-card__footer button').first().click();
 
-await page.getByRole('button', { name: '最近操作' }).click();
+await page.getByTestId('main-menu').click();
+await page.locator('.n-dropdown-option').filter({ hasText: '最近操作' }).click();
 await page.locator('.at-operation-row').filter({ hasText: '已复制规则到其他分组' }).getByRole('button', { name: '撤销' }).click();
 await page.waitForTimeout(500);
 const afterUndoCopy = await worker.evaluate(async () => (await chrome.storage.local.get('ajaxDataList')).ajaxDataList);
@@ -294,6 +295,43 @@ await page.waitForTimeout(400);
 const afterUndoConflict = await worker.evaluate(async () => (await chrome.storage.local.get('ajaxDataList')).ajaxDataList);
 check('撤销冲突保留后续编辑', afterUndoConflict[1].interfaceList.find((rule) => rule.key === 'target-rule').responses.some((variant) => variant.responseText === '{"edited-after-copy":true}'),
   `编辑仍保留 ${afterUndoConflict[1].interfaceList.find((rule) => rule.key === 'target-rule').responses.some((variant) => variant.responseText === '{"edited-after-copy":true}')}`);
+
+console.log('\n[7] 新增变体插到有效兜底之前');
+const orderRule = {
+  ...baseRule,
+  key: 'order-rule',
+  request: '/api/order-order',
+  alias: '新增顺序',
+  requestDes: '新增顺序',
+  responses: [
+    {
+      id: 'v-cond', name: '条件行', open: true, conditionMode: 'all',
+      conditions: [{ id: 'c-order', field: 'query', key: 'id', op: 'eq', value: '1' }],
+      responseText: '{"row":"cond"}', language: 'json', responseHeaders: '', statusCode: '200',
+    },
+    {
+      id: 'v-uncond', name: '无条件 A', open: true, conditionMode: 'all', conditions: [],
+      responseText: '{"row":"A"}', language: 'json', responseHeaders: '', statusCode: '200',
+    },
+    {
+      id: 'v-fallback', name: '', open: true, conditionMode: 'all', conditions: [],
+      responseText: '{"row":"fallback"}', language: 'json', responseHeaders: '', statusCode: '200',
+    },
+  ],
+};
+await seed([orderRule]);
+await page.reload({ waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1200);
+await page.locator('.at-variant-add').click();
+await page.waitForTimeout(450);
+let orderIds = (await readRule())?.responses?.map((variant) => variant.id) ?? [];
+check('第一次新增插在有效兜底之前', orderIds.length === 4 && orderIds[0] === 'v-cond' && orderIds[1] === 'v-uncond' && orderIds[3] === 'v-fallback',
+  JSON.stringify(orderIds));
+await page.locator('.at-variant-add').click();
+await page.waitForTimeout(450);
+orderIds = (await readRule())?.responses?.map((variant) => variant.id) ?? [];
+check('连续新增仍按底部顺序排列', orderIds.length === 5 && orderIds[0] === 'v-cond' && orderIds[1] === 'v-uncond' && orderIds[4] === 'v-fallback',
+  JSON.stringify(orderIds));
 
 await ctx.close();
 fs.rmSync(tmp, { recursive: true, force: true });

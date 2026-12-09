@@ -57,7 +57,7 @@ export default defineConfig({
   manifest: {
     name: 'Ajax Interceptor Tools',
     description: 'Modify the response text of Ajax requests',
-    version: '0.0.12',
+    version: '0.0.13',
     permissions: [
       'storage',
       'unlimitedStorage',

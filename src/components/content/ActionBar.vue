@@ -91,8 +91,14 @@ const emit = defineEmits<{
 
 type ThemeMode = 'light' | 'dark';
 
+const props = withDefaults(defineProps<{
+  /** 仅用于刷新后恢复初始迷你态；之后由顶栏自己维护 */
+  initialMini?: boolean;
+}>(), {
+  initialMini: false,
+});
 /** 迷你态：只有 180px 宽，隐藏次要动作，避免按钮被挤出容器 */
-const mini = ref(false);
+const mini = ref(props.initialMini);
 const mode = ref<ThemeMode>('light');
 const pipNew = ref(true);
 /** 没有 Document PiP 的浏览器（Firefox / Safari）不显示这个入口，避免点了没反应 */

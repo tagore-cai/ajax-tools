@@ -9,7 +9,17 @@ import { nextIframeVisible } from '../utils/ui/sidePanel';
 
 const PANEL_CONTEXT_KEY = 'ajaxToolsPanelContext';
 const DNR_REVISION_KEY = 'ajaxToolsDnrRevision';
-interface PanelContext { tabId: number; origin: string; visible: boolean; pageUrl: string }
+interface PanelContext {
+  tabId: number;
+  origin: string;
+  visible: boolean;
+  pageUrl: string;
+  /** 迷你态与面板几何：只属于当前标签页，刷新恢复，新标签页不继承 */
+  mini?: boolean;
+  width?: number;
+  miniX?: number;
+  miniY?: number;
+}
 let panelContextQueue: Promise<unknown> = Promise.resolve();
 let dnrQueue: Promise<unknown> = Promise.resolve();
 
@@ -33,8 +43,14 @@ async function readPanelContexts(): Promise<Record<string, PanelContext>> {
 async function panelContext(tabId: number, origin?: string): Promise<PanelContext> {
   const contexts = await readPanelContexts();
   const current = contexts[String(tabId)];
-  if (!current || origin && current.origin !== origin) return { tabId, origin: origin ?? current?.origin ?? '', visible: false, pageUrl: '' };
+  if (!current || origin && current.origin !== origin) {
+    return { tabId, origin: origin ?? current?.origin ?? '', visible: false, pageUrl: '', mini: false };
+  }
   return current;
+}
+
+function finiteNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
 function setSwitchIcon(on: boolean): void {
@@ -51,7 +67,17 @@ function setSwitchIcon(on: boolean): void {
 
 export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message: unknown, sender) => {
-    const request = message as { type?: string; action?: 'get' | 'set'; tabId?: number; visible?: boolean; pageUrl?: string };
+    const request = message as {
+      type?: string;
+      action?: 'get' | 'set';
+      tabId?: number;
+      visible?: boolean;
+      pageUrl?: string;
+      mini?: boolean;
+      width?: number;
+      miniX?: number;
+      miniY?: number;
+    };
     if (request.type !== 'ajaxTools_panel_context') return undefined;
     const extensionSender = sender.url?.startsWith(browser.runtime.getURL('/')) === true;
     const tabId = extensionSender ? request.tabId : sender.tab?.id;
@@ -62,9 +88,28 @@ export default defineBackground(() => {
       if (request.action !== 'set' || sender.tab?.id === undefined || sender.frameId !== 0) return { error: 'panel-sender' };
       const contexts = await readPanelContexts();
       const previous = contexts[String(tabId)];
-      const next: PanelContext = previous?.origin === origin
-        ? { ...previous, visible: request.visible ?? previous.visible, pageUrl: request.pageUrl ?? previous.pageUrl }
-        : { tabId, origin: origin ?? '', visible: request.visible === true, pageUrl: request.pageUrl ?? '' };
+      const width = finiteNumber(request.width);
+      const miniX = finiteNumber(request.miniX);
+      const miniY = finiteNumber(request.miniY);
+      const layout = {
+        ...(typeof request.mini === 'boolean' ? { mini: request.mini } : {}),
+        ...(width !== undefined ? { width } : {}),
+        ...(miniX !== undefined ? { miniX } : {}),
+        ...(miniY !== undefined ? { miniY } : {}),
+      };
+      let next: PanelContext;
+      if (previous?.origin === origin) {
+        next = { ...previous, ...layout, visible: request.visible ?? previous.visible, pageUrl: request.pageUrl ?? previous.pageUrl };
+      } else {
+        next = {
+          tabId,
+          origin: origin ?? '',
+          visible: request.visible === true,
+          pageUrl: request.pageUrl ?? '',
+          mini: request.mini === true,
+          ...layout,
+        };
+      }
       contexts[String(tabId)] = next;
       await browser.storage.session.set({ [PANEL_CONTEXT_KEY]: contexts });
       void browser.runtime.sendMessage({ type: 'ajaxTools_panel_context_changed', context: next }).catch(() => undefined);
@@ -106,7 +151,8 @@ export default defineBackground(() => {
       const previous = contexts[String(tabId)];
       if (!previous) return;
       const origin = new URL(pageUrl).origin;
-      const next = { tabId, origin, visible: previous.origin === origin && previous.visible, pageUrl };
+      // 跨 origin 只收起面板；宽度 / 迷你位置仍属于这个标签页，由页面侧按新视口收敛
+      const next = { ...previous, tabId, origin, visible: previous.origin === origin && previous.visible, pageUrl };
       contexts[String(tabId)] = next;
       await browser.storage.session.set({ [PANEL_CONTEXT_KEY]: contexts });
       void browser.runtime.sendMessage({ type: 'ajaxTools_panel_context_changed', context: next }).catch(() => undefined);

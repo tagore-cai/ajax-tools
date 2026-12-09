@@ -40,6 +40,78 @@ const ACTION_BAR_CSS = `
   line-height: 1.5;
   overflow: hidden;
 }
+.ajax-interceptor-container.is-mini {
+  border-radius: 8px;
+}
+.ajax-interceptor-container.is-mini .ajax-interceptor-iframe {
+  display: none !important;
+}
+.ajax-interceptor-container.is-mini .ajax-interceptor-action-bar {
+  border-bottom: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.ajax-interceptor-container.is-mini .abar-icon,
+.ajax-interceptor-container.is-mini .abar-toggle {
+  cursor: pointer;
+}
+.ajax-interceptor-container.is-mini.is-mini-dragging .ajax-interceptor-action-bar {
+  cursor: grabbing;
+}
+.ajax-interceptor-container.is-mini-dragging,
+.ajax-interceptor-container.is-mini-dragging * {
+  user-select: none !important;
+}
+.ajax-interceptor-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 4;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.ajax-interceptor-resize::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 2px;
+  height: 36px;
+  margin-top: -18px;
+  border-radius: 999px;
+  background: var(--abar-border);
+  opacity: .65;
+  transition: background-color .15s, opacity .15s;
+}
+.ajax-interceptor-resize:hover::after,
+.ajax-interceptor-container.is-resizing .ajax-interceptor-resize::after {
+  background: var(--abar-green);
+  opacity: 1;
+}
+.ajax-interceptor-container.is-left-anchor .ajax-interceptor-resize {
+  right: 0;
+  left: auto;
+}
+.ajax-interceptor-container.is-left-anchor .ajax-interceptor-resize::after {
+  right: 2px;
+  left: auto;
+}
+.ajax-interceptor-container.is-mini .ajax-interceptor-resize {
+  display: none;
+}
+.ajax-interceptor-container.is-resizing,
+.ajax-interceptor-container.is-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+.ajax-interceptor-container.is-resizing {
+  transition: none !important;
+}
+.ajax-interceptor-container.is-resizing .ajax-interceptor-iframe {
+  pointer-events: none;
+}
 .ajax-interceptor-container[data-at-skin='dark'] {
   --abar-bg: #161a21;
   --abar-border: #272e39;
@@ -155,33 +227,116 @@ function onPageScriptLoaded(script: HTMLScriptElement | undefined, target: Windo
 
 /* ---------------- 面板 DOM 操作（Vue 通过 emit 调用这些函数） ---------------- */
 
-function renderContainerTransform(container: HTMLElement, visible: boolean): void {
+type PanelAnchor = 'left' | 'right';
+
+interface PanelLayout {
+  mini: boolean;
+  /** 展开态宽度；迷你态仍保留，展开时恢复 */
+  width: number;
+  /** 迷你态在视口内的位置；展开时用它决定贴左还是贴右 */
+  miniX: number;
+  miniY: number;
+}
+
+const MINI_WIDTH = 180;
+const MINI_HEIGHT = 38;
+const MIN_WIDTH = 360;
+
+function viewportWidth(): number {
+  return Math.max(1, document.documentElement.clientWidth || window.innerWidth || 1);
+}
+
+function viewportHeight(): number {
+  return Math.max(1, document.documentElement.clientHeight || window.innerHeight || 1);
+}
+
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function normalizeWidth(width?: number): number {
+  const viewport = viewportWidth();
+  const min = Math.min(MIN_WIDTH, viewport);
+  return Math.round(clampNumber(width ?? Math.min(580, viewport), min, viewport));
+}
+
+function normalizeMiniX(x?: number): number {
+  return Math.round(clampNumber(x ?? viewportWidth() - MINI_WIDTH - 12, 0, Math.max(0, viewportWidth() - MINI_WIDTH)));
+}
+
+function normalizeMiniY(y?: number): number {
+  return Math.round(clampNumber(y ?? 12, 0, Math.max(0, viewportHeight() - MINI_HEIGHT)));
+}
+
+function panelAnchor(layout: PanelLayout): PanelAnchor {
+  return layout.miniX + MINI_WIDTH / 2 < viewportWidth() / 2 ? 'left' : 'right';
+}
+
+function applyPanelGeometry(container: HTMLElement, layout: PanelLayout): void {
+  container.classList.toggle('is-mini', layout.mini);
+  container.classList.toggle('is-left-anchor', !layout.mini && panelAnchor(layout) === 'left');
+  container.style.setProperty('inset', 'auto', 'important');
+  if (layout.mini) {
+    container.style.setProperty('left', `${layout.miniX}px`, 'important');
+    container.style.setProperty('top', `${layout.miniY}px`, 'important');
+    container.style.setProperty('right', 'auto', 'important');
+    container.style.setProperty('bottom', 'auto', 'important');
+    container.style.setProperty('width', `${MINI_WIDTH}px`, 'important');
+    container.style.setProperty('height', `${MINI_HEIGHT}px`, 'important');
+    return;
+  }
+  const anchor = panelAnchor(layout);
+  container.style.setProperty('left', anchor === 'left' ? '0px' : 'auto', 'important');
+  container.style.setProperty('right', anchor === 'right' ? '0px' : 'auto', 'important');
+  container.style.setProperty('top', '0px', 'important');
+  container.style.setProperty('bottom', 'auto', 'important');
+  container.style.setProperty('width', `${layout.width}px`, 'important');
+  container.style.setProperty('height', '100%', 'important');
+}
+
+function renderContainerTransform(container: HTMLElement, visible: boolean, layout: PanelLayout): void {
+  const hidden = panelAnchor(layout) === 'left' ? 'translateX(calc(-100% - 20px))' : 'translateX(calc(100% + 20px))';
   container.style.setProperty(
     'transform',
-    visible ? 'translateX(0)' : 'translateX(calc(100% + 20px))',
+    visible ? 'translateX(0)' : hidden,
     'important',
   );
 }
 
-function syncIframeVisible(visible: boolean): void {
+function persistPanelContext(patch: {
+  visible?: boolean;
+  mini?: boolean;
+  width?: number;
+  miniX?: number;
+  miniY?: number;
+}): void {
   if (!isRuntimeAlive()) return;
-  void browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'set', visible, pageUrl: location.href }).catch(() => undefined);
+  void browser.runtime.sendMessage({
+    type: 'ajaxTools_panel_context',
+    action: 'set',
+    pageUrl: location.href,
+    ...patch,
+  }).catch(() => undefined);
 }
 
-function setContainerTransform(container: HTMLElement, visible: boolean): void {
-  renderContainerTransform(container, visible);
-  syncIframeVisible(visible);
-}
-
-function onZoom(container: HTMLElement, small: boolean): void {
-  // 先改宽度再改高度：收缩/展开时动作条会重排，两个方向都留出过渡时间
-  if (small) {
-    container.style.setProperty('height', '38px', 'important');
-    setTimeout(() => container.style.setProperty('width', '180px', 'important'), 300);
-  } else {
-    container.style.setProperty('width', 'min(580px, 100vw)', 'important');
-    setTimeout(() => container.style.setProperty('height', '100%', 'important'), 300);
-  }
+function setPanelMini(
+  container: HTMLElement,
+  layout: PanelLayout,
+  visible: boolean,
+  small: boolean,
+): void {
+  layout.mini = small;
+  layout.width = normalizeWidth(layout.width);
+  layout.miniX = normalizeMiniX(layout.miniX);
+  layout.miniY = normalizeMiniY(layout.miniY);
+  applyPanelGeometry(container, layout);
+  renderContainerTransform(container, visible, layout);
+  persistPanelContext({
+    mini: layout.mini,
+    width: layout.width,
+    miniX: layout.miniX,
+    miniY: layout.miniY,
+  });
 }
 
 /**
@@ -206,7 +361,11 @@ function onTheme(container: HTMLElement, mode: 'light' | 'dark'): void {
  *  2. iframe 跨文档移动会**重新加载**，postMessage 通知 PiP 形态必然抢跑。改成给 URL 带上
  *     `?pip=1`，重新加载后主面板自己就能判定"我是独立窗口"，不依赖消息时序。
  */
-async function openPictureInPicture(container: HTMLElement, iframe: HTMLIFrameElement): Promise<void> {
+async function openPictureInPicture(
+  container: HTMLElement,
+  iframe: HTMLIFrameElement,
+  renderVisible: (visible: boolean) => void,
+): Promise<void> {
   const pip = (window as unknown as {
     documentPictureInPicture?: { requestWindow: (o: object) => Promise<Window> };
   }).documentPictureInPicture;
@@ -239,10 +398,10 @@ async function openPictureInPicture(container: HTMLElement, iframe: HTMLIFrameEl
   current.searchParams.set('pip', '1');
   iframe.src = current.toString();
   doc.body.append(iframe);
-  renderContainerTransform(container, false);
+  renderVisible(false);
 
   pipWindow.addEventListener('pagehide', () => {
-    renderContainerTransform(container, true);
+    renderVisible(true);
     // 搬回宿主页：去掉 pip 标记并恢复"动作条 + 内容"的高度
     const restored = new URL(iframe.src);
     restored.searchParams.delete('pip');
@@ -252,21 +411,9 @@ async function openPictureInPicture(container: HTMLElement, iframe: HTMLIFrameEl
   });
 }
 
-/** 在容器里挂载 Vue 操作栏 */
-function mountActionBar(header: HTMLElement, container: HTMLElement, iframe: HTMLIFrameElement): void {
-  createApp(ActionBar, {
-    onClose: () => {
-      setContainerTransform(container, false);
-    },
-    onZoom: (small: boolean) => onZoom(container, small),
-    onPip: () => void openPictureInPicture(container, iframe),
-    onTheme: (mode: 'light' | 'dark') => onTheme(container, mode),
-    onDiscussions: () => window.open('https://github.com/PengChen96/ajax-tools/discussions'),
-    onCodenet: () => {
-      window.open(assetUrl('dnr.html'));
-    },
-    onNewtab: () => window.open(assetUrl('main.html')),
-  }).mount(header);
+/** 在容器里挂载 Vue 操作栏；迷你态由顶栏自己维护，宿主只接收 zoom 事件调整几何 */
+function mountActionBar(header: HTMLElement, props: Record<string, unknown>): void {
+  createApp(ActionBar, props).mount(header);
 }
 
 /**
@@ -355,26 +502,201 @@ export default defineContentScript({
 
     /** 按当前标签页恢复侧栏；新标签页默认收起，不继承全局状态。 */
     async function mountPanel(): Promise<void> {
-      const context = await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get' }) as { tabId?: number; visible?: boolean; pageUrl?: string } | undefined;
+      const context = await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get' }) as {
+        tabId?: number;
+        visible?: boolean;
+        pageUrl?: string;
+        mini?: boolean;
+        width?: number;
+        miniX?: number;
+        miniY?: number;
+      } | undefined;
+      const layout: PanelLayout = {
+        mini: context?.mini === true,
+        width: normalizeWidth(context?.width),
+        miniX: normalizeMiniX(context?.miniX),
+        miniY: normalizeMiniY(context?.miniY),
+      };
+      let panelVisible = context?.visible === true;
+
       const container = document.createElement('div');
       container.className = 'ajax-interceptor-container';
-      renderContainerTransform(container, context?.visible === true);
+      applyPanelGeometry(container, layout);
+      renderContainerTransform(container, panelVisible, layout);
 
       const actionBarHost = document.createElement('div');
       container.appendChild(actionBarHost);
+      const resizeHandle = document.createElement('div');
+      resizeHandle.className = 'ajax-interceptor-resize';
+      resizeHandle.setAttribute('role', 'separator');
+      resizeHandle.setAttribute('aria-orientation', 'vertical');
+      resizeHandle.setAttribute('aria-label', '拖动调整侧栏宽度');
+      container.appendChild(resizeHandle);
+
       const iframe = document.createElement('iframe');
       iframe.src = context?.tabId === undefined ? assetUrl('main.html') : `${assetUrl('main.html')}?tabId=${context.tabId}`;
       iframe.className = 'ajax-interceptor-iframe';
       container.appendChild(iframe);
       document.body?.appendChild(container);
 
-      mountActionBar(actionBarHost, container, iframe);
+      function renderVisible(visible: boolean): void {
+        panelVisible = visible;
+        renderContainerTransform(container, visible, layout);
+      }
+      function setVisible(visible: boolean): void {
+        renderVisible(visible);
+        persistPanelContext({ visible });
+      }
+      function setMini(small: boolean): void {
+        setPanelMini(container, layout, panelVisible, small);
+      }
+
+      const barProps = {
+        initialMini: layout.mini,
+        onClose: () => setVisible(false),
+        onZoom: (small: boolean) => setMini(small),
+        onPip: () => void openPictureInPicture(container, iframe, renderVisible),
+        onTheme: (mode: 'light' | 'dark') => onTheme(container, mode),
+        onDiscussions: () => window.open('https://github.com/PengChen96/ajax-tools/discussions'),
+        onCodenet: () => {
+          window.open(assetUrl('dnr.html'));
+        },
+        onNewtab: () => window.open(assetUrl('main.html')),
+      };
+      mountActionBar(actionBarHost, barProps);
+
+      // 展开态：拖内边缘调整宽度；左贴边时内边缘在右侧
+      resizeHandle.addEventListener('pointerdown', (event: PointerEvent) => {
+        if (layout.mini || event.button !== 0) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const startX = event.clientX;
+        const startWidth = layout.width;
+        const anchor = panelAnchor(layout);
+        container.classList.add('is-resizing');
+        resizeHandle.setPointerCapture(event.pointerId);
+
+        const onMove = (move: PointerEvent) => {
+          if (move.pointerId !== event.pointerId) return;
+          const delta = anchor === 'right' ? startX - move.clientX : move.clientX - startX;
+          layout.width = normalizeWidth(startWidth + delta);
+          applyPanelGeometry(container, layout);
+          renderContainerTransform(container, panelVisible, layout);
+        };
+        const finish = (up: PointerEvent) => {
+          if (up.pointerId !== event.pointerId) return;
+          resizeHandle.removeEventListener('pointermove', onMove);
+          resizeHandle.removeEventListener('pointerup', finish);
+          resizeHandle.removeEventListener('pointercancel', finish);
+          if (resizeHandle.hasPointerCapture(event.pointerId)) resizeHandle.releasePointerCapture(event.pointerId);
+          container.classList.remove('is-resizing');
+          layout.width = normalizeWidth(layout.width);
+          applyPanelGeometry(container, layout);
+          renderContainerTransform(container, panelVisible, layout);
+          persistPanelContext({ width: layout.width });
+        };
+        resizeHandle.addEventListener('pointermove', onMove);
+        resizeHandle.addEventListener('pointerup', finish);
+        resizeHandle.addEventListener('pointercancel', finish);
+      });
+
+      // 迷你态：整条入口可拖动；移动超过阈值才算拖动，轻点（非按钮区）展开
+      let miniDrag: {
+        pointerId: number;
+        startX: number;
+        startY: number;
+        originX: number;
+        originY: number;
+        moved: boolean;
+      } | null = null;
+      let suppressMiniClick = false;
+
+      actionBarHost.addEventListener('pointerdown', (event: PointerEvent) => {
+        if (!layout.mini || event.button !== 0) return;
+        miniDrag = {
+          pointerId: event.pointerId,
+          startX: event.clientX,
+          startY: event.clientY,
+          originX: layout.miniX,
+          originY: layout.miniY,
+          moved: false,
+        };
+      }, true);
+
+      const onMiniPointerMove = (event: PointerEvent) => {
+        const drag = miniDrag;
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        const dx = event.clientX - drag.startX;
+        const dy = event.clientY - drag.startY;
+        if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+        if (!drag.moved) {
+          drag.moved = true;
+          container.classList.add('is-mini-dragging');
+        }
+        event.preventDefault();
+        layout.miniX = normalizeMiniX(drag.originX + dx);
+        layout.miniY = normalizeMiniY(drag.originY + dy);
+        applyPanelGeometry(container, layout);
+        renderContainerTransform(container, panelVisible, layout);
+      };
+      const finishMiniDrag = (event: PointerEvent) => {
+        const drag = miniDrag;
+        if (!drag || event.pointerId !== drag.pointerId) return;
+        miniDrag = null;
+        container.classList.remove('is-mini-dragging');
+        if (!drag.moved) return;
+        layout.miniX = normalizeMiniX(layout.miniX);
+        layout.miniY = normalizeMiniY(layout.miniY);
+        applyPanelGeometry(container, layout);
+        renderContainerTransform(container, panelVisible, layout);
+        persistPanelContext({ miniX: layout.miniX, miniY: layout.miniY });
+        // pointerup 之后浏览器还会补一个 click：抑制它，避免拖完误触按钮
+        suppressMiniClick = true;
+        window.setTimeout(() => { suppressMiniClick = false; }, 0);
+      };
+      window.addEventListener('pointermove', onMiniPointerMove, true);
+      window.addEventListener('pointerup', finishMiniDrag, true);
+      window.addEventListener('pointercancel', finishMiniDrag, true);
+
+      actionBarHost.addEventListener('click', (event: MouseEvent) => {
+        if (suppressMiniClick) {
+          event.preventDefault();
+          event.stopPropagation();
+          suppressMiniClick = false;
+          return;
+        }
+        if (!layout.mini) return;
+        const target = event.target as HTMLElement | null;
+        if (target?.closest('button')) return;
+        // 轻点入口非按钮区域时，转发一次放大按钮的点击：
+        // 顶栏自己维护 mini 状态，宿主不能直接改，否则又会回到"双主状态"。
+        const zoomButton = actionBarHost.querySelector<HTMLButtonElement>('.abar-right button');
+        zoomButton?.click();
+      }, true);
+
+      // 视口变化：宽度与迷你位置都必须收回可见区
+      let viewportTimer: number | null = null;
+      window.addEventListener('resize', () => {
+        if (viewportTimer !== null) window.clearTimeout(viewportTimer);
+        viewportTimer = window.setTimeout(() => {
+          viewportTimer = null;
+          const previous = { width: layout.width, miniX: layout.miniX, miniY: layout.miniY };
+          layout.width = normalizeWidth(layout.width);
+          layout.miniX = normalizeMiniX(layout.miniX);
+          layout.miniY = normalizeMiniY(layout.miniY);
+          applyPanelGeometry(container, layout);
+          renderContainerTransform(container, panelVisible, layout);
+          if (previous.width !== layout.width || previous.miniX !== layout.miniX || previous.miniY !== layout.miniY) {
+            persistPanelContext({ width: layout.width, miniX: layout.miniX, miniY: layout.miniY });
+          }
+        }, 120);
+      });
 
       browser.runtime.onMessage.addListener((request: unknown, _sender, sendResponse) => {
         const msg = request as { type?: string; iframeVisible?: boolean };
         if (msg.type === 'iframeToggle') {
           const visible = msg.iframeVisible ?? false;
-          setContainerTransform(container, visible);
+          setVisible(visible);
           // 回包给的是「现在是否可见」。老代码回的是 !visible（下次切换的目标值），
           // 调用方误当成当前状态落库，才出现「打开侧栏存 false」这种反的记录。
           sendResponse({ iframeVisible: visible });

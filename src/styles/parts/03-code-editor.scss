@@ -76,11 +76,16 @@
 .at-code-input::selection {
   background: rgba(32, 128, 240, 0.24);
 }
-.at-code-format {
+.at-code-actions {
   position: absolute;
   top: 5px;
-  right: 32px;
+  right: 6px;
   z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.at-code-format {
   padding: 1px 7px;
   border: 1px solid var(--at-border);
   border-radius: 5px;
@@ -94,6 +99,12 @@
     color 0.15s,
     border-color 0.15s,
     opacity 0.15s;
+}
+.at-code-template-confirm {
+  margin: 0;
+  color: var(--at-text-2);
+  font-size: 12px;
+  line-height: 1.6;
 }
 .at-code-format:hover {
   opacity: 1;

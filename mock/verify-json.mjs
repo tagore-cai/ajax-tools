@@ -157,7 +157,7 @@ try {
   // ---------- 4. 侧栏「≡ 格式化」按钮 ----------
   console.log('\n[3] 侧栏格式化按钮');
   eq('格式化前仍是压缩文本', await readStored(), COMPACT);
-  await panel.locator('.at-code-format').first().click();
+  await panel.locator('.at-code-format', { hasText: /美化 JSON|Beautify|格式化|Format/ }).first().click();
   await panel.waitForTimeout(600);
   const afterFormat = await readStored();
   eq('点击后变成多行版本', afterFormat, EXPECT_FORMATTED);

@@ -190,7 +190,7 @@ try {
     await chrome.storage.local.set({ ajaxDataList });
   });
   await page.waitForTimeout(500);
-  await second.locator('.at-code-format').click();
+  await second.locator('.at-code-format', { hasText: '规范帧' }).click();
   await page.waitForTimeout(500);
   const formatted = await page.evaluate(async () => {
     const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
@@ -199,7 +199,7 @@ try {
     return rule.responses?.[0]?.responseText ?? rule.responseText;
   });
   check('SSE 规范帧：data 拆行', formatted.includes('data: {\ndata:     "n": 1\ndata: }'), JSON.stringify(formatted).slice(0, 80));
-  check('SSE 帧预览出现', (await second.locator('.at-frame').count()) >= 2, String(await second.locator('.at-frame').count()));
+  check('SSE 内联区不再显示帧预览', (await second.locator('.at-frame').count()) === 0, String(await second.locator('.at-frame').count()));
 
   /* ---------- 4. 组内拖拽排序 ---------- */
   console.log('\n[4] 拖拽');

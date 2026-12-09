@@ -1,6 +1,6 @@
 {
   "name": "ajax-interceptor-tools",
-  "version": "0.0.12",
+  "version": "0.0.13",
   "private": true,
   "description": "Modify the response text of Ajax requests",
   "type": "module",
@@ -32,9 +32,11 @@
     "test:layout": "node mock/verify-layout.mjs",
     "test:filters": "node --import ./mock/ts-loader.mjs mock/verify-filters.mjs",
     "test:sidebar": "node mock/verify-sidebar.mjs",
+    "test:panel-layout": "node mock/verify-panel-layout.mjs",
     "test:all": "node mock/run-all.mjs",
     "test:unmatched": "node mock/verify-unmatched-editable.mjs",
     "test:variants": "node mock/verify-variants.mjs",
+    "test:templates": "node mock/verify-templates.mjs",
     "test:identity": "node mock/verify-identity.mjs",
     "test:inline": "node mock/verify-inline-edit.mjs",
     "capture:ui": "node mock/capture-ui.mjs"
