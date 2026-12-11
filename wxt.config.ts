@@ -26,6 +26,11 @@ export default defineConfig({
   // Vite 缓存挪到全新目录，避开沙箱对 .vite/deps 批量删除的拦截
   vite: () => ({
     cacheDir: '/tmp/ajaxtools-vite-dev-cache',
+    // 最低支持 Chrome 97：覆盖 Vite 8 默认的 baseline-widely-available(chrome111)，
+    // 避免打包器输出 97 无法解析的语法。
+    build: {
+      target: 'chrome97',
+    },
   }),
   hooks: {
     // 该沙箱环境拦截 Node 对非文本文件（大 JS / 二进制图标）的 copyFile。
@@ -58,6 +63,8 @@ export default defineConfig({
     name: 'Ajax Interceptor Tools',
     description: 'Modify the response text of Ajax requests',
     version: '0.0.16',
+    // 最低支持 Chrome 97：低于此版本的浏览器安装时直接提示，而不是加载后面板白屏。
+    minimum_chrome_version: '97',
     permissions: [
       'storage',
       'unlimitedStorage',
@@ -85,12 +92,14 @@ export default defineConfig({
     // 注入到页面 MAIN world 的脚本、mock.js、iframe 页面、字体都需对外可访问。
     web_accessible_resources: [
       {
+        // 相对扩展根目录、不带前导斜杠：老版本 Chrome 对 "/xxx" 的 WAR 路径匹配更严格，
+        // 带斜杠会让 MAIN world 注入的 pageScript.js 与面板页被判为不可访问。
         resources: [
-          '/pageScript.js',
-          '/mock.js',
-          '/main.html',
-          '/unetwork.html',
-          '/dnr.html',
+          'pageScript.js',
+          'mock.js',
+          'main.html',
+          'unetwork.html',
+          'dnr.html',
         ],
         matches: ['<all_urls>'],
       },
