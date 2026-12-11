@@ -20,6 +20,11 @@
               <span v-if="group.duplicated" class="un-group-conn" :title="t('connectionTip')">#{{ group.ordinal }}</span>
               <span class="un-group-badge">{{ group.events.length }} {{ t('events') }}</span>
               <span class="un-group-badge">{{ t(group.state === 'connecting' ? 'sseConnecting' : group.state === 'open' ? 'sseOpen' : group.state === 'closed' ? 'sseClosed' : group.state === 'error' ? 'sseError' : 'sseObserved') }}</span>
+              <span v-if="group.events.length" class="ajax-tools-devtools-text-btn un-group-add" :title="t('sseConcatOpen')"
+                    @click.stop="openConcat(group)"
+              >
+                <AppIcon name="eye" :size="14" />
+              </span>
               <span v-if="group.events.length" class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
                     @click.stop="emit('add', group)"
               >
@@ -40,6 +45,13 @@
         </n-collapse-item>
       </n-collapse>
     </template>
+
+    <SseConcatModal
+      :show="concatOpen"
+      :url="concatUrl"
+      :events="concatEvents"
+      @close="concatOpen = false"
+    />
   </div>
 </template>
 
@@ -47,6 +59,7 @@
 import { computed, ref, watch } from 'vue';
 import type { SseGroup } from './useCapture';
 import AppIcon from '../ui/AppIcon.vue';
+import SseConcatModal from './SseConcatModal.vue';
 import { t } from '../../utils/i18n';
 import { strToRegExp } from '../../utils/rules/match';
 
@@ -59,6 +72,15 @@ const props = defineProps<{
 
 const expandedNames = ref<string[]>([]);
 const emit = defineEmits<{ add: [group: SseGroup] }>();
+
+const concatOpen = ref(false);
+const concatUrl = ref('');
+const concatEvents = ref<{ eventName: string; body: string }[]>([]);
+function openConcat(group: SseGroup): void {
+  concatUrl.value = group.url;
+  concatEvents.value = group.events.map((event) => ({ eventName: event.eventName, body: event.body }));
+  concatOpen.value = true;
+}
 
 watch(() => props.groups.map((group) => group.id), (ids, previousIds = []) => {
   const currentIds = new Set(ids);
