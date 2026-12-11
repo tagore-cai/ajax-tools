@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ajax Tools · 规则侧栏管理原型</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f6f9;
+      --surface: #fff;
+      --surface-2: #f7f8fb;
+      --surface-3: #eef1f6;
+      --border: #e6e9ef;
+      --strong: #d5dae3;
+      --text: #1b2330;
+      --text-2: #4d5768;
+      --muted: #646d7c;
+      --accent: #1266d8;
+      --accent-soft: #eef5ff;
+      --accent-on-soft: #1059bc;
+      --on-accent: #fff;
+      --green: #0c7c46;
+      --green-soft: #eafaf1;
+      --cyan: #06767a;
+      --cyan-soft: #e6fffb;
+      --amber: #995c00;
+      --amber-soft: #fff7e6;
+      --red: #cc2e4e;
+      --red-soft: #fdeef0;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --shadow: 0 8px 24px rgba(17, 24, 39, .08);
+    }
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0f1216;
+      --surface: #161a21;
+      --surface-2: #1b2029;
+      --surface-3: #222834;
+      --border: #272e39;
+      --strong: #36404e;
+      --text: #e9ecf2;
+      --text-2: #c2c9d6;
+      --muted: #8b94a4;
+      --accent: #5a9dff;
+      --accent-soft: #15243a;
+      --accent-on-soft: #5a9dff;
+      --on-accent: #0a1017;
+      --green: #4ade80;
+      --green-soft: #10261a;
+      --cyan: #4fd1c5;
+      --cyan-soft: #102b28;
+      --amber: #f0b45f;
+      --amber-soft: #2d2213;
+      --red: #ff8a9b;
+      --red-soft: #2d171c;
+      --shadow: 0 8px 24px rgba(0, 0, 0, .35);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    button, input, select { font: inherit; color: inherit; }
+    button, select, input[type="text"] { min-height: 32px; border: 1px solid var(--strong); border-radius: 6px; background: var(--surface); padding: 5px 9px; }
+    button { cursor: pointer; }
+    button:hover, select:hover, input:hover { border-color: var(--accent); }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+    button.quiet { border-color: transparent; background: transparent; }
+    button:disabled { cursor: not-allowed; opacity: .45; }
+    input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: 15px; }
+    h2 { font-size: 17px; }
+    h3 { font-size: 13px; }
+    code { font: 11px/1.55 var(--mono); overflow-wrap: anywhere; }
+    small { color: var(--muted); font-size: 11px; }
+    .muted { color: var(--muted); }
+    .topbar { display: flex; min-height: 50px; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); background: var(--surface); padding: 0 16px; }
+    .brand { display: flex; min-width: 0; align-items: center; gap: 8px; font-weight: 650; }
+    .brand-mark { display: grid; width: 25px; height: 25px; place-items: center; border-radius: 6px; background: var(--accent-soft); color: var(--accent-on-soft); }
+    .crumb { color: var(--muted); font-weight: 400; }
+    .toplink { border: 1px solid var(--border); border-radius: 5px; color: var(--text-2); padding: 4px 8px; text-decoration: none; font-size: 12px; }
+    .spacer { flex: 1; }
+    .canvas { width: min(100%, 1024px); margin: 0 auto; padding: 18px 20px 28px; }
+    .view-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 15px; }
+    .view-head h1 { margin-right: 4px; }
+    .view-head input { width: min(280px, 100%); }
+    .head-note { color: var(--muted); font-size: 12px; }
+    .head-count { margin-left: auto; color: var(--muted); font-size: 12px; }
+    .group { overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+    .group-head { display: flex; min-height: 44px; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); background: var(--surface-2); padding: 7px 12px; }
+    .group-head strong { font-size: 13px; }
+    .group-head small { color: var(--muted); }
+    .switch-wrap { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; white-space: nowrap; }
+    .switch-wrap input { margin: 0; }
+    .rule { border-bottom: 1px solid var(--border); }
+    .rule:last-child { border-bottom: 0; }
+    .rule-head { display: flex; min-height: 48px; align-items: center; gap: 8px; padding: 7px 12px; }
+    .rule-head-main { display: flex; min-width: 0; flex: 1; align-items: center; gap: 8px; }
+    .method { flex: none; border-radius: 4px; background: var(--accent-soft); color: var(--accent-on-soft); padding: 2px 6px; font: 600 10px/15px var(--mono); }
+    .method.get { background: var(--green-soft); color: var(--green); }
+    .rule-url { min-width: 0; font: 12px/18px var(--mono); overflow-wrap: anywhere; }
+    .alias { color: var(--muted); font-size: 12px; }
+    .rule-summary { display: flex; flex-wrap: wrap; gap: 5px; }
+    .summary-chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); padding: 2px 6px; color: var(--text-2); font-size: 10px; white-space: nowrap; }
+    .summary-chip.req { border-color: var(--accent); color: var(--accent-on-soft); }
+    .summary-chip.mock { border-color: var(--cyan); color: var(--cyan); }
+    .summary-chip.real { border-color: var(--green); color: var(--green); }
+    .icon-button { display: grid; width: 28px; height: 28px; flex: none; place-items: center; border: 0; background: transparent; padding: 0; font-size: 16px; }
+    .rule-body { display: none; border-top: 1px solid var(--border); background: var(--surface); padding: 10px 12px 14px; }
+    .rule.open .rule-body { display: block; }
+    .rule-toggle { border: 0; background: transparent; padding: 2px; color: var(--muted); }
+    .action-lane { border-top: 1px solid var(--border); }
+    .action-lane + .action-lane { margin-top: 8px; }
+    .lane-head { display: flex; min-height: 40px; align-items: center; gap: 8px; padding: 6px 0; }
+    .lane-head h3 { font-weight: 650; }
+    .lane-head small { margin-left: 2px; }
+    .lane-count { margin-left: auto; color: var(--muted); font-size: 11px; }
+    .lane-content { padding: 0 0 5px; }
+    .subsection + .subsection { margin-top: 10px; }
+    .subsection-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 6px; }
+    .subsection-head strong { font-size: 12px; }
+    .phase-chip { border-radius: 4px; background: var(--surface-3); color: var(--muted); padding: 2px 5px; font-size: 10px; }
+    .variant { border-bottom: 1px solid var(--border); background: transparent; padding: 8px 3px; }
+    .variant + .variant { margin-top: 0; }
+    .variant-head { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .variant-name { min-width: 0; flex: 1; font-weight: 600; }
+    .variant-condition { display: inline-flex; max-width: 100%; align-items: center; border: 1px solid var(--border); border-radius: 4px; background: var(--surface-2); padding: 3px 6px; font: 10px/15px var(--mono); overflow-wrap: anywhere; }
+    .variant-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; padding-left: 23px; }
+    .action-summary { display: inline-flex; align-items: center; gap: 4px; border-radius: 4px; background: var(--accent-soft); padding: 3px 6px; color: var(--accent-on-soft); font-size: 10px; }
+    .action-summary.warn { background: var(--amber-soft); color: var(--amber); }
+    .mock-body { margin-top: 7px; border-radius: 4px; background: var(--surface-2); padding: 7px 8px; font: 10px/15px var(--mono); white-space: pre-wrap; }
+    .mock-body-details { margin-top: 7px; }
+    .mock-body-details summary { color: var(--muted); cursor: pointer; font-size: 11px; }
+    .lane-add { min-height: 29px; margin-top: 7px; border: 0; background: transparent; color: var(--accent-on-soft); padding: 3px 2px; font-size: 11px; }
+    .condition-result { display: grid; grid-template-columns: minmax(120px, .8fr) minmax(0, 1.2fr); gap: 10px; border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; }
+    .condition-result select { width: 100%; }
+    .result-box { min-height: 56px; border-left: 3px solid var(--green); border-radius: 4px; background: var(--green-soft); padding: 8px 10px; color: var(--green); }
+    .result-box.warn { border-left-color: var(--amber); background: var(--amber-soft); color: var(--amber); }
+    .result-box.error { border-left-color: var(--red); background: var(--red-soft); color: var(--red); }
+    .result-box strong { display: block; }
+    .result-box small { display: block; margin-top: 3px; color: var(--text-2); }
+    .flow-note { margin-top: 12px; border-left: 3px solid var(--accent); border-radius: 4px; background: var(--accent-soft); padding: 9px 11px; color: var(--text-2); font-size: 12px; }
+    .flow-note b { color: var(--accent-on-soft); }
+    .prototype-note { margin-top: 12px; color: var(--muted); font-size: 11px; }
+    .toast { position: fixed; right: 18px; bottom: 18px; display: none; max-width: min(400px, calc(100vw - 32px)); border: 1px solid var(--accent); border-radius: 6px; background: var(--surface); padding: 10px 12px; color: var(--text-2); box-shadow: var(--shadow); }
+    .toast.show { display: block; }
+    .off { opacity: .48; }
+    [hidden] { display: none !important; }
+    @media (max-width: 740px) {
+      .canvas { padding: 14px 10px 20px; }
+      .head-count { margin-left: 0; }
+      .rule-head { align-items: flex-start; }
+      .rule-head-main { align-items: flex-start; flex-wrap: wrap; }
+      .rule-summary { order: 3; flex-basis: 100%; padding-left: 28px; }
+      .condition-result { grid-template-columns: 1fr; }
+      .lane-head { flex-wrap: wrap; }
+      .variant-condition { order: 3; flex-basis: calc(100% - 23px); margin-left: 23px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">A</span><span>Ajax Tools</span><span class="crumb">/ 规则侧栏</span></div>
+    <span class="spacer"></span>
+    <a class="toplink" href="request-rewrite-prototype.html">U-Network</a>
+    <button type="button" class="quiet" id="themeToggle" aria-label="切换主题" title="切换主题">☼</button>
+  </header>
+  <main class="canvas">
+    <div class="view-head">
+      <h1>拦截规则</h1>
+      <label class="switch-wrap"><input type="checkbox" id="masterSwitch" checked>总开关</label>
+      <input type="text" aria-label="搜索规则" placeholder="搜索 URL、别名或条件">
+      <button type="button" class="primary" id="addRule">＋ 添加规则</button>
+      <span class="head-count">Checkout · 本地开发</span>
+    </div>
+
+    <section class="group" id="ruleGroup" aria-label="Checkout 本地开发规则">
+      <header class="group-head">
+        <button type="button" class="icon-button" aria-label="折叠分组">⌄</button>
+        <strong>Checkout</strong><small>本地开发</small><span class="spacer"></span>
+        <label class="switch-wrap"><input type="checkbox" id="groupSwitch" checked>分组</label>
+      </header>
+
+      <article class="rule open" id="ordersRule">
+        <div class="rule-head">
+          <button type="button" class="rule-toggle" id="expandRule" aria-expanded="true" aria-label="折叠 POST /api/orders">⌄</button>
+          <div class="rule-head-main">
+            <span class="method">POST</span><code class="rule-url">/api/orders</code><span class="alias">创建订单</span>
+            <span class="rule-summary">
+              <span class="summary-chip req" id="requestSummary">请求改写 · 2 项 · 已启用</span>
+              <span class="summary-chip mock" id="mockSummary">响应处理 · Mock 2 · JS 1 · 已启用</span>
+            </span>
+          </div>
+          <label class="switch-wrap"><input type="checkbox" id="ruleSwitch" checked>规则</label>
+        </div>
+
+        <div class="rule-body">
+          <section class="action-lane" id="requestLane">
+            <header class="lane-head">
+              <label class="switch-wrap"><input type="checkbox" id="requestSwitch" checked></label>
+              <h3>请求改写</h3><small>未命中时原请求照常发送</small>
+              <span class="lane-count">2 条规则 · first-match</span>
+            </header>
+            <div class="lane-content">
+              <article class="variant" data-variant="req-dev">
+                <div class="variant-head">
+                  <label class="switch-wrap"><input type="checkbox" class="variant-switch" checked aria-label="启用请求方案 dev 环境"></label>
+                  <span class="variant-name">dev 环境 API</span>
+                  <span class="variant-condition">原始 query.env = dev</span>
+                </div>
+                <div class="variant-actions">
+                  <span class="action-summary">URL → /api/v2/orders</span>
+                  <span class="action-summary">Query · 移除 source</span>
+                  <span class="action-summary">Header · x-debug=true</span>
+                  <span class="action-summary">Body · debug=true</span>
+                </div>
+              </article>
+              <article class="variant" data-variant="req-qa">
+                <div class="variant-head">
+                  <label class="switch-wrap"><input type="checkbox" class="variant-switch" checked aria-label="启用请求方案 qa 环境"></label>
+                  <span class="variant-name">QA 网关</span>
+                  <span class="variant-condition">原始 query.env = qa</span>
+                </div>
+                <div class="variant-actions">
+                  <span class="action-summary">URL → https://qa.api.demo.test/orders</span>
+                  <span class="action-summary">Header · x-test-run=1</span>
+                </div>
+              </article>
+              <button type="button" class="lane-add" data-add="request">＋ 添加请求改写方案</button>
+            </div>
+          </section>
+
+          <section class="action-lane" id="responseLane">
+            <header class="lane-head">
+              <label class="switch-wrap"><input type="checkbox" id="responseSwitch" checked></label>
+              <h3>响应处理</h3><small>静态 Mock 优先；未命中才请求真实服务并执行 JS 转换</small>
+              <span class="lane-count">Mock 2 · JS 1</span>
+            </header>
+            <div class="lane-content">
+              <section class="subsection" id="mockSection">
+                <div class="subsection-head"><strong>静态 Mock</strong><span class="phase-chip">JSON / 文本 / HTML · 命中则跳过网络</span><span class="lane-count">first-match</span></div>
+                <article class="variant" data-variant="mock-dev">
+                  <div class="variant-head">
+                    <label class="switch-wrap"><input type="checkbox" class="variant-switch" checked aria-label="启用 dev Mock"></label>
+                    <span class="variant-name">dev 创建成功</span>
+                    <span class="variant-condition">JSON · 原始 query.env = dev</span>
+                  </div>
+                  <details class="mock-body-details"><summary>查看 Mock 响应内容</summary><div class="mock-body">201 · { "orderId": "mock-dev-8", "created": true }</div></details>
+                </article>
+                <article class="variant" data-variant="mock-public">
+                  <div class="variant-head">
+                    <label class="switch-wrap"><input type="checkbox" class="variant-switch" checked aria-label="启用 public Mock"></label>
+                    <span class="variant-name">公开示例响应</span>
+                    <span class="variant-condition">原始 query.env = public</span>
+                  </div>
+                  <details class="mock-body-details"><summary>查看 Mock 响应内容</summary><div class="mock-body">200 · { "demo": true }</div></details>
+                </article>
+              </section>
+
+              <section class="subsection" id="modifySection">
+                <div class="subsection-head"><strong>JS 真实响应转换</strong><span class="phase-chip">先发送真实请求 · 可读取 originalResponse</span><span class="lane-count">first-match</span></div>
+                <article class="variant" data-variant="modify-500">
+                  <div class="variant-head">
+                    <label class="switch-wrap"><input type="checkbox" class="variant-switch" checked aria-label="启用 500 响应修改"></label>
+                    <span class="variant-name">临时服务错误</span>
+                    <span class="variant-condition">JavaScript · 真实 status = 500</span>
+                  </div>
+                  <div class="variant-actions">
+                    <span class="action-summary">Status → 200</span>
+                    <span class="action-summary">Body → 加入 retryable=true</span>
+                  </div>
+                </article>
+              </section>
+              <button type="button" class="lane-add" data-add="response">＋ 添加响应方案</button>
+            </div>
+          </section>
+
+          <button type="button" class="lane-add" id="checkSample">检查当前样本</button>
+          <section class="condition-result" id="conditionResult" aria-label="样本试算" hidden>
+            <label class="switch-wrap" style="display:block">
+              <span class="muted">样本 query.env</span>
+              <select id="sampleEnv">
+                <option value="dev">dev</option>
+                <option value="qa">qa</option>
+                <option value="public">public</option>
+                <option value="prod">prod</option>
+              </select>
+              <span class="muted" style="display:block;margin-top:6px">假设真实响应 status</span>
+              <select id="sampleStatus"><option value="200">200</option><option value="500">500</option></select>
+            </label>
+            <div class="result-box" id="sampleResult" role="status" aria-live="polite"></div>
+          </section>
+        </div>
+      </article>
+
+      <article class="rule" id="profileRule">
+        <div class="rule-head">
+          <button type="button" class="rule-toggle" aria-expanded="false" aria-label="展开 GET /api/profile">›</button>
+          <div class="rule-head-main"><span class="method get">GET</span><code class="rule-url">/api/profile</code><span class="alias">用户资料</span>
+            <span class="rule-summary"><span class="summary-chip real">请求 · 未配置</span><span class="summary-chip mock">响应 · 1 个 Mock</span></span>
+          </div>
+          <label class="switch-wrap"><input type="checkbox" checked aria-label="启用 GET /api/profile">规则</label>
+        </div>
+        <div class="rule-body"><small>独立匹配范围下的另一条父规则。</small></div>
+      </article>
+    </section>
+
+    <p class="flow-note"><b>这条父规则的执行顺序：</b>选择请求改写方案；再检查静态 Mock。JSON、文本等静态方案命中时直接返回并跳过网络；没有命中时才改写并发送请求，真实响应回来后再检查 JavaScript 转换方案。添加响应只有一个入口，执行阶段由内容形态自动决定。</p>
+    <p class="prototype-note">交互原型 · 响应只有一个添加入口，内容形态自动决定静态 Mock 或 JavaScript 真实响应转换。当前筛选器没有真实响应 headers/body 条件；`status` 仅适用于真实响应返回后的 JavaScript 转换。所有开关和样本结果只改变本页演示状态，不会写入扩展规则或发送网络请求。</p>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    const $ = (selector, root = document) => root.querySelector(selector);
+    const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+    const toast = (text) => { $('#toast').textContent = text; $('#toast').classList.add('show'); setTimeout(() => $('#toast').classList.remove('show'), 2600); };
+
+    function updateState() {
+      const master = $('#masterSwitch').checked && $('#groupSwitch').checked;
+      const rule = $('#ruleSwitch').checked && master;
+      const requestOn = $('#requestSwitch').checked && rule;
+      const responseOn = $('#responseSwitch').checked && rule;
+      $('#requestLane').classList.toggle('off', !requestOn);
+      $('#responseLane').classList.toggle('off', !responseOn);
+      $('#requestSummary').classList.toggle('real', !requestOn);
+      $('#ordersRule').classList.toggle('off', !rule);
+      const requestPlans = $$('#requestLane .variant-switch');
+      const mockPlans = $$('#mockSection .variant-switch');
+      const modifyPlans = $$('#modifySection .variant-switch');
+      const enabledRequests = requestPlans.filter((item) => item.checked).length;
+      const enabledMocks = mockPlans.filter((item) => item.checked).length;
+      const enabledModifies = modifyPlans.filter((item) => item.checked).length;
+      $('#requestSummary').textContent = `请求改写 · ${enabledRequests}/${requestPlans.length} 启用 · ${requestOn ? '分区已启用' : '分区已停用'}`;
+      $('#mockSummary').textContent = `响应处理 · Mock ${enabledMocks}/${mockPlans.length} · JS ${enabledModifies}/${modifyPlans.length} · ${responseOn ? '分区已启用' : '分区已停用'}`;
+      const env = $('#sampleEnv').value;
+      const status = $('#sampleStatus').value;
+      const requestVariant = requestOn && (env === 'dev' && $('[data-variant="req-dev"] .variant-switch').checked
+        ? 'dev 环境 API'
+        : env === 'qa' && $('[data-variant="req-qa"] .variant-switch').checked
+          ? 'QA 网关'
+          : '');
+      const mockVariant = responseOn && (env === 'dev' && $('[data-variant="mock-dev"] .variant-switch').checked
+        ? 'dev 创建成功'
+        : env === 'public' && $('[data-variant="mock-public"] .variant-switch').checked
+          ? '公开示例响应'
+          : '');
+      const modifyVariant = responseOn && !mockVariant && status === '500' && $('[data-variant="modify-500"] .variant-switch').checked;
+      const box = $('#sampleResult');
+      box.className = 'result-box';
+      if (!rule) {
+        box.innerHTML = '<strong>样本推演：父规则未启用</strong><small>预计原请求发送到真实服务，真实响应原样透传。</small>';
+      } else if (mockVariant) {
+        box.className = 'result-box warn';
+        box.innerHTML = `<strong>样本推演：会命中静态 Mock“${mockVariant}”</strong><small>${requestVariant ? `请求方案“${requestVariant}”条件也匹配，但 Mock 优先短路：请求改写不执行，真实网络不会发送。` : '请求改写未命中；仍会检查静态 Mock。'}JS 转换方案不执行。此处未发送请求。</small>`;
+      } else if (modifyVariant) {
+        box.innerHTML = `<strong>样本推演：${requestVariant ? `请求方案“${requestVariant}”命中` : '请求改写未命中，原请求保持不变'} · 预计发送真实请求</strong><small>假设真实响应 status=${status}，会命中 JavaScript 转换方案并读取 originalResponse。此处是假设，不代表网络请求已发送。</small>`;
+      } else {
+        box.innerHTML = `<strong>样本推演：${requestVariant ? `请求方案“${requestVariant}”命中` : '请求改写未命中，原请求保持不变'} · 预计发送真实请求</strong><small>${responseOn ? `Mock 未命中；假设真实响应 status=${status} 时，真实响应原样透传。此处是假设，不代表网络请求已发送。` : '响应处理区已关闭；预计真实响应原样透传。'}</small>`;
+      }
+    }
+
+    $('#expandRule').addEventListener('click', () => {
+      const open = $('#ordersRule').classList.toggle('open');
+      $('#expandRule').textContent = open ? '⌄' : '›';
+      $('#expandRule').setAttribute('aria-expanded', String(open));
+    });
+    $$('.rule-toggle').filter((button) => button.id !== 'expandRule').forEach((button) => button.addEventListener('click', () => {
+      const rule = button.closest('.rule');
+      const open = rule.classList.toggle('open');
+      button.textContent = open ? '⌄' : '›';
+      button.setAttribute('aria-expanded', String(open));
+    }));
+    for (const selector of ['#masterSwitch', '#groupSwitch', '#ruleSwitch', '#requestSwitch', '#responseSwitch', '#sampleEnv', '#sampleStatus', '.variant-switch']) {
+      $$(selector).forEach((control) => control.addEventListener('change', updateState));
+    }
+    $('#checkSample').addEventListener('click', () => {
+      $('#conditionResult').hidden = false;
+      updateState();
+    });
+    document.addEventListener('click', (event) => {
+      const add = event.target.closest('[data-add]');
+      if (add) toast(add.dataset.add === 'request'
+        ? '打开“添加请求改写方案”编辑器。'
+        : '打开统一响应编辑器：JSON、文本等自动成为静态 Mock；JavaScript 会发送真实请求后执行转换。');
+    });
+    $('#addRule').addEventListener('click', () => toast('选择“请求改写”或“响应”；响应执行方式由内容形态自动决定。'));
+    $('#themeToggle').addEventListener('click', () => {
+      const dark = document.documentElement.dataset.theme !== 'dark';
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      $('#themeToggle').textContent = dark ? '◐' : '☼';
+    });
+    $('#masterSwitch').addEventListener('change', updateState);
+    updateState();
+  </script>
+</body>
+</html>
