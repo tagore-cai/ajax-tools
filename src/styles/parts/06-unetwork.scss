@@ -282,6 +282,10 @@
   font-size: 11px;
 }
 .un-stream-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-bottom: 10px;
   color: var(--at-muted);
   font-size: 11px;
@@ -584,6 +588,15 @@
 }
 
 /* 流面板分组与帧 */
+/*
+ * 自定义 header 插槽渲染在 `.n-collapse-item__header-main` 里，该容器是 flex 但默认
+ * `min-width: auto` —— flex 子项无法收缩到内容宽度以下，URL 会恒为完整宽度，
+ * 把事件数徽章与操作按钮挤出容器。必须显式放行收缩。
+ */
+.un-stream-panel .n-collapse-item__header,
+.un-stream-panel .n-collapse-item__header-main {
+  min-width: 0;
+}
 .un-group-header {
   display: flex;
   align-items: center;

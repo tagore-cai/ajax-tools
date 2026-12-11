@@ -6,7 +6,12 @@
       <div>{{ t('noEvents') }}</div>
     </div>
     <template v-else>
-      <div class="un-stream-meta">{{ t('connections') }}: {{ filteredGroups.length }} · {{ t('frames') }}: {{ eventCount }}</div>
+      <div class="un-stream-meta">
+        <span>{{ t('connections') }}: {{ filteredGroups.length }} · {{ t('frames') }}: {{ eventCount }}</span>
+        <span class="ajax-tools-devtools-text-btn" @click="toggleAll">
+          {{ t(allExpanded ? 'collapseAll' : 'expandAll') }}
+        </span>
+      </div>
       <n-collapse v-model:expanded-names="expandedNames">
         <n-collapse-item
           v-for="group in filteredGroups"
@@ -20,6 +25,11 @@
               <span v-if="group.duplicated" class="un-group-conn" :title="t('connectionTip')">#{{ group.ordinal }}</span>
               <span class="un-group-badge">{{ group.events.length }} {{ t('events') }}</span>
               <span class="un-group-badge">{{ t(group.state === 'connecting' ? 'sseConnecting' : group.state === 'open' ? 'sseOpen' : group.state === 'closed' ? 'sseClosed' : group.state === 'error' ? 'sseError' : 'sseObserved') }}</span>
+              <span v-if="group.events.length" class="ajax-tools-devtools-text-btn un-group-add" :title="t('sseConcatOpen')"
+                    @click.stop="openConcat(group)"
+              >
+                <AppIcon name="eye" :size="14" />
+              </span>
               <span v-if="group.events.length" class="ajax-tools-devtools-text-btn un-group-add" :title="t('addToIntercept')"
                     @click.stop="emit('add', group)"
               >
@@ -40,6 +50,13 @@
         </n-collapse-item>
       </n-collapse>
     </template>
+
+    <SseConcatModal
+      :show="concatOpen"
+      :url="concatUrl"
+      :events="concatEvents"
+      @close="concatOpen = false"
+    />
   </div>
 </template>
 
@@ -47,6 +64,7 @@
 import { computed, ref, watch } from 'vue';
 import type { SseGroup } from './useCapture';
 import AppIcon from '../ui/AppIcon.vue';
+import SseConcatModal from './SseConcatModal.vue';
 import { t } from '../../utils/i18n';
 import { strToRegExp } from '../../utils/rules/match';
 
@@ -60,26 +78,52 @@ const props = defineProps<{
 const expandedNames = ref<string[]>([]);
 const emit = defineEmits<{ add: [group: SseGroup] }>();
 
-watch(() => props.groups.map((group) => group.id), (ids, previousIds = []) => {
+const concatOpen = ref(false);
+const concatUrl = ref('');
+const concatEvents = ref<{ eventName: string; body: string }[]>([]);
+function openConcat(group: SseGroup): void {
+  concatUrl.value = group.url;
+  concatEvents.value = group.events.map((event) => ({ eventName: event.eventName, body: event.body }));
+  concatOpen.value = true;
+}
+
+/**
+ * 默认全部折叠：连接一多自动展开会把帧列表刷满屏，反而找不到要看的连接。
+ * 这里只做「清理已消失连接的展开态」，不再自动展开新连接。
+ */
+watch(() => props.groups.map((group) => group.id), (ids) => {
   const currentIds = new Set(ids);
-  const previous = new Set(previousIds);
-  const added = previousIds.length ? ids.filter((id) => !previous.has(id)) : ids.slice(0, 1);
-  expandedNames.value = [...new Set([...expandedNames.value.filter((id) => currentIds.has(id)), ...added])];
+  if (expandedNames.value.some((id) => !currentIds.has(id))) {
+    expandedNames.value = expandedNames.value.filter((id) => currentIds.has(id));
+  }
 }, { immediate: true });
 
+/** 筛选正则只编译一次，不要每事件新建 */
+const filterRegex = computed(() => (props.filterKey ? strToRegExp(props.filterKey) : null));
+
 function matchesUrl(url: string): boolean {
-  if (props.filterKey && !url.match(strToRegExp(props.filterKey))) return false;
+  if (filterRegex.value && !url.match(filterRegex.value)) return false;
   if (props.filterDomain) {
     try { if (new URL(url).hostname !== props.filterDomain) return false; } catch { return false; }
   }
   return true;
 }
 
+// 组内所有事件的 URL 与组 URL 相同（分组键就是 url::connectionId），
+// 所以只需按组过滤，不必逐事件 matchesUrl —— 那是每帧 O(n) 的浪费。
 const filteredGroups = computed(() => {
   if (props.filterType && props.filterType !== 'sse') return [];
-  return props.groups
-    .filter((group) => matchesUrl(group.url))
-    .map((group) => ({ ...group, events: group.events.filter((event) => matchesUrl(event.url)) }));
+  return props.groups.filter((group) => matchesUrl(group.url));
 });
 const eventCount = computed(() => filteredGroups.value.reduce((count, group) => count + group.events.length, 0));
+
+/** 当前筛选结果是否已全部展开 */
+const allExpanded = computed(
+  () => filteredGroups.value.length > 0 && filteredGroups.value.every((group) => expandedNames.value.includes(group.id)),
+);
+
+/** 一键展开 / 折叠当前筛选结果里的全部连接 */
+function toggleAll(): void {
+  expandedNames.value = allExpanded.value ? [] : filteredGroups.value.map((group) => group.id);
+}
 </script>

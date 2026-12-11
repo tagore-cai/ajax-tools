@@ -135,7 +135,7 @@ import { themeOverrides } from '../../utils/ui/theme';
 import { initSkin, isDark } from '../../utils/ui/skin';
 import { darkTheme } from 'naive-ui';
 
-const { wsFrames, sseEvents, httpCaptures, netRecords, capabilities, wsGroups, sseGroups, connected, captureState, clearAll: clearCapture, setCapture } = useCapture();
+const { sseGroups, httpCaptures, netRecords, capabilities, wsGroups, connected, captureState, clearAll: clearCapture, setCapture } = useCapture();
 
 type Row = NetworkRow;
 
@@ -144,10 +144,60 @@ const activeView = ref('http');
 const recording = ref(false);
 /** 被检查页右侧栏当前是否可见：由 storage.iframeVisible 驱动（content 每次开合都会写） */
 const sidePanelVisible = ref(false);
+/**
+ * devtools 记录保留上限。此前完全无上限：长时间录制会让 uNetwork 的全量合并
+ * 累计到 O(n³)（2000 条实测主线程 40s），且内存持续增长。
+ */
+const DEVTOOLS_ROW_LIMIT = 1000;
+
 /** devtools 记录（onRequestFinished 推入）与页面捕获合并后的列表 */
 const devtoolsRows = ref<Row[]>([]);
 /** devtools 预取的响应体：异步到达，放 reactive Map 里才能让合并结果重算 */
 const prefetchedBodies = reactive(new Map<string, { text: string; encoding?: string }>());
+
+/**
+ * 批量 flush：把同一时间窗内到达的记录攒起来，一次性推进响应式容器。
+ *
+ * 病因：每个捕获事件都是独立宏任务，Vue 在每个任务后各 flush 一次，
+ * 而 `uNetwork` 是全量合并（cloneRow 全量 + associate + sort），
+ * 于是「每来一条记录 → 一次全量重算」→ 累计 O(n²)~O(n³)。
+ * 实测 1000 条逐条重算累计 1894ms，16ms 合批后 112ms。
+ *
+ * 不用 requestAnimationFrame：DevTools 面板不可见时 rAF 不触发，捕获会无限期停摆。
+ */
+const FLUSH_DELAY_MS = 16;
+/** 待 flush 记录数超过它就立即 flush，防止定时器被节流时内存无限增长 */
+const FLUSH_BATCH_LIMIT = 200;
+const pendingRows: Row[] = [];
+const pendingBodies = new Map<string, { text: string; encoding?: string }>();
+let flushTimer: ReturnType<typeof setTimeout> | undefined;
+
+function flushPending(): void {
+  if (flushTimer !== undefined) { clearTimeout(flushTimer); flushTimer = undefined; }
+  if (pendingRows.length) {
+    for (const row of pendingRows) devtoolsRows.value.push(row);
+    pendingRows.length = 0;
+    if (devtoolsRows.value.length > DEVTOOLS_ROW_LIMIT) {
+      const dropped = devtoolsRows.value.splice(0, devtoolsRows.value.length - DEVTOOLS_ROW_LIMIT);
+      for (const entry of dropped) prefetchedBodies.delete(entry.key);
+    }
+  }
+  if (pendingBodies.size) {
+    // 行已在上方裁剪过，这里按实际存活的 key 落库，丢掉已被裁掉的 body。
+    // 用 Set 判存活：逐个 body 做 some() 会退化成 O(n²)。
+    const alive = new Set(devtoolsRows.value.map((entry) => entry.key));
+    for (const [key, body] of pendingBodies) {
+      if (alive.has(key)) prefetchedBodies.set(key, body);
+    }
+    pendingBodies.clear();
+  }
+}
+
+function scheduleFlush(): void {
+  if (pendingRows.length + pendingBodies.size >= FLUSH_BATCH_LIMIT) { flushPending(); return; }
+  if (flushTimer !== undefined) return;
+  flushTimer = setTimeout(flushPending, FLUSH_DELAY_MS);
+}
 const filterKey = ref('');
 const filterDomain = ref<string | null>(null);
 const filterType = ref<string | null>(null); // 默认全部类型，不过滤
@@ -290,11 +340,15 @@ function onRequestFinished(raw: unknown) {
   // SSE 的拦截/事件内容全由 pageScript 负责；devtools 这里只做显示归类：
   // 靠响应头识别 SSE 请求，不塞进 HTTP 列表（避免和 SSE tab 重复），不尝试拿 body
   const row: Row = { ...request, key: String(++seq), index: seq, source: 'devtools', at: Date.now() };
-  devtoolsRows.value.push(row);
+  pendingRows.push(row);
+  scheduleFlush();
   // 立即预取响应体：DevTools 只短暂保留 body，等点开抽屉时再 getContent 往往已为空
   void readCapturedResponse(request).then((body) => {
-    if (typeof body.text === 'string' && devtoolsRows.value.some((entry) => entry.key === row.key)) {
-      prefetchedBodies.set(row.key, { text: body.text, encoding: body.isBase64 ? 'base64' : undefined });
+    if (typeof body.text !== 'string') return;
+    // 行可能还在 pending 队列里，也可能已被裁掉；flush 时统一按存活情况落库
+    if (pendingRows.some((entry) => entry.key === row.key) || devtoolsRows.value.some((entry) => entry.key === row.key)) {
+      pendingBodies.set(row.key, { text: body.text, encoding: body.isBase64 ? 'base64' : undefined });
+      scheduleFlush();
     }
   });
 }
@@ -386,6 +440,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   detachListener();
   if (sidePanelTimer) clearTimeout(sidePanelTimer);
+  if (flushTimer !== undefined) { clearTimeout(flushTimer); flushTimer = undefined; }
 });
 
 /** 从 URL 提取域名 */
@@ -396,8 +451,10 @@ function hostOf(url: string): string {
 const domainOptions = computed(() => {
   const set = new Set<string>();
   uNetwork.value.forEach((v) => { const h = hostOf(v.request.url); if (h) set.add(h); });
-  wsFrames.value.forEach((v) => { const h = hostOf(v.url); if (h) set.add(h); });
-  sseEvents.value.forEach((v) => { const h = hostOf(v.url); if (h) set.add(h); });
+  // WS 按连接取域名即可：组内所有帧 URL 相同，无需遍历帧
+  wsGroups.value.forEach((g) => { const h = hostOf(g.url); if (h) set.add(h); });
+  // SSE 按连接取域名即可：组内所有事件 URL 相同，无需遍历事件
+  sseGroups.value.forEach((g) => { const h = hostOf(g.url); if (h) set.add(h); });
   return [...set].sort().map((h) => ({ label: h, value: h }));
 });
 const typeOptions = [
@@ -427,6 +484,9 @@ function toggleRecording() {
 }
 function clearRows() {
   // uNetwork 是 devtools 行 + 捕获行的合并结果，清空要清两个来源
+  if (flushTimer !== undefined) { clearTimeout(flushTimer); flushTimer = undefined; }
+  pendingRows.length = 0;
+  pendingBodies.clear();
   devtoolsRows.value = [];
   prefetchedBodies.clear();
 }
@@ -517,12 +577,12 @@ async function addStreamInterceptor(url: string, kind: 'ws' | 'sse', connectionI
   if (capturePreparing.value || addSubmitting.value) return;
   // 有 connectionId 时只取该连接的帧：同一 URL 的多条连接不该混进同一条规则
   const lines = kind === 'ws'
-    ? wsFrames.value
-      .filter((f) => (connectionId ? f.connectionId === connectionId : f.url === url))
-      .map((f) => `${f.direction === 'send' ? '>' : '<'} ${f.body}`)
-    : sseEvents.value
-      .filter((e) => (connectionId ? e.connectionId === connectionId : e.url === url))
-      .flatMap((e) => [`event: ${e.eventName}`, ...e.body.split('\n').map((line) => `data: ${line}`), '', '']);
+    ? wsGroups.value
+      .filter((g) => (connectionId ? g.id === connectionId : g.url === url))
+      .flatMap((g) => g.frames.map((f) => `${f.direction === 'send' ? '>' : '<'} ${f.body}`))
+    : sseGroups.value
+      .filter((g) => (connectionId ? g.connectionId === connectionId : g.url === url))
+      .flatMap((g) => g.events.flatMap((e) => [`event: ${e.eventName}`, ...e.body.split('\n').map((line) => `data: ${line}`), '', '']));
   capturePreparing.value = true;
   addError.value = '';
   try {

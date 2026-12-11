@@ -24,8 +24,27 @@ function mayAssociate(left: NetworkRow, right: NetworkRow, windowMs: number): bo
   return leftBody === undefined || rightBody === undefined || leftBody === rightBody;
 }
 
+/**
+ * 把 incoming 逐条并入 rows。
+ *
+ * 早先每条 incoming 都对整个 rows 做一次 filter（O(行数)），累计 O(n²)；
+ * 而 uNetwork 每来一条记录就全量重跑一遍合并，累计 O(n³) —— 2000 条实测主线程 40s。
+ * `mayAssociate` 的第一个条件就是 url + method 全等，所以这里按「url + method」建桶，
+ * 只在同桶内做时间窗 / 状态码 / body 比对，语义完全等价。
+ */
 function associate(rows: NetworkRow[], incoming: NetworkRow[], windowMs: number, accept: (row: NetworkRow) => boolean, merge: (target: NetworkRow, source: NetworkRow) => void): void {
-  const candidates = incoming.map((source) => rows.filter((target) => accept(target) && mayAssociate(target, source, windowMs)));
+  const bucketKey = (row: NetworkRow): string => `${row.request.url}\u0000${row.request.method.toUpperCase()}`;
+  // 候选池在循环前快照：循环中 push 进 rows 的新行不参与匹配，与原实现一致。
+  const buckets = new Map<string, NetworkRow[]>();
+  for (const row of rows) {
+    if (!accept(row)) continue;
+    const key = bucketKey(row);
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(row);
+    else buckets.set(key, [row]);
+  }
+
+  const candidates = incoming.map((source) => (buckets.get(bucketKey(source)) ?? []).filter((target) => mayAssociate(target, source, windowMs)));
   const uses = new Map<NetworkRow, number>();
   for (const targets of candidates) for (const target of targets) uses.set(target, (uses.get(target) ?? 0) + 1);
   incoming.forEach((source, index) => {
