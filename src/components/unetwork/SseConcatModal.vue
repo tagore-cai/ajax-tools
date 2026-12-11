@@ -14,6 +14,7 @@
     <div class="un-concat-toolbar">
       <n-radio-group :value="view" size="small" @update:value="onViewChange">
         <n-radio-button value="text">{{ t('sseConcatText') }}</n-radio-button>
+        <n-radio-button value="final">{{ t('sseConcatFinal') }}</n-radio-button>
         <n-radio-button value="raw">{{ t('sseConcatRaw') }}</n-radio-button>
         <n-radio-button value="frames">{{ t('sseConcatFrames') }}</n-radio-button>
       </n-radio-group>
@@ -40,7 +41,25 @@
       <template v-if="result.skipped"> · {{ t('sseConcatSkipped') }}: {{ result.skipped }}</template>
     </div>
 
-    <pre class="un-concat-body">{{ result.text || t('sseConcatEmpty') }}</pre>
+    <!-- final 视图：完整帧（保留原始 JSON 结构）为主体，换行/制表符以字面 \n \t 可见 -->
+    <template v-if="view === 'final' && result.fullFrame">
+      <div class="un-concat-hint un-concat-hint-ok">
+        {{ t('sseConcatFullFrameTip') }}
+        <template v-if="result.path"> · {{ t('sseConcatPath') }}: <code>{{ result.path }}</code></template>
+      </div>
+      <div class="un-concat-section">
+        <span class="un-concat-section-title">{{ t('sseConcatFullFrame') }}</span>
+        <span class="un-concat-meta">{{ result.fullFrame.length }} {{ t('chars') }}</span>
+        <span class="un-concat-spacer"></span>
+        <n-button size="tiny" :disabled="!result.fullFrame" @click="copyFullFrame">
+          <template #icon><AppIcon name="copy" :size="12" /></template>
+          {{ copiedFull ? t('copied') : t('copy') }}
+        </n-button>
+      </div>
+      <pre class="un-concat-body un-concat-body-raw">{{ result.fullFrame }}</pre>
+    </template>
+
+    <pre v-else class="un-concat-body">{{ result.text || t('sseConcatEmpty') }}</pre>
 
     <template #footer>
       <div class="ajax-tools-modal-footer">
@@ -65,27 +84,69 @@ const emit = defineEmits<{ close: [] }>();
 
 const view = ref<SseConcatView>('text');
 const copied = ref(false);
+const copiedFull = ref(false);
 const eventCount = computed(() => props.events.length);
 const result = computed(() => concatSse(props.events, view.value));
 
 watch(() => props.show, (show) => {
-  if (show) { copied.value = false; view.value = 'text'; }
+  if (show) { copied.value = false; copiedFull.value = false; view.value = 'text'; }
 });
 
 function onViewChange(value: SseConcatView): void {
   view.value = value;
   copied.value = false;
+  copiedFull.value = false;
 }
 
-async function copy(): Promise<void> {
-  if (!result.value.text) return;
+/**
+ * DevTools 面板里 navigator.clipboard 常因文档未聚焦而 reject，
+ * 失败后退回 execCommand + 临时 textarea，保证复制按钮始终可用。
+ */
+async function writeClipboard(text: string, flag: { value: boolean }): Promise<void> {
+  if (!text) return;
+  let ok = false;
   try {
-    await navigator.clipboard.writeText(result.value.text);
-    copied.value = true;
-    setTimeout(() => { copied.value = false; }, 1800);
+    await navigator.clipboard.writeText(text);
+    ok = true;
   } catch {
-    copied.value = false;
+    ok = legacyCopy(text);
   }
+  if (!ok) { flag.value = false; return; }
+  flag.value = true;
+  setTimeout(() => { flag.value = false; }, 1800);
+}
+
+function legacyCopy(text: string): boolean {
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.setAttribute('readonly', '');
+  textarea.style.position = 'fixed';
+  textarea.style.top = '-9999px';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  const selection = document.getSelection();
+  const previousRange = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
+  try {
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    document.body.removeChild(textarea);
+    if (previousRange && selection) {
+      selection.removeAllRanges();
+      selection.addRange(previousRange);
+    }
+  }
+}
+
+function copy(): Promise<void> {
+  return writeClipboard(result.value.text, copied);
+}
+
+function copyFullFrame(): Promise<void> {
+  return writeClipboard(result.value.fullFrame ?? '', copiedFull);
 }
 </script>
 
@@ -117,6 +178,21 @@ async function copy(): Promise<void> {
   font-size: 11.5px;
 }
 .un-concat-hint-ok { color: var(--at-green); }
+.un-concat-section {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 6px;
+}
+.un-concat-section-title {
+  color: var(--at-text);
+  font-size: 12px;
+  font-weight: 500;
+}
+.un-concat-body-raw {
+  max-height: 30vh;
+  min-height: 90px;
+}
 .un-concat-body {
   max-height: 58vh;
   min-height: 180px;

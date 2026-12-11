@@ -42,7 +42,7 @@ const plain = [
   { eventName: 'message', body: '好' },
   { eventName: 'message', body: '呀' },
 ];
-check('纯文本流 raw 连接', concatSse(plain, 'raw').text === '你好呀');
+check('纯文本流 raw 逐帧换行', concatSse(plain, 'raw').text === '你\n好\n呀');
 check('纯文本流 text 视图回退 raw', concatSse(plain, 'text').view === 'raw');
 check('纯文本流 text 视图保留正文', concatSse(plain, 'text').text === '你好呀');
 
@@ -106,7 +106,7 @@ const incremental = [
 check('增量流不误判为累积', concatSse(incremental, 'text').cumulative === false);
 check('增量流仍正确连接', concatSse(incremental, 'text').text === '你好呀');
 
-check('raw 视图不做累积折叠', concatSse(cumulativePlain, 'raw').text === '你你好你好呀');
+check('raw 视图不做累积折叠', concatSse(cumulativePlain, 'raw').text === '你\n你好\n你好呀');
 check('raw 视图不标记 cumulative', concatSse(cumulativePlain, 'raw').cumulative === false);
 check('单帧不误判累积', concatSse([{ eventName: 'message', body: '你好' }], 'text').cumulative === false);
 
@@ -243,6 +243,109 @@ check('短样本不会被字符构成误杀', concatSse([
   { eventName: 'message', body: '{"b":"A"}' },
   { eventName: 'message', body: '{"b":"B"}' },
 ], 'text').text === 'AB');
+
+// —— final「完整结果」视图：与 text 同一管线，定位为可直接复制的成品 ——
+check('final 视图给出完整正文', concatSse([
+  { eventName: 'message', body: '{"result":"甲"}' },
+  { eventName: 'message', body: '{"result":"乙"}' },
+], 'final').text === '甲乙');
+check('final 视图累积流取最后一帧', concatSse([
+  { eventName: 'message', body: '{"result":"你"}' },
+  { eventName: 'message', body: '{"result":"你好"}' },
+], 'final').text === '你好');
+check('final 视图跳过控制帧', concatSse(openai, 'final').text === '你好');
+check('final 与 text 正文一致', concatSse(resultStream, 'final').text === concatSse(resultStream, 'text').text);
+check('final 视图提不出正文时仍回退 raw', concatSse(plain, 'final').view === 'raw' && concatSse(plain, 'final').text === '你好呀');
+check('final 视图空事件不报错', concatSse([], 'final').text === '');
+
+// —— 规模：旧实现按 500 条裁剪，超出后拼接结果不完整；现在不限条数，必须全量拼出 ——
+const bulk = (n) => Array.from({ length: n }, (_, i) => ({ eventName: 'message', body: JSON.stringify({ result: `字${i}` }) }));
+const expectedBulk = (n) => Array.from({ length: n }, (_, i) => `字${i}`).join('');
+for (const n of [500, 501, 2000]) {
+  const r = concatSse(bulk(n), 'text');
+  check(`${n} 条增量流完整拼接`, r.text === expectedBulk(n) && r.extracted === n, `len=${r.text.length} extracted=${r.extracted}`);
+}
+check('超长流 final 与 text 一致', concatSse(bulk(2000), 'final').text === expectedBulk(2000));
+check('超长流 fullFrame 骨架取最后一帧', (() => {
+  const r = concatSse(bulk(2000), 'final');
+  return r.fullFrame === JSON.stringify({ result: expectedBulk(2000) });
+})());
+
+// —— fullFrame：保留原始 JSON 结构的完整帧，换行/制表符以字面 \n \t 可见 ——
+check('fullFrame 增量流拼回原结构', concatSse([
+  { eventName: 'message', body: '{"result":"不当。原告的诉讼请"}' },
+  { eventName: 'message', body: '{"result":"\\n求缺乏事实与法律依据，本院不予支持。"}' },
+], 'final').fullFrame === '{"result":"不当。原告的诉讼请\\n求缺乏事实与法律依据，本院不予支持。"}');
+check('fullFrame 换行以字面 \\n 可见而非真实换行', concatSse([
+  { eventName: 'message', body: '{"result":"甲\\n乙"}' },
+], 'final').fullFrame === '{"result":"甲\\n乙"}');
+check('fullFrame 制表符以字面 \\t 可见', concatSse([
+  { eventName: 'message', body: '{"result":"甲\\t乙"}' },
+], 'final').fullFrame === '{"result":"甲\\t乙"}');
+check('fullFrame 空格原样保留', concatSse([
+  { eventName: 'message', body: '{"result":"a  b   c"}' },
+], 'final').fullFrame === '{"result":"a  b   c"}');
+check('fullFrame 保留其他字段', concatSse([
+  { eventName: 'message', body: '{"requestId":"9f8a1b2c-4d5e-6f70-8192-a3b4c5d6e7f8","result":"不当。原告的诉讼请求"}' },
+  { eventName: 'message', body: '{"requestId":"9f8a1b2c-4d5e-6f70-8192-a3b4c5d6e7f9","result":"缺乏事实与法律依据。"}' },
+], 'final').fullFrame === '{"requestId":"9f8a1b2c-4d5e-6f70-8192-a3b4c5d6e7f9","result":"不当。原告的诉讼请求缺乏事实与法律依据。"}');
+check('fullFrame 保留 OpenAI 嵌套结构', concatSse(openai, 'final').fullFrame === '{"choices":[{"delta":{"content":"你好"}}]}');
+check('fullFrame 累积流取最后一帧结构', concatSse([
+  { eventName: 'message', body: '{"result":"你"}' },
+  { eventName: 'message', body: '{"result":"你好"}' },
+], 'final').fullFrame === '{"result":"你好"}');
+check('fullFrame 尾部控制帧不污染', concatSse([
+  { eventName: 'message', body: '{"result":"甲"}' },
+  { eventName: 'message', body: '{"result":"乙"}' },
+  { eventName: 'message', body: '{"message":"done"}' },
+], 'final').fullFrame === '{"result":"甲乙"}');
+check('fullFrame 数组多下标各归其位', concatSse([
+  { eventName: 'message', body: '{"choices":[{"delta":{"content":"甲"}},{"delta":{"content":"乙"}}]}' },
+  { eventName: 'message', body: '{"choices":[{"delta":{"content":"丙"}},{"delta":{"content":"丁"}}]}' },
+], 'final').fullFrame === '{"choices":[{"delta":{"content":"甲丙"}},{"delta":{"content":"乙丁"}}]}');
+check('fullFrame 纯文本流为空', concatSse(plain, 'final').fullFrame === undefined);
+check('fullFrame 与 text 正文一致', (() => {
+  const events = [{ eventName: 'message', body: '{"result":"甲"}' }, { eventName: 'message', body: '{"result":"乙"}' }];
+  const r = concatSse(events, 'final');
+  return JSON.parse(r.fullFrame).result === r.text;
+})());
+check('fullFrame 空事件为空', concatSse([], 'final').fullFrame === undefined);
+check('fullFrame 跳过尾部空帧', concatSse([
+  { eventName: 'message', body: '{"result":"你好"}' },
+  { eventName: 'message', body: '{"result":""}' },
+], 'final').fullFrame === '{"result":"你好"}');
+check('fullFrame 不取结尾控制帧作骨架', concatSse([
+  { eventName: 'message', body: '{"result":"甲"}' },
+  { eventName: 'message', body: '{"message":"done"}' },
+], 'final').fullFrame === '{"result":"甲"}');
+
+// —— raw 视图帧边界：JSON 帧 join('') 会首尾相连成一坨，必须逐帧换行 ——
+check('raw JSON 帧逐帧换行', concatSse([
+  { eventName: 'message', body: '{"result":"甲"}' },
+  { eventName: 'message', body: '{"result":"乙"}' },
+  { eventName: 'message', body: '{"message":"done"}' },
+], 'raw').text === '{"result":"甲"}\n{"result":"乙"}\n{"message":"done"}');
+check('raw 帧数与行数一致', (() => {
+  const events = Array.from({ length: 15 }, (_, i) => ({ eventName: 'message', body: `{"result":"帧${i}"}` }));
+  const lines = concatSse(events, 'raw').text.split('\n');
+  return lines.length === 15 && lines[0] === '{"result":"帧0"}' && lines[14] === '{"result":"帧14"}';
+})());
+check('raw 保留控制帧', concatSse([
+  { eventName: 'message', body: '{"result":"甲"}' },
+  { eventName: 'message', body: '[DONE]' },
+], 'raw').text === '{"result":"甲"}\n[DONE]');
+check('raw 空 body 帧保留为空行', concatSse([
+  { eventName: 'message', body: '{"result":"甲"}' },
+  { eventName: 'message', body: '' },
+  { eventName: 'message', body: '{"result":"乙"}' },
+], 'raw').text === '{"result":"甲"}\n\n{"result":"乙"}');
+check('raw 空事件不产生换行', concatSse([], 'raw').text === '');
+check('raw 与 text 回退路径互不影响', (() => {
+  // 纯文本流：raw 视图换行，但 text 视图回退时仍紧贴连接（逐字吐字可读）
+  const r = concatSse(plain, 'raw');
+  const t = concatSse(plain, 'text');
+  return r.text === '你\n好\n呀' && t.text === '你好呀' && t.view === 'raw';
+})());
 
 console.log(`\n结果：${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

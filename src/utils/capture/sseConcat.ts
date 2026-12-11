@@ -5,7 +5,7 @@
  * 因此三种视图都只消费 body / eventName，不再做 SSE 分帧解析。
  *
  * 视图：
- * - raw：按事件顺序把 data 原样连接（纯文本流，如逐字吐字的自定义协议）
+ * - raw：每帧 data 独占一行，按到达顺序排列（帧边界必须可见，否则 JSON 帧首尾相连读不出来）
  * - text：逐帧「结构对齐递归」——同深度同字段比较，是对象就继续递归，
  *   落到文本叶子后再判断是「同前缀（累积快照）」还是「增量」，据此拼接
  * - frames：还原成规范 SSE 文本（event:/data:/空行），与「加为规则」的 body 一致
@@ -27,12 +27,12 @@ export interface SseConcatEvent {
   body: string;
 }
 
-export type SseConcatView = 'text' | 'raw' | 'frames';
+export type SseConcatView = 'text' | 'raw' | 'frames' | 'final';
 
 export interface SseConcatResult {
   /** 拼接后的正文 */
   text: string;
-  /** 实际采用的视图（text 视图没有可提取增量时回退为 raw） */
+  /** 实际采用的视图（text / final 视图没有可提取增量时回退为 raw） */
   view: Exclude<SseConcatView, 'frames'>;
   /** text 视图下提取到正文的帧数 */
   extracted: number;
@@ -42,6 +42,12 @@ export interface SseConcatResult {
   cumulative: boolean;
   /** text 视图实际采用的正文路径，如 `result` / `choices[].delta.content`；未识别时为空 */
   path?: string;
+  /**
+   * 保留原始 JSON 结构的完整帧：把拼接后的正文写回正文路径后重新序列化。
+   * 如 `{"result":"不当。原告的诉讼请\n求…"}` —— 换行/制表符以 `\n` `\t` 字面可见，
+   * 空格原样保留，便于逐字符核对；纯文本流或结构不可写回时为空。
+   */
+  fullFrame?: string;
 }
 
 /** 单帧扫描结果 */
@@ -56,6 +62,14 @@ interface FrameScan {
   value?: unknown;
 }
 
+/** 正文叶子在原始 JSON 里的一个具体写入位置 */
+interface LeafPart {
+  /** 具体路径段：对象键为字符串，数组下标为数字 */
+  segments: (string | number)[];
+  /** 与输入节点一一对应的取值（该帧缺该字段时为 undefined） */
+  values: (string | undefined)[];
+}
+
 /** 对齐递归得到的文本叶子候选 */
 interface Leaf {
   /** 结构路径，如 `choices[].delta.content` */
@@ -63,6 +77,8 @@ interface Leaf {
   /** 与输入节点一一对应的取值（该帧缺该字段时为 undefined） */
   values: (string | undefined)[];
   score: number;
+  /** 构成该叶子的具体写入位置；数组多下标合并时会有多个 */
+  parts: LeafPart[];
 }
 
 const MAX_DEPTH = 8;
@@ -197,7 +213,7 @@ function scanFrame(event: SseConcatEvent): FrameScan {
 }
 
 /** 评估一个文本叶子：全是垃圾值 → 不是正文候选；否则按证据打分 */
-function scoreLeaf(path: string, values: (string | undefined)[], jsonFrames: number): Leaf | undefined {
+function scoreLeaf(path: string, values: (string | undefined)[], jsonFrames: number, parts: LeafPart[]): Leaf | undefined {
   const meaningful = values.filter((value): value is string => value !== undefined && !isJunkValue(value));
   if (!meaningful.length) return undefined;
 
@@ -220,7 +236,7 @@ function scoreLeaf(path: string, values: (string | undefined)[], jsonFrames: num
   const nameBonus = KNOWN_CONTENT_PATHS.has(path) ? 1000 : CONTENT_SEGMENT.test(last) ? 600 : 0;
   const metaPenalty = isMetaPath(path) ? 1000 : 0;
 
-  return { path, values, score: evidence * 1e6 + nameBonus - metaPenalty };
+  return { path, values, score: evidence * 1e6 + nameBonus - metaPenalty, parts };
 }
 
 /**
@@ -229,14 +245,17 @@ function scoreLeaf(path: string, values: (string | undefined)[], jsonFrames: num
  * - 全部是对象 → 逐字段递归，取最优叶子
  * - 全部是数组 → 按下标对齐后递归，取最优叶子
  * - 类型不一致 → 该路径无法对齐
+ *
+ * `trail` 记录具体路径段（对象键 / 数组下标），用于把拼接结果写回原始结构。
  */
-function align(nodes: unknown[], path: string, depth: number, jsonFrames: number): Leaf | undefined {
+function align(nodes: unknown[], path: string, depth: number, jsonFrames: number, trail: (string | number)[]): Leaf | undefined {
   if (depth > MAX_DEPTH) return undefined;
   const present = nodes.filter((node) => node !== undefined && node !== null);
   if (!present.length) return undefined;
 
   if (present.every((node) => typeof node === 'string')) {
-    return scoreLeaf(path, nodes.map((node) => (typeof node === 'string' ? node : undefined)), jsonFrames);
+    const values = nodes.map((node) => (typeof node === 'string' ? node : undefined));
+    return scoreLeaf(path, values, jsonFrames, [{ segments: trail, values }]);
   }
 
   let best: Leaf | undefined;
@@ -250,7 +269,7 @@ function align(nodes: unknown[], path: string, depth: number, jsonFrames: number
       for (const key of Object.keys(node)) if (!keys.includes(key)) keys.push(key);
     }
     for (const key of keys) {
-      consider(align(nodes.map((node) => (isRecord(node) ? node[key] : undefined)), path ? `${path}.${key}` : key, depth + 1, jsonFrames));
+      consider(align(nodes.map((node) => (isRecord(node) ? node[key] : undefined)), path ? `${path}.${key}` : key, depth + 1, jsonFrames, [...trail, key]));
     }
     return best;
   }
@@ -258,19 +277,20 @@ function align(nodes: unknown[], path: string, depth: number, jsonFrames: number
   if (present.every(Array.isArray)) {
     const maxLength = present.reduce((max, node) => Math.max(max, (node as unknown[]).length), 0);
     // 同一路径在多个下标都出现（如 n>1 的 choices）时逐帧合并，否则只取首个下标会丢正文
-    const byPath = new Map<string, (string | undefined)[]>();
+    const byPath = new Map<string, { values: (string | undefined)[]; parts: LeafPart[] }>();
     for (let index = 0; index < maxLength; index += 1) {
-      const leaf = align(nodes.map((node) => (Array.isArray(node) ? node[index] : undefined)), path ? `${path}[]` : '[]', depth + 1, jsonFrames);
+      const leaf = align(nodes.map((node) => (Array.isArray(node) ? node[index] : undefined)), path ? `${path}[]` : '[]', depth + 1, jsonFrames, [...trail, index]);
       if (!leaf) continue;
       const merged = byPath.get(leaf.path);
-      if (!merged) { byPath.set(leaf.path, [...leaf.values]); continue; }
+      if (!merged) { byPath.set(leaf.path, { values: [...leaf.values], parts: [...leaf.parts] }); continue; }
       for (let i = 0; i < leaf.values.length; i += 1) {
         const value = leaf.values[i];
         if (value === undefined) continue;
-        merged[i] = merged[i] === undefined ? value : merged[i] + value;
+        merged.values[i] = merged.values[i] === undefined ? value : merged.values[i] + value;
       }
+      merged.parts.push(...leaf.parts);
     }
-    for (const [leafPath, values] of byPath) consider(scoreLeaf(leafPath, values, jsonFrames));
+    for (const [leafPath, entry] of byPath) consider(scoreLeaf(leafPath, entry.values, jsonFrames, entry.parts));
     return best;
   }
 
@@ -295,11 +315,65 @@ function isCumulative(chunks: string[]): boolean {
   return true;
 }
 
+/** 单个写入位置上的正文：过滤缺字段与控制词值后，累积流取最后一个非空，增量流直接连接 */
+function joinPart(values: (string | undefined)[], cumulative: boolean): string {
+  const usable = values.filter((value): value is string => (
+    value !== undefined && !(value.trim() && CONTROL_VALUES.test(value.trim()))
+  ));
+  if (cumulative) {
+    for (let i = usable.length - 1; i >= 0; i -= 1) {
+      if (usable[i]!.length > 0) return usable[i]!;
+    }
+    return '';
+  }
+  return usable.join('');
+}
+
+/** 沿具体路径段把值写进已解析的结构；任一段不存在或类型不符 → false */
+function writeAt(root: unknown, segments: (string | number)[], value: string): boolean {
+  if (!segments.length) return false;
+  let node: unknown = root;
+  for (let i = 0; i < segments.length - 1; i += 1) {
+    if (!isRecord(node) && !Array.isArray(node)) return false;
+    node = (node as Record<string | number, unknown>)[segments[i] as string | number];
+  }
+  const last = segments[segments.length - 1]!;
+  if (isRecord(node)) {
+    if (typeof last !== 'string' || !(last in node)) return false;
+    node[last] = value;
+    return true;
+  }
+  if (Array.isArray(node)) {
+    if (typeof last !== 'number' || last < 0 || last >= node.length) return false;
+    node[last] = value;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * 以「最后一个贡献正文的帧」为骨架，把各写入位置的拼接正文写回去并重新序列化。
+ * 得到的是保留原始 JSON 结构的完整帧：换行/制表符以 `\n` `\t` 字面可见，空格原样保留。
+ * 骨架不是 JSON 或路径写不进去时返回 undefined。
+ */
+function buildFullFrame(skeleton: unknown, leaf: Leaf, cumulative: boolean): string | undefined {
+  if (skeleton === undefined || skeleton === null) return undefined;
+  let clone: unknown;
+  try { clone = JSON.parse(JSON.stringify(skeleton)); } catch { return undefined; }
+  if (!leaf.parts.length) return undefined;
+  for (const part of leaf.parts) {
+    if (!writeAt(clone, part.segments, joinPart(part.values, cumulative))) return undefined;
+  }
+  try { return JSON.stringify(clone); } catch { return undefined; }
+}
+
 /**
  * 生成拼接结果。
  * - view='text'：结构对齐选出正文叶子后逐帧取值，跳过控制帧；提不出正文时回退为 raw
  * - view='raw'：原样连接 data
  * - view='frames'：还原规范 SSE，结果固定为 raw 视图标注（调用方据此不高亮增量）
+ * - view='final'：与 text 同一套拼接管线，定位为「成品」——只要有事件就给出完整正文，
+ *   供直接复制；调用方据此不展示任何提取/跳过提示
  */
 export function concatSse(events: SseConcatEvent[], view: SseConcatView): SseConcatResult {
   if (view === 'frames') {
@@ -311,25 +385,36 @@ export function concatSse(events: SseConcatEvent[], view: SseConcatView): SseCon
 
   const rawText = events.map((event) => event.body).join('');
   if (view === 'raw') {
-    return { text: rawText, view: 'raw', extracted: 0, skipped: 0, cumulative: false };
+    // 「原始连接」视图每帧独占一行：JSON 帧直接 join('') 会首尾相连成一坨，
+    // 完全看不出帧边界（`{"result":"甲"}{"result":"乙"}`）。
+    // 注意与上面的 rawText 区分：那是 text/final 提不出正文时的回退，
+    // 面向逐字吐字的纯文本流，插换行会破坏可读性，所以仍然紧贴连接。
+    return { text: events.map((event) => event.body).join('\n'), view: 'raw', extracted: 0, skipped: 0, cumulative: false };
   }
+
+  // text 与 final 共用拼接管线，区别只在调用方如何呈现
+  const wanted: 'text' | 'final' = view === 'final' ? 'final' : 'text';
 
   const scans = events.map(scanFrame);
   const jsonScans = scans.filter((scan) => scan.json && !scan.control);
-  const leaf = jsonScans.length ? align(jsonScans.map((scan) => scan.value), '', 0, jsonScans.length) : undefined;
+  const leaf = jsonScans.length ? align(jsonScans.map((scan) => scan.value), '', 0, jsonScans.length, []) : undefined;
 
   let extracted = 0;
   let skipped = 0;
   const chunks: string[] = [];
+  /** 与 chunks 一一对应的已解析 JSON，用作完整帧的骨架（非 JSON 帧为 undefined） */
+  const skeletons: unknown[] = [];
   let cursor = 0;
   for (const scan of scans) {
     if (scan.control) { skipped += 1; continue; }
-    if (!scan.json) { chunks.push(scan.body); continue; } // 非 JSON 的纯文本增量
+    if (!scan.json) { chunks.push(scan.body); skeletons.push(undefined); continue; } // 非 JSON 的纯文本增量
     const value = leaf?.values[cursor];
+    const skeleton = scan.value;
     cursor += 1;
     if (value === undefined) { skipped += 1; continue; }
     if (value.trim() && CONTROL_VALUES.test(value.trim())) { skipped += 1; continue; }
     chunks.push(value);
+    skeletons.push(skeleton);
     extracted += 1;
   }
 
@@ -339,7 +424,13 @@ export function concatSse(events: SseConcatEvent[], view: SseConcatView): SseCon
   }
 
   const cumulative = isCumulative(chunks);
-  const nonEmpty = chunks.filter((chunk) => chunk.length > 0);
-  const text = cumulative ? (nonEmpty[nonEmpty.length - 1] ?? '') : chunks.join('');
-  return { text, view: extracted > 0 ? 'text' : 'raw', extracted, skipped, cumulative, path: leaf?.path };
+  // 回溯到最后一个「确实含正文」的帧：尾部空帧不贡献正文，
+  // 累积流用它作为拼接结果，同时它也是完整帧的骨架。
+  let lastIndex = chunks.length - 1;
+  for (let i = chunks.length - 1; i >= 0; i -= 1) {
+    if (chunks[i]!.length > 0) { lastIndex = i; break; }
+  }
+  const text = cumulative ? (chunks[lastIndex] ?? '') : chunks.join('');
+  const fullFrame = leaf ? buildFullFrame(skeletons[lastIndex], leaf, cumulative) : undefined;
+  return { text, view: extracted > 0 ? wanted : 'raw', extracted, skipped, cumulative, path: leaf?.path, fullFrame };
 }

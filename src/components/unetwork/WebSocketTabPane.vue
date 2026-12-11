@@ -6,7 +6,12 @@
       <div>{{ t('noFrames') }}</div>
     </div>
     <template v-else>
-      <div class="un-stream-meta">{{ t('connections') }}: {{ filteredGroups.length }} · {{ t('frames') }}: {{ frameCount }}</div>
+      <div class="un-stream-meta">
+        <span>{{ t('connections') }}: {{ filteredGroups.length }} · {{ t('frames') }}: {{ frameCount }}</span>
+        <span class="ajax-tools-devtools-text-btn" @click="toggleAll">
+          {{ t(allExpanded ? 'collapseAll' : 'expandAll') }}
+        </span>
+      </div>
       <n-collapse v-model:expanded-names="expandedNames">
         <n-collapse-item v-for="group in filteredGroups" :key="group.id" :name="group.id">
           <template #header>
@@ -64,11 +69,15 @@ const mockTip = ref<Record<string, string>>({});
 const tipTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const emit = defineEmits<{ add: [group: WsGroup] }>();
 
-watch(() => props.groups.map((group) => group.id), (ids, previousIds = []) => {
+/**
+ * 默认全部折叠：连接一多自动展开会把帧列表刷满屏，反而找不到要看的连接。
+ * 这里只做「清理已消失连接的展开态」，不再自动展开新连接。
+ */
+watch(() => props.groups.map((group) => group.id), (ids) => {
   const currentIds = new Set(ids);
-  const previous = new Set(previousIds);
-  const added = previousIds.length ? ids.filter((id) => !previous.has(id)) : ids.slice(0, 1);
-  expandedNames.value = [...new Set([...expandedNames.value.filter((id) => currentIds.has(id)), ...added])];
+  if (expandedNames.value.some((id) => !currentIds.has(id))) {
+    expandedNames.value = expandedNames.value.filter((id) => currentIds.has(id));
+  }
   for (const id of Object.keys(mockInput.value)) if (!currentIds.has(id)) delete mockInput.value[id];
   for (const id of Object.keys(mockTip.value)) if (!currentIds.has(id)) {
     delete mockTip.value[id];
@@ -77,8 +86,11 @@ watch(() => props.groups.map((group) => group.id), (ids, previousIds = []) => {
   }
 }, { immediate: true });
 
+/** 筛选正则只编译一次，不要每事件新建 */
+const filterRegex = computed(() => (props.filterKey ? strToRegExp(props.filterKey) : null));
+
 function matchesUrl(url: string): boolean {
-  if (props.filterKey && !url.match(strToRegExp(props.filterKey))) return false;
+  if (filterRegex.value && !url.match(filterRegex.value)) return false;
   if (props.filterDomain) {
     try { if (new URL(url).hostname !== props.filterDomain) return false; } catch { return false; }
   }
@@ -87,12 +99,24 @@ function matchesUrl(url: string): boolean {
 
 const filteredGroups = computed(() => {
   if (props.filterType && props.filterType !== 'websocket') return [];
+  const hasFilter = props.filterKey !== '' || props.filterDomain !== null;
   return props.groups
     .filter((group) => matchesUrl(group.url))
-    .map((group) => ({ ...group, frames: group.frames.filter((frame) => matchesUrl(frame.url)) }))
-    .filter((group) => group.frames.length || (props.filterKey === '' && !props.filterDomain));
+    // 组内帧 URL 一致时（绝大多数情况）逐帧过滤是纯浪费；不一致才退回逐帧判断
+    .map((group) => (group.uniformUrl ? group : { ...group, frames: group.frames.filter((frame) => matchesUrl(frame.url)) }))
+    .filter((group) => group.frames.length || !hasFilter);
 });
 const frameCount = computed(() => filteredGroups.value.reduce((count, group) => count + group.frames.length, 0));
+
+/** 当前筛选结果是否已全部展开 */
+const allExpanded = computed(
+  () => filteredGroups.value.length > 0 && filteredGroups.value.every((group) => expandedNames.value.includes(group.id)),
+);
+
+/** 一键展开 / 折叠当前筛选结果里的全部连接 */
+function toggleAll(): void {
+  expandedNames.value = allExpanded.value ? [] : filteredGroups.value.map((group) => group.id);
+}
 
 function setMockTip(id: string, message: string): void {
   mockTip.value[id] = message;
