@@ -19,14 +19,15 @@ import {
   type Interceptor,
   type MockConnectionController,
 } from '../lib/ajaxInterceptor';
-import type { AjaxDataListObject, DefaultInterfaceObject } from '../types';
+import type { AjaxDataListObject, DefaultInterfaceObject, ResponseStrategy } from '../types';
 import { base64ToBlob } from '../lib/ajaxInterceptor/utils/encoding';
 import { captureConnectionId, captureInterceptor, captureStreamingSse, emit as emitCapture, startNetworkCapture, stopNetworkCapture } from '../lib/networkCapture';
-import { queryOf, type FilterSubject } from '../utils/rules/filter';
+import { queryOf, splitFilters, type FilterSubject } from '../utils/rules/filter';
 import { type RuleMatchContext, filtersPassAtResponse, selectRuleAtResponse, selectRuleVerdict } from '../utils/rules/select';
 import { ruleKindOf, type RuleKind } from '../utils/rules/kind';
-import { binaryKeysOf, normalizeRule } from '../utils/rules/variant';
-import { pickVariant } from '../utils/rules/variantPick';
+import { binaryKeysOf, inferResponseStrategy, normalizeRule } from '../utils/rules/variant';
+import { pickRequestVariant, pickVariant } from '../utils/rules/variantPick';
+import type { RequestVariant } from '../types';
 import { parseStatusCode } from '../utils/rules/status';
 
 interface FuncArgs {
@@ -64,6 +65,12 @@ interface RuleContext {
    * 此时请求阶段不做任何改写（URL / 方法 / 请求头 / 请求体 / mock 全部跳过）。
    */
   deferred?: boolean;
+  /** 双通道：本次请求通道是否生效（总开关开 + 有开启且命中的请求变体） */
+  requestChannelOn?: boolean;
+  /** 双通道：本次响应通道是否生效（总开关开 + 有开启的响应变体） */
+  responseChannelOn?: boolean;
+  /** 双通道：本次选中的响应变体策略（决定短路 / 发真实加工） */
+  responseStrategy?: ResponseStrategy;
 }
 
 const state = {
@@ -355,6 +362,9 @@ function applyVariant(
     sseKeepOpen: variant.sseKeepOpen,
     binaryKey: variant.binaryKey,
     binaryMeta: variant.binaryMeta,
+    // 执行策略必须跟着变体走：漏了它，request() 只能按响应体内容推断，
+    // 用户手动选的「脚本短路 / 脚本基于真实」就会被推断结果覆盖。
+    strategy: variant.strategy,
     replacementStatusCode: variant.statusCode ?? '',
     // 响应头：只给 response() 用，绝不混进 request() 读的 headers
     responseHeaders: variant.responseHeaders ?? '',
@@ -483,6 +493,96 @@ function reportMockToCapture(request: AjaxRequest, mock: NonNullable<AjaxRequest
 
 /* ---------------- 核心拦截器：承载扩展全部语义 ---------------- */
 
+/**
+ * 把一条请求变体的改写应用到 request 上（原地修改）。
+ * URL / 方法 / 请求头 / body 四类，与改造前规则级扁平字段的逻辑完全一致，
+ * 只是现在数据来源从「规则」换成「选中的请求变体」。
+ */
+function applyRequestRewrites(request: AjaxRequest, variant: RequestVariant): void {
+  const { replacementUrl, replacementMethod, headers, requestPayloadText } = variant;
+  const urlBefore = request.url;
+  if (replacementUrl) request.url = replacementUrl;
+  if (replacementMethod) request.method = replacementMethod;
+
+  if (headers) {
+    const override = getOverrideText(headers, {
+      method: request.method,
+      payload: { queryStringParameters: request.params ?? parseUrlParams(request.url), requestPayload: request.body },
+    } as FuncArgs, true) as Record<string, string>;
+    request.headers = { ...normalizeHeaders(request.headers), ...normalizeHeaders(override) };
+  }
+
+  if (requestPayloadText) {
+    const method = String(request.method).toUpperCase();
+    if (['GET', 'HEAD'].includes(method)) {
+      const newUrl = executeStringFunction(requestPayloadText, {
+        requestUrl: request.url,
+        queryStringParameters: parseUrlParams(request.url),
+      });
+      if (typeof newUrl === 'string') request.url = newUrl;
+    } else {
+      request.body = executeStringFunction(requestPayloadText, request.body);
+    }
+  }
+
+  // URL 变了就重算 query：否则 `request.params` 还是改前的值，
+  // 后续「按改后请求选响应变体」会看到旧参数，链式场景（改 userId → 按新 userId 分流）失效。
+  if (request.url !== urlBefore) request.params = parseUrlParams(request.url);
+}
+
+/**
+ * 响应变体 -> 声明式 mock（请求阶段短路，不发真实请求）。
+ * static：响应体是数据，原样物化；script：无 originalResponse，执行脚本生成数据。
+ * 状态码 / 响应头都在这里一并写入，因为 mock 响应不经过 response()。
+ */
+function buildResponseMock(
+  matched: DefaultInterfaceObject,
+  strategy: 'static' | 'script',
+  url: string,
+): NonNullable<AjaxRequest['mock']> {
+  const args: FuncArgs = {
+    method: matched.replacementMethod || undefined,
+    url,
+    headers: {},
+    payload: {
+      queryStringParameters: parseUrlParams(url),
+      requestPayload: undefined,
+    },
+  };
+  // script 短路：执行函数体，但 originalResponse 不存在（不传）
+  const data = strategy === 'script'
+    ? String(getOverrideText(matched.responseText ?? '', args))
+    : String(getOverrideText(matched.responseText ?? '', args));
+  const headers = parseHeaderText((matched as { responseHeaders?: string }).responseHeaders) ?? {};
+  // 短路物化没有真实响应可继承 content-type：显式配置优先，否则按内容推断。
+  // 不推断的话静态 JSON 会被浏览器当 text/plain，调用方读 response.json() 仍可用但
+  // 依赖 content-type 的逻辑（下载、日志、某些库）会判错。
+  if (!Object.keys(headers).some((key) => key.toLowerCase() === 'content-type')) {
+    headers['content-type'] = inferContentType(data);
+  }
+  return {
+    kind: 'text',
+    data,
+    status: parseStatusCode(matched.replacementStatusCode) ?? 200,
+    headers,
+  };
+}
+
+/** 按响应体内容推断 content-type（短路物化时用） */
+function inferContentType(data: string): string {
+  const text = data.trim();
+  if (!text) return 'text/plain; charset=utf-8';
+  if (/^[[{]/.test(text)) {
+    try {
+      JSON.parse(text);
+      return 'application/json; charset=utf-8';
+    } catch {
+      /* 不是合法 JSON，落回文本 */
+    }
+  }
+  return 'text/plain; charset=utf-8';
+}
+
 const rulesInterceptor: Interceptor = {
   id: 'ajax-tools-rules',
   priority: 0,
@@ -498,6 +598,14 @@ const rulesInterceptor: Interceptor = {
     if (!matched) return request;
     context.matched = matched;
 
+    // 双通道判定：老数据由 normalizeRule 补齐（有请求改写字段→请求通道开，响应通道默认开）。
+    // 必须先归一化再读开关与请求变体：老规则这两个字段根本不存在。
+    const normalizedMatched = normalizeRule(matched);
+    const responseChannelOn = normalizedMatched.responseModifyOn !== false;
+    const requestChannelOn = normalizedMatched.requestModifyOn === true && !!normalizedMatched.requestVariants?.length;
+    context.responseChannelOn = responseChannelOn;
+    context.requestChannelOn = requestChannelOn;
+
     // 推迟判定：本阶段一条改写都不做，等 response() 用真实状态码定夺。
     // 状态码改写属于响应阶段的数据，照常记下，否则「只把 404 伪造成 200」的规则会落空。
     if (context.deferred) {
@@ -505,8 +613,23 @@ const rulesInterceptor: Interceptor = {
       return request;
     }
 
+    // ── 请求通道：按原始请求选请求变体并改写 ──
+    // 选变体必须在任何改写之前（subjectOfRequest 取当前 url/method/headers/body）。
+    if (requestChannelOn) {
+      const originalSubject = subjectOfRequest(request);
+      // 取归一化后的请求变体：老数据没有这个数组，靠 normalizeRule 从扁平字段补出来
+      const requestVariant = pickRequestVariant(normalizeRule(matched).requestVariants, originalSubject);
+      if (requestVariant) applyRequestRewrites(request, requestVariant);
+    }
+
     // 规则类型只判定一次，下面各分支复用（视图层徽标用的是同一份 ruleKindOf）
     const kind: RuleKind = ruleKindOf(matched);
+
+    // 响应通道关：流/二进制也不再物化，放行真实连接（「全关即透传」）
+    if (!responseChannelOn) {
+      context.replacementStatusCode = undefined;
+      return request;
+    }
 
     // 流规则（sse/ws）：声明式 mock，引擎按各自协议物化，不发真实连接。
     // 这是唯一给流规则打补丁的地方 —— fetch / XHR / EventSource / WebSocket 四条链路共用。
@@ -517,11 +640,11 @@ const rulesInterceptor: Interceptor = {
         : transport !== 'websocket';
       if (!compatible) {
         context.matched = undefined;
+        context.responseChannelOn = false;
         return request;
       }
       request.mock = buildStreamMock(matched, kind, request.url);
       reportMockToCapture(request, request.mock);
-      // mock 是最终结果，response() 会直接放行，无需再记 status
       return request;
     }
 
@@ -545,33 +668,33 @@ const rulesInterceptor: Interceptor = {
       return request;
     }
 
-    const { replacementUrl, replacementMethod, headers, requestPayloadText, replacementStatusCode } = matched;
+    // ── 响应通道：按「改后请求」重新选响应变体（链式语义）──
+    // getMatchedInterface 里那次 applyVariant 用原始 subject 选的，仅用于规则命中判定；
+    // 请求改写后条件可能变化，这里用改后请求重选，作为真正生效的变体。
+    const rewritten = applyVariant(matched, subjectOfRequest(request));
+    if (!rewritten) {
+      context.responseChannelOn = false;
+      return request;
+    }
+    context.matched = rewritten;
 
-    if (replacementUrl) request.url = replacementUrl;
-    if (replacementMethod) request.method = replacementMethod;
+    const declaredStrategy = rewritten.strategy as ResponseStrategy | undefined;
+    const strategy: ResponseStrategy | undefined = declaredStrategy ?? inferResponseStrategy(rewritten.responseText);
+    context.responseStrategy = strategy;
 
-    if (headers) {
-      const override = getOverrideText(headers, {
-        method: request.method,
-        payload: { queryStringParameters: request.params ?? parseUrlParams(request.url), requestPayload: request.body },
-      } as FuncArgs, true) as Record<string, string>;
-      request.headers = { ...normalizeHeaders(request.headers), ...normalizeHeaders(override) };
+    // 规则级 status 条件：必须拿到真实响应才能判，强制走真实（忽略短路策略）。
+    const hasStatusFilter = splitFilters(matched.filters).response.length > 0;
+
+    // 短路档（static / script）：声明 mock，引擎不发真实请求；response() 会放行 mock。
+    // 但带 status 条件的规则不能短路 —— 短路拿不到真实状态码，条件会永远按预期外的方式判。
+    if ((strategy === 'static' || strategy === 'script') && !hasStatusFilter) {
+      request.mock = buildResponseMock(rewritten, strategy, request.url);
+      reportMockToCapture(request, request.mock);
+      return request;
     }
 
-    if (requestPayloadText) {
-      const method = String(request.method).toUpperCase();
-      if (['GET', 'HEAD'].includes(method)) {
-        const newUrl = executeStringFunction(requestPayloadText, {
-          requestUrl: request.url,
-          queryStringParameters: parseUrlParams(request.url),
-        });
-        if (typeof newUrl === 'string') request.url = newUrl;
-      } else {
-        request.body = executeStringFunction(requestPayloadText, request.body);
-      }
-    }
-
-    if (replacementStatusCode) context.replacementStatusCode = replacementStatusCode;
+    // script-real 或无策略（空响应体）：发真实请求，状态码由 response() 处理。
+    if (rewritten.replacementStatusCode) context.replacementStatusCode = rewritten.replacementStatusCode;
     return request;
   },
 
@@ -581,6 +704,11 @@ const rulesInterceptor: Interceptor = {
     if (originRequest?.mock) return response;
 
     const requestMeta = originRequest?.meta as RuleContext | undefined;
+
+    // 响应通道未开（规则只改请求，或两通道全关）：真实响应一个字节都不碰，
+    // 连全局「非 200 强制改 200」也豁免 —— 这是「返回真实」的核心保证。
+    if (requestMeta?.responseChannelOn === false) return response;
+
     let matched = requestMeta?.matched;
     let replacementStatusCode = requestMeta?.replacementStatusCode;
 

@@ -109,6 +109,7 @@
           <span class="at-editor-btn-label">{{ t('requestRewrite') }}</span>
         </button>
         <span v-if="rewriteDisabled" class="at-ve-hint">{{ t('requestRewriteHint') }}</span>
+        <span v-else-if="multiRequestVariants" class="at-ve-hint">{{ t('requestRewriteMultiHint') }}</span>
       </div>
       <div v-show="rewriteOpen" class="at-rewrite" :class="{ 'is-disabled': rewriteDisabled }">
         <div class="ajax-tools-field">
@@ -117,7 +118,7 @@
             v-model:value="replacementUrl"
             size="small"
             spellcheck="false"
-            :disabled="rewriteDisabled"
+            :disabled="rewriteLocked"
             :placeholder="t('replaceUrlPlaceholder')"
           />
         </div>
@@ -127,7 +128,7 @@
             v-model:value="replacementMethod"
             size="small"
             style="width:132px;flex:none;"
-            :disabled="rewriteDisabled"
+            :disabled="rewriteLocked"
             :options="methodOptions"
           />
         </div>
@@ -138,7 +139,7 @@
           rows="3"
           spellcheck="false"
           style="min-height:56px;"
-          :disabled="rewriteDisabled"
+          :disabled="rewriteLocked"
         ></textarea>
         <p class="at-modal-hint" style="margin:6px 0 0;">{{ t('payloadRewriteHint') }}</p>
       </div>
@@ -215,6 +216,8 @@ interface OpenModalProps {
   binaryMeta?: BinaryMetaInfo;
   streamKind?: 'ws' | 'sse';
   sseKeepOpen?: boolean;
+  /** 请求变体数量：>1 时弹窗的请求改写区锁定（真相在侧栏变体表） */
+  requestVariantCount?: number;
 }
 
 const emit = defineEmits<{
@@ -247,6 +250,7 @@ const binaryKey = ref<string | undefined>(undefined);
 const binaryMeta = ref<BinaryMetaInfo | undefined>(undefined);
 const streamKind = ref<'ws' | 'sse' | undefined>(undefined);
 const sseKeepOpen = ref(false);
+const requestVariantCount = ref<number>(0);
 
 /** 类型判定与引擎同源（utils/rules/kind.ts），只用于徽标与「真实请求改写」是否可用 */
 const currentRuleKind = computed(() => ruleKindOf({
@@ -257,6 +261,13 @@ const currentRuleKind = computed(() => ruleKindOf({
 
 /** 流式 / 二进制响应直接由 mock 返回，不会发送真实请求：整块禁用，但提示保持可见 */
 const rewriteDisabled = computed(() => currentRuleKind.value !== 'http');
+
+/**
+ * 多请求变体时弹窗不再拥有请求改写（真相在侧栏的变体表里）。
+ * 单变体 / 无变体才由弹窗写回，避免「弹窗改 A 变体、侧栏配了 B 变体」互相覆盖。
+ */
+const multiRequestVariants = computed(() => (requestVariantCount.value ?? 0) > 1);
+const rewriteLocked = computed(() => rewriteDisabled.value || multiRequestVariants.value);
 
 const methodOptions = computed(() => [
   { label: t('anyMethod'), value: '' },
@@ -311,6 +322,7 @@ function openModal(p: OpenModalProps): void {
   binaryMeta.value = p.binaryMeta;
   streamKind.value = p.streamKind;
   sseKeepOpen.value = p.sseKeepOpen ?? false;
+  requestVariantCount.value = p.requestVariantCount ?? 0;
   rewriteOpen.value = !!(p.replacementUrl || p.replacementMethod || p.requestPayloadText?.trim());
   visible.value = true;
 }

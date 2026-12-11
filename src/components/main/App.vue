@@ -124,6 +124,11 @@
           @rule-clear-variant-binary="onVariantClearBinary"
           @rule-format-variant="onVariantFormat"
           @rule-open-variant-editor="(item: DefaultInterfaceObject, id: string) => openVariantEditor(view.index, item, id)"
+          @rule-add-request-variant="onRequestVariantAdd"
+          @rule-remove-request-variant="onRequestVariantRemove"
+          @rule-duplicate-request-variant="onRequestVariantDuplicate"
+          @rule-move-request-variant="onRequestVariantMove"
+          @rule-update-request-variant="onRequestVariantUpdate"
           @rule-drag-start="(item: DefaultInterfaceObject, event: DragEvent) => onRuleDragStart(view.index, item, event)"
           @rule-drag-over="(i: number, position: 'before' | 'after') => onRuleDragOver(view.index, i, position)"
           @rule-drop="(i: number, position: 'before' | 'after', copy: boolean) => onRuleDrop(view.index, i, position, copy)"
@@ -183,7 +188,7 @@ import { normalizeRule, defaultVariant, newVariantId, effectiveFallbackId, binar
 import { planRuleCopy, type RuleCopyFallbackAction, type RuleCopyMode } from '../../utils/rules/ruleCopyPlan';
 import { planRuleImport, uniqueImportedRules } from '../../utils/rules/ruleImportPlan';
 import { getEntry, putEntry, removeUnreferencedRuleResources } from '../../utils/storage/responseCache';
-import type { ResponseVariant } from '../../types';
+import type { RequestVariant, ResponseVariant } from '../../types';
 import AppIcon from '../ui/AppIcon.vue';
 import TopBar from './TopBar.vue';
 import GroupCard from './GroupCard.vue';
@@ -486,6 +491,78 @@ function onVariantFormat(item: DefaultInterfaceObject, id: string): void {
   const pretty = formatTextByKind(target.responseText, textKindOf({ ...target } as Partial<DefaultInterfaceObject>));
   if (pretty === target.responseText) return;
   target.responseText = pretty;
+  void persist();
+}
+
+/* ---------------- 请求变体（双通道的请求侧） ---------------- */
+/**
+ * 请求变体与响应变体的差别：没有兜底行、没有类型/状态码/响应头。
+ * 所以这里不需要 effectiveFallbackId 那一套「地板」保护，只需保证至少留一条 ——
+ * 空列表等价于「请求通道不生效」，与其让通道空转，不如保留最后一条让用户改。
+ */
+function ensureRequestVariants(item: DefaultInterfaceObject): RequestVariant[] {
+  return normalizeRule(item).requestVariants ?? [];
+}
+
+function onRequestVariantAdd(item: DefaultInterfaceObject): void {
+  const list = ensureRequestVariants(item);
+  list.push({
+    id: newVariantId(),
+    name: '',
+    open: true,
+    conditions: [],
+    conditionMode: 'all',
+    replacementUrl: '',
+    replacementMethod: '',
+    headers: '',
+    requestPayloadText: '',
+  });
+  // 加变体却不开通道 = 白配，顺手打开（与点开关时的行为一致）
+  item.requestModifyOn = true;
+  void persist();
+}
+
+function onRequestVariantRemove(item: DefaultInterfaceObject, id: string): void {
+  const list = ensureRequestVariants(item);
+  if (list.length <= 1) return;
+  const index = list.findIndex((variant) => variant.id === id);
+  if (index < 0) return;
+  list.splice(index, 1);
+  void persist();
+}
+
+function onRequestVariantDuplicate(item: DefaultInterfaceObject, id: string): void {
+  const list = ensureRequestVariants(item);
+  const index = list.findIndex((variant) => variant.id === id);
+  if (index < 0) return;
+  const source = list[index]!;
+  const clone: RequestVariant = {
+    ...JSON.parse(JSON.stringify(source)),
+    id: newVariantId(),
+    conditions: source.conditions.map((condition) => ({ ...condition, id: crypto.randomUUID() })),
+    name: (source.name ? source.name + ' ' : '') + t('ruleCopied'),
+  };
+  list.splice(index + 1, 0, clone);
+  void persist();
+}
+
+function onRequestVariantMove(item: DefaultInterfaceObject, id: string, placement: 'up' | 'down'): void {
+  const list = ensureRequestVariants(item);
+  const index = list.findIndex((variant) => variant.id === id);
+  if (index < 0) return;
+  const next = placement === 'up' ? index - 1 : index + 1;
+  if (next < 0 || next >= list.length) return;
+  const [row] = list.splice(index, 1);
+  list.splice(next, 0, row!);
+  void persist();
+}
+
+function onRequestVariantUpdate(item: DefaultInterfaceObject, id: string, patch: Partial<RequestVariant>): void {
+  const list = ensureRequestVariants(item);
+  const target = list.find((variant) => variant.id === id);
+  if (!target) return;
+  Object.assign(target, patch);
+  normalizeRule(item);
   void persist();
 }
 
@@ -921,6 +998,20 @@ function onInterfaceListSave(p: ModifyDataModalOnSave) {
   // headers 现在只有一个语义：请求头覆写（响应头归变体的 responseHeaders）
   item.headers = p.headersEditorValue;
   item.requestPayloadText = p.requestPayloadEditorValue;
+  // 扁平字段只保留给导出 / 旧版本读取；引擎读的是请求变体，必须同步写回去，
+  // 否则「弹窗保存成功、运行时没变化」—— 这正是改造前那类静默失效。
+  const requestVariants = normalizeRule(item).requestVariants ?? [];
+  if (requestVariants.length === 1) {
+    const primary = requestVariants[0]!;
+    primary.replacementMethod = p.replacementMethod;
+    primary.replacementUrl = p.replacementUrl;
+    primary.headers = p.headersEditorValue;
+    primary.requestPayloadText = p.requestPayloadEditorValue;
+    // 弹窗填了改写内容就说明用户要改请求：通道跟着打开
+    if (p.replacementUrl || p.replacementMethod || p.headersEditorValue || p.requestPayloadEditorValue) {
+      item.requestModifyOn = true;
+    }
+  }
   item.filters = p.filters ?? [];
   item.filterMode = p.filterMode ?? 'all';
   // 别名同步到旧字段，保证导出 / 旧版本导入仍然可读
@@ -982,6 +1073,9 @@ function onVariantSave(p: VariantEditorSave): void {
 }
 
 function openEdit(groupIndex: number, interfaceIndex: number, v: DefaultInterfaceObject) {
+  // 请求改写的真相在请求变体里；单变体时把它回显到弹窗（多变体时弹窗锁定并提示去侧栏）
+  const requestVariants = normalizeRule(v).requestVariants ?? [];
+  const primary = requestVariants.length === 1 ? requestVariants[0] : undefined;
   modifyModalRef.value?.openModal({
     groupIndex, interfaceIndex, ruleKey: v.key,
     request: v.request,
@@ -991,11 +1085,12 @@ function openEdit(groupIndex: number, interfaceIndex: number, v: DefaultInterfac
     pageUrlFilter: v.pageUrlFilter ?? '',
     filters: (v.filters ?? []).map((filter) => ({ ...filter })),
     filterMode: v.filterMode ?? 'all',
-    replacementMethod: v.replacementMethod,
-    replacementUrl: v.replacementUrl,
+    replacementMethod: primary ? primary.replacementMethod ?? '' : v.replacementMethod,
+    replacementUrl: primary ? primary.replacementUrl ?? '' : v.replacementUrl,
     replacementStatusCode: v.replacementStatusCode,
-    headersText: v.headers,
-    requestPayloadText: v.requestPayloadText,
+    headersText: primary ? primary.headers ?? '' : v.headers,
+    requestPayloadText: primary ? primary.requestPayloadText ?? '' : v.requestPayloadText,
+    requestVariantCount: requestVariants.length,
     responseLanguage: v.language,
     responseText: v.responseText,
     binaryKey: v.binaryKey,

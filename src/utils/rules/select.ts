@@ -86,6 +86,8 @@ function effectiveRows(rule: RuleCandidate['rule']): ResponseVariant[] {
 }
 
 function canAffectResponse(rule: RuleCandidate['rule']): boolean {
+  // 双通道：响应通道关闭的规则，响应阶段无事可做，不该推迟判定
+  if (!responseChannelActive(rule)) return false;
   // 流规则（sse/ws）只能靠请求阶段声明 mock 生效：真实连接一旦发出，
   // 响应阶段没有链路可以把它变成事件流，推迟等于静默失效。
   // 二进制规则同理：真实响应已经在手里，同步拼不回一个 Blob（XHR 侧 responseType=arraybuffer
@@ -103,7 +105,17 @@ function canAffectResponse(rule: RuleCandidate['rule']): boolean {
  * 这几项只在发请求前生效，错过就没有第二次机会，所以推迟判定必须先确认它们都是空的。
  */
 function affectsRequest(rule: RuleCandidate['rule']): boolean {
+  // 双通道：请求通道开着且有开启的请求变体即视为会改请求；
+  // 老数据没有这些字段，回退到扁平字段判断。
+  if (Array.isArray(rule.requestVariants) && rule.requestVariants.length) {
+    return rule.requestModifyOn === true && rule.requestVariants.some((variant) => variant.open !== false);
+  }
   return !!(rule.replacementUrl || rule.replacementMethod || rule.headers || rule.requestPayloadText);
+}
+
+/** 响应通道是否会在响应阶段做事（双通道关则永不做） */
+function responseChannelActive(rule: RuleCandidate['rule']): boolean {
+  return rule.responseModifyOn !== false;
 }
 
 /**

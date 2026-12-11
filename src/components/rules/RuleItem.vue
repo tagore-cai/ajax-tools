@@ -80,6 +80,20 @@
           <AppIcon name="layers" :size="11" />
           <span>{{ variants.length }}</span>
         </span>
+        <!--
+          双通道徽标：规则到底改不改请求、碰不碰响应，行头就要能看出来。
+          只标「有额外行为」的那一侧，两个通道都开也只多一枚 REQ，避免行头变成标签墙。
+        -->
+        <span
+          v-if="requestOn"
+          class="at-channel-chip is-req"
+          :title="t('channelRequestBadgeTip')"
+        >{{ t('channelRequestBadge') }}</span>
+        <span
+          v-if="!responseOn"
+          class="at-channel-chip is-off"
+          :title="t('channelResponseOffBadgeTip')"
+        >{{ t('ruleShapePassthrough') }}</span>
         <span
           v-if="kind === 'binary'"
           class="at-bin-dot"
@@ -114,33 +128,98 @@
     </template>
 
     <div class="at-rule-body">
-      <VariantList
-        :item="item"
-        :variants="variants"
-        :readonly="readOnly"
-        @add="emit('add-variant')"
-        @remove="(id: string) => emit('remove-variant', id)"
-        @duplicate="(id: string) => emit('duplicate-variant', id)"
-        @copy-to-group="(id: string) => emit('copy-variant-to-group', id)"
-        @move="(id: string, placement: 'up' | 'down') => emit('move-variant', id, placement)"
-        @update-variant="(id: string, patch) => emit('update-variant', id, patch)"
-        @update-binary="(id: string, payload) => emit('update-variant-binary', id, payload)"
-        @clear-binary="(id: string) => emit('clear-variant-binary', id)"
-        @format="(id: string) => emit('format-variant', id)"
-        @open-variant-editor="(id: string) => emit('open-variant-editor', item, id)"
-      />
+      <!--
+        双通道：一条规则下两条独立的修改通道，各自折叠、各自总开关。
+        请求通道在下、响应通道在上之外没有强弱关系 —— 两者都开就是「先改参数，
+        再按响应变体决定短路还是加工真实响应」的链式路径（见 docs/dual-channel-rules.md）。
+      -->
+      <section class="at-channel at-channel-req" :class="{ 'is-off': !requestOn }">
+        <div class="at-channel-head" @click.stop="reqOpen = !reqOpen">
+          <span class="at-channel-caret" :class="{ 'is-open': reqOpen }">
+            <AppIcon name="chevron-down" :size="11" />
+          </span>
+          <span class="at-channel-title">{{ t('channelRequest') }}</span>
+          <span class="at-channel-hint">{{ requestOn ? t('channelRequestHint') : t('channelRequestOff') }}</span>
+          <span class="at-rule-spacer"></span>
+          <span v-if="requestOn" class="at-channel-count" :title="t('requestVariantCountTip')">
+            {{ requestVariants.length }}
+          </span>
+          <span @click.stop>
+            <n-switch
+              size="small"
+              :value="requestOn"
+              :disabled="readOnly"
+              :title="t('channelRequest')"
+              @update:value="onRequestChannelToggle"
+            />
+          </span>
+        </div>
+        <div v-if="reqOpen && requestOn" class="at-channel-body">
+          <RequestVariantList
+            :item="item"
+            :variants="requestVariants"
+            :readonly="readOnly"
+            @add="emit('add-request-variant')"
+            @remove="(id: string) => emit('remove-request-variant', id)"
+            @duplicate="(id: string) => emit('duplicate-request-variant', id)"
+            @move="(id: string, placement: 'up' | 'down') => emit('move-request-variant', id, placement)"
+            @update-variant="(id: string, patch) => emit('update-request-variant', id, patch)"
+          />
+        </div>
+      </section>
+
+      <section class="at-channel at-channel-res" :class="{ 'is-off': !responseOn }">
+        <div class="at-channel-head" @click.stop="resOpen = !resOpen">
+          <span class="at-channel-caret" :class="{ 'is-open': resOpen }">
+            <AppIcon name="chevron-down" :size="11" />
+          </span>
+          <span class="at-channel-title">{{ t('channelResponse') }}</span>
+          <span class="at-channel-hint">{{ responseOn ? t('channelResponseHint') : t('channelResponseOff') }}</span>
+          <span class="at-rule-spacer"></span>
+          <span v-if="responseOn" class="at-channel-count" :title="t('variantCountTip')">
+            {{ variants.length }}
+          </span>
+          <span @click.stop>
+            <n-switch
+              size="small"
+              :value="responseOn"
+              :disabled="readOnly"
+              :title="t('channelResponse')"
+              @update:value="onResponseChannelToggle"
+            />
+          </span>
+        </div>
+        <div v-if="resOpen && responseOn" class="at-channel-body">
+          <VariantList
+            :item="item"
+            :variants="variants"
+            :readonly="readOnly"
+            @add="emit('add-variant')"
+            @remove="(id: string) => emit('remove-variant', id)"
+            @duplicate="(id: string) => emit('duplicate-variant', id)"
+            @copy-to-group="(id: string) => emit('copy-variant-to-group', id)"
+            @move="(id: string, placement: 'up' | 'down') => emit('move-variant', id, placement)"
+            @update-variant="(id: string, patch) => emit('update-variant', id, patch)"
+            @update-binary="(id: string, payload) => emit('update-variant-binary', id, payload)"
+            @clear-binary="(id: string) => emit('clear-variant-binary', id)"
+            @format="(id: string) => emit('format-variant', id)"
+            @open-variant-editor="(id: string) => emit('open-variant-editor', item, id)"
+          />
+        </div>
+      </section>
     </div>
   </n-collapse-item>
 </template>
 
 <script setup lang="ts">
-import { computed, h } from 'vue';
-import type { DefaultInterfaceObject, ResponseVariant } from '../../types';
+import { computed, h, ref, watch } from 'vue';
+import type { DefaultInterfaceObject, RequestVariant, ResponseVariant } from '../../types';
 import { textKindOf, type TextKind } from '../../utils/rules/textKind';
 import { normalizeRule } from '../../utils/rules/variant';
 import { t, type MessageKey } from '../../utils/i18n';
 import AppIcon from '../ui/AppIcon.vue';
 
+import RequestVariantList from './RequestVariantList.vue';
 import VariantList from './VariantList.vue';
 
 /**
@@ -179,6 +258,11 @@ const emit = defineEmits<{
   (e: 'clear-variant-binary', id: string): void;
   (e: 'format-variant', id: string): void;
   (e: 'open-variant-editor', item: DefaultInterfaceObject, id: string): void;
+  (e: 'add-request-variant'): void;
+  (e: 'remove-request-variant', id: string): void;
+  (e: 'duplicate-request-variant', id: string): void;
+  (e: 'move-request-variant', id: string, placement: 'up' | 'down'): void;
+  (e: 'update-request-variant', id: string, patch: Partial<RequestVariant>): void;
   (e: 'drag-start', event: DragEvent): void;
   (e: 'drag-over', position: 'before' | 'after'): void;
   (e: 'drop', position: 'before' | 'after', copy: boolean): void;
@@ -196,7 +280,47 @@ const TYPE_HINT: Record<TextKind, MessageKey> = {
 };
 
 /** 变体列表：读时归一化，保证老数据也至少有一个变体 */
-const variants = computed<ResponseVariant[]>(() => normalizeRule(props.item).responses);
+const normalized = computed(() => normalizeRule(props.item));
+const variants = computed<ResponseVariant[]>(() => normalized.value.responses);
+
+/**
+ * 双通道状态。缺省值由 normalizeRule 补齐：
+ * 老数据有请求改写扁平字段 → 请求通道自动开（所见即既往行为）；响应通道缺省开。
+ */
+const requestVariants = computed<RequestVariant[]>(() => normalized.value.requestVariants ?? []);
+const requestOn = computed(() => normalized.value.requestModifyOn === true);
+const responseOn = computed(() => normalized.value.responseModifyOn !== false);
+
+/**
+ * 通道折叠状态：本地，不落库。
+ * 响应通道默认展开（这是老用户打开规则就想看的东西）；请求通道默认收起，
+ * 需要时再点开 —— 否则每条规则一展开就是两屏高。
+ */
+const reqOpen = ref(false);
+const resOpen = ref(true);
+
+/**
+ * 通道开着却收起 = 配置被藏起来：请求通道一旦打开就自动展开一次。
+ * 只在「关 → 开」时自动展开，用户手动收起后不会被反复弹开（watch 只认开关值变化）。
+ */
+watch(requestOn, (value) => {
+  if (value) reqOpen.value = true;
+}, { immediate: true });
+
+function onRequestChannelToggle(value: boolean): void {
+  if (props.readOnly) return;
+  emit('update-field', 'requestModifyOn', value);
+  if (!value) return;
+  // 开了却没有任何变体 = 通道空转（引擎要求至少一条变体才应用改写），直接补一条
+  reqOpen.value = true;
+  if (!requestVariants.value.length) emit('add-request-variant');
+}
+
+function onResponseChannelToggle(value: boolean): void {
+  if (props.readOnly) return;
+  emit('update-field', 'responseModifyOn', value);
+  if (value) resOpen.value = true;
+}
 
 /** 行头徽标用的类型：只有一个变体时显示它的类型，多个变体且类型不同则显示 MIX */
 const kinds = computed(() => new Set(variants.value.map((v) => textKindOf({ ...v } as Partial<DefaultInterfaceObject>))));

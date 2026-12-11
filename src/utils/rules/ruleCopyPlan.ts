@@ -1,4 +1,4 @@
-import type { AjaxDataListObject, DefaultInterfaceObject, ResponseVariant } from '../../types';
+import type { AjaxDataListObject, DefaultInterfaceObject, RequestVariant, ResponseVariant } from '../../types';
 import { cloneRules } from '../storage/ruleMutations';
 import { effectiveFallbackId, normalizeRule } from './variant';
 import { conditionSignature, responseSignature } from './responsePlan';
@@ -30,6 +30,17 @@ function cloneVariant(source: ResponseVariant): ResponseVariant {
   return variant;
 }
 
+/**
+ * 请求变体的比较签名：去掉 id（重排 / 复制会换 id，但语义没变），
+ * 其余字段按 key 排序后序列化，保证「同配置不同 id」被判为同一条。
+ */
+function requestVariantSignature(variants: RequestVariant[] | undefined): string {
+  return JSON.stringify((variants ?? []).map((variant) => {
+    const { id: _id, ...rest } = variant;
+    return stable(rest);
+  }));
+}
+
 function stable(value: unknown): string {
   if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
   if (value && typeof value === 'object') return '{' + Object.entries(value as Record<string, unknown>).filter(([key]) => !(key === 'id' && 'field' in (value as object) && 'op' in (value as object))).sort(([left], [right]) => left.localeCompare(right)).map(([key, item]) => JSON.stringify(key) + ':' + stable(item)).join(',') + '}';
@@ -37,8 +48,10 @@ function stable(value: unknown): string {
 }
 
 function parentSignature(rule: DefaultInterfaceObject): string {
-  const { key: _key, alias: _alias, requestDes: _requestDes, sourceUrl: _sourceUrl, responses: _responses, responseText: _responseText, bodyMode: _bodyMode, language: _language, binaryKey: _binaryKey, binaryMeta: _binaryMeta, replacementStatusCode: _status, ...parent } = rule;
-  return stable(Object.fromEntries(Object.entries(parent).filter(([field]) => !['key', 'alias', 'requestDes', 'sourceUrl'].includes(field))));
+  const { key: _key, alias: _alias, requestDes: _requestDes, sourceUrl: _sourceUrl, responses: _responses, responseText: _responseText, bodyMode: _bodyMode, language: _language, binaryKey: _binaryKey, binaryMeta: _binaryMeta, replacementStatusCode: _status, requestVariants: _requestVariants, ...parent } = rule;
+  const base = stable(Object.fromEntries(Object.entries(parent).filter(([field]) => !['key', 'alias', 'requestDes', 'sourceUrl'].includes(field))));
+  // 请求变体单独按「去 id 签名」比较：id 是定位用的，不该影响「两条规则是否等价」
+  return base + '|req:' + requestVariantSignature(rule.requestVariants);
 }
 
 export function sameRuleExecution(left: DefaultInterfaceObject, right: DefaultInterfaceObject): boolean {
@@ -66,6 +79,12 @@ export function planRuleCopy(input: {
     const rule = cloneRules(input.sourceRule);
     rule.key = freshId();
     rule.responses = normalizeRule(rule).responses.map(cloneVariant);
+    // 请求变体也要换 id：同一份配置复制到另一条规则后，两边的定位 id 不该相同
+    rule.requestVariants = rule.requestVariants?.map((variant) => ({
+      ...cloneRules(variant),
+      id: freshId(),
+      conditions: (variant.conditions ?? []).map((condition) => ({ ...condition, id: freshId() })),
+    }));
     rule.filters = rule.filters?.map((filter) => ({ ...filter, id: freshId() }));
     group.interfaceList.push(rule);
     group.collapseActiveKeys = [...new Set([...group.collapseActiveKeys, rule.key])];

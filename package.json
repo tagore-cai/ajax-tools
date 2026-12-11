@@ -36,6 +36,7 @@
     "test:all": "node mock/run-all.mjs",
     "test:unmatched": "node mock/verify-unmatched-editable.mjs",
     "test:variants": "node mock/verify-variants.mjs",
+    "test:dual": "node mock/verify-dual-channel.mjs",
     "test:templates": "node mock/verify-templates.mjs",
     "test:fullscreen-editor": "node mock/verify-fullscreen-editor.mjs",
     "test:identity": "node mock/verify-identity.mjs",

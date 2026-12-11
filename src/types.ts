@@ -52,6 +52,15 @@ export interface BinaryMetaInfo {
  * 语义：命中规则 URL 之后，按数组顺序取**第一个条件满足**的变体；
  * 没有条件的变体是兜底（等价于改造前的行为）。
  */
+/**
+ * 响应变体的执行策略（双通道规则的响应侧）。
+ * - static：响应体是静态数据，请求阶段声明 mock 短路，不发真实请求
+ * - script：响应体是函数体，短路不发真实请求，执行脚本生成数据
+ * - script-real：发真实请求，脚本读 originalResponse 加工后替换
+ * 老数据无此字段：读时按 responseText 是否合法 JSON 补齐（见 variant.ts）。
+ */
+export type ResponseStrategy = 'static' | 'script' | 'script-real';
+
 export interface ResponseVariant {
   /** 稳定标识：变体重排 / 复制时定位用 */
   id: string;
@@ -79,6 +88,28 @@ export interface ResponseVariant {
   responseHeaders?: string;
   /** 状态码覆写（空 = 200） */
   statusCode?: string;
+  /** 执行策略：静态短路 / 脚本短路 / 脚本基于真实。缺省时读时补齐 */
+  strategy?: ResponseStrategy;
+}
+
+/**
+ * 请求变体：双通道规则的请求侧。同一 URL 按条件把请求改成不同样子。
+ * 条件在请求阶段求值（不含 status），且基于**原始请求**——改写只有一次机会，
+ * 第一条改写会影响后续判定，不能用改后请求再选请求变体。
+ */
+export interface RequestVariant {
+  /** 稳定标识：变体重排 / 复制时定位用 */
+  id: string;
+  /** 名称（"VIP 请求" / "测试环境"），空时按序号显示 */
+  name?: string;
+  open: boolean;
+  conditions: RuleFilter[];
+  conditionMode?: FilterMode;
+  /** 替换为 URL / 方法 / 请求头覆写（JSON）/ 请求体改写（函数体） */
+  replacementUrl?: string;
+  replacementMethod?: string;
+  headers?: string;
+  requestPayloadText?: string;
 }
 
 export interface DefaultInterfaceObject {
@@ -123,6 +154,12 @@ export interface DefaultInterfaceObject {
    * 注意与 request 区分：request 匹配的是被拦截的**请求 URL**。
    */
   pageUrlFilter?: string;
+  /** 双通道：请求修改通道总开关。缺省时按是否有请求改写字段推断 */
+  requestModifyOn?: boolean;
+  /** 双通道：响应修改通道总开关。缺省 true（等价于老行为） */
+  responseModifyOn?: boolean;
+  /** 双通道：请求变体列表。缺省时由老的请求改写扁平字段归一化而来 */
+  requestVariants?: RequestVariant[];
   [key: string]: unknown;
 }
 

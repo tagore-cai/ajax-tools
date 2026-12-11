@@ -31,6 +31,22 @@
             <span>{{ t('fallbackAlwaysReturn') }}</span>
           </span>
           <span class="at-rule-spacer"></span>
+          <!--
+            执行策略：这条变体到底发不发真实请求。放在行头而不是藏在编辑器里，
+            因为它是「这条响应怎么来」的核心语义，和类型同等重要。
+            只有脚本形式的变体可以点着切换（脚本短路 ↔ 脚本基于真实）；
+            静态数据点了也没意义（发真实再整个覆盖），流 / 二进制则只能用声明式生成。
+          -->
+          <button
+            v-if="strategyLabelOf(variant)"
+            type="button"
+            class="at-strategy-chip"
+            :class="['is-' + strategyOf(variant), { 'is-locked': strategyLocked(variant), 'is-forced': statusForced }]"
+            :title="strategyTip(variant)"
+            :disabled="readonly || strategyLocked(variant)"
+            :data-variant-strategy="variant.id"
+            @click.stop="cycleStrategy(variant)"
+          >{{ strategyLabelOf(variant) }}</button>
           <!-- 类型下拉常驻：二进制变体也能切回 JSON，这是「切不回去」bug 的根治点 -->
           <n-select
             size="tiny"
@@ -220,7 +236,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
-import type { DefaultInterfaceObject, FilterMode, ResponseVariant, RuleFilter } from '../../types';
+import type { DefaultInterfaceObject, FilterMode, ResponseStrategy, ResponseVariant, RuleFilter } from '../../types';
 import AppIcon from '../ui/AppIcon.vue';
 import FilterListEditor from './FilterListEditor.vue';
 import CodeEditor, { type EditorLanguage } from '../editor/CodeEditor.vue';
@@ -228,7 +244,7 @@ import BinaryRuleEditor from './BinaryRuleEditor.vue';
 import { t } from '../../utils/i18n';
 import { JSON_RESPONSE_EXAMPLES, JS_RESPONSE_EXAMPLES, SSE_EXAMPLES, WS_EXAMPLES } from '../../utils/rules/examples';
 import { VARIANT_FILTER_FIELDS } from '../../utils/rules/filter';
-import { isFallbackVariant } from '../../utils/rules/variant';
+import { isFallbackVariant, inferResponseStrategy } from '../../utils/rules/variant';
 import { statusCodeState } from '../../utils/rules/status';
 import { textKindOf, languageOfTextKind, streamKindOfTextKind, isFormattableKind, type TextKind } from '../../utils/rules/textKind';
 import { effectiveFallbackId, hasVariantContent } from '../../utils/rules/variant';
@@ -366,6 +382,52 @@ function onMenuSelect(key: string, variant: ResponseVariant): void {
 function kindOf(variant: ResponseVariant): TextKind {
   // 复用规则级判定：把变体包成规则形状，保证与引擎同源
   return textKindOf({ ...variant } as Partial<DefaultInterfaceObject>);
+}
+
+/**
+ * 变体的执行策略：显式字段优先，缺省按响应体内容推断（与 normalizeRule / 引擎同源）。
+ * 空响应体 → undefined，表示「放行真实响应」，不显示策略标签。
+ */
+function strategyOf(variant: ResponseVariant): ResponseStrategy | undefined {
+  return variant.strategy ?? inferResponseStrategy(variant.responseText);
+}
+
+/** 流 / 二进制：只能声明式物化，没有「发真实」这一档 */
+function strategyLocked(variant: ResponseVariant): boolean {
+  const kind = kindOf(variant);
+  return kind === 'sse' || kind === 'websocket' || kind === 'binary';
+}
+
+/**
+ * 规则级 status 条件会强制所有变体走真实（请求阶段拿不到状态码）。
+ * 这里要说出来，否则用户看到「静态短路」标签却打了一次真实请求，会以为是 bug。
+ */
+const statusForced = computed(() => (props.item.filters ?? []).some((row) => row.field === 'status'));
+
+function strategyLabelOf(variant: ResponseVariant): string {
+  if (strategyLocked(variant)) return t('strategyStatic');
+  const strategy = strategyOf(variant);
+  if (strategy === 'static') return t('strategyStatic');
+  if (strategy === 'script') return t('strategyScript');
+  if (strategy === 'script-real') return t('strategyScriptReal');
+  return '';
+}
+
+function strategyTip(variant: ResponseVariant): string {
+  if (strategyLocked(variant)) return t('strategyLockedTip');
+  if (statusForced.value) return t('strategyForcedRealTip');
+  const strategy = strategyOf(variant);
+  if (strategy === 'static') return t('strategyStaticTip');
+  if (strategy === 'script') return t('strategyScriptTip');
+  return t('strategyScriptRealTip');
+}
+
+/** 脚本形式的变体才可切换：短路生成 ↔ 基于真实响应加工 */
+function cycleStrategy(variant: ResponseVariant): void {
+  if (props.readonly || strategyLocked(variant)) return;
+  const strategy = strategyOf(variant);
+  if (strategy !== 'script' && strategy !== 'script-real') return;
+  emit('update-variant', variant.id, { strategy: strategy === 'script' ? 'script-real' : 'script' });
 }
 function editorLanguageOf(variant: ResponseVariant): EditorLanguage {
   const map: Record<TextKind, EditorLanguage> = {

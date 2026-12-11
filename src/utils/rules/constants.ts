@@ -15,6 +15,9 @@ export const defaultInterface = (): import('../../types').DefaultInterfaceObject
   responseText: '',
   language: 'json',
   sseKeepOpen: false,
+  // 双通道默认：响应侧开（等价老行为），请求侧关；变体列表由 normalizeRule 补齐
+  responseModifyOn: true,
+  requestModifyOn: false,
 });
 
 export const defaultAjaxDataList = (): import('../../types').AjaxDataListObject[] => [

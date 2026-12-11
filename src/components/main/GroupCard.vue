@@ -145,6 +145,11 @@
           @clear-variant-binary="(id: string) => emit('rule-clear-variant-binary', item, id)"
           @format-variant="(id: string) => emit('rule-format-variant', item, id)"
           @open-variant-editor="(_item: DefaultInterfaceObject, id: string) => emit('rule-open-variant-editor', item, id)"
+          @add-request-variant="emit('rule-add-request-variant', item)"
+          @remove-request-variant="(id: string) => emit('rule-remove-request-variant', item, id)"
+          @duplicate-request-variant="(id: string) => emit('rule-duplicate-request-variant', item, id)"
+          @move-request-variant="(id: string, placement: 'up' | 'down') => emit('rule-move-request-variant', item, id, placement)"
+          @update-request-variant="(id: string, patch: Partial<RequestVariant>) => emit('rule-update-request-variant', item, id, patch)"
           @drag-start="(event: DragEvent) => emit('rule-drag-start', item, event)"
           @drag-over="(position: 'before' | 'after') => emit('rule-drag-over', i, position)"
           @drop="(position: 'before' | 'after', copy: boolean) => emit('rule-drop', i, position, copy)"
@@ -178,7 +183,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, ResponseVariant, RuleFilter } from '../../types';
+import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RequestVariant, ResponseVariant, RuleFilter } from '../../types';
 import AppIcon from '../ui/AppIcon.vue';
 import RuleItem from '../rules/RuleItem.vue';
 import FilterListEditor from '../rules/FilterListEditor.vue';
@@ -248,6 +253,11 @@ const emit = defineEmits<{
   (e: 'rule-clear-variant-binary', item: DefaultInterfaceObject, id: string): void;
   (e: 'rule-format-variant', item: DefaultInterfaceObject, id: string): void;
   (e: 'rule-open-variant-editor', item: DefaultInterfaceObject, id: string): void;
+  (e: 'rule-add-request-variant', item: DefaultInterfaceObject): void;
+  (e: 'rule-remove-request-variant', item: DefaultInterfaceObject, id: string): void;
+  (e: 'rule-duplicate-request-variant', item: DefaultInterfaceObject, id: string): void;
+  (e: 'rule-move-request-variant', item: DefaultInterfaceObject, id: string, placement: 'up' | 'down'): void;
+  (e: 'rule-update-request-variant', item: DefaultInterfaceObject, id: string, patch: Partial<RequestVariant>): void;
   (e: 'rule-drag-start', item: DefaultInterfaceObject, event: DragEvent): void;
   (e: 'rule-drag-over', index: number, position: 'before' | 'after'): void;
   (e: 'rule-drop', index: number, position: 'before' | 'after', copy: boolean): void;

@@ -1131,3 +1131,207 @@ input.at-rule-alias {
     min-height: 54px;
   }
 }
+
+/* ============================================================
+   双通道规则：请求修改 / 响应修改
+   ------------------------------------------------------------
+   两条通道结构完全对称（折叠头 + 总开关 + 变体列表），
+   学一个就会另一个。请求侧用琥珀色，响应侧用蓝色 ——
+   与行头 REQ 徽标、响应策略标签同一套语义色，避免多一套配色。
+   ============================================================ */
+.at-channel {
+  border: 1px solid var(--at-border);
+  border-radius: var(--at-radius-sm);
+  background: var(--at-surface);
+  overflow: hidden;
+}
+.at-channel + .at-channel {
+  margin-top: 8px;
+}
+.at-channel.is-off {
+  background: var(--at-surface-2);
+}
+.at-channel-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 8px;
+  cursor: pointer;
+  user-select: none;
+}
+.at-channel-head:hover {
+  background: var(--at-hover);
+}
+.at-channel-caret {
+  display: inline-flex;
+  flex: none;
+  color: var(--at-muted);
+  transform: rotate(-90deg);
+  transition: transform 0.15s;
+}
+.at-channel-caret.is-open {
+  transform: rotate(0deg);
+}
+.at-channel-title {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--at-text);
+}
+.at-channel-req .at-channel-title {
+  color: var(--at-amber);
+}
+.at-channel-res .at-channel-title {
+  color: var(--at-blue-text);
+}
+.at-channel.is-off .at-channel-title {
+  color: var(--at-muted);
+}
+.at-channel-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+  color: var(--at-muted);
+}
+.at-channel-count {
+  flex: none;
+  min-width: 16px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--at-surface-3);
+  color: var(--at-text-2);
+  font-family: var(--at-mono);
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
+}
+.at-channel-body {
+  padding: 6px 8px 8px;
+  border-top: 1px solid var(--at-border);
+}
+
+/* 行头通道徽标：与类型徽标同一套几何，只换颜色 */
+.at-channel-chip {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--at-border);
+  border-radius: 4px;
+  font-family: var(--at-mono);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.at-channel-chip.is-req {
+  color: var(--at-amber);
+  border-color: var(--at-amber-border);
+  background: var(--at-amber-soft);
+}
+.at-channel-chip.is-off {
+  color: var(--at-muted);
+  border-style: dashed;
+  background: transparent;
+}
+
+/* --- 请求变体 --- */
+.at-req-variants {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.at-req-variant {
+  padding: 6px;
+  border: 1px solid var(--at-border);
+  border-radius: var(--at-radius-sm);
+  background: var(--at-surface);
+}
+.at-req-variant.is-off {
+  opacity: 0.55;
+}
+.at-req-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.at-req-field {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.at-req-field-method {
+  flex: 0 0 92px;
+}
+.at-req-field-wide {
+  flex: 1 1 100%;
+}
+.at-req-input {
+  width: 100%;
+  min-height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--at-border);
+  border-radius: 4px;
+  background: var(--at-surface);
+  color: var(--at-text);
+  font-family: var(--at-mono);
+  font-size: 11px;
+  outline: none;
+}
+.at-req-input:focus {
+  border-color: var(--at-accent);
+  box-shadow: var(--at-ring);
+}
+.at-req-empty {
+  margin: 0;
+  padding: 6px 2px;
+  color: var(--at-muted);
+  font-size: 11px;
+}
+
+/* --- 响应变体的执行策略标签 --- */
+.at-strategy-chip {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--at-border);
+  border-radius: 4px;
+  background: var(--at-surface-2);
+  color: var(--at-text-2);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.at-strategy-chip.is-static {
+  color: var(--at-blue-text);
+  border-color: var(--at-blue-border);
+  background: var(--at-blue-soft);
+}
+.at-strategy-chip.is-script {
+  color: var(--at-green);
+  border-color: var(--at-green-border);
+  background: var(--at-green-soft);
+}
+.at-strategy-chip.is-script-real {
+  color: var(--at-amber);
+  border-color: var(--at-amber-border);
+  background: var(--at-amber-soft);
+}
+.at-strategy-chip.is-locked {
+  cursor: default;
+}
+.at-strategy-chip.is-forced {
+  border-style: dashed;
+}
+.at-strategy-chip:disabled {
+  opacity: 0.85;
+}
+.at-variant.is-off .at-strategy-chip {
+  opacity: 0.5;
+}

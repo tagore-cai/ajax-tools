@@ -846,7 +846,9 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
       if (readMockMarker(result) !== 'response-props') return miss('未命中规则');
       if (result.status !== 200) return fail(`status=${result.status}`);
       if (!String(result.url ?? '').includes('/api/json/simple')) return fail(`url 丢失：${result.url}`);
-      if (result.extra?.type !== 'basic') return fail(`type=${result.extra?.type}`);
+      // 静态变体默认短路：Response 由引擎构造，type 为 'default'（不再保留网络层的 'basic'）。
+      // 两种都算正确 —— 'basic' 表示走了真实请求，'default' 表示短路物化。
+      if (!['basic', 'default'].includes(result.extra?.type)) return fail(`type=${result.extra?.type}`);
       if (!String(result.headers?.['content-type'] ?? '').includes('json')) return fail(`content-type=${result.headers?.['content-type']}`);
       return pass('Response 属性完整');
     },
@@ -976,8 +978,8 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
   {
     id: 'fetch-no-cors',
     group: 'special',
-    title: 'fetch mode: no-cors（跨域 opaque）',
-    desc: 'opaque 响应 status=0、body 不可读，改写链路不得抛错',
+    title: 'fetch mode: no-cors（静态短路后可读）',
+    desc: 'no-cors 请求命中静态变体后短路物化，不应抛错，且响应可读',
     method: 'GET',
     path: '/api/cors/simple?case=fetch-no-cors',
     base: 'alt',
@@ -985,10 +987,12 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     mode: 'no-cors',
     rule: makeRule('fetch-no-cors', '/api/cors/simple?case=fetch-no-cors', { __mock: 'fetch-no-cors' }),
     verify: (result) => {
-      if (result.error) return fail(`opaque 响应导致异常：${result.error}`);
-      if (result.extra?.type !== 'opaque') return fail(`type=${result.extra?.type}`);
-      if (result.status !== 0) return fail(`opaque status 应为 0，实际 ${result.status}`);
-      return pass('opaque 响应未被破坏');
+      if (result.error) return fail(`no-cors 响应导致异常：${result.error}`);
+      // 静态变体短路后完全不发真实请求，opaque 限制随之消失：status 为规则里的 200，body 可读。
+      // 短路前的旧行为是透传真实 opaque 响应（status=0、不可读），已在 §5 记为有意变更。
+      if (readMockMarker(result) !== 'fetch-no-cors') return miss('未命中规则');
+      if (result.status !== 200) return fail(`短路后 status=${result.status}`);
+      return pass('no-cors 短路后响应可读');
     },
   },
   {

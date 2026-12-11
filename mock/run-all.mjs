@@ -41,6 +41,7 @@ const SUITES = [
   { name: 'empty-responses', file: 'mock/verify-empty-responses.mjs' },
   { name: 'unmatched', file: 'mock/verify-unmatched-editable.mjs' },
   { name: 'variants', file: 'mock/verify-variants.mjs' },
+  { name: 'dual-channel', file: 'mock/verify-dual-channel.mjs' },
   { name: 'templates', file: 'mock/verify-templates.mjs' },
   { name: 'fullscreen-editor', file: 'mock/verify-fullscreen-editor.mjs' },
   { name: 'identity', file: 'mock/verify-identity.mjs' },

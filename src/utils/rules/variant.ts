@@ -11,7 +11,7 @@
  * 镜像必然错位；两套字段各自被编辑就是「改 A 看到 B」的静默失效。所以宁可删掉同步，
  * 让扁平字段只读。
  */
-import type { DefaultInterfaceObject, ResponseVariant } from '../../types';
+import type { DefaultInterfaceObject, RequestVariant, ResponseStrategy, ResponseVariant } from '../../types';
 import { VARIANT_FILTER_FIELDS } from './filter';
 
 /** 生成变体 id（不依赖 crypto.randomUUID：注入脚本环境不一定有） */
@@ -19,8 +19,46 @@ export function newVariantId(): string {
   return 'v-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7);
 }
 
+/**
+ * 老数据/新变体的策略推断：合法 JSON = 静态短路，否则 = 脚本基于真实。
+ * 空响应体刻意返回 undefined —— 它表示「没有响应内容」，应放行真实请求，
+ * 不能被当成静态短路（否则「只改状态码」这类规则会吞掉真实 body）。
+ */
+export function inferResponseStrategy(responseText: string | undefined): ResponseStrategy | undefined {
+  const text = (responseText ?? '').trim();
+  if (!text) return undefined;
+  try {
+    JSON.parse(text);
+    return 'static';
+  } catch {
+    return 'script-real';
+  }
+}
+
+/** 判断规则是否配了老的请求改写扁平字段（用于归一化成请求变体） */
+export function hasLegacyRequestRewrite(rule: Partial<DefaultInterfaceObject>): boolean {
+  return !!(rule.replacementUrl || rule.replacementMethod || rule.headers || rule.requestPayloadText);
+}
+
+/** 由老的规则级请求改写字段造一条请求变体（扁平字段保留只读，不删除） */
+function defaultRequestVariant(rule: Partial<DefaultInterfaceObject>): RequestVariant {
+  return {
+    id: newVariantId(),
+    name: '',
+    open: true,
+    conditions: [],
+    conditionMode: 'all',
+    replacementUrl: rule.replacementUrl ?? '',
+    replacementMethod: rule.replacementMethod ?? '',
+    headers: rule.headers ?? '',
+    requestPayloadText: rule.requestPayloadText ?? '',
+  };
+}
+
 /** 一个「无条件变体」：命中规则后直接返回，即响应表的兜底行 */
 export function defaultVariant(rule: Partial<DefaultInterfaceObject> = {}): ResponseVariant {
+  const declared = rule.strategy as ResponseStrategy | undefined;
+  const inferred: ResponseStrategy | undefined = declared ?? inferResponseStrategy(rule.responseText);
   return {
     id: newVariantId(),
     name: '',
@@ -34,6 +72,7 @@ export function defaultVariant(rule: Partial<DefaultInterfaceObject> = {}): Resp
     ...(rule.sseKeepOpen !== undefined ? { sseKeepOpen: rule.sseKeepOpen } : {}),
     ...(rule.binaryKey ? { binaryKey: rule.binaryKey } : {}),
     ...(rule.binaryMeta ? { binaryMeta: rule.binaryMeta } : {}),
+    ...(inferred ? { strategy: inferred } : {}),
   };
 }
 
@@ -83,6 +122,21 @@ function sanitizeConditions(rows: ResponseVariant['conditions']): ResponseVarian
 export function normalizeRule<T extends Partial<DefaultInterfaceObject>>(rule: T): T & { responses: ResponseVariant[] } {
   const attached = rule as T & { responses: ResponseVariant[] };
 
+  // ── 双通道：请求侧归一化（在 response 分支之前，两个分支都要经过） ──
+  // 通道开关缺省推断：老数据无字段时，有请求改写扁平字段 → 请求通道开，否则关。
+  if (attached.requestModifyOn === undefined) attached.requestModifyOn = hasLegacyRequestRewrite(rule);
+  if (attached.responseModifyOn === undefined) attached.responseModifyOn = true;
+  if (!Array.isArray(attached.requestVariants)) {
+    attached.requestVariants = hasLegacyRequestRewrite(rule)
+      ? [defaultRequestVariant(rule)]
+      : [];
+  }
+  for (const variant of attached.requestVariants) {
+    if (!Array.isArray(variant.conditions)) variant.conditions = [];
+    const kept = sanitizeConditions(variant.conditions);
+    if (kept !== variant.conditions) variant.conditions = kept;
+  }
+
   if (!Array.isArray(attached.responses) || !attached.responses.length) {
     const fallback = defaultVariant(rule);
     // 兜底永远无条件：规则级 filters 的职责是「什么时候管」，不搬到变体上
@@ -102,6 +156,11 @@ export function normalizeRule<T extends Partial<DefaultInterfaceObject>>(rule: T
     const kept = sanitizeConditions(variant.conditions);
     // 只在真的剔除了行时才写：见 sanitizeConditions 的注释
     if (kept !== variant.conditions) variant.conditions = kept;
+    // 策略缺省：按响应体内容推断（JSON→static，脚本→script-real，空→不写）
+    if (!variant.strategy) {
+      const strategy = inferResponseStrategy(variant.responseText);
+      if (strategy) variant.strategy = strategy;
+    }
   }
 
   // 只把已配置的兜底放到最后；空白占位行保持原位，避免逐条配置时下方行突然跳到上面。

@@ -11,7 +11,7 @@
  * 第一个无条件变体永远命中，**所有条件变体永久不可达**（变体分流功能实际是死的）。
  * 把兜底从顺序里摘出来，数据顺序怎么排都不会让条件变体失效。
  */
-import type { ResponseVariant } from '../../types';
+import type { RequestVariant, ResponseVariant } from '../../types';
 import { matchFilters, type FilterSubject } from './filter';
 import { hasVariantContent } from './variant';
 
@@ -38,6 +38,32 @@ export function pickVariant(
     if (!variant || variant.open === false) continue;
     if (variant.conditions?.length) continue;
     if (hasVariantContent(variant)) return variant;
+    if (!lastUnconditional) lastUnconditional = variant;
+  }
+  return lastUnconditional;
+}
+
+/**
+ * 请求变体选择：与响应变体同源的条件求值，但兜底更简单。
+ * 请求变体没有「内容」概念（任何一条开启的无条件变体都是合法兜底），
+ * 所以兜底只取最后一个开启的无条件行，不挑「有内容」的。
+ * 条件变体按数组顺序取第一个命中的。
+ */
+export function pickRequestVariant(
+  variants: RequestVariant[] | undefined,
+  subject: FilterSubject,
+): RequestVariant | undefined {
+  if (!variants?.length) return undefined;
+  for (const variant of variants) {
+    if (variant.open === false) continue;
+    if (!variant.conditions?.length) continue;
+    if (matchFilters(variant.conditions, subject, variant.conditionMode ?? 'all')) return variant;
+  }
+  let lastUnconditional: RequestVariant | undefined;
+  for (let index = variants.length - 1; index >= 0; index -= 1) {
+    const variant = variants[index];
+    if (!variant || variant.open === false) continue;
+    if (variant.conditions?.length) continue;
     if (!lastUnconditional) lastUnconditional = variant;
   }
   return lastUnconditional;

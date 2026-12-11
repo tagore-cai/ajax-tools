@@ -16,12 +16,16 @@
 ```
 DefaultInterfaceObject
   request / matchMethod / pageUrlFilter   ← 决定「命中哪条规则」
+  requestVariants: RequestVariant[]       ← 双通道：要不要改请求（2026-12 新增）
   responses: ResponseVariant[]            ← 决定「返回哪个响应」
     conditions: RuleFilter[]              ← 该变体什么时候生效
+    strategy: static | script | script-real ← 发不发真实请求（2026-12 新增）
     responseText / language / streamKind  ← 响应体
     responseHeaders / statusCode          ← 响应侧覆写
     binaryKey / binaryMeta                ← 二进制引用
 ```
+
+`strategy` 缺省时按 `responseText` 内容推断：合法 JSON → `static`（短路物化，不发真实请求）；非 JSON 的函数体 → `script-real`（发真实请求，脚本读 `args.originalResponse` 加工）；空响应体不写策略，语义仍是「放行真实响应」。完整的双通道模型见 `docs/dual-channel-rules.md`。
 
 选择顺序：**从上往下 = 用户配置的优先级从高到低**，按行扫描条件变体，第一个满足的生效；已配置的默认响应留在最后，前面全不命中才轮到它。新建的空行是逐条配置的占位项，增加条件时保持原位，不会因为“有条件/无条件”被自动分组。
 
