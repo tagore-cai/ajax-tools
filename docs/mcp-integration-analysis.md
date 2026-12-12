@@ -50,7 +50,7 @@
 | 拦截引擎在 MAIN world | `src/entrypoints/pageScript.ts` 由 content 以 `<script src>` 注入 | MCP 不能直接调 pageScript，必须经 content 转发 |
 | 捕获链路只面向 DevTools 面板 | `src/utils/captureBus.ts` 的 `panelPorts`；`src/utils/netObserver.ts` | MCP 要读捕获，需要新增常驻订阅者/环形缓冲 |
 | 捕获有“面板在线 + 用户开启录制”门闩 | `captureBus.isObserving()` | 不注册订阅者的话，webRequest 根本不会收集数据 |
-| 已有匹配/HAR/备份/DNR 模块 | `src/utils/match.ts`、`src/utils/har.ts`、`src/utils/backup.ts`、`src/components/dnr/App.vue` | 桥可以复用语义，避免 Node 侧重写一套 |
+| 已有匹配/HAR/备份/DNR 模块 | `src/utils/match.ts`、`src/utils/har.ts`、`src/utils/backup.ts`、`src/views/dnr/App.vue` | 桥可以复用语义，避免 Node 侧重写一套 |
 | 构建与 e2e 使用 Brave | `mock/e2e.mjs` 的 `BROWSER_BIN` 默认指向 Brave | 本地验证不依赖 Google Chrome |
 
 ### 2.2 MCP / DSH 侧事实
@@ -275,7 +275,7 @@ content script ── postMessage ── pageScript（MAIN world，拦截引擎�
   - [`src/utils/match.ts`](../src/utils/match.ts)
   - [`src/utils/har.ts`](../src/utils/har.ts)
   - [`src/utils/backup.ts`](../src/utils/backup.ts)
-  - [`src/components/dnr/App.vue`](../src/components/dnr/App.vue)
+  - [`src/views/dnr/App.vue`](../src/views/dnr/App.vue)
   - [`mock/e2e.mjs`](../mock/e2e.mjs)
 
 ---

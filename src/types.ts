@@ -23,12 +23,51 @@ export type {
   AjaxDataListObject,
 } from '@ajax-tools/rule-engine';
 
-import type { AjaxDataListObject } from '@ajax-tools/rule-engine';
+import type {
+  AjaxDataListObject,
+  BinaryMetaInfo,
+  FilterMode,
+  RequestScheme,
+  RuleFilter,
+  SchemeExecutionMode,
+} from '@ajax-tools/rule-engine';
 
 export interface ExampleItem {
   egTitle?: string;
   egText: string;
   egType?: string;
+}
+
+/** 响应方案编辑器提交的字段（新建与编辑共用） */
+export interface VariantEditorSave {
+  /** 规则稳定标识（用 key 定位，避免列表变化后数字下标失效） */
+  ruleKey: string;
+  /** 空 = 新建一个响应方案 */
+  variantId: string;
+  responseText: string;
+  language: string;
+  responseHeaders: string;
+  statusCode: string;
+  sseKeepOpen: boolean;
+  streamKind?: 'ws' | 'sse';
+  binaryKey?: string;
+  binaryMeta?: BinaryMetaInfo;
+  /** 方案的筛选条件（与规则级 filters 是两套，互不影响） */
+  conditions: RuleFilter[];
+  conditionMode: FilterMode;
+  name: string;
+  /** 由内容形态写明的执行方式：mock = 静态内容，transform = JavaScript */
+  executionMode: SchemeExecutionMode;
+  /** 正文为空时：replace = 明确返回空响应；undefined = 占位，不参与匹配 */
+  bodyMode?: 'replace' | 'passthrough';
+}
+
+/** 请求改写方案编辑器的提交结果 */
+export interface RequestSchemeModalSave {
+  ruleKey: string;
+  scheme: RequestScheme;
+  /** true = 往请求分区追加一个新方案 */
+  isNew: boolean;
 }
 
 /** 主面板与 uNetwork 面板之间传递的消息类型 */

@@ -14,4 +14,4 @@
  * 相对路径 + query 是合法写法，与「不能传完整 URL」并不冲突。
  */
 const tabId = browser.devtools.inspectedWindow.tabId;
-browser.devtools.panels.create('〰 U-Network', 'icons/unetwork16.png', `unetwork.html?tabId=${tabId}`);
+browser.devtools.panels.create('Ajax-tools', 'icons/unetwork16.png', `unetwork.html?tabId=${tabId}`);

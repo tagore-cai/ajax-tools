@@ -1,5 +1,5 @@
 import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, ResponseVariant, RuleFilter } from '../../types';
-import type { CapturedExchangeSnapshot } from '../../components/unetwork/capturedExchange';
+import type { CapturedExchangeSnapshot } from '../capture/capturedExchange';
 import { cloneRules } from '../storage/ruleMutations';
 import { matchesFilter, hasInvalidRegex, VARIANT_FILTER_FIELDS, type FilterSubject } from '@ajax-tools/rule-engine';
 import { matchPageUrl } from '@ajax-tools/rule-engine';

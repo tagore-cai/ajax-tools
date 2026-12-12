@@ -1,4 +1,4 @@
-import type { CapturedExchangeSnapshot } from '../../components/unetwork/capturedExchange';
+import type { CapturedExchangeSnapshot } from '../capture/capturedExchange';
 import { capturedConditionCandidates, conditionFromCandidate, type CapturedConditionCandidate } from './capturedConditions';
 import { capturedUrlPattern } from './capturedIdentity';
 import type { RuleFilter } from '../../types';

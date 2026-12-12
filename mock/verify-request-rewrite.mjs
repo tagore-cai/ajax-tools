@@ -542,7 +542,7 @@ test('补丁按 id 定位请求方案；ensureRuleIdentities 给请求方案与�
 });
 
 test('追加响应方案：不补兜底、不重排；同条件冲突要明确处理；带请求改写的父规则无法确认', async () => {
-  const { snapshotCapturedExchange } = await import('../src/components/unetwork/capturedExchange.ts');
+  const { snapshotCapturedExchange } = await import('../src/utils/capture/capturedExchange.ts');
   const snapshot = await snapshotCapturedExchange({ request: { url: SAMPLE_URL, method: 'GET', headers: [], postData: undefined }, requestHeadersKnown: false, requestBodyAvailability: 'unavailable', response: { status: 200, headers: [] }, cachedContent: 'new', responseBodyAvailability: 'available' });
   const scope = group([]);
   const target = fullRule({ key: 'r', request: '/api/orders', responses: [mock({ responseText: '{"a":1}' })] });

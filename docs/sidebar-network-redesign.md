@@ -7,15 +7,15 @@
 
 | # | 需求 | 实现位置 | 验证 |
 |---|------|----------|------|
-| 1 | u-network 未开启时点「开始录制」即可录制（无需刷新） | `src/components/unetwork/App.vue` 录制按钮写 `ajaxToolsCaptureOn`；`src/entrypoints/content.ts` 监听 storage 转发给 pageScript；`pageScript.applyHook()` 让引擎在「拦截开关或录制开关任一开启」时保持运行 | `verify-sidebar` [8]：关掉拦截开关后点录制，不刷新页面即抓到新请求 |
-| 2 | 导入到分组：可选已有分组 + 导入时新建分组 | `src/components/GroupPicker.vue`（已有分组下拉 + 「＋ 新建分组」+ 就地命名）；`ImportJsonModal` / `ImportHarModal` / U-Network 单条与批量添加统一复用 | `verify-sidebar` [10]、`verify-har` 导入到现有分组 |
+| 1 | u-network 未开启时点「开始录制」即可录制（无需刷新） | `src/views/unetwork/App.vue` 录制按钮写 `ajaxToolsCaptureOn`；`src/entrypoints/content.ts` 监听 storage 转发给 pageScript；`pageScript.applyHook()` 让引擎在「拦截开关或录制开关任一开启」时保持运行 | `verify-sidebar` [8]：关掉拦截开关后点录制，不刷新页面即抓到新请求 |
+| 2 | 导入到分组：可选已有分组 + 导入时新建分组 | `src/components/ui/GroupPicker.vue`（已有分组下拉 + 「＋ 新建分组」+ 就地命名）；`ImportJsonModal` / `ImportHarModal` / U-Network 单条与批量添加统一复用 | `verify-sidebar` [10]、`verify-har` 导入到现有分组 |
 | 3 | u-network 侧栏按钮：点击展开，再点关闭 | `App.vue` 的 `openSidePanel()` 按 `sidePanelVisible` 取反；`src/utils/sidePanel.ts#nextIframeVisible` 是唯一决策点 | `verify-sidebar` [9]、`verify-filters` [9] |
 | 4 | 插件 icon 同样 toggle 侧栏 | `src/entrypoints/background.ts` 的 `action.onClicked` 读 `iframeVisible` 后取反，复用同一个 `nextIframeVisible` | 同上（逻辑共用，无需二次实现） |
-| 5 | 侧栏 item：组内拖动排序、拖到其他分组、复制 item | `src/components/rules/RuleItem.vue`（`draggable` 把手 + before/after 落点）+ `App.vue` 的 `onRuleDragStart/Over/Drop`、`moveDragged`、`duplicateRuleData` | `verify-sidebar` [4][5]：组内、跨组、Alt 复制、只读分组拒绝拖入 |
+| 5 | 侧栏 item：组内拖动排序、拖到其他分组、复制 item | `src/views/main/components/RuleItem.vue`（`draggable` 把手 + before/after 落点）+ `App.vue` 的 `onRuleDragStart/Over/Drop`、`moveDragged`、`duplicateRuleData` | `verify-sidebar` [4][5]：组内、跨组、Alt 复制、只读分组拒绝拖入 |
 | 6 | item 只展示完整路径 + 别名，其余进「筛选」大列表 | `RuleItem.vue` 行头只有 method + fullPath + alias + 筛选徽标 + 类型徽标；`FilterListEditor.vue` 提供 协议/方法/URL/header/query/body/status × 等于/不等于/包含/不包含/大于/小于/正则 | `verify-sidebar` [1][2]、`verify-filters`（约 70 条逻辑断言） |
 | 7 | 组规则未匹配则不显示；顶部可切换显示未匹配分组（只读、样式区分） | `src/utils/groupScope.ts#groupMatchesPage`（页面正则 + 组筛选，与 pageScript 共用同一实现）；`App.vue` 的 `visibleGroups` / `isGroupReadOnly` / `toggleUnmatched` | `verify-sidebar` [6]：默认隐藏、切换后显示、只读态输入/开关/添加/菜单全部禁用 |
 | 8 | 二进制与普通 item 区分（圆形「2」、上传形式、类型细分、预览） | `src/utils/binaryKind.ts` + `BinaryRuleEditor.vue` + `RuleItem.vue` 的 `at-bin-dot`；图片/视频/音频/PDF/压缩包各自预览 | `verify-sidebar` [7]：徽标、上传区替代编辑器、IDB Blob、图片预览 |
-| 9 | 普通文本区分 sse / ws / 文本 / js / json，不同样式与修改方式 | `src/utils/textKind.ts`（`detectTextKind` / `formatTextByKind` / `parseStreamFrames`）+ `StreamFrames.vue` + `CodeEditor.vue` 按类型着色 | `verify-sidebar` [3]、`verify-filters` [7] |
+| 9 | 普通文本区分 sse / ws / 文本 / js / json，不同样式与修改方式 | `src/utils/rules/textKind.ts`（`detectTextKind` / `formatTextByKind` / `parseStreamFrames`）+ `CodeEditor.vue` 按类型着色 | `verify-sidebar` [3]、`verify-filters` [7] |
 
 ## 2. 数据模型
 

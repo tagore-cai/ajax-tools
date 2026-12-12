@@ -80,6 +80,35 @@ export default defineConfigWithVueTs(
   },
 
   {
+    name: 'app/boundary-utils',
+    files: ['src/utils/**/*.{ts,vue}'],
+    rules: {
+      // 层间依赖只允许 views -> components -> ui/editor -> utils -> packages。
+      // utils 是纯逻辑层，不能反向依赖 UI；共享类型放 src/types.ts。
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['**/views/**', '**/components/**', '@/views/**', '@/components/**'],
+          message: 'utils 层不能依赖 views/components；共享逻辑留在 utils，共享类型放 src/types.ts。',
+        }],
+      }],
+    },
+  },
+
+  {
+    name: 'app/boundary-components',
+    files: ['src/components/**/*.{ts,vue}'],
+    rules: {
+      // 共享组件不能知道具体页面；页面私有 UI 放 src/views/<入口>/。
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['**/views/**', '@/views/**'],
+          message: 'components 是共享组件层，不能依赖 views；页面私有组件放 src/views/<入口>/。',
+        }],
+      }],
+    },
+  },
+
+  {
     name: 'app/vue',
     files: ['**/*.vue'],
     rules: {

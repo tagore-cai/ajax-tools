@@ -56,7 +56,7 @@
 
 ### Step 2 · 图标系统
 
-- 新增 `src/components/AppIcon.vue`（内联 SVG，path 表，16px/1.75 描边）。
+- 新增 `src/components/ui/AppIcon.vue`（内联 SVG，path 表，16px/1.75 描边）。
 - 替换主面板、U-Network、DNR、Monaco 工具栏、宿主动作条里的 emoji/iconfont/文本符号。
 - 删除 `content.ts` 的 iconfont 注入、manifest 的字体资源和 `public/icons/iconfont` 引用。
 

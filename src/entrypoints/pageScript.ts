@@ -24,7 +24,7 @@ import {
 } from '@ajax-tools/interceptor-core';
 import type { AjaxDataListObject, DefaultInterfaceObject, RequestScheme, RequestScriptActions, ResponseVariant } from '../types';
 import { base64ToBlob } from '@ajax-tools/interceptor-core';
-import { captureConnectionId, captureInterceptor, captureStreamingSse, emit as emitCapture, startNetworkCapture, stopNetworkCapture } from '../lib/networkCapture';
+import { captureConnectionId, captureInterceptor, captureStreamingSse, emit as emitCapture, startNetworkCapture, stopNetworkCapture } from '../utils/capture/networkCapture';
 import { queryOf, type FilterSubject } from '@ajax-tools/rule-engine';
 import { pickRequestScheme, pickStaticMock, pickTransform, selectParent, type RuleMatchContext } from '@ajax-tools/rule-engine';
 import { variantKindOf } from '@ajax-tools/rule-engine';

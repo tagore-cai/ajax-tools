@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { snapshotCapturedExchange, readCapturedResponse } from '../src/components/unetwork/capturedExchange.ts';
-import { mergeNetworkRows } from '../src/components/unetwork/networkRows.ts';
+import { snapshotCapturedExchange, readCapturedResponse } from '../src/utils/capture/capturedExchange.ts';
+import { mergeNetworkRows } from '../src/views/unetwork/lib/networkRows.ts';
 import { capturedIdentity, capturedMatchFields, classifyCapturedTarget } from '../src/utils/rules/capturedIdentity.ts';
 import { capturedRuleDraft } from '../src/utils/rules/capturedRuleDraft.ts';
 import { capturedConditionCandidates, conditionFromCandidate } from '../src/utils/rules/capturedConditions.ts';

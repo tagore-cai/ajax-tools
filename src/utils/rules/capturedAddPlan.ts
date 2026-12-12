@@ -1,5 +1,5 @@
 import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RuleFilter } from '../../types';
-import type { CapturedExchangeSnapshot } from '../../components/unetwork/capturedExchange';
+import type { CapturedExchangeSnapshot } from '../capture/capturedExchange';
 import { cloneRules } from '../storage/ruleMutations';
 import { capturedRuleDraft } from './capturedRuleDraft';
 import { classifyCapturedTarget } from './capturedIdentity';

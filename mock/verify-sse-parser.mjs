@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createSseParser } from '@ajax-tools/interceptor-core';
-import { captureInterceptor, captureStreamingSse, startNetworkCapture, stopNetworkCapture } from '../src/lib/networkCapture.ts';
+import { captureInterceptor, captureStreamingSse, startNetworkCapture, stopNetworkCapture } from '../src/utils/capture/networkCapture.ts';
 import { headerValue, isEventStreamMime, isSseNetworkRequest } from '@ajax-tools/interceptor-core';
 
 const text = '\uFEFF: heartbeat\r\nevent: tick\r\ndata:  leading \r\ndata: 中文🙂\r\n\r\ndata:\r\n\r\nevent: error\rdata:\r\rid: 12\nretry: 20\nunknown: ignored\ndata: final\n\n';

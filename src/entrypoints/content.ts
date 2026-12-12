@@ -1,9 +1,9 @@
 import { createApp } from 'vue';
 import type { RuleFailure } from '../types';
-import ActionBar from '../components/content/ActionBar.vue';
+import ActionBar from '../views/content/ActionBar.vue';
 import { PAGE_SYNC_KEYS, StorageKey } from '../utils/storage';
-import { broadcastPageStateFromStorage, postCaptureControl, postToPageScript } from '../utils/storage/messaging';
-import { assetUrl } from '../utils/storage/runtime';
+import { broadcastPageStateFromStorage, postCaptureControl, postToPageScript } from '../utils/pageMessaging';
+import { assetUrl } from '../utils/runtime';
 
 /** 扩展重载后旧 content script 的 runtime 会失效；访问 .id 会抛错，用它探测 */
 function isRuntimeAlive(): boolean {

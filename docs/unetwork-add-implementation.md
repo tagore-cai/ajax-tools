@@ -44,15 +44,15 @@ P1-09 保留补充编号，必须先于 P1-08 验收完成；其硬依赖为 P1-
 | 当前模块 | 改造范围 | 保持的职责 |
 | --- | --- | --- |
 | `unetwork/App.vue` | 捕获入口、打开新 modal、接收结果；移走重复判断/直接 append | 页面组合、录制、侧栏入口 |
-| `unetwork/useRuleBuilder.ts` | 拆开转换、规划、资源准备、提交；单条和批量共用 | 添加流程协调 |
-| `unetwork/types.ts` / `useCapture.ts` | 完整快照与可用性、请求关联 | 捕获来源信息 |
+| `unetwork/ruleBuilder.ts` | 拆开转换、规划、资源准备、提交；单条和批量共用 | 添加流程协调 |
+| `utils/capture/types.ts` / `views/unetwork/composables/useCapture.ts` | 完整快照与可用性、请求关联 | 捕获来源信息 |
 | `ui/GroupPicker.vue` | 稳定 id 和显式 target | 通用分组选择，不承担变体冲突逻辑 |
 | `types.ts` / `storage/index.ts` | group id、规范化、revision，规则写入口收敛 | 类型和存储门面 |
 | `entrypoints/background.ts` | mutation 消息、队列、协议版本、恢复 | 单一协调者 |
-| `main/App.vue` / `useRuleDrag.ts` | pending edits 转语义补丁、外部冲突处理 | 主面板编辑/拖拽 |
-| `rules/VariantList.vue` / `RuleItem.vue` | 两个跨组复制菜单入口；源兜底可复制到其他组 | 组内复制与跨组复制事件分离 |
-| `rules/CopyToGroupModal.vue` / `utils/rules/ruleCopyPlan.ts`（拟新增） | V08/V09、源快照、完整复制/合并适配；共用问题展示与动作执行 | 不伪造捕获样本，不另建写入通道 |
-| `rules/filter.ts` / `select.ts` / `variantPick.ts` | 复用求值；新能力必须独立说明并测试 | 不重写既有优先级/状态码两阶段语义 |
+| `views/main/App.vue` / `views/main/composables/useRuleDrag.ts` | pending edits 转语义补丁、外部冲突处理 | 主面板编辑/拖拽 |
+| `views/main/components/VariantList.vue` / `views/main/components/RuleItem.vue` | 两个跨组复制菜单入口；源兜底可复制到其他组 | 组内复制与跨组复制事件分离 |
+| `views/main/modals/CopyToGroupModal.vue` / `utils/rules/ruleCopyPlan.ts`（拟新增） | V08/V09、源快照、完整复制/合并适配；共用问题展示与动作执行 | 不伪造捕获样本，不另建写入通道 |
+| `utils/rules/filter.ts` / `select.ts` / `variantPick.ts` | 复用求值；新能力必须独立说明并测试 | 不重写既有优先级/状态码两阶段语义 |
 | `storage/responseCache.ts` | pending 资源、引用保护；第二阶段 pin | 二进制正文存取 |
 | `ImportJsonModal`、HAR、backup | 稳定 id 导入规则、统一提交 | 保持已有导入导出功能 |
 
@@ -446,7 +446,7 @@ closed → loading → editing ↔ resolving
 | P1-09 跨组复制/合并 | 主规划器和入口已实施；完整冲突矩阵待验收 | `mock/verify-rule-copy-plan.mjs`、`mock/verify-variants.mjs` |
 | P1-08 集成验收 | 进行中 | 完整套件和真实扩展截图矩阵 |
 | P2-01 历史与整次撤销 | 主流程已实施；故障矩阵/部分撤销待补 | `mock/verify-rule-history.mjs`、`mock/verify-variants.mjs` |
-| P2-02 多组分发 | UI 与统一单次提交已接入；逐组冲突及恢复测试待补 | `src/components/unetwork/CapturedAddModal.vue`、`src/utils/rules/capturedAddPlan.ts` |
+| P2-02 多组分发 | UI 与统一单次提交已接入；逐组冲突及恢复测试待补 | `src/views/unetwork/modals/CapturedAddModal.vue`、`src/utils/rules/capturedAddPlan.ts` |
 | P2-03/04 参数建议与模板 | 建议、条件编辑和撤销已接入；敏感值/编辑冲突用例待补 | `src/utils/rules/capturedSuggestions.ts`、`mock/verify-captured-add-plan.mjs` |
 | P2-05 偏好与可访问性 | 部分实现；偏好和真实键盘/读屏矩阵待补 | `docs/unetwork-add-design.md` |
 | P2-06 第二阶段集成验收 | 进行中 | 完整回归、故障恢复和视觉验收 |

@@ -1,5 +1,5 @@
 import type { RuleFilter } from '../../types';
-import type { CapturedExchangeSnapshot } from '../../components/unetwork/capturedExchange';
+import type { CapturedExchangeSnapshot } from '../capture/capturedExchange';
 import { matchesFilter, parsePath } from '@ajax-tools/rule-engine';
 
 export interface CapturedConditionCandidate {

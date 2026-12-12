@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { defaultInterface } from '@ajax-tools/rule-engine';
 import { planResponseAddition, verifyConditions, conditionSignature } from '../src/utils/rules/responsePlan.ts';
-import { snapshotCapturedExchange } from '../src/components/unetwork/capturedExchange.ts';
+import { snapshotCapturedExchange } from '../src/utils/capture/capturedExchange.ts';
 import { capturedRuleDraft } from '../src/utils/rules/capturedRuleDraft.ts';
 
 const filter = (value, op = 'eq', key = 'id') => ({ id: crypto.randomUUID(), field: 'query', op, key, value });

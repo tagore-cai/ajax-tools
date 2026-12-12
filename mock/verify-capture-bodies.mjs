@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { captureInterceptor, startNetworkCapture, stopNetworkCapture } from '../src/lib/networkCapture.ts';
+import { captureInterceptor, startNetworkCapture, stopNetworkCapture } from '../src/utils/capture/networkCapture.ts';
 
 const events = [];
 globalThis.window = { postMessage: (event) => events.push(event) };

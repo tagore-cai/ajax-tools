@@ -41,9 +41,9 @@
 
 | 位置 | 当前行为 | 后果 |
 | --- | --- | --- |
-| `src/components/unetwork/useRuleBuilder.ts`：`PendingRule` | 只携带响应内容、pathname、来源 URL 等 | 没有足够的请求上下文判断兼容与构造条件 |
+| `src/views/unetwork/lib/ruleBuilder.ts`：`PendingRule` | 只携带响应内容、pathname、来源 URL 等 | 没有足够的请求上下文判断兼容与构造条件 |
 | 同文件：`ruleFromRecord` / `commitAddRule` | method 没有写入 `matchMethod`；匹配项为 pathname | GET/POST、不同站点同路径可能混用 |
-| `src/components/unetwork/App.vue`：`pickGroupDuplicate` | 任意组里 `rule.request === payload.request` 就提示重复 | 提示不对应所选组；不理解 regex、contains、方法与域名 |
+| `src/views/unetwork/App.vue`：`pickGroupDuplicate` | 任意组里 `rule.request === payload.request` 就提示重复 | 提示不对应所选组；不理解 regex、contains、方法与域名 |
 | 单条和批量提交 | 直接追加 item | 重复接口形成互相竞争的规则；没有变体归并 |
 | `src/utils/rules/variantPick.ts` | 条件变体取首个命中；无条件取最后一个有内容的开启变体 | 同条件追加可能不可达；无条件追加可能改变默认响应 |
 | `src/utils/rules/filter.ts` | 重复 query 只取最后一个；空串不能 `eq`；整对象转 JSON 文本比较 | 不能直接把捕获结构完整转成可靠条件 |
@@ -509,16 +509,16 @@ IDB 与 storage 不存在共同事务，采用准备资源后发布引用：
 
 | 模块 | 建议位置 | 职责 |
 | --- | --- | --- |
-| 捕获快照 | `components/unetwork/capturedExchange.ts` | 来源关联、字段可用性、正文类型；无 storage 写入 |
+| 捕获快照 | `utils/capture/capturedExchange.ts` | 来源关联、字段可用性、正文类型；无 storage 写入 |
 | 接口身份 | `utils/rules/capturedIdentity.ts` | origin/path/method、受控模式、候选兼容 |
 | 条件候选 | `utils/rules/capturedConditions.ts` | 字段提取、可表示性、签名、样本验证 |
 | 添加规划 | `utils/rules/capturedAddPlan.ts` | 单条/批量/多组共享纯规划器 |
 | 已有规则复制适配 | `utils/rules/ruleCopyPlan.ts` | 源规则快照、上层差异、完整复制/响应合并；复用冲突与动作结构，不伪造捕获样本 |
-| 跨组复制 UI | `components/rules/CopyToGroupModal.vue` | 单变体/整条规则两种模式，菜单与拖拽共用 |
-| 添加提交 | `components/unetwork/useRuleBuilder.ts` | 替换直接 append；资源准备、mutation、提交结果 |
+| 跨组复制 UI | `views/main/modals/CopyToGroupModal.vue` | 单变体/整条规则两种模式，菜单与拖拽共用 |
+| 添加提交 | `views/unetwork/lib/ruleBuilder.ts` | 替换直接 append；资源准备、mutation、提交结果 |
 | 写入协调 | `utils/storage/ruleMutations.ts` + background 接入 | stable id、revision、串行补丁、operation 去重 |
-| 单条 UI | `components/unetwork/AddCapturedResponseModal.vue` | 目标、条件、预检、冲突、确认 |
-| 批量 UI | `components/unetwork/BatchCapturedResponseModal.vue` | 聚合预览、逐项解决、统计 |
+| 单条 UI | `views/unetwork/AddCapturedResponseModal.vue` | 目标、条件、预检、冲突、确认 |
+| 批量 UI | `views/unetwork/BatchCapturedResponseModal.vue` | 聚合预览、逐项解决、统计 |
 | 参数建议 | `utils/rules/capturedSuggestions.ts` | 第二阶段，本地建议算法 |
 | 操作记录 | `utils/storage/capturedAddHistory.ts` | 第二阶段，逆补丁、pin、过期、恢复 |
 | 结果入口 | `components/rules/RuleOperationResults.vue` | U-Network 与主面板共享结果定位、多组展开、添加/复制历史及撤销 |
