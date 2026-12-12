@@ -183,6 +183,8 @@ export const en = {
   payloadHint: 'Edit the request payload (supports string functions / Mock.js).',
   zoomIn: 'Expand',
   zoomOut: 'Collapse to mini bar',
+  dockLeft: 'Dock to left',
+  dockRight: 'Dock to right',
   closePanel: 'Close panel',
   themeLight: 'Switch to light theme',
   themeDark: 'Switch to dark theme',

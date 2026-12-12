@@ -344,8 +344,8 @@ try {
     await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: true }), tabId);
     await pipHost.waitForTimeout(600);
   }
-  // 动作条按钮顺序：缩放 / 画中画 / 主题 / DNR / 新标签页 / 讨论区 / 关闭
-  await pipHost.locator('.abar-icon').nth(1).click();
+  // 动作条按钮顺序：缩放 / 停靠 / 画中画 / 主题 / DNR / 新标签页 / 讨论区 / 关闭
+  await pipHost.locator('.abar-icon').nth(2).click();
   await pipHost.waitForTimeout(2600);
   const pipInfo = await pipHost.evaluate(() => {
     const api = window.documentPictureInPicture;

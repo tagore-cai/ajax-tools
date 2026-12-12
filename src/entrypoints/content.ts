@@ -608,8 +608,15 @@ export default defineContentScript({
 
       const barProps = {
         initialMini: layout.mini,
+        initialAnchor: panelAnchor(layout),
         onClose: () => setVisible(false),
         onZoom: (small: boolean) => setMini(small),
+        onDock: (anchor: PanelAnchor) => {
+          layout.miniX = normalizeMiniX(anchor === 'left' ? 12 : viewportWidth() - MINI_WIDTH - 12);
+          applyPanelGeometry(container, layout);
+          renderContainerTransform(container, panelVisible, layout);
+          persistPanelContext({ miniX: layout.miniX });
+        },
         onPip: () => void openPictureInPicture(container, iframe, renderVisible),
         onTheme: (mode: 'light' | 'dark') => onTheme(container, mode),
         onDiscussions: () => window.open('https://github.com/PengChen96/ajax-tools/discussions'),

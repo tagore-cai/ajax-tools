@@ -87,7 +87,7 @@
             :checked="targetKey === option.key"
             :value="option.key"
             :disabled="busy"
-            @update:checked="(v: boolean) => v && (targetKey = option.key)"
+            @update:checked="(v: boolean) => v && selectTarget(option.key)"
           />
           <span class="at-rw-candidate-main">
             <span class="at-rw-candidate-title">
@@ -197,7 +197,7 @@ import { commitRequestScheme } from '../lib/ruleBuilder';
 import { t, tf, type MessageKey } from '../../../utils/i18n';
 import { HTTP_METHOD_MAP, defaultRequestScheme } from '@ajax-tools/rule-engine';
 import { capturedConditionCandidates, type CapturedConditionCandidate } from '../../../utils/rules/capturedConditions';
-import { capturedMatchFields, capturedIdentity } from '../../../utils/rules/capturedIdentity';
+import { capturedMatchFields, capturedIdentity, classifyCapturedTarget } from '../../../utils/rules/capturedIdentity';
 import { requestSchemeLines, requestSchemeCountOf } from '../../../utils/rules/requestSummary';
 import { executionModeOf } from '@ajax-tools/rule-engine';
 import { isResponseSchemeConfigured, responseSchemesOf } from '@ajax-tools/rule-engine';
@@ -242,6 +242,8 @@ const discardOpen = ref(false);
 const groupTarget = ref<GroupTarget>({ target: -1, name: '' });
 /** 用户是否自己选过分组：没选过时，规则列表到位后默认落在第一个分组 */
 let groupTouched = false;
+/** 用户是否自己选过父规则：没选过时优先挂到同 URL 的第一条已有规则 */
+let targetTouched = false;
 const targetKey = ref(NEW_TARGET);
 const matchMethod = ref('');
 const matchRequest = ref('');
@@ -294,6 +296,33 @@ const candidates = computed<ParentCandidate[]>(() =>
     ? listParentCandidates(props.groups, props.snapshot.pageUrl, sample.value!)
     : [],
 );
+/** 同 URL / 同方法的父规则：默认追加到第一条，避免又新建一条重复规则 */
+const exactCandidate = computed<ParentCandidate | undefined>(() => {
+  const snapshot = props.snapshot;
+  if (!snapshot) return undefined;
+  let identity: ReturnType<typeof capturedIdentity>;
+  try {
+    identity = capturedIdentity(snapshot.request.url, snapshot.request.method);
+  } catch {
+    return undefined;
+  }
+  return candidates.value.find(
+    (candidate) =>
+      candidate.active && classifyCapturedTarget(candidate.rule, identity, snapshot.request.url) === 'exact',
+  );
+});
+
+// 同 URL 已有规则时默认追加；用户自己动过目标/分组就不再抢选择
+watch(
+  exactCandidate,
+  (candidate) => {
+    if (!props.show || targetTouched || dirty.value) return;
+    if (targetKey.value === NEW_TARGET && candidate) {
+      targetKey.value = candidate.rule.key;
+    }
+  },
+  { immediate: true, flush: 'sync' },
+);
 
 interface TargetOption {
   key: string;
@@ -325,7 +354,7 @@ function describeRule(rule: DefaultInterfaceObject): string {
 const targetOptions = computed<TargetOption[]>(() => {
   const options: TargetOption[] = [];
   const first = candidates.value[0];
-  // 没有已有规则命中时，新建父规则就是默认；有候选时仍默认新建，但把“会被谁挡住”说清楚
+  // 没有同 URL 的已有规则时新建；有精确候选时默认追加到第一条（targetKey 由 exactCandidate 设置）
   options.push({
     key: NEW_TARGET,
     method: matchMethod.value,
@@ -439,6 +468,7 @@ function reset(): void {
   discardOpen.value = false;
   statusAssume.value = undefined;
   targetKey.value = NEW_TARGET;
+  targetTouched = false;
   if (!snapshot) return;
   let identity: ReturnType<typeof capturedIdentity>;
   try {
@@ -451,6 +481,7 @@ function reset(): void {
   matchRequest.value = match.request;
   groupTouched = false;
   groupTarget.value = firstGroupTarget();
+  targetKey.value = exactCandidate.value?.rule.key ?? NEW_TARGET;
 }
 
 function firstGroupTarget(): GroupTarget {
@@ -461,8 +492,13 @@ function firstGroupTarget(): GroupTarget {
 
 function onGroupChange(value: GroupTarget): void {
   groupTouched = true;
+  targetTouched = true;
   groupTarget.value = value;
   targetKey.value = NEW_TARGET;
+}
+function selectTarget(key: string): void {
+  targetTouched = true;
+  targetKey.value = key;
 }
 
 // 快照先到、规则列表后到：等列表可用后再把默认分组落下去，已有规则检查才有内容

@@ -113,17 +113,14 @@ export function planCapturedAdd(
       const exact = group.interfaceList.filter(
         (rule) => classifyCapturedTarget(rule, snapshot.request, snapshot.request.url) === 'exact',
       );
+      // 没有显式目标时，同 URL 的精确规则直接取第一条：不因已有重复规则而再新建一条
       const target = choice.targetRuleKey
         ? group.interfaceList.find((rule) => rule.key === choice.targetRuleKey)
-        : !choice.createIndependent && exact.length === 1
+        : !choice.createIndependent && exact.length
           ? exact[0]
           : undefined;
       if (choice.targetRuleKey && !target) {
         result.issues.push('stale-target');
-        continue;
-      }
-      if (!choice.targetRuleKey && !choice.createIndependent && exact.length > 1) {
-        result.issues.push('ambiguous-rule');
         continue;
       }
       if (

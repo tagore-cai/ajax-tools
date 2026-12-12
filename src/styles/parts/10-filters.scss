@@ -23,6 +23,63 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+/* 行头规则筛选：和分组「页面范围」同款 popover，不再开大弹窗 */
+.at-rule-filter-panel {
+  width: 100%;
+  min-width: 0;
+}
+.at-rule-filter-popover {
+  padding: 0;
+}
+
+/*
+ * 小屏 popover：compact 条件行默认四段横排，字段/键/关系/值的最小宽度会把
+ * 360px 浮层撑破并裁掉左侧字段。这里统一让「值」换到第二行占满。
+ */
+.at-scope-panel,
+.at-rule-filter-panel {
+  min-width: 0;
+}
+.at-scope-panel .at-filter-list.is-compact,
+.at-rule-filter-panel .at-filter-list.is-compact {
+  min-width: 0;
+}
+.at-scope-panel .at-filter-list.is-compact .at-filter-row,
+.at-rule-filter-panel .at-filter-list.is-compact .at-filter-row {
+  position: relative;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding-right: 28px;
+}
+.at-scope-panel .at-filter-list.is-compact .at-filter-remove,
+.at-rule-filter-panel .at-filter-list.is-compact .at-filter-remove {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  margin-left: 0;
+}
+.at-scope-panel .at-filter-list.is-compact .at-filter-field,
+.at-rule-filter-panel .at-filter-list.is-compact .at-filter-field {
+  flex: 0 0 96px;
+  width: 96px;
+}
+.at-scope-panel .at-filter-list.is-compact .at-filter-op,
+.at-rule-filter-panel .at-filter-list.is-compact .at-filter-op {
+  flex: 0 0 76px;
+  width: 76px;
+}
+.at-scope-panel .at-filter-list.is-compact .at-filter-key,
+.at-rule-filter-panel .at-filter-list.is-compact .at-filter-key {
+  flex: 1 1 80px;
+  width: auto;
+  min-width: 0;
+}
+.at-scope-panel .at-filter-list.is-compact .at-filter-value,
+.at-rule-filter-panel .at-filter-list.is-compact .at-filter-value {
+  flex: 1 1 120px;
+  width: auto;
+  min-width: 80px;
+}
 .at-filters-invalid {
   flex: none;
   color: var(--at-red);

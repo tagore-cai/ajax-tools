@@ -133,3 +133,35 @@ test('new group draft identity remains stable across preview passes', () => {
   assert.equal(first.list[0].id, 'draft-group');
   assert.equal(second.list[0].id, 'draft-group');
 });
+
+test('same URL existing rules: auto target first exact instead of creating another parent', () => {
+  const exactRequest = '^https://api\\.test/orders(?:\\?[^#]*)?(?:#.*)?$';
+  const first = {
+    key: 'first',
+    open: true,
+    request: exactRequest,
+    requestDes: 'first',
+    alias: 'first',
+    matchType: 'regex',
+    matchMethod: 'GET',
+    responseText: '',
+    language: 'json',
+    lanes: { request: { enabled: true, schemes: [] }, response: { enabled: true } },
+    responses: [],
+  };
+  const second = { ...first, key: 'second', requestDes: 'second', alias: 'second' };
+  const groupWithRules = { ...group(), interfaceList: [first, second] };
+  const plan = planCapturedAdd(
+    [groupWithRules],
+    [snapshot('1', '{"ok":true}')],
+    [{ groupId: 'target', choices: [{ captureId: '1', conditions: [], resolution: 'append' }] }],
+  );
+  assert.equal(plan.ready, true);
+  assert.deepEqual(
+    plan.items.map((item) => ({ action: item.action, ruleKey: item.ruleKey })),
+    [{ action: 'added', ruleKey: 'first' }],
+  );
+  assert.equal(plan.list[0].interfaceList.length, 2);
+  assert.equal(plan.list[0].interfaceList[0].responses.length, 1);
+  assert.equal(plan.list[0].interfaceList[1].responses.length, 0);
+});

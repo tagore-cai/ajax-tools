@@ -269,20 +269,40 @@ watch(
     multi.value = false;
     additionalIds.value = [];
     newGroupId.value = crypto.randomUUID();
-    primary.value = { target: props.groups.length ? 0 : -1, groupId: props.groups[0]?.id, name: t('newGroupName') };
+    // 同 URL 已有规则时，默认落到那条规则所在分组，而不是永远第一组
+    const exact = props.snapshots[0] ? firstExactRule(props.groups, props.snapshots[0]) : undefined;
+    const target = exact ? props.groups.indexOf(exact.group) : props.groups.length ? 0 : -1;
+    primary.value = {
+      target,
+      groupId: exact?.group.id ?? props.groups[0]?.id,
+      name: t('newGroupName'),
+    };
     initializeDrafts(destinationIds.value);
   },
   { immediate: true },
 );
+/** 分组内第一条同 URL / 同方法的规则 */
+function firstExactRule(groups: AjaxDataListObject[], snapshot: CapturedExchangeSnapshot) {
+  for (const group of groups) {
+    for (const rule of group.interfaceList ?? []) {
+      if (classifyCapturedTarget(rule, snapshot.request, snapshot.request.url) === 'exact') {
+        return { group, rule };
+      }
+    }
+  }
+  return undefined;
+}
 function initializeDrafts(ids: string[]): void {
   for (const id of ids) {
     if (!drafts.value[id]) {
+      const group = id === 'new' ? undefined : props.groups.find((entry) => entry.id === id);
       drafts.value[id] = props.snapshots.map((snapshot) => ({
         captureId: snapshot.captureId,
         conditions: [],
         conditionMode: 'all',
         resolution: 'append',
-        targetRuleKey: '',
+        // 同 URL 已有规则时直接选中第一条；不再让“自动规则”在多个候选里犹豫
+        targetRuleKey: group ? (firstExactRule([group], snapshot)?.rule.key ?? '') : '',
       }));
     }
   }

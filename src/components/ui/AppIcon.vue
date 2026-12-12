@@ -65,6 +65,7 @@ const paths: Record<string, string> = {
   pause: '<path d="M9 5.5v13M15 5.5v13"/>',
   stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
   'panel-right': '<rect x="3.5" y="4.5" width="17" height="15" rx="2.4"/><path d="M15 4.5v15"/>',
+  'panel-left': '<rect x="3.5" y="4.5" width="17" height="15" rx="2.4"/><path d="M9 4.5v15"/>',
   pip: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.4"/><rect x="11.5" y="11" width="7" height="6" rx="1.2"/>',
   message: '<path d="M20.5 11.5a8 8 0 0 1-8 8H5l-2.5 2.5v-13a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8Z"/>',
   power: '<path d="M12 3v8"/><path d="M6.2 6.2a8 8 0 1 0 11.6 0"/>',

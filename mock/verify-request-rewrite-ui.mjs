@@ -1408,9 +1408,14 @@ async function runSuite() {
   });
 
   await scenario('I8/I9/I10 追加到已有规则，范围只读且保留响应', async ({ seed, host, panel }) => {
-    const existing = rule('capture-existing', '/api/sample-existing', {
-      responses: [mock('existing-mock', '{"keepResponse":true}')],
-    });
+    const existing = rule(
+      'capture-existing',
+      `^${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/api/sample-existing(?:\\?[^#]*)?(?:#.*)?$`,
+      {
+        matchType: 'regex',
+        responses: [mock('existing-mock', '{"keepResponse":true}')],
+      },
+    );
     await seed([existing]);
     const { page: web, tabId } = await host();
     const network = await panel(tabId);
@@ -1431,6 +1436,17 @@ async function runSuite() {
       );
       assert.match(await modal.locator('[data-rw-target="capture-existing"]').innerText(), /会先命中/);
       assert.match(await modal.locator('[data-rw-target="__new__"]').innerText(), /更靠前/);
+    });
+    await verify('I8 同 URL 已有规则默认追加，不再新建重复父规则', async () => {
+      const selected = await modal
+        .locator('[data-rw-target="capture-existing"] .n-radio')
+        .evaluate(
+          (el) =>
+            el.classList.contains('n-radio--checked') ||
+            el.getAttribute('aria-checked') === 'true' ||
+            !!el.querySelector('input:checked'),
+        );
+      assert.equal(selected, true);
     });
     await modal.locator('[data-rw-target="capture-existing"] .n-radio').click();
     await verify('I9 追加到已有规则标明范围归属，URL 与 method 实际不可编辑', async () => {

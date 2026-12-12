@@ -79,6 +79,25 @@ try {
   const initial = await box();
   check('默认展开宽度 580px', near(initial.width, 580, 2), String(initial.width));
 
+  // 展开态直接切换停靠：不能要求先最小化、拖动、再展开
+  await page.getByRole('button', { name: '停靠到左侧' }).click();
+  await page.waitForTimeout(400);
+  const dockedLeft = await container.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return { leftAnchor: el.classList.contains('is-left-anchor'), left: rect.left, right: rect.right };
+  });
+  check('停靠按钮切到左侧', dockedLeft.leftAnchor && near(dockedLeft.left, 0, 2), JSON.stringify(dockedLeft));
+  const dockedLeftContext = await waitForContext((state) => state.miniX <= 12);
+  check('左侧停靠坐标落库', dockedLeftContext.miniX <= 12, String(dockedLeftContext.miniX));
+
+  await page.getByRole('button', { name: '停靠到右侧' }).click();
+  await page.waitForTimeout(400);
+  const dockedRight = await container.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return { leftAnchor: el.classList.contains('is-left-anchor'), left: rect.left, right: rect.right };
+  });
+  check('停靠按钮切回右侧', !dockedRight.leftAnchor && near(dockedRight.right, 1100, 2), JSON.stringify(dockedRight));
+
   const handle = await page.locator('.ajax-interceptor-resize').boundingBox();
   if (!handle) throw new Error('missing resize handle');
   await page.mouse.move(handle.x + 3, handle.y + 180);

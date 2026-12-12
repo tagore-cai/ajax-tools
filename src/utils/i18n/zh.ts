@@ -166,6 +166,8 @@ export const zh = {
   payloadHint: '编辑请求载荷（支持字符串函数 / Mock.js）',
   zoomIn: '展开',
   zoomOut: '收起为迷你条',
+  dockLeft: '停靠到左侧',
+  dockRight: '停靠到右侧',
   closePanel: '关闭面板',
   themeLight: '切换到浅色',
   themeDark: '切换到深色',
