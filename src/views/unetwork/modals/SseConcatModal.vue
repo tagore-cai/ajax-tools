@@ -3,7 +3,7 @@
     :show="show"
     preset="card"
     :title="t('sseConcatTitle')"
-    style="width:860px;max-width:96vw;"
+    style="width: 860px; max-width: 96vw"
     :bordered="false"
     @update:show="(value: boolean) => !value && emit('close')"
   >
@@ -28,12 +28,16 @@
 
     <div v-if="view === 'text' && result.cumulative" class="un-concat-hint un-concat-hint-ok">
       {{ t('sseConcatCumulative') }}
-      <template v-if="result.path"> · {{ t('sseConcatPath') }}: <code>{{ result.path }}</code></template>
+      <template v-if="result.path">
+        · {{ t('sseConcatPath') }}: <code>{{ result.path }}</code></template
+      >
       <template v-if="result.skipped"> · {{ t('sseConcatSkipped') }}: {{ result.skipped }}</template>
     </div>
     <div v-else-if="view === 'text' && result.extracted > 0" class="un-concat-hint un-concat-hint-ok">
       {{ t('sseConcatExtracted') }}: {{ result.extracted }}
-      <template v-if="result.path"> · {{ t('sseConcatPath') }}: <code>{{ result.path }}</code></template>
+      <template v-if="result.path">
+        · {{ t('sseConcatPath') }}: <code>{{ result.path }}</code></template
+      >
       <template v-if="result.skipped"> · {{ t('sseConcatSkipped') }}: {{ result.skipped }}</template>
     </div>
     <div v-else-if="view === 'text'" class="un-concat-hint">
@@ -45,7 +49,9 @@
     <template v-if="view === 'final' && result.fullFrame">
       <div class="un-concat-hint un-concat-hint-ok">
         {{ t('sseConcatFullFrameTip') }}
-        <template v-if="result.path"> · {{ t('sseConcatPath') }}: <code>{{ result.path }}</code></template>
+        <template v-if="result.path">
+          · {{ t('sseConcatPath') }}: <code>{{ result.path }}</code></template
+        >
       </div>
       <div class="un-concat-section">
         <span class="un-concat-section-title">{{ t('sseConcatFullFrame') }}</span>
@@ -88,9 +94,16 @@ const copiedFull = ref(false);
 const eventCount = computed(() => props.events.length);
 const result = computed(() => concatSse(props.events, view.value));
 
-watch(() => props.show, (show) => {
-  if (show) { copied.value = false; copiedFull.value = false; view.value = 'text'; }
-});
+watch(
+  () => props.show,
+  (show) => {
+    if (show) {
+      copied.value = false;
+      copiedFull.value = false;
+      view.value = 'text';
+    }
+  },
+);
 
 function onViewChange(value: SseConcatView): void {
   view.value = value;
@@ -111,9 +124,14 @@ async function writeClipboard(text: string, flag: { value: boolean }): Promise<v
   } catch {
     ok = legacyCopy(text);
   }
-  if (!ok) { flag.value = false; return; }
+  if (!ok) {
+    flag.value = false;
+    return;
+  }
   flag.value = true;
-  setTimeout(() => { flag.value = false; }, 1800);
+  setTimeout(() => {
+    flag.value = false;
+  }, 1800);
 }
 
 function legacyCopy(text: string): boolean {
@@ -171,13 +189,17 @@ function copyFullFrame(): Promise<void> {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.un-concat-spacer { flex: 1; }
+.un-concat-spacer {
+  flex: 1;
+}
 .un-concat-hint {
   margin-bottom: 8px;
   color: var(--at-amber);
   font-size: 11.5px;
 }
-.un-concat-hint-ok { color: var(--at-green); }
+.un-concat-hint-ok {
+  color: var(--at-green);
+}
 .un-concat-section {
   display: flex;
   align-items: center;

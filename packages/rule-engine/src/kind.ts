@@ -49,7 +49,10 @@ export function isJavaScriptLanguage(language: string | undefined | null): boole
  * 按内容形态推导执行方式：JavaScript 是真实响应转换器（先发真实请求），
  * 其余（JSON、文本、HTML、SSE、WS、二进制）都是静态 Mock。SSE / WS / 二进制固定为 Mock。
  */
-export function executionModeForLanguage(language: string | undefined | null, fields?: KindFields): SchemeExecutionMode {
+export function executionModeForLanguage(
+  language: string | undefined | null,
+  fields?: KindFields,
+): SchemeExecutionMode {
   const kind = fields ? kindOfFields({ ...fields, language: language ?? '' }) : undefined;
   if (kind && kind !== 'http') return 'mock';
   return isJavaScriptLanguage(language) ? 'transform' : 'mock';

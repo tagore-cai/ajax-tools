@@ -1,7 +1,7 @@
 {
-  // —— 保存自动格式化（两套格式化器按文件类型分工，互不重叠）——
-  // JS / TS / Vue：唯一格式化器是 ESLint（eslint.config.mjs 的 @stylistic + vue 排版规则）
-  // CSS / SCSS：唯一格式化器是 Prettier（fmt:style，只管样式文件）
+  // —— 保存自动格式化（Prettier 是唯一排版来源）——
+  // JS / TS / Vue：ESLint 通过 eslint-plugin-prettier 复用 .prettierrc.json，保存即格式化
+  // CSS / SCSS：Prettier 插件直接格式化
   "editor.formatOnSave": true,
   "eslint.format.enable": true,
   "[javascript][javascriptreact][typescript][typescriptreact][vue]": {

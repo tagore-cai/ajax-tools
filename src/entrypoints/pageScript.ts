@@ -22,11 +22,30 @@ import {
   type MockConnectionController,
   type MockResponse,
 } from '@ajax-tools/interceptor-core';
-import type { AjaxDataListObject, DefaultInterfaceObject, RequestScheme, RequestScriptActions, ResponseVariant } from '../types';
+import type {
+  AjaxDataListObject,
+  DefaultInterfaceObject,
+  RequestScheme,
+  RequestScriptActions,
+  ResponseVariant,
+} from '../types';
 import { base64ToBlob } from '@ajax-tools/interceptor-core';
-import { captureConnectionId, captureInterceptor, captureStreamingSse, emit as emitCapture, startNetworkCapture, stopNetworkCapture } from '../utils/capture/networkCapture';
+import {
+  captureConnectionId,
+  captureInterceptor,
+  captureStreamingSse,
+  emit as emitCapture,
+  startNetworkCapture,
+  stopNetworkCapture,
+} from '../utils/capture/networkCapture';
 import { queryOf, type FilterSubject } from '@ajax-tools/rule-engine';
-import { pickRequestScheme, pickStaticMock, pickTransform, selectParent, type RuleMatchContext } from '@ajax-tools/rule-engine';
+import {
+  pickRequestScheme,
+  pickStaticMock,
+  pickTransform,
+  selectParent,
+  type RuleMatchContext,
+} from '@ajax-tools/rule-engine';
 import { variantKindOf } from '@ajax-tools/rule-engine';
 import { binaryKeysOf } from '@ajax-tools/rule-engine';
 import { hasScriptActions, isCurrentRule } from '@ajax-tools/rule-engine';
@@ -95,7 +114,9 @@ const mockConnections = new Map<string, MockConnectionController>();
 /** 流捕获上报：由 ajaxInterceptor 的 EventSource/WebSocket 引擎调用（真实连接与 mock 都走这里） */
 const ajaxInterceptor = AjaxInterceptor.create({
   onStreamEvent: (event) => emitCapture(event),
-  onMockConnection: (connectionId, controller) => { mockConnections.set(captureConnectionId(connectionId), controller); },
+  onMockConnection: (connectionId, controller) => {
+    mockConnections.set(captureConnectionId(connectionId), controller);
+  },
   // fetch 的流式 SSE 不经过改写链，必须单独挂回去，否则捕获面板里看不到这类请求
   onStreamResponse: (info) => {
     if (info.isSse) captureStreamingSse(info.response, info.url, true);
@@ -180,8 +201,14 @@ function getBlob(key: string): Promise<Blob | null> {
   if (cached) return Promise.resolve(cached);
   const requestId = ++blobReqSeq;
   return new Promise((resolve) => {
-    const timer = setTimeout(() => { blobPending.delete(requestId); resolve(null); }, 5000);
-    blobPending.set(requestId, (blob) => { clearTimeout(timer); resolve(blob); });
+    const timer = setTimeout(() => {
+      blobPending.delete(requestId);
+      resolve(null);
+    }, 5000);
+    blobPending.set(requestId, (blob) => {
+      clearTimeout(timer);
+      resolve(blob);
+    });
     window.postMessage({ type: 'ajaxTools_blob_request', key, requestId }, '*');
   });
 }
@@ -208,7 +235,7 @@ window.addEventListener('message', (event: MessageEvent) => {
 
 /** 归一化规则列表：外部数据/旧版本可能不是数组，避免 .flatMap 抛错导致所有拦截失效 */
 function normalizeList(value: unknown): AjaxDataListObject[] {
-  return Array.isArray(value) ? value as AjaxDataListObject[] : [];
+  return Array.isArray(value) ? (value as AjaxDataListObject[]) : [];
 }
 
 /** 扁平化后的规则带上所属分组：组规则（页面范围 / 页面筛选）要与引擎共用同一份判定 */
@@ -223,11 +250,11 @@ interface FlatRule {
  * 顺序保持“分组从上到下、组内规则从上到下”，这就是父规则的优先级。
  */
 function flattenRules(value: unknown): FlatRule[] {
-  return normalizeList(value).flatMap((group) => (
+  return normalizeList(value).flatMap((group) =>
     Array.isArray(group?.interfaceList)
       ? group.interfaceList.filter((rule) => isCurrentRule(rule)).map((rule) => ({ rule, group }))
-      : []
-  ));
+      : [],
+  );
 }
 
 /**
@@ -312,9 +339,13 @@ function normalizeHeaders(headers: unknown): Record<string, string> {
   }
   if (typeof (headers as Headers).forEach === 'function') {
     try {
-      (headers as Headers).forEach((value, key) => { out[String(key).toLowerCase()] = String(value); });
+      (headers as Headers).forEach((value, key) => {
+        out[String(key).toLowerCase()] = String(value);
+      });
       return out;
-    } catch { /* 非 Headers，按普通对象处理 */ }
+    } catch {
+      /* 非 Headers，按普通对象处理 */
+    }
   }
   for (const [key, value] of Object.entries(headers as Record<string, unknown>)) {
     out[key.toLowerCase()] = String(value ?? '');
@@ -342,7 +373,10 @@ function renderStreamText(
   if (looksLikeStreamText(text)) return text;
   const args: FuncArgs = {
     method: kindToMethod(direction),
-    payload: { queryStringParameters: parseUrlParams(url), requestPayload: direction === 'send' ? (payload ?? null) : null },
+    payload: {
+      queryStringParameters: parseUrlParams(url),
+      requestPayload: direction === 'send' ? (payload ?? null) : null,
+    },
     originalResponse: text,
     requestUrl: url,
   };
@@ -400,7 +434,12 @@ function buildMockResponse(variant: ResponseVariant, request: AjaxRequest): Mock
     kind: 'text',
     data: variant.responseText ?? '',
     status,
-    headers: { ...(hasContentType ? {} : { 'content-type': MOCK_CONTENT_TYPE[String(variant.language ?? '').toLowerCase()] ?? 'text/plain' }), ...headers },
+    headers: {
+      ...(hasContentType
+        ? {}
+        : { 'content-type': MOCK_CONTENT_TYPE[String(variant.language ?? '').toLowerCase()] ?? 'text/plain' }),
+      ...headers,
+    },
   };
 }
 
@@ -414,19 +453,45 @@ let mockSseSeq = 0;
 function reportMockToCapture(request: AjaxRequest, mock: NonNullable<AjaxRequest['mock']>): void {
   const context = request.meta as RuleContext | undefined;
   if (context?.transport === 'eventsource' || context?.transport === 'websocket') return;
-  const common = { url: request.url, method: request.method, status: mock.status ?? 200, transport: context?.transport === 'xhr' ? 'xhr' as const : context?.transport === 'fetch' ? 'fetch' as const : undefined, pageUrl: context?.pageUrl };
+  const common = {
+    url: request.url,
+    method: request.method,
+    status: mock.status ?? 200,
+    transport:
+      context?.transport === 'xhr' ? ('xhr' as const) : context?.transport === 'fetch' ? ('fetch' as const) : undefined,
+    pageUrl: context?.pageUrl,
+  };
   if (mock.kind === 'sse') {
     const connectionId = `sse-mock-${++mockSseSeq}`;
     for (const frame of parseSseEvents(toText(mock.data))) {
-      emitCapture({ kind: 'sse', url: request.url, connectionId, eventName: frame.event, body: frame.data, mock: true });
+      emitCapture({
+        kind: 'sse',
+        url: request.url,
+        connectionId,
+        eventName: frame.event,
+        body: frame.data,
+        mock: true,
+      });
     }
     return;
   }
   if (mock.kind === 'binary' && mock.data instanceof Blob) {
     const blob = mock.data;
-    void blob.arrayBuffer().then((buffer) => {
-      emitCapture({ kind: 'http', ...common, mime: blob.type, body: bytesToBase64(buffer), isBase64: true, mock: true });
-    }).catch(() => { /* 读取失败就不上报 */ });
+    void blob
+      .arrayBuffer()
+      .then((buffer) => {
+        emitCapture({
+          kind: 'http',
+          ...common,
+          mime: blob.type,
+          body: bytesToBase64(buffer),
+          isBase64: true,
+          mock: true,
+        });
+      })
+      .catch(() => {
+        /* 读取失败就不上报 */
+      });
     return;
   }
   if (mock.kind === 'text') {
@@ -436,15 +501,38 @@ function reportMockToCapture(request: AjaxRequest, mock: NonNullable<AjaxRequest
 }
 
 /** 执行失败上报：规则行、捕获面板都要能看见是哪条规则、哪个阶段、为什么失败、结果如何 */
-function reportRuleFailure(plan: RulePlan, phase: RulePhase, schemeId: string | undefined, error: unknown, outcome: 'rolled-back' | 'skipped'): void {
+function reportRuleFailure(
+  plan: RulePlan,
+  phase: RulePhase,
+  schemeId: string | undefined,
+  error: unknown,
+  outcome: 'rolled-back' | 'skipped',
+): void {
   const message = error instanceof Error ? error.message : String(error);
   console.error(`[Ajax Tools] 规则执行失败（${phase}），已${outcome === 'rolled-back' ? '回滚' : '跳过'}：`, error);
   try {
     emitCapture({ kind: 'rule', url: plan.original.url, phase, message, outcome, ruleKey: plan.rule.key, schemeId });
-  } catch { /* 捕获不可用不影响请求 */ }
+  } catch {
+    /* 捕获不可用不影响请求 */
+  }
   try {
-    window.postMessage({ type: 'ajaxTools', to: 'content', action: 'ruleFailure', url: plan.original.url, ruleKey: plan.rule.key, schemeId, phase, message, outcome }, '*');
-  } catch { /* 上报失败不影响请求 */ }
+    window.postMessage(
+      {
+        type: 'ajaxTools',
+        to: 'content',
+        action: 'ruleFailure',
+        url: plan.original.url,
+        ruleKey: plan.rule.key,
+        schemeId,
+        phase,
+        message,
+        outcome,
+      },
+      '*',
+    );
+  } catch {
+    /* 上报失败不影响请求 */
+  }
 }
 
 /* ---------------- 核心拦截器：承载扩展全部语义 ---------------- */
@@ -462,12 +550,21 @@ function applyRequestScheme(request: AjaxRequest, context: RuleContext, plan: Ru
       if (actions.script.body && context.bodyUnavailable) throw new Error('request-body-unavailable');
       if (actions.script.body || actions.script.headers) request.body = cloneScriptBody(request.body);
       applyScriptActions(request, actions.script);
-      const cleaned = applyRequestActions({ url: request.url, method: request.method, headers: normalizeHeaders(request.headers), body: request.body }, {});
+      const cleaned = applyRequestActions(
+        { url: request.url, method: request.method, headers: normalizeHeaders(request.headers), body: request.body },
+        {},
+      );
       request.headers = cleaned.headers;
       if (cleaned.bodyRemoved) request.body = null;
     } else {
       const result = applyRequestActions(
-        { url: request.url, method: String(request.method ?? ''), headers: normalizeHeaders(request.headers), body: request.body, bodyUnavailable: context.bodyUnavailable },
+        {
+          url: request.url,
+          method: String(request.method ?? ''),
+          headers: normalizeHeaders(request.headers),
+          body: request.body,
+          bodyUnavailable: context.bodyUnavailable,
+        },
         actions,
       );
       if (result.url !== request.url) request.url = result.url;
@@ -501,19 +598,31 @@ function applyScriptActions(request: AjaxRequest, script: RequestScriptActions):
   if (script.headers) {
     const override = runScriptOrJson(script.headers, {
       method: request.method,
-      payload: { queryStringParameters: { ...(request.params ?? parseUrlParams(request.url)) }, requestPayload: request.body },
+      payload: {
+        queryStringParameters: { ...(request.params ?? parseUrlParams(request.url)) },
+        requestPayload: request.body,
+      },
     });
     // 脚本必须返回一个“头名 → 值”的对象；返回别的一律按失败处理，不能把源码拆成请求头发出去
-    if (!override || typeof override !== 'object' || Array.isArray(override)) throw new Error('request-headers-script-invalid');
+    if (!override || typeof override !== 'object' || Array.isArray(override))
+      throw new Error('request-headers-script-invalid');
     const normalized = normalizeHeaders(override);
-    if (Object.keys(normalized).some((name) => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || /[\r\n]/.test(normalized[name]!))) throw new Error('request-headers-script-invalid');
+    if (
+      Object.keys(normalized).some(
+        (name) => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || /[\r\n]/.test(normalized[name]!),
+      )
+    )
+      throw new Error('request-headers-script-invalid');
     request.headers = { ...normalizeHeaders(request.headers), ...normalized };
   }
   if (script.body) {
     const method = String(request.method).toUpperCase();
     // 旧语义：GET / HEAD 没有请求体可改，脚本接收 { requestUrl, queryStringParameters } 并返回新的 URL
     if (['GET', 'HEAD'].includes(method)) {
-      const newUrl = runScript(script.body, { requestUrl: request.url, queryStringParameters: parseUrlParams(request.url) });
+      const newUrl = runScript(script.body, {
+        requestUrl: request.url,
+        queryStringParameters: parseUrlParams(request.url),
+      });
       if (typeof newUrl === 'string') request.url = newUrl;
     } else {
       request.body = runScript(script.body, request.body);
@@ -559,7 +668,12 @@ const rulesInterceptor: Interceptor = {
         requestScheme: pickRequestScheme(parent.rule, subject),
         mock: pickStaticMock(parent.rule, subject, context.transport),
         subject,
-        original: { url: request.url, method: String(request.method ?? '').toUpperCase(), headers: request.headers, body: request.body },
+        original: {
+          url: request.url,
+          method: String(request.method ?? '').toUpperCase(),
+          headers: request.headers,
+          body: request.body,
+        },
       };
       context.plan = plan;
       // 3. 静态 Mock 命中：直接短路，不执行请求改写，也不发送真实网络
@@ -596,11 +710,21 @@ const rulesInterceptor: Interceptor = {
     if (!plan) return response;
 
     const numericStatus = Number(response.status);
-    const transform = pickTransform(plan.rule, plan.subject, Number.isFinite(numericStatus) ? numericStatus : undefined);
+    const transform = pickTransform(
+      plan.rule,
+      plan.subject,
+      Number.isFinite(numericStatus) ? numericStatus : undefined,
+    );
     // 没有转换方案命中：真实响应原样通过
     if (!transform) return response;
 
-    const snapshot = { status: response.status, statusText: response.statusText, headers: response.headers, data: response.data, meta: response.meta };
+    const snapshot = {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+      data: response.data,
+      meta: response.meta,
+    };
     try {
       applyTransform(response, transform, originRequest, plan);
     } catch (error) {
@@ -613,7 +737,12 @@ const rulesInterceptor: Interceptor = {
 };
 
 /** JS 真实响应转换：改状态码、响应头、响应体；脚本读得到真实响应原文 */
-function applyTransform(response: AjaxResponse, variant: ResponseVariant, originRequest: AjaxRequest | undefined, plan: RulePlan): void {
+function applyTransform(
+  response: AjaxResponse,
+  variant: ResponseVariant,
+  originRequest: AjaxRequest | undefined,
+  plan: RulePlan,
+): void {
   // 「非 200 改写」只在转换方案命中时生效，然后由方案自己的状态码覆盖
   if (state.ajaxToolsSwitchOnNot200 && response.status > 0 && response.status !== 200) {
     response.status = 200;
@@ -633,9 +762,7 @@ function applyTransform(response: AjaxResponse, variant: ResponseVariant, origin
   // 只改状态码 / 响应头（透传），或者方案没有写脚本：不动响应体
   if (variant.bodyMode === 'passthrough' || !variant.responseText) return;
 
-  const originalResponse = typeof response.data === 'string'
-    ? response.data
-    : JSON.stringify(response.data ?? '');
+  const originalResponse = typeof response.data === 'string' ? response.data : JSON.stringify(response.data ?? '');
   const funcArgs: FuncArgs = {
     method: plan.original.method,
     // 条件与脚本参数都对着原始请求；实际发出的 URL 另给一个字段
@@ -659,7 +786,11 @@ function applyTransform(response: AjaxResponse, variant: ResponseVariant, origin
   );
   console.info('%cOriginal Request Url：', 'background-color: #ff8040; color: white;', plan.original.url);
   try {
-    console.info('%cModified Response Payload：', 'background-color: #ff5500; color: white;', JSON.parse(response.data as string));
+    console.info(
+      '%cModified Response Payload：',
+      'background-color: #ff5500; color: white;',
+      JSON.parse(response.data as string),
+    );
   } catch {
     console.info('%cModified Response Payload：', 'background-color: #ff5500; color: white;', response.data);
   }

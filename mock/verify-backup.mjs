@@ -32,24 +32,85 @@ function check(label, ok, detail = '') {
   console.log(`${ok ? '✔' : '✘'} ${label}${detail ? `：${detail}` : ''}`);
 }
 
-const rules = [{
-  summaryText: '备份测试', collapseActiveKeys: ['r1', 'r2'], headerClass: '',
-  interfaceList: [
-    { key: 'r1', open: true, matchType: 'normal', matchMethod: '', request: '/api/a', requestDes: '普通规则',
-      replacementMethod: '', replacementUrl: '', replacementStatusCode: '', headers: '', requestPayloadText: '',
-      responseText: '{"a":1}', language: 'json' },
-    { key: 'r2', open: true, matchType: 'normal', matchMethod: '', request: '/api/bin', requestDes: '二进制规则',
-      replacementMethod: '', replacementUrl: '', replacementStatusCode: '', headers: '', requestPayloadText: '',
-      responseText: '', language: 'binary', binaryKey: BIN_KEY },
-    { key: 'r3', open: true, matchType: 'normal', matchMethod: '', request: '/api/vbin', requestDes: '变体二进制规则',
-      replacementMethod: '', replacementUrl: '', replacementStatusCode: '', headers: '', requestPayloadText: '',
-      responseText: '', language: 'json',
-      responses: [{ id: 'v1', name: '默认响应', open: true, conditions: [], conditionMode: 'all',
-        responseText: '', language: 'binary', binaryKey: VAR_BIN_KEY }] },
-  ],
-}];
-const SETTINGS_A = { ajaxToolsSwitchOn: false, ajaxToolsSkin: 'dark', unetworkMergeWindow: 3000, ajaxToolsLocale: 'zh' };
-const SETTINGS_B = { ajaxToolsSwitchOn: true, ajaxToolsSkin: 'light', unetworkMergeWindow: 1500, ajaxToolsLocale: 'en' };
+const rules = [
+  {
+    summaryText: '备份测试',
+    collapseActiveKeys: ['r1', 'r2'],
+    headerClass: '',
+    interfaceList: [
+      {
+        key: 'r1',
+        open: true,
+        matchType: 'normal',
+        matchMethod: '',
+        request: '/api/a',
+        requestDes: '普通规则',
+        replacementMethod: '',
+        replacementUrl: '',
+        replacementStatusCode: '',
+        headers: '',
+        requestPayloadText: '',
+        responseText: '{"a":1}',
+        language: 'json',
+      },
+      {
+        key: 'r2',
+        open: true,
+        matchType: 'normal',
+        matchMethod: '',
+        request: '/api/bin',
+        requestDes: '二进制规则',
+        replacementMethod: '',
+        replacementUrl: '',
+        replacementStatusCode: '',
+        headers: '',
+        requestPayloadText: '',
+        responseText: '',
+        language: 'binary',
+        binaryKey: BIN_KEY,
+      },
+      {
+        key: 'r3',
+        open: true,
+        matchType: 'normal',
+        matchMethod: '',
+        request: '/api/vbin',
+        requestDes: '变体二进制规则',
+        replacementMethod: '',
+        replacementUrl: '',
+        replacementStatusCode: '',
+        headers: '',
+        requestPayloadText: '',
+        responseText: '',
+        language: 'json',
+        responses: [
+          {
+            id: 'v1',
+            name: '默认响应',
+            open: true,
+            conditions: [],
+            conditionMode: 'all',
+            responseText: '',
+            language: 'binary',
+            binaryKey: VAR_BIN_KEY,
+          },
+        ],
+      },
+    ],
+  },
+];
+const SETTINGS_A = {
+  ajaxToolsSwitchOn: false,
+  ajaxToolsSkin: 'dark',
+  unetworkMergeWindow: 3000,
+  ajaxToolsLocale: 'zh',
+};
+const SETTINGS_B = {
+  ajaxToolsSwitchOn: true,
+  ajaxToolsSkin: 'light',
+  unetworkMergeWindow: 1500,
+  ajaxToolsLocale: 'en',
+};
 
 // 端口可由环境变量覆盖：并行跑多个套件时避免抢占（默认值保持不变）
 const PORT = Number(process.env.PORT || 5195);
@@ -144,15 +205,23 @@ const server = await startServer();
 const ctx = await chromium.launchPersistentContext(tmp, {
   executablePath: BROWSER,
   headless: process.env.HEADLESS !== '0',
-  args: ['--no-first-run', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--enable-unsafe-extension-debugging'],
+  args: [
+    '--no-first-run',
+    `--disable-extensions-except=${EXT}`,
+    `--load-extension=${EXT}`,
+    '--enable-unsafe-extension-debugging',
+  ],
 });
 
 try {
-  const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
+  const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker', { timeout: 15000 }));
   const extId = new URL(worker.url()).host;
   const page = await ctx.newPage();
   const dialogs = [];
-  page.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss().catch(() => {}); });
+  page.on('dialog', (d) => {
+    dialogs.push(d.message());
+    d.dismiss().catch(() => {});
+  });
   await page.setViewportSize({ width: 1100, height: 820 });
   await page.goto(`chrome-extension://${extId}/main.html`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(900);
@@ -171,7 +240,9 @@ try {
         await opt.click();
         await page.waitForTimeout(600);
         return;
-      } catch { /* 重试 */ }
+      } catch {
+        /* 重试 */
+      }
       await page.keyboard.press('Escape');
       await page.waitForTimeout(250);
     }
@@ -180,40 +251,57 @@ try {
 
   // 先开一次导出弹窗：它会 listAllEntries()，顺带把 IDB 建好
   await openMenuTo(/导出备份|Export backup/);
-  check('导出弹窗打开', await page.locator('.at-backup-list').count() === 1, '');
+  check('导出弹窗打开', (await page.locator('.at-backup-list').count()) === 1, '');
   await page.locator('.n-modal .ajax-tools-modal-footer button').first().click(); // 取消
   await page.waitForTimeout(300);
 
   // 往 IDB 放两条二进制记录（模拟用户选过本地文件）：
   // 一条挂在规则上，一条只挂在变体上 —— 后者是备份曾经的盲区
-  const putBlob = await page.evaluate(async ([dbName, keys]) => {
-    const db = await new Promise((resolve, reject) => {
-      const req = indexedDB.open(dbName);
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-    for (const [key, ruleKey, bytes] of keys) {
-      const now = Date.now();
-      await new Promise((resolve, reject) => {
-        const tx = db.transaction('entries', 'readwrite');
-        tx.objectStore('entries').put({
-          key, type: 'blob', blob: new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }),
-          hostname: 'h', ruleKey, mime: 'application/octet-stream', url: '',
-          createdAt: now, lastAccessed: now, persisted: true,
-        });
-        tx.oncomplete = () => resolve(null);
-        tx.onerror = () => reject(tx.error);
+  const putBlob = await page.evaluate(
+    async ([dbName, keys]) => {
+      const db = await new Promise((resolve, reject) => {
+        const req = indexedDB.open(dbName);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
       });
-    }
-    db.close();
-    return true;
-  }, [DB_NAME, [[BIN_KEY, 'r2', [1, 2, 3, 4, 5]], [VAR_BIN_KEY, 'r3', [7, 7, 7]]]]);
+      for (const [key, ruleKey, bytes] of keys) {
+        const now = Date.now();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('entries', 'readwrite');
+          tx.objectStore('entries').put({
+            key,
+            type: 'blob',
+            blob: new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }),
+            hostname: 'h',
+            ruleKey,
+            mime: 'application/octet-stream',
+            url: '',
+            createdAt: now,
+            lastAccessed: now,
+            persisted: true,
+          });
+          tx.oncomplete = () => resolve(null);
+          tx.onerror = () => reject(tx.error);
+        });
+      }
+      db.close();
+      return true;
+    },
+    [
+      DB_NAME,
+      [
+        [BIN_KEY, 'r2', [1, 2, 3, 4, 5]],
+        [VAR_BIN_KEY, 'r3', [7, 7, 7]],
+      ],
+    ],
+  );
   check('IDB 二进制已写入', putBlob === true, '');
 
   // ---- 导出 ----
   await openMenuTo(/导出备份|Export backup/);
   // naive-ui 的 n-checkbox 不是原生 input，勾选状态看 class
-  const binChecked = (await page.locator('.at-backup-item').nth(2).locator('.n-checkbox.n-checkbox--checked').count()) > 0;
+  const binChecked =
+    (await page.locator('.at-backup-item').nth(2).locator('.n-checkbox.n-checkbox--checked').count()) > 0;
   check('有二进制时默认勾选', binChecked, '');
   const [download] = await Promise.all([
     page.waitForEvent('download', { timeout: 15000 }),
@@ -227,23 +315,54 @@ try {
   check('包里有 manifest.json', asText.includes('manifest.json'), '');
   check('包里有 rules.json / settings.json', asText.includes('rules.json') && asText.includes('settings.json'), '');
   check('包里有二进制条目', asText.includes('binaries/'), '');
-  const exportToast = await page.locator('.at-toast').first().innerText().catch(() => '');
+  const exportToast = await page
+    .locator('.at-toast')
+    .first()
+    .innerText()
+    .catch(() => '');
   check('导出提示包含内容摘要', /备份已导出|Backup exported/.test(exportToast), exportToast);
 
   // ---- 覆盖仍在使用的资源并恢复 ----
   // 旧规则继续引用原 key；恢复过程应写入新 key，不能提前替换它们的响应。
-  await worker.evaluate(async ([r, s]) => chrome.storage.local.set({ ajaxDataList: r, ...s }), [upgradeGroups(rules), SETTINGS_B]);
-  await page.evaluate(async ([dbName, keys]) => {
-    const db = await new Promise((resolve) => { const req = indexedDB.open(dbName); req.onsuccess = () => resolve(req.result); });
-    for (const [key, ruleKey, bytes] of keys) await new Promise((resolve, reject) => {
-      const tx = db.transaction('entries', 'readwrite');
-      const now = Date.now();
-      tx.objectStore('entries').put({ key, type: 'blob', blob: new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }), hostname: 'h', ruleKey, mime: 'application/octet-stream', url: '', createdAt: now, lastAccessed: now, persisted: true });
-      tx.oncomplete = () => resolve(null);
-      tx.onerror = () => reject(tx.error);
-    });
-    db.close();
-  }, [DB_NAME, [[BIN_KEY, 'r2', [9, 9]], [VAR_BIN_KEY, 'r3', [8, 8]]]]);
+  await worker.evaluate(
+    async ([r, s]) => chrome.storage.local.set({ ajaxDataList: r, ...s }),
+    [upgradeGroups(rules), SETTINGS_B],
+  );
+  await page.evaluate(
+    async ([dbName, keys]) => {
+      const db = await new Promise((resolve) => {
+        const req = indexedDB.open(dbName);
+        req.onsuccess = () => resolve(req.result);
+      });
+      for (const [key, ruleKey, bytes] of keys)
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('entries', 'readwrite');
+          const now = Date.now();
+          tx.objectStore('entries').put({
+            key,
+            type: 'blob',
+            blob: new Blob([new Uint8Array(bytes)], { type: 'application/octet-stream' }),
+            hostname: 'h',
+            ruleKey,
+            mime: 'application/octet-stream',
+            url: '',
+            createdAt: now,
+            lastAccessed: now,
+            persisted: true,
+          });
+          tx.oncomplete = () => resolve(null);
+          tx.onerror = () => reject(tx.error);
+        });
+      db.close();
+    },
+    [
+      DB_NAME,
+      [
+        [BIN_KEY, 'r2', [9, 9]],
+        [VAR_BIN_KEY, 'r3', [8, 8]],
+      ],
+    ],
+  );
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.at-topbar', { timeout: 10000 });
   await page.waitForTimeout(1500);
@@ -269,79 +388,170 @@ try {
     };
   });
   check('规则恢复（3 条）', restored.rules === 3, String(restored.rules));
-  check('规则引用切换到隔离的新二进制 key', restored.binaryKey !== BIN_KEY && restored.binaryKey.startsWith('restore-'), String(restored.binaryKey));
-  check('变体引用切换到隔离的新二进制 key', restored.variantBinaryKey !== VAR_BIN_KEY && restored.variantBinaryKey.startsWith('restore-'), String(restored.variantBinaryKey));
-  check('设置恢复（开关/皮肤/窗口/语言）',
+  check(
+    '规则引用切换到隔离的新二进制 key',
+    restored.binaryKey !== BIN_KEY && restored.binaryKey.startsWith('restore-'),
+    String(restored.binaryKey),
+  );
+  check(
+    '变体引用切换到隔离的新二进制 key',
+    restored.variantBinaryKey !== VAR_BIN_KEY && restored.variantBinaryKey.startsWith('restore-'),
+    String(restored.variantBinaryKey),
+  );
+  check(
+    '设置恢复（开关/皮肤/窗口/语言）',
     restored.switchOn === false && restored.skin === 'dark' && restored.window === 3000 && restored.locale === 'zh',
-    JSON.stringify(restored));
+    JSON.stringify(restored),
+  );
 
   // 两条二进制都要读回来：规则级与仅挂在变体上的资源都使用切换后的 key。
-  const blobBack = await page.evaluate(async ([dbName, keys]) => {
-    const db = await new Promise((resolve) => { const req = indexedDB.open(dbName); req.onsuccess = () => resolve(req.result); });
-    const rec = {};
-    for (const key of keys) {
-      rec[key] = await new Promise((resolve) => {
-        const tx = db.transaction('entries', 'readonly');
-        const req = tx.objectStore('entries').get(key);
-        req.onsuccess = () => resolve(req.result ?? null);
+  const blobBack = await page.evaluate(
+    async ([dbName, keys]) => {
+      const db = await new Promise((resolve) => {
+        const req = indexedDB.open(dbName);
+        req.onsuccess = () => resolve(req.result);
       });
-    }
-    db.close();
-    return keys.map((key) => ({ key, size: rec[key]?.blob?.size ?? -1, type: rec[key]?.type ?? null }));
-  }, [DB_NAME, [restored.binaryKey, restored.variantBinaryKey]]);
+      const rec = {};
+      for (const key of keys) {
+        rec[key] = await new Promise((resolve) => {
+          const tx = db.transaction('entries', 'readonly');
+          const req = tx.objectStore('entries').get(key);
+          req.onsuccess = () => resolve(req.result ?? null);
+        });
+      }
+      db.close();
+      return keys.map((key) => ({ key, size: rec[key]?.blob?.size ?? -1, type: rec[key]?.type ?? null }));
+    },
+    [DB_NAME, [restored.binaryKey, restored.variantBinaryKey]],
+  );
   const ruleBlob = blobBack?.find((b) => b.key === restored.binaryKey);
   const variantBlob = blobBack?.find((b) => b.key === restored.variantBinaryKey);
   check('规则二进制回到 IDB（5 字节）', ruleBlob?.size === 5 && ruleBlob?.type === 'blob', JSON.stringify(ruleBlob));
-  check('变体二进制回到 IDB（3 字节）', variantBlob?.size === 3 && variantBlob?.type === 'blob', JSON.stringify(variantBlob));
-  const oldResources = await page.evaluate(async ([dbName, keys]) => {
-    const db = await new Promise((resolve) => { const req = indexedDB.open(dbName); req.onsuccess = () => resolve(req.result); });
-    const results = await Promise.all(keys.map((key) => new Promise((resolve) => {
-      const request = db.transaction('entries', 'readonly').objectStore('entries').get(key);
-      request.onsuccess = () => resolve(request.result ?? null);
-    })));
-    db.close();
-    return results;
-  }, [DB_NAME, [BIN_KEY, VAR_BIN_KEY]]);
-  check('规则切换后清理旧二进制资源', oldResources.every((entry) => entry === null), JSON.stringify(oldResources.map((entry) => entry?.key ?? null)));
-  const restoreToast = await page.locator('.at-toast').first().innerText().catch(() => '');
+  check(
+    '变体二进制回到 IDB（3 字节）',
+    variantBlob?.size === 3 && variantBlob?.type === 'blob',
+    JSON.stringify(variantBlob),
+  );
+  const oldResources = await page.evaluate(
+    async ([dbName, keys]) => {
+      const db = await new Promise((resolve) => {
+        const req = indexedDB.open(dbName);
+        req.onsuccess = () => resolve(req.result);
+      });
+      const results = await Promise.all(
+        keys.map(
+          (key) =>
+            new Promise((resolve) => {
+              const request = db.transaction('entries', 'readonly').objectStore('entries').get(key);
+              request.onsuccess = () => resolve(request.result ?? null);
+            }),
+        ),
+      );
+      db.close();
+      return results;
+    },
+    [DB_NAME, [BIN_KEY, VAR_BIN_KEY]],
+  );
+  check(
+    '规则切换后清理旧二进制资源',
+    oldResources.every((entry) => entry === null),
+    JSON.stringify(oldResources.map((entry) => entry?.key ?? null)),
+  );
+  const restoreToast = await page
+    .locator('.at-toast')
+    .first()
+    .innerText()
+    .catch(() => '');
   check('恢复提示出现', /备份已恢复|Backup restored/.test(restoreToast), restoreToast);
 
   // ---- 坏包预检：清单引用了不存在的二进制，必须在触碰现有状态前失败 ----
   const missingZipPath = path.join(tmp, 'missing-resource.zip');
-  const missingRules = [{
-    id: 'g-missing', summaryText: 'missing', collapseActiveKeys: [], headerClass: '', interfaceList: [{
-      key: 'r-missing', open: true, matchType: 'normal', matchMethod: '', request: '/api/missing', requestDes: '',
-      replacementMethod: '', replacementUrl: '', replacementStatusCode: '', headers: '', requestPayloadText: '',
-      responseText: '', language: 'binary', binaryKey: 'absent-bin',
-    }],
-  }];
-  fs.writeFileSync(missingZipPath, makeZip([
-    { name: 'manifest.json', data: JSON.stringify({ format: 'ajax-tools-backup', version: 1, contents: { rules: true, settings: false, binaries: true, bodies: false }, assets: [{ kind: 'blob', key: 'absent-bin', hostname: 'h', ruleKey: 'r-missing', mime: 'application/octet-stream', url: '', file: 'binaries/absent' }] }) },
-    { name: 'rules.json', data: JSON.stringify({ format: 'ajax-tools-rules', version: 1, ajaxDataList: missingRules }) },
-  ]));
+  const missingRules = [
+    {
+      id: 'g-missing',
+      summaryText: 'missing',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [
+        {
+          key: 'r-missing',
+          open: true,
+          matchType: 'normal',
+          matchMethod: '',
+          request: '/api/missing',
+          requestDes: '',
+          replacementMethod: '',
+          replacementUrl: '',
+          replacementStatusCode: '',
+          headers: '',
+          requestPayloadText: '',
+          responseText: '',
+          language: 'binary',
+          binaryKey: 'absent-bin',
+        },
+      ],
+    },
+  ];
+  fs.writeFileSync(
+    missingZipPath,
+    makeZip([
+      {
+        name: 'manifest.json',
+        data: JSON.stringify({
+          format: 'ajax-tools-backup',
+          version: 1,
+          contents: { rules: true, settings: false, binaries: true, bodies: false },
+          assets: [
+            {
+              kind: 'blob',
+              key: 'absent-bin',
+              hostname: 'h',
+              ruleKey: 'r-missing',
+              mime: 'application/octet-stream',
+              url: '',
+              file: 'binaries/absent',
+            },
+          ],
+        }),
+      },
+      {
+        name: 'rules.json',
+        data: JSON.stringify({ format: 'ajax-tools-rules', version: 1, ajaxDataList: missingRules }),
+      },
+    ]),
+  );
   await openMenuTo(/^导入$|^Import$/);
   await page.locator('.at-har-drop input[type=file]').setInputFiles(missingZipPath);
   await page.waitForTimeout(300);
   await page.locator('.n-card__footer button').last().click();
   await page.waitForTimeout(900);
-  const missingWarn = await page.locator('.at-import-warn').innerText().catch(() => '');
+  const missingWarn = await page
+    .locator('.at-import-warn')
+    .innerText()
+    .catch(() => '');
   check('缺失资源的坏包被预检拒绝', /资源缺失|缺少规则引用的资源/.test(missingWarn), missingWarn);
   const untouched = await worker.evaluate(async () => {
     const all = await chrome.storage.local.get(null);
-    return { rules: (all.ajaxDataList ?? []).reduce((n, g) => n + (g.interfaceList?.length ?? 0), 0), switchOn: all.ajaxToolsSwitchOn, skin: all.ajaxToolsSkin };
+    return {
+      rules: (all.ajaxDataList ?? []).reduce((n, g) => n + (g.interfaceList?.length ?? 0), 0),
+      switchOn: all.ajaxToolsSwitchOn,
+      skin: all.ajaxToolsSkin,
+    };
   });
-  check('坏包失败后规则/设置未被部分覆盖', untouched.rules === 3 && untouched.switchOn === false && untouched.skin === 'dark', JSON.stringify(untouched));
+  check(
+    '坏包失败后规则/设置未被部分覆盖',
+    untouched.rules === 3 && untouched.switchOn === false && untouched.skin === 'dark',
+    JSON.stringify(untouched),
+  );
 
   await page.close();
   // ---- 导入的规则是否真的能拦截（不是"只进了 storage"）----
   await worker.evaluate(async () => chrome.storage.local.set({ ajaxToolsSwitchOn: true }));
   const live = await ctx.newPage();
   await live.goto(`http://127.0.0.1:${PORT}/page`, { waitUntil: 'domcontentloaded' });
-  await live.waitForFunction(
-    () => window.__a !== null && window.__binLen !== null && window.__vbinLen !== null,
-    null,
-    { timeout: 12000 },
-  );
+  await live.waitForFunction(() => window.__a !== null && window.__binLen !== null && window.__vbinLen !== null, null, {
+    timeout: 12000,
+  });
   const liveResult = await live.evaluate(() => ({ a: window.__a, binLen: window.__binLen, vbinLen: window.__vbinLen }));
   check('导入的 JSON 规则真的生效', liveResult.a === '{"a":1}', String(liveResult.a).slice(0, 40));
   check('导入的二进制规则真的生效（5 字节）', liveResult.binLen === 5, String(liveResult.binLen));

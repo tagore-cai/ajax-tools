@@ -15,7 +15,14 @@ import { executionModeOf } from './kind';
 import { defaultInterface } from './constants';
 import { hasScriptActions, isResponseSchemeConfigured, responseSchemesOf, ruleHasActiveScheme } from './lanes';
 import { applyRequestActions, RequestActionError, type RequestActionResult } from './requestActions';
-import { pickRequestScheme, pickStaticMock, pickTransform, ruleMatchesRequest, selectParent, type RuleCandidate } from './select';
+import {
+  pickRequestScheme,
+  pickStaticMock,
+  pickTransform,
+  ruleMatchesRequest,
+  selectParent,
+  type RuleCandidate,
+} from './select';
 
 /** 一条用来推演的请求样本（通常来自捕获记录；字段缺失就是“未知”） */
 /** JSON 深拷贝：推演不改动调用方的规则对象 */
@@ -55,7 +62,8 @@ export interface SimulationInput {
   statusAssume?: number;
 }
 
-export type SimulationWarning = 'parent-shadowed' | 'parent-disabled' | 'parent-inactive' | 'request-lane-off' | 'mock-shadows-request';
+export type SimulationWarning =
+  'parent-shadowed' | 'parent-disabled' | 'parent-inactive' | 'request-lane-off' | 'mock-shadows-request';
 
 export interface Simulation {
   /** 草稿方案（或无草稿时的赢家）所属的父规则 */
@@ -134,7 +142,8 @@ function applyDraft(groups: AjaxDataListObject[], draft: SchemeDraft, sample: Sa
       const rule = group.interfaceList.find((entry) => entry.key === draft.target);
       if (!rule) continue;
       rule.lanes = rule.lanes ?? { request: { enabled: true, schemes: [] }, response: { enabled: true } };
-      if (draft.kind === 'request') rule.lanes.request.schemes = [...(rule.lanes.request.schemes ?? []), scheme as RequestScheme];
+      if (draft.kind === 'request')
+        rule.lanes.request.schemes = [...(rule.lanes.request.schemes ?? []), scheme as RequestScheme];
       else rule.responses = [...(rule.responses ?? []), scheme as ResponseVariant];
       return rule.key;
     }
@@ -149,12 +158,24 @@ function applyDraft(groups: AjaxDataListObject[], draft: SchemeDraft, sample: Sa
     request: draft.match?.request ?? sample.url,
     pageUrlFilter: draft.match?.pageUrlFilter,
     // 新建父规则只启用草稿所在的分区，另一个分区未配置
-    lanes: { request: { enabled: draft.kind === 'request', schemes: draft.kind === 'request' ? [scheme as RequestScheme] : [] }, response: { enabled: draft.kind === 'response' } },
+    lanes: {
+      request: {
+        enabled: draft.kind === 'request',
+        schemes: draft.kind === 'request' ? [scheme as RequestScheme] : [],
+      },
+      response: { enabled: draft.kind === 'response' },
+    },
     responses: draft.kind === 'response' ? [scheme as ResponseVariant] : [],
   };
   let group = groups.find((entry) => entry.id === draft.groupId);
   if (!group) {
-    group = { id: 'draft-group', summaryText: draft.newGroupName ?? '', headerClass: 'ajax-tools-color-blue', collapseActiveKeys: [], interfaceList: [] };
+    group = {
+      id: 'draft-group',
+      summaryText: draft.newGroupName ?? '',
+      headerClass: 'ajax-tools-color-blue',
+      collapseActiveKeys: [],
+      interfaceList: [],
+    };
     groups.push(group);
   }
   group.interfaceList.push(rule);
@@ -171,7 +192,13 @@ export function simulate(input: SimulationInput): Simulation {
     parentKey = applyDraft(groups, input.draft, sample);
   }
   const candidates = flatten(groups);
-  const context = { pageUrl: input.pageUrl ?? '', requestUrl: sample.url, method: sample.method, subject, transport: sample.transport };
+  const context = {
+    pageUrl: input.pageUrl ?? '',
+    requestUrl: sample.url,
+    method: sample.method,
+    subject,
+    transport: sample.transport,
+  };
   const winner = selectParent(candidates, context);
   const target = parentKey ? candidates.find((candidate) => candidate.rule.key === parentKey) : winner;
   const simulation: Simulation = {
@@ -215,7 +242,16 @@ export function simulate(input: SimulationInput): Simulation {
       if (hasScriptActions(request.actions)) simulation.changesUnknown = true;
       else {
         try {
-          simulation.changes = applyRequestActions({ url: sample.url, method: sample.method, headers: sample.headers ?? {}, body: sample.body, bodyUnavailable: sample.bodyUnavailable }, request.actions);
+          simulation.changes = applyRequestActions(
+            {
+              url: sample.url,
+              method: sample.method,
+              headers: sample.headers ?? {},
+              body: sample.body,
+              bodyUnavailable: sample.bodyUnavailable,
+            },
+            request.actions,
+          );
         } catch (error) {
           simulation.changesError = error instanceof RequestActionError ? error.code : 'unknown';
         }
@@ -226,19 +262,32 @@ export function simulate(input: SimulationInput): Simulation {
 }
 
 function sameCondition(left: RuleFilter, right: RuleFilter): boolean {
-  return left.field === right.field && (left.key ?? '') === (right.key ?? '') && left.op === right.op && String(left.value ?? '') === String(right.value ?? '');
+  return (
+    left.field === right.field &&
+    (left.key ?? '') === (right.key ?? '') &&
+    left.op === right.op &&
+    String(left.value ?? '') === String(right.value ?? '')
+  );
 }
 
 /**
  * 规则内遮挡：请求改写方案的条件被同一父规则下某个启用的静态 Mock 完全覆盖时，
  * 这个请求方案永远不会执行（Mock 总是先短路）。只做“条件是子集”这一种确定性判断。
  */
-export function coveringMockOf(rule: Partial<DefaultInterfaceObject> | undefined | null, scheme: Partial<RequestScheme> | undefined | null): ResponseVariant | undefined {
+export function coveringMockOf(
+  rule: Partial<DefaultInterfaceObject> | undefined | null,
+  scheme: Partial<RequestScheme> | undefined | null,
+): ResponseVariant | undefined {
   if (!rule?.lanes?.response.enabled || (scheme?.conditionMode ?? 'all') !== 'all') return undefined;
   const own = (scheme?.conditions ?? []).filter((row) => row.field !== 'status');
-  return responseSchemesOf(rule).find((mock) => mock.open !== false
-    && executionModeOf(mock) === 'mock'
-    && isResponseSchemeConfigured(mock)
-    && (mock.conditionMode ?? 'all') === 'all'
-    && (mock.conditions ?? []).filter((row) => row.field !== 'status').every((row) => own.some((mine) => sameCondition(mine, row))));
+  return responseSchemesOf(rule).find(
+    (mock) =>
+      mock.open !== false &&
+      executionModeOf(mock) === 'mock' &&
+      isResponseSchemeConfigured(mock) &&
+      (mock.conditionMode ?? 'all') === 'all' &&
+      (mock.conditions ?? [])
+        .filter((row) => row.field !== 'status')
+        .every((row) => own.some((mine) => sameCondition(mine, row))),
+  );
 }

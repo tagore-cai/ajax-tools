@@ -7,7 +7,11 @@ import { assetUrl } from '../utils/runtime';
 
 /** 扩展重载后旧 content script 的 runtime 会失效；访问 .id 会抛错，用它探测 */
 function isRuntimeAlive(): boolean {
-  try { return !!browser.runtime?.id; } catch { return false; }
+  try {
+    return !!browser.runtime?.id;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -37,7 +41,9 @@ function forwardRuleFailure(failure: RuleFailure): void {
     if (!failures.length || !isRuntimeAlive()) return;
     try {
       void browser.runtime.sendMessage({ type: 'ajaxTools_rule_failures', failures }).catch(() => undefined);
-    } catch { /* 扩展上下文已失效，忽略 */ }
+    } catch {
+      /* 扩展上下文已失效，忽略 */
+    }
   }, 1000);
 }
 
@@ -338,18 +344,12 @@ function renderContainerTransform(container: HTMLElement, visible: boolean, layo
     // 往右移出：把左边缘推到视口右侧，距离 = 视口宽度 - 左边位置 + 20
     const leftDistance = layout.miniX + miniWidth + 20;
     const rightDistance = viewportWidth() - layout.miniX + 20;
-    hidden = leftDistance <= rightDistance
-      ? `translateX(-${leftDistance}px)`
-      : `translateX(${rightDistance}px)`;
+    hidden = leftDistance <= rightDistance ? `translateX(-${leftDistance}px)` : `translateX(${rightDistance}px)`;
   } else {
     // 展开态始终贴左/右边缘，按实际宽度移出即可；这部分沿用原逻辑，不做改动
     hidden = panelAnchor(layout) === 'left' ? 'translateX(calc(-100% - 20px))' : 'translateX(calc(100% + 20px))';
   }
-  container.style.setProperty(
-    'transform',
-    visible ? 'translateX(0)' : hidden,
-    'important',
-  );
+  container.style.setProperty('transform', visible ? 'translateX(0)' : hidden, 'important');
 }
 
 function persistPanelContext(patch: {
@@ -360,20 +360,17 @@ function persistPanelContext(patch: {
   miniY?: number;
 }): void {
   if (!isRuntimeAlive()) return;
-  void browser.runtime.sendMessage({
-    type: 'ajaxTools_panel_context',
-    action: 'set',
-    pageUrl: location.href,
-    ...patch,
-  }).catch(() => undefined);
+  void browser.runtime
+    .sendMessage({
+      type: 'ajaxTools_panel_context',
+      action: 'set',
+      pageUrl: location.href,
+      ...patch,
+    })
+    .catch(() => undefined);
 }
 
-function setPanelMini(
-  container: HTMLElement,
-  layout: PanelLayout,
-  visible: boolean,
-  small: boolean,
-): void {
+function setPanelMini(container: HTMLElement, layout: PanelLayout, visible: boolean, small: boolean): void {
   layout.mini = small;
   layout.width = normalizeWidth(layout.width);
   layout.miniX = normalizeMiniX(layout.miniX);
@@ -415,9 +412,11 @@ async function openPictureInPicture(
   iframe: HTMLIFrameElement,
   renderVisible: (visible: boolean) => void,
 ): Promise<void> {
-  const pip = (window as unknown as {
-    documentPictureInPicture?: { requestWindow: (o: object) => Promise<Window> };
-  }).documentPictureInPicture;
+  const pip = (
+    window as unknown as {
+      documentPictureInPicture?: { requestWindow: (o: object) => Promise<Window> };
+    }
+  ).documentPictureInPicture;
   if (!pip) {
     // 不支持就不该走到这里（动作条按钮已按 supportsDocumentPip 隐藏）。
     // 留这道兜底只防御性返回：过去这里弹 alert 阻塞整个页面脚本，用户只能点「知道了」。
@@ -473,8 +472,9 @@ function syncPageUrl(): void {
   if (window.self !== window.top) return;
   if (!isRuntimeAlive()) return;
   const url = location.href;
-  void browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'set', pageUrl: url })
-    .catch(() => { /* 扩展上下文失效，忽略 */ });
+  void browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'set', pageUrl: url }).catch(() => {
+    /* 扩展上下文失效，忽略 */
+  });
 }
 
 /** 监听 SPA 路由（pushState / replaceState / popstate / hashchange） */
@@ -551,15 +551,17 @@ export default defineContentScript({
 
     /** 按当前标签页恢复侧栏；新标签页默认收起，不继承全局状态。 */
     async function mountPanel(): Promise<void> {
-      const context = await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get' }) as {
-        tabId?: number;
-        visible?: boolean;
-        pageUrl?: string;
-        mini?: boolean;
-        width?: number;
-        miniX?: number;
-        miniY?: number;
-      } | undefined;
+      const context = (await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get' })) as
+        | {
+            tabId?: number;
+            visible?: boolean;
+            pageUrl?: string;
+            mini?: boolean;
+            width?: number;
+            miniX?: number;
+            miniY?: number;
+          }
+        | undefined;
       const layout: PanelLayout = {
         mini: context?.mini === true,
         width: normalizeWidth(context?.width),
@@ -583,7 +585,8 @@ export default defineContentScript({
       container.appendChild(resizeHandle);
 
       const iframe = document.createElement('iframe');
-      iframe.src = context?.tabId === undefined ? assetUrl('main.html') : `${assetUrl('main.html')}?tabId=${context.tabId}`;
+      iframe.src =
+        context?.tabId === undefined ? assetUrl('main.html') : `${assetUrl('main.html')}?tabId=${context.tabId}`;
       iframe.className = 'ajax-interceptor-iframe';
       container.appendChild(iframe);
       document.body?.appendChild(container);
@@ -660,21 +663,25 @@ export default defineContentScript({
       } | null = null;
       let suppressMiniClick = false;
 
-      actionBarHost.addEventListener('pointerdown', (event: PointerEvent) => {
-        if (!layout.mini || event.button !== 0) return;
-        // 迷你条整体可拖，但从按钮开始的指针必须留给按钮自己：
-        // 否则按住关闭/展开按钮时几像素的抖动会被判成拖动，pointerup 后
-        // suppressMiniClick 会把真正的 click 吞掉，表现就是“点关闭没反应”。
-        if ((event.target as Element | null)?.closest('button, a, input, select, textarea, [role="button"]')) return;
-        miniDrag = {
-          pointerId: event.pointerId,
-          startX: event.clientX,
-          startY: event.clientY,
-          originX: layout.miniX,
-          originY: layout.miniY,
-          moved: false,
-        };
-      }, true);
+      actionBarHost.addEventListener(
+        'pointerdown',
+        (event: PointerEvent) => {
+          if (!layout.mini || event.button !== 0) return;
+          // 迷你条整体可拖，但从按钮开始的指针必须留给按钮自己：
+          // 否则按住关闭/展开按钮时几像素的抖动会被判成拖动，pointerup 后
+          // suppressMiniClick 会把真正的 click 吞掉，表现就是“点关闭没反应”。
+          if ((event.target as Element | null)?.closest('button, a, input, select, textarea, [role="button"]')) return;
+          miniDrag = {
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            originX: layout.miniX,
+            originY: layout.miniY,
+            moved: false,
+          };
+        },
+        true,
+      );
 
       const onMiniPointerMove = (event: PointerEvent) => {
         const drag = miniDrag;
@@ -705,27 +712,33 @@ export default defineContentScript({
         persistPanelContext({ miniX: layout.miniX, miniY: layout.miniY });
         // pointerup 之后浏览器还会补一个 click：抑制它，避免拖完误触按钮
         suppressMiniClick = true;
-        window.setTimeout(() => { suppressMiniClick = false; }, 0);
+        window.setTimeout(() => {
+          suppressMiniClick = false;
+        }, 0);
       };
       window.addEventListener('pointermove', onMiniPointerMove, true);
       window.addEventListener('pointerup', finishMiniDrag, true);
       window.addEventListener('pointercancel', finishMiniDrag, true);
 
-      actionBarHost.addEventListener('click', (event: MouseEvent) => {
-        if (suppressMiniClick) {
-          event.preventDefault();
-          event.stopPropagation();
-          suppressMiniClick = false;
-          return;
-        }
-        if (!layout.mini) return;
-        const target = event.target as HTMLElement | null;
-        if (target?.closest('button')) return;
-        // 轻点入口非按钮区域时，转发一次放大按钮的点击：
-        // 顶栏自己维护 mini 状态，宿主不能直接改，否则又会回到"双主状态"。
-        const zoomButton = actionBarHost.querySelector<HTMLButtonElement>('.abar-right button');
-        zoomButton?.click();
-      }, true);
+      actionBarHost.addEventListener(
+        'click',
+        (event: MouseEvent) => {
+          if (suppressMiniClick) {
+            event.preventDefault();
+            event.stopPropagation();
+            suppressMiniClick = false;
+            return;
+          }
+          if (!layout.mini) return;
+          const target = event.target as HTMLElement | null;
+          if (target?.closest('button')) return;
+          // 轻点入口非按钮区域时，转发一次放大按钮的点击：
+          // 顶栏自己维护 mini 状态，宿主不能直接改，否则又会回到"双主状态"。
+          const zoomButton = actionBarHost.querySelector<HTMLButtonElement>('.abar-right button');
+          zoomButton?.click();
+        },
+        true,
+      );
 
       // 视口变化：宽度与迷你位置都必须收回可见区
       let viewportTimer: number | null = null;
@@ -788,26 +801,35 @@ export default defineContentScript({
       if (data?.type === 'ajaxTools_blob_request' && typeof data.key === 'string') {
         // context invalidated 时 sendMessage 会同步抛错，需 try/catch + .catch 双保险
         try {
-          void browser.runtime.sendMessage({ type: 'ajaxTools_getBlob', key: data.key })
+          void browser.runtime
+            .sendMessage({ type: 'ajaxTools_getBlob', key: data.key })
             .then((resp: unknown) => {
               const r = resp as { base64?: string | null; mime?: string };
               // 二进制走 base64 字符串跨 world（ArrayBuffer/Blob 结构化克隆会丢类型）
-              window.postMessage({
-                type: 'ajaxTools_blob_response',
-                requestId: data.requestId,
-                base64: r?.base64 ?? null,
-                mime: r?.mime ?? '',
-              }, '*');
+              window.postMessage(
+                {
+                  type: 'ajaxTools_blob_response',
+                  requestId: data.requestId,
+                  base64: r?.base64 ?? null,
+                  mime: r?.mime ?? '',
+                },
+                '*',
+              );
             })
             .catch(() => {
-              window.postMessage({
-                type: 'ajaxTools_blob_response',
-                requestId: data.requestId,
-                base64: null,
-                mime: '',
-              }, '*');
+              window.postMessage(
+                {
+                  type: 'ajaxTools_blob_response',
+                  requestId: data.requestId,
+                  base64: null,
+                  mime: '',
+                },
+                '*',
+              );
             });
-        } catch { /* 扩展上下文已失效，忽略 */ }
+        } catch {
+          /* 扩展上下文已失效，忽略 */
+        }
         return;
       }
       // 规则执行失败：旁路转发给 background 汇总（不依赖捕获开关）
@@ -817,12 +839,16 @@ export default defineContentScript({
       }
       if (data?.type !== 'ajaxTools_capture') return;
       try {
-        void browser.runtime.sendMessage({
-          type: 'ajaxTools_capture_forward',
-          tabId: undefined, // background 用 sender.tab.id 补齐
-          event: data,
-        }).catch(() => {});
-      } catch { /* 扩展上下文已失效，忽略 */ }
+        void browser.runtime
+          .sendMessage({
+            type: 'ajaxTools_capture_forward',
+            tabId: undefined, // background 用 sender.tab.id 补齐
+            event: data,
+          })
+          .catch(() => {});
+      } catch {
+        /* 扩展上下文已失效，忽略 */
+      }
     });
 
     browser.storage.onChanged.addListener((changes, namespace) => {

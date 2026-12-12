@@ -112,11 +112,16 @@ fs.writeFileSync(harPath, JSON.stringify(makeHar(), null, 2));
 const ctx = await chromium.launchPersistentContext(tmp, {
   executablePath: BROWSER,
   headless: process.env.HEADLESS !== '0',
-  args: ['--no-first-run', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--enable-unsafe-extension-debugging'],
+  args: [
+    '--no-first-run',
+    `--disable-extensions-except=${EXT}`,
+    `--load-extension=${EXT}`,
+    '--enable-unsafe-extension-debugging',
+  ],
 });
 
 try {
-  const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
+  const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker', { timeout: 15000 }));
   const extId = new URL(worker.url()).host;
   const page = await ctx.newPage();
   await page.setViewportSize({ width: 1200, height: 820 });
@@ -139,9 +144,16 @@ try {
 
   const rows = await page.locator('.at-har-table tbody tr').count();
   const disabled = await page.locator('.at-har-table tbody tr input[type=checkbox]:disabled').count();
-  const meta = await page.locator('.at-har-meta').innerText().catch(() => '');
+  const meta = await page
+    .locator('.at-har-meta')
+    .innerText()
+    .catch(() => '');
   check('表格渲染出全部 6 条', rows === 6, `${rows} 行`);
-  check('不可导入 3 条（无 body / 重复 / 二进制）', disabled === 3, `${disabled} 条禁用（${meta.replace(/\n/g, ' · ')}）`);
+  check(
+    '不可导入 3 条（无 body / 重复 / 二进制）',
+    disabled === 3,
+    `${disabled} 条禁用（${meta.replace(/\n/g, ' · ')}）`,
+  );
   await page.screenshot({ path: path.join(tmp, 'har-modal.png') });
 
   await page.getByRole('button', { name: /导入选中|Import selected/ }).click();
@@ -160,25 +172,54 @@ try {
   // 捕获与 HAR 里的响应一律是静态内容：响应在 responses[0]（静态 Mock），规则级扁平字段只是空占位
   const schemeOf = (item) => item?.responses?.[0] ?? {};
   check('路径去掉了 query', !!json && !String(json.request).includes('?'), json?.request ?? '缺失');
-  check('base64 中文正确解码', schemeOf(json).responseText === JSON_BODY, (schemeOf(json).responseText ?? '').slice(0, 24));
+  check(
+    'base64 中文正确解码',
+    schemeOf(json).responseText === JSON_BODY,
+    (schemeOf(json).responseText ?? '').slice(0, 24),
+  );
   check('json 规则 language=json', schemeOf(json).language === 'json', String(schemeOf(json).language));
   check('sse 规则 language=sse', schemeOf(sse).language === 'sse', String(schemeOf(sse).language));
   check('500 状态码保留', schemeOf(fail).statusCode === '500', String(schemeOf(fail).statusCode));
-  check('响应体原样（含中文）', (schemeOf(fail).responseText ?? '').includes('boom'), (schemeOf(fail).responseText ?? '').slice(0, 20));
-  check('HAR 导入的方案都是静态 Mock（不发送真实网络）', rules.every((item) => schemeOf(item).executionMode === 'mock'), JSON.stringify(rules.map((item) => schemeOf(item).executionMode)));
-  check('HAR 导入的规则带两个分区、请求改写区为空', rules.every((item) => JSON.stringify(item.lanes) === JSON.stringify({ request: { enabled: true, schemes: [] }, response: { enabled: true } })), JSON.stringify(rules.map((item) => item.lanes)));
+  check(
+    '响应体原样（含中文）',
+    (schemeOf(fail).responseText ?? '').includes('boom'),
+    (schemeOf(fail).responseText ?? '').slice(0, 20),
+  );
+  check(
+    'HAR 导入的方案都是静态 Mock（不发送真实网络）',
+    rules.every((item) => schemeOf(item).executionMode === 'mock'),
+    JSON.stringify(rules.map((item) => schemeOf(item).executionMode)),
+  );
+  check(
+    'HAR 导入的规则带两个分区、请求改写区为空',
+    rules.every(
+      (item) =>
+        JSON.stringify(item.lanes) ===
+        JSON.stringify({ request: { enabled: true, schemes: [] }, response: { enabled: true } }),
+    ),
+    JSON.stringify(rules.map((item) => item.lanes)),
+  );
 
   // ---- 导入到「现有分组」：再导入 2 条新路径，应追加进同一个分组 ----
   const har2 = path.join(tmp, 'sample2.har');
-  fs.writeFileSync(har2, JSON.stringify({
-    log: {
-      version: '1.2',
-      entries: [
-        { request: { method: 'GET', url: 'https://api.example.com/api/har/extra1' }, response: { status: 200, content: { mimeType: 'application/json', text: '{"n":1}' } } },
-        { request: { method: 'GET', url: 'https://api.example.com/api/har/extra2' }, response: { status: 200, content: { mimeType: 'application/json', text: '{"n":2}' } } },
-      ],
-    },
-  }));
+  fs.writeFileSync(
+    har2,
+    JSON.stringify({
+      log: {
+        version: '1.2',
+        entries: [
+          {
+            request: { method: 'GET', url: 'https://api.example.com/api/har/extra1' },
+            response: { status: 200, content: { mimeType: 'application/json', text: '{"n":1}' } },
+          },
+          {
+            request: { method: 'GET', url: 'https://api.example.com/api/har/extra2' },
+            response: { status: 200, content: { mimeType: 'application/json', text: '{"n":2}' } },
+          },
+        ],
+      },
+    }),
+  );
   await page.locator('[data-testid="main-menu"]').click();
   await page.waitForTimeout(400);
   await page.getByText('导入 HAR', { exact: true }).click();
@@ -197,8 +238,16 @@ try {
 
   const stored2 = await page.evaluate(async () => (await chrome.storage.local.get('ajaxDataList')).ajaxDataList);
   const harGroup2 = (stored2 ?? []).find((g) => /HAR/.test(g.summaryText ?? ''));
-  check('导入到现有分组：分组数没变', (stored2 ?? []).filter((g) => /HAR/.test(g.summaryText ?? '')).length === 1, `HAR 分组 ${(stored2 ?? []).filter((g) => /HAR/.test(g.summaryText ?? '')).length} 个`);
-  check('导入到现有分组：规则叠加到 5 条', (harGroup2?.interfaceList ?? []).length === 5, `${(harGroup2?.interfaceList ?? []).length} 条`);
+  check(
+    '导入到现有分组：分组数没变',
+    (stored2 ?? []).filter((g) => /HAR/.test(g.summaryText ?? '')).length === 1,
+    `HAR 分组 ${(stored2 ?? []).filter((g) => /HAR/.test(g.summaryText ?? '')).length} 个`,
+  );
+  check(
+    '导入到现有分组：规则叠加到 5 条',
+    (harGroup2?.interfaceList ?? []).length === 5,
+    `${(harGroup2?.interfaceList ?? []).length} 条`,
+  );
 
   // ---- 导入的 HAR 规则是否真的能拦截 ----
   await worker.evaluate(async () => chrome.storage.local.set({ ajaxToolsSwitchOn: true }));

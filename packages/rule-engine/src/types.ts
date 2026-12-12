@@ -15,8 +15,7 @@
  *   这几个字段只在规则条件里有意义。
  */
 export type FilterField =
-  | 'url' | 'method' | 'protocol' | 'header' | 'query' | 'body' | 'status'
-  | 'host' | 'path' | 'hash';
+  'url' | 'method' | 'protocol' | 'header' | 'query' | 'body' | 'status' | 'host' | 'path' | 'hash';
 
 /** 筛选关系：等于 / 不等于 / 包含 / 不包含 / 大于 / 小于 / 正则 */
 /**
@@ -25,9 +24,7 @@ export type FilterField =
  * exists / nexists：只看 key 在不在，用于 ?debug 这类无值参数
  */
 export type FilterOp =
-  | 'eq' | 'neq' | 'contains' | 'ncontains'
-  | 'starts' | 'ends' | 'exists' | 'nexists'
-  | 'gt' | 'lt' | 'regex';
+  'eq' | 'neq' | 'contains' | 'ncontains' | 'starts' | 'ends' | 'exists' | 'nexists' | 'gt' | 'lt' | 'regex';
 
 /** 逗号分隔的条件组合方式 */
 export type FilterMode = 'all' | 'any';

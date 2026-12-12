@@ -72,43 +72,58 @@ function mockGroups(groups, perGroup) {
     collapseActiveKeys: Array.from({ length: perGroup }, (_, i) => `k-${g}-${i}`),
     headerClass: '',
     interfaceList: Array.from({ length: perGroup }, (_, i) => ({
-      key: `k-${g}-${i}`, open: true, matchType: 'normal', matchMethod: '',
-      request: `https://mock-${g}-${i}.example.com/api`, requestDes: `规则 ${g}-${i}`,
-      replacementMethod: '', replacementUrl: '', replacementStatusCode: '',
-      headers: '', requestPayloadText: '', responseText: '{"ok":true}', language: 'json',
+      key: `k-${g}-${i}`,
+      open: true,
+      matchType: 'normal',
+      matchMethod: '',
+      request: `https://mock-${g}-${i}.example.com/api`,
+      requestDes: `规则 ${g}-${i}`,
+      replacementMethod: '',
+      replacementUrl: '',
+      replacementStatusCode: '',
+      headers: '',
+      requestPayloadText: '',
+      responseText: '{"ok":true}',
+      language: 'json',
     })),
   }));
 }
 
-const measureDnr = (frame) => frame.evaluate(() => {
-  const R = (s) => {
-    const el = document.querySelector(s);
-    if (!el) return null;
-    const r = el.getBoundingClientRect();
-    return { top: Math.round(r.top), h: Math.round(r.height) };
-  };
-  const nums = [...document.querySelectorAll('.line-numbers')];
-  return {
-    innerH: window.innerHeight,
-    header: R('.ajax-tools-monaco-editor-header'),
-    monaco: R('.monaco-editor'),
-    docOver: document.documentElement.scrollHeight - document.documentElement.clientHeight,
-    contentTop: document.querySelector('.lines-content')?.style.top ?? '0px',
-    lastLine: nums[nums.length - 1]?.textContent ?? null,
-  };
-});
+const measureDnr = (frame) =>
+  frame.evaluate(() => {
+    const R = (s) => {
+      const el = document.querySelector(s);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { top: Math.round(r.top), h: Math.round(r.height) };
+    };
+    const nums = [...document.querySelectorAll('.line-numbers')];
+    return {
+      innerH: window.innerHeight,
+      header: R('.ajax-tools-monaco-editor-header'),
+      monaco: R('.monaco-editor'),
+      docOver: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+      contentTop: document.querySelector('.lines-content')?.style.top ?? '0px',
+      lastLine: nums[nums.length - 1]?.textContent ?? null,
+    };
+  });
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-layout-'));
 const server = await startOpenerServer();
 const ctx = await chromium.launchPersistentContext(tmp, {
   executablePath: BROWSER,
   headless: process.env.HEADLESS !== '0',
-  args: ['--no-first-run', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--enable-unsafe-extension-debugging'],
+  args: [
+    '--no-first-run',
+    `--disable-extensions-except=${EXT}`,
+    `--load-extension=${EXT}`,
+    '--enable-unsafe-extension-debugging',
+  ],
 });
 
 try {
   // ---------- 准备：写入 40 条 mock DNR 规则 ----------
-  const extWorker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
+  const extWorker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker', { timeout: 15000 }));
   EXT_ID = new URL(extWorker.url()).host;
   DNR_URL = `chrome-extension://${EXT_ID}/dnr.html`;
   MAIN_URL = `chrome-extension://${EXT_ID}/main.html`;
@@ -151,7 +166,9 @@ try {
   await web.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded' });
   const [popup] = await Promise.all([
     web.waitForEvent('popup', { timeout: 8000 }).catch(() => null),
-    web.evaluate((u) => { window.open(u, '_blank', 'width=820,height=620'); }, DNR_URL),
+    web.evaluate((u) => {
+      window.open(u, '_blank', 'width=820,height=620');
+    }, DNR_URL),
   ]);
   if (!popup) {
     console.log('✘ 窗口没打开（chrome-extension 页被拦？）');
@@ -178,7 +195,11 @@ try {
     const api = window.documentPictureInPicture;
     if (!api) return { ok: false, reason: '不支持 documentPictureInPicture' };
     const orig = api.requestWindow.bind(api);
-    api.requestWindow = async (o) => { const w = await orig(o); window.__pip = w; return w; };
+    api.requestWindow = async (o) => {
+      const w = await orig(o);
+      window.__pip = w;
+      return w;
+    };
     document.querySelector('[data-testid="pip"]')?.click();
     await new Promise((r) => setTimeout(r, 2200));
     const w = window.__pip;
@@ -188,10 +209,14 @@ try {
     const out = { ok: true, pipH: w.innerHeight, iframeH: r ? Math.round(r.height) : -1 };
     try {
       const d = ifr.contentDocument;
-      out.headerH = Math.round(d.querySelector('.ajax-tools-monaco-editor-header')?.getBoundingClientRect().height ?? -1);
+      out.headerH = Math.round(
+        d.querySelector('.ajax-tools-monaco-editor-header')?.getBoundingClientRect().height ?? -1,
+      );
       out.monacoH = Math.round(d.querySelector('.monaco-editor')?.getBoundingClientRect().height ?? -1);
       out.docOver = d.documentElement.scrollHeight - d.documentElement.clientHeight;
-    } catch (e) { out.access = String(e); }
+    } catch (e) {
+      out.access = String(e);
+    }
     return out;
   });
   if (!pip.ok) {
@@ -214,26 +239,39 @@ try {
   await main.reload({ waitUntil: 'domcontentloaded' });
   await main.waitForTimeout(1400);
   const navStart = await main.evaluate(() => {
-    const R = (s) => { const e = document.querySelector(s); const r = e.getBoundingClientRect(); return { top: Math.round(r.top), h: Math.round(r.height) }; };
+    const R = (s) => {
+      const e = document.querySelector(s);
+      const r = e.getBoundingClientRect();
+      return { top: Math.round(r.top), h: Math.round(r.height) };
+    };
     const body = document.querySelector('.ajax-tools-iframe-body');
-    return { nav: R('.ajax-tools-iframe-action'), body: R('.ajax-tools-iframe-body'),
+    return {
+      nav: R('.ajax-tools-iframe-action'),
+      body: R('.ajax-tools-iframe-body'),
       scrollable: body.scrollHeight - body.clientHeight,
-      docOver: document.documentElement.scrollHeight - document.documentElement.clientHeight };
+      docOver: document.documentElement.scrollHeight - document.documentElement.clientHeight,
+    };
   });
   equal('nav 贴顶', navStart.nav.top, 0, 0);
   equal('nav 底边 = 内容区顶边', navStart.nav.h, navStart.body.top, 1);
   console.log(`${navStart.scrollable > 200 ? '✔' : '✘'} mock 内容可滚（${navStart.scrollable}px）`);
   if (navStart.scrollable <= 200) failed++;
 
-  await main.evaluate(() => { const el = document.querySelector('.ajax-tools-iframe-body'); el.scrollTop = el.scrollHeight; });
+  await main.evaluate(() => {
+    const el = document.querySelector('.ajax-tools-iframe-body');
+    el.scrollTop = el.scrollHeight;
+  });
   await main.waitForTimeout(400);
   const navEnd = await main.evaluate(() => {
     const R = (s) => Math.round(document.querySelector(s).getBoundingClientRect().top);
     const body = document.querySelector('.ajax-tools-iframe-body');
-    return { navTop: R('.ajax-tools-iframe-action'), bodyTop: R('.ajax-tools-iframe-body'),
+    return {
+      navTop: R('.ajax-tools-iframe-action'),
+      bodyTop: R('.ajax-tools-iframe-body'),
       scrollTop: Math.round(body.scrollTop),
       docOver: document.documentElement.scrollHeight - document.documentElement.clientHeight,
-      winScrollY: Math.round(window.scrollY) };
+      winScrollY: Math.round(window.scrollY),
+    };
   });
   equal('内容滚到底后 nav top', navEnd.navTop, navStart.nav.top, 0);
   equal('内容滚到底后内容区 top', navEnd.bodyTop, navStart.body.top, 0);
@@ -258,7 +296,9 @@ try {
   const collapsedView = await groupPage.evaluate(() => ({
     rows: document.querySelectorAll('.ajax-tools-rule-row1').length,
     headers: document.querySelectorAll('.ajax-tools-iframe-body-header').length,
-    allCollapsed: [...document.querySelectorAll('.ajax-tools-group')].every((el) => el.classList.contains('is-collapsed')),
+    allCollapsed: [...document.querySelectorAll('.ajax-tools-group')].every((el) =>
+      el.classList.contains('is-collapsed'),
+    ),
   }));
   equal('折叠后规则行数量', collapsedView.rows, 0);
   equal('折叠后组头数量', collapsedView.headers, 3);
@@ -306,8 +346,10 @@ try {
     const ifr = w.document.querySelector('iframe');
     const r = ifr?.getBoundingClientRect();
     return {
-      pipW: w.innerWidth, pipH: w.innerHeight,
-      ifrW: r ? Math.round(r.width) : -1, ifrH: r ? Math.round(r.height) : -1,
+      pipW: w.innerWidth,
+      pipH: w.innerHeight,
+      ifrW: r ? Math.round(r.width) : -1,
+      ifrH: r ? Math.round(r.height) : -1,
       src: ifr?.src ?? '',
       styles: w.document.querySelectorAll('link[rel=stylesheet], style').length,
       bodyMinWidth: getComputedStyle(w.document.body).minWidth,

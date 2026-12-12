@@ -26,20 +26,28 @@ const EXT_DIR = path.join(ROOT, '.output/chrome-mv3');
 const PORT = Number(process.env.PORT || 5178);
 // 末尾斜杠会让 `${BASE}/` 变成 `//`，服务端按目录处理直接 404；统一去掉
 const BASE = (process.env.BASE || `http://localhost:${PORT}`).replace(/\/+$/, '');
-const BROWSER_BIN = process.env.BROWSER_BIN
-  || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
+const BROWSER_BIN = process.env.BROWSER_BIN || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 
 const argv = process.argv.slice(2);
 const argValue = (name) => {
   const index = argv.indexOf(name);
   return index >= 0 ? argv[index + 1] : undefined;
 };
-const onlyIds = argValue('--only')?.split(',').map((s) => s.trim()).filter(Boolean);
+const onlyIds = argValue('--only')
+  ?.split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
 const onlyGroup = argValue('--group');
 
 const C = {
-  dim: '\x1b[2m', reset: '\x1b[0m', red: '\x1b[31m', green: '\x1b[32m',
-  yellow: '\x1b[33m', blue: '\x1b[34m', magenta: '\x1b[35m', bold: '\x1b[1m',
+  dim: '\x1b[2m',
+  reset: '\x1b[0m',
+  red: '\x1b[31m',
+  green: '\x1b[32m',
+  yellow: '\x1b[33m',
+  blue: '\x1b[34m',
+  magenta: '\x1b[35m',
+  bold: '\x1b[1m',
 };
 
 /* ------------------------------------------------------------------ 服务 */
@@ -174,10 +182,7 @@ async function main() {
       let outcome;
       try {
         outcome = await withTimeout(
-          page.evaluate(
-            ([id, t]) => window.__MOCK_TESTS__.run(id, t),
-            [item.id, transport],
-          ),
+          page.evaluate(([id, t]) => window.__MOCK_TESTS__.run(id, t), [item.id, transport]),
           25000,
           `${item.id}:${transport} 超时（25s）`,
         );
@@ -213,10 +218,14 @@ async function main() {
 
   const missed = results.filter((item) => item.state === 'miss');
   if (missed.length) {
-    console.log(`\n${C.bold}${C.yellow}未命中规则${C.reset}${C.dim}（多数是无规则用例，若该用例有规则则是真问题）${C.reset}`);
+    console.log(
+      `\n${C.bold}${C.yellow}未命中规则${C.reset}${C.dim}（多数是无规则用例，若该用例有规则则是真问题）${C.reset}`,
+    );
     for (const item of missed) {
       const hasRule = CASES.find((c) => c.id === item.id)?.rule;
-      console.log(`  ${hasRule ? C.red : C.dim}${hasRule ? '!' : '-'}${C.reset} ${item.id} ${C.dim}(${item.transport})${C.reset} ${item.detail}`);
+      console.log(
+        `  ${hasRule ? C.red : C.dim}${hasRule ? '!' : '-'}${C.reset} ${item.id} ${C.dim}(${item.transport})${C.reset} ${item.detail}`,
+      );
     }
   }
 
@@ -226,14 +235,21 @@ async function main() {
   }
 
   const reportPath = path.join(ROOT, 'mock/report.json');
-  fs.writeFileSync(reportPath, JSON.stringify({
-    at: new Date().toISOString(),
-    base: BASE,
-    extensionId,
-    counts,
-    results,
-    pageErrors,
-  }, null, 2));
+  fs.writeFileSync(
+    reportPath,
+    JSON.stringify(
+      {
+        at: new Date().toISOString(),
+        base: BASE,
+        extensionId,
+        counts,
+        results,
+        pageErrors,
+      },
+      null,
+      2,
+    ),
+  );
   console.log(`\n${C.dim}报告：${reportPath}${C.reset}`);
 
   await context.close();

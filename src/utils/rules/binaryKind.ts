@@ -9,10 +9,20 @@ export function binaryKindOf(mime?: string, name?: string): BinaryKind {
   if (m.startsWith('video/')) return 'video';
   if (m.startsWith('audio/')) return 'audio';
   if (m.includes('pdf')) return 'pdf';
-  if (m.includes('zip') || m.includes('rar') || m.includes('7z') || m.includes('tar') || m.includes('gzip') || m.includes('compressed')) {
+  if (
+    m.includes('zip') ||
+    m.includes('rar') ||
+    m.includes('7z') ||
+    m.includes('tar') ||
+    m.includes('gzip') ||
+    m.includes('compressed')
+  ) {
     return 'archive';
   }
-  const ext = String(name ?? '').split('.').pop() ?? '';
+  const ext =
+    String(name ?? '')
+      .split('.')
+      .pop() ?? '';
   if (ARCHIVE_EXT.test(ext)) return 'archive';
   if (/^(png|jpe?g|gif|webp|bmp|svg|ico|avif)$/i.test(ext)) return 'image';
   if (/^(mp4|webm|mov|mkv|avi|m4v)$/i.test(ext)) return 'video';

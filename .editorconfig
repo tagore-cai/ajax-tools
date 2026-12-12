@@ -1,4 +1,4 @@
-# https://editorconfig.org —— 与 eslint.config.mjs 的 @stylistic 规则保持一致
+# https://editorconfig.org —— 与 .prettierrc.json 的基础排版保持一致
 root = true
 
 [*]

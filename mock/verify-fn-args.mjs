@@ -12,7 +12,10 @@ const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/usr/bin/chromium';
 const PORT = Number(process.env.PORT ?? 5245);
 const results = [];
-const check = (n, ok, d = '') => { results.push({ n, ok }); console.log((ok ? '\x1b[32m✔\x1b[0m ' : '\x1b[31m✘\x1b[0m ') + n + (d ? '：' + d : '')); };
+const check = (n, ok, d = '') => {
+  results.push({ n, ok });
+  console.log((ok ? '\x1b[32m✔\x1b[0m ' : '\x1b[31m✘\x1b[0m ') + n + (d ? '：' + d : ''));
+};
 
 function startServer() {
   const server = http.createServer((req, res) => {
@@ -31,10 +34,11 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ctx-'));
 const server = await startServer();
 const base = 'http://127.0.0.1:' + PORT;
 const ctx = await chromium.launchPersistentContext(tmp, {
-  executablePath: BROWSER, headless: true,
+  executablePath: BROWSER,
+  headless: true,
   args: ['--no-first-run', '--disable-extensions-except=' + EXT, '--load-extension=' + EXT],
 });
-const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
+const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker', { timeout: 15000 }));
 const extId = new URL(worker.url()).host;
 const panel = await ctx.newPage();
 await panel.goto('chrome-extension://' + extId + '/main.html', { waitUntil: 'domcontentloaded' });
@@ -45,14 +49,41 @@ await page.waitForTimeout(600);
 
 const runWith = async (body) => {
   // JS 规则 = 先发真实请求再转换；夹具按旧形状书写，升级到当前模型后写入
-  await worker.evaluate(async ([origin, list]) => {
-    await chrome.storage.local.set({
-      ajaxToolsLocale: 'zh', ajaxToolsPageUrl: origin + '/', ajaxToolsSwitchOn: true,
-      ajaxDataList: list,
-    });
-  }, [base, upgradeGroups([{ summaryText: 'g', collapseActiveKeys: [], headerClass: '', pageUrlFilter: '',
-    interfaceList: [{ key: 'c1', open: true, matchType: 'normal', matchMethod: 'POST', request: '/api/echo',
-      requestDes: 'e', alias: 'e', sourceUrl: base + '/api/echo', responseText: body, language: 'javascript' }] }])]);
+  await worker.evaluate(
+    async ([origin, list]) => {
+      await chrome.storage.local.set({
+        ajaxToolsLocale: 'zh',
+        ajaxToolsPageUrl: origin + '/',
+        ajaxToolsSwitchOn: true,
+        ajaxDataList: list,
+      });
+    },
+    [
+      base,
+      upgradeGroups([
+        {
+          summaryText: 'g',
+          collapseActiveKeys: [],
+          headerClass: '',
+          pageUrlFilter: '',
+          interfaceList: [
+            {
+              key: 'c1',
+              open: true,
+              matchType: 'normal',
+              matchMethod: 'POST',
+              request: '/api/echo',
+              requestDes: 'e',
+              alias: 'e',
+              sourceUrl: base + '/api/echo',
+              responseText: body,
+              language: 'javascript',
+            },
+          ],
+        },
+      ]),
+    ],
+  );
   await page.waitForTimeout(300);
   await page.evaluate(() => {
     window.__r = null;
@@ -60,8 +91,12 @@ const runWith = async (body) => {
     x.open('POST', '/api/echo?id=999&tab=2');
     x.setRequestHeader('content-type', 'application/json');
     x.setRequestHeader('X-Token', 'abc123');
-    x.onload = () => { window.__r = x.responseText; };
-    x.onerror = () => { window.__r = 'ERR'; };
+    x.onload = () => {
+      window.__r = x.responseText;
+    };
+    x.onerror = () => {
+      window.__r = 'ERR';
+    };
     x.send(JSON.stringify({ amount: 500 }));
   });
   await page.waitForFunction(() => window.__r !== null, null, { timeout: 6000 }).catch(() => {});
@@ -69,7 +104,9 @@ const runWith = async (body) => {
 };
 
 console.log('\n[1] 请求上下文');
-const r1 = await runWith('return JSON.stringify({ url: args.url, method: args.method, token: args.headers && args.headers["x-token"], ct: args.headers && args.headers["content-type"], id: args.payload.queryStringParameters.id, amount: JSON.parse(args.payload.requestPayload).amount, orig: args.originalResponse })');
+const r1 = await runWith(
+  'return JSON.stringify({ url: args.url, method: args.method, token: args.headers && args.headers["x-token"], ct: args.headers && args.headers["content-type"], id: args.payload.queryStringParameters.id, amount: JSON.parse(args.payload.requestPayload).amount, orig: args.originalResponse })',
+);
 console.log('  ' + String(r1).slice(0, 200));
 const parsed = JSON.parse(String(r1));
 check('能拿到完整 URL', typeof parsed.url === 'string' && parsed.url.includes('/api/echo?id=999'), String(parsed.url));
@@ -93,5 +130,11 @@ await ctx.close();
 server.close();
 fs.rmSync(tmp, { recursive: true, force: true });
 const failed = results.filter((r) => !r.ok);
-console.log('\n' + (failed.length ? '\x1b[31m' + failed.length + ' 项失败\x1b[0m' : '\x1b[32m全部通过\x1b[0m') + '（' + results.length + ' 项）');
+console.log(
+  '\n' +
+    (failed.length ? '\x1b[31m' + failed.length + ' 项失败\x1b[0m' : '\x1b[32m全部通过\x1b[0m') +
+    '（' +
+    results.length +
+    ' 项）',
+);
 process.exit(failed.length ? 1 : 0);

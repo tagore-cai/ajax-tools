@@ -141,7 +141,8 @@ export const zh = {
   ruleSaveConflict: '规则尚未保存',
   ruleSaveRetry: '重新检查并保存',
   ruleSaveReload: '放弃本地更改并重新加载',
-  ruleSaveManualConflict: '其他面板修改了相同配置。本地草稿已保留，请备份需要的内容后重新加载，或重试保存未冲突的更改。',
+  ruleSaveManualConflict:
+    '其他面板修改了相同配置。本地草稿已保留，请备份需要的内容后重新加载，或重试保存未冲突的更改。',
   ruleSaveFailed: '规则保存失败，本地草稿已保留，请重试。',
   ruleSaveDiscardConfirm: '放弃当前未保存的规则更改并加载最新配置？',
   mockExecFailed: '执行失败：',
@@ -157,7 +158,8 @@ export const zh = {
   sseBehavior: 'SSE 连接',
   sseKeepOpenHint: '发完后保持长连接',
   sseCloseHint: '发完即结束（默认）',
-  wsRuleHint: 'WebSocket 规则：每行一帧，< 帧内容 为下行帧，> 帧内容 为「客户端发送后回帧」；连接在页面主动 close 前保持打开。',
+  wsRuleHint:
+    'WebSocket 规则：每行一帧，< 帧内容 为下行帧，> 帧内容 为「客户端发送后回帧」；连接在页面主动 close 前保持打开。',
   binaryRuleHint: '二进制规则：响应体取自本地文件，编辑器中不保存文本内容。',
   replacementUrl: '替换为 URL',
   replaceUrlPlaceholder: '要替换成的 URL',
@@ -308,7 +310,8 @@ export const zh = {
   backupExported: '备份已导出。',
   dnrHelp: '本页说明',
   dnrWhat: 'DNR 规则编辑器',
-  dnrWhatBody: '这里编辑的是 chrome.declarativeNetRequest 的动态规则，作用于浏览器网络层：改请求头、重定向、屏蔽请求。它在请求发出前生效，与扩展开关、当前页面无关。',
+  dnrWhatBody:
+    '这里编辑的是 chrome.declarativeNetRequest 的动态规则，作用于浏览器网络层：改请求头、重定向、屏蔽请求。它在请求发出前生效，与扩展开关、当前页面无关。',
   dnrDiffBody: '侧栏 / 主面板里的「拦截规则」是另一套机制：页面 Hook 改写响应体，规则存在扩展存储里，不会出现在这里。',
   dnrSaveHint: '保存方式：停止输入 1 秒开始倒计时，6 秒后自动保存；点 💾 立即保存。',
   dnrLimit: '数量上限：动态规则 + 会话规则默认合计最多 5000 条。',
@@ -458,7 +461,8 @@ export const zh = {
   protocolSse: 'SSE',
   protocolWs: 'WS',
   groupRule: '组规则',
-  groupRuleHint: '只有页面满足这些条件时才显示该分组；留空 = 全部页面。条件只基于页面 URL（主机名 / 路径 / 查询参数 / 锚点 / 协议）。',
+  groupRuleHint:
+    '只有页面满足这些条件时才显示该分组；留空 = 全部页面。条件只基于页面 URL（主机名 / 路径 / 查询参数 / 锚点 / 协议）。',
   pageRegexAdvanced: '高级：整串 URL 正则',
   groupRuleCount: '条组规则',
   showUnmatched: '显示未匹配分组',
@@ -709,7 +713,8 @@ export const zh = {
   rwBodyFields: '修改 JSON 字段',
   rwBodyReplace: '替换完整 JSON',
   rwBodyRaw: '原文替换',
-  rwBodyRemovedHint: 'method 改为 GET / HEAD 后请求体不会发送，Content-Type、Content-Length 一并移除。这里的配置会保留，切回其它 method 后恢复生效。',
+  rwBodyRemovedHint:
+    'method 改为 GET / HEAD 后请求体不会发送，Content-Type、Content-Length 一并移除。这里的配置会保留，切回其它 method 后恢复生效。',
   rwBodyRemovedResult: '请求体已移除',
   rwAdvanced: '高级脚本（进阶）',
   rwAdvancedOn: '脚本模式：以下脚本替代全部结构化动作',
@@ -735,7 +740,8 @@ export const zh = {
   rwKeepAsIs: '保持原样',
   rwRestricted: '浏览器限制：不会生效',
   rwMasked: '认证类请求头已遮蔽',
-  rwTrialDisclaimer: '这不是 wire-level 预览：浏览器可能忽略或改写部分 Header，也可能触发 CORS 预检 / 重定向。保存后请重新触发请求，再以 Network 捕获确认实际结果。',
+  rwTrialDisclaimer:
+    '这不是 wire-level 预览：浏览器可能忽略或改写部分 Header，也可能触发 CORS 预检 / 重定向。保存后请重新触发请求，再以 Network 捕获确认实际结果。',
   rwScope: '生效范围：页面 fetch / XHR。',
   rwSaveScheme: '保存方案',
   rwNeedOneAction: '至少配置一项改写动作',
@@ -795,7 +801,8 @@ export const zh = {
   legacyRulesNotice: '旧版本的规则不再受支持，已按“没有规则”处理。请按新的「请求改写 / 响应处理」模型重新创建规则。',
   legacyRulesIgnored: '条旧版本规则已忽略',
   rwSchemeName: '方案名称',
-  rwSwitchToScriptConfirm: '切换到脚本模式后，已配置的结构化动作（URL、Query、Header、Body）将被脚本替代，保存时不会写入。继续切换吗？',
+  rwSwitchToScriptConfirm:
+    '切换到脚本模式后，已配置的结构化动作（URL、Query、Header、Body）将被脚本替代，保存时不会写入。继续切换吗？',
   rwScriptTrialUnknown: '高级脚本无法静态试算，保存后请以 Network 捕获确认实际结果。',
   rwScopeBelongsToRule: '属于这条父规则：匹配范围内的请求才会用到这里的方案',
   rwLineRemove: '移除',

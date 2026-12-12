@@ -33,7 +33,9 @@
       <span class="at-binary-actions" @click.stop>
         <n-button v-if="blobInfo && !readonly" size="tiny" @click="openPicker">{{ t('binaryReplace') }}</n-button>
         <n-button v-if="blobUrl" size="tiny" quaternary @click="download">{{ t('binaryDownload') }}</n-button>
-        <n-button v-if="item.binaryKey && !readonly" size="tiny" quaternary @click="clear">{{ t('binaryRemove') }}</n-button>
+        <n-button v-if="item.binaryKey && !readonly" size="tiny" quaternary @click="clear">{{
+          t('binaryRemove')
+        }}</n-button>
       </span>
     </div>
 
@@ -104,10 +106,12 @@ const zipEntries = ref<{ name: string; size: number }[]>([]);
 const dragover = ref(false);
 const inputRef = ref<HTMLInputElement | null>(null);
 
-const kind = computed<BinaryKind>(() => binaryKindOf(
-  blobInfo.value?.mime || props.item.binaryMeta?.mime,
-  blobInfo.value?.name || props.item.binaryMeta?.name,
-));
+const kind = computed<BinaryKind>(() =>
+  binaryKindOf(
+    blobInfo.value?.mime || props.item.binaryMeta?.mime,
+    blobInfo.value?.name || props.item.binaryMeta?.name,
+  ),
+);
 const kindLabel = computed(() => t(KIND_LABEL[kind.value]));
 
 function revoke(): void {
@@ -142,7 +146,9 @@ async function load(key: string | undefined): Promise<void> {
       try {
         const entries = await readZip(blob);
         zipEntries.value = entries.slice(0, 8).map((item) => ({ name: item.name, size: item.data.length }));
-      } catch { /* 非标准 zip 不展开 */ }
+      } catch {
+        /* 非标准 zip 不展开 */
+      }
     }
   } catch {
     missing.value = true;
@@ -151,10 +157,19 @@ async function load(key: string | undefined): Promise<void> {
   }
 }
 
-watch(() => props.item.binaryKey, (key) => { void load(key); }, { immediate: true });
-watch(() => props.item.binaryMeta, (meta) => {
-  if (meta && !blobInfo.value) blobInfo.value = meta;
-});
+watch(
+  () => props.item.binaryKey,
+  (key) => {
+    void load(key);
+  },
+  { immediate: true },
+);
+watch(
+  () => props.item.binaryMeta,
+  (meta) => {
+    if (meta && !blobInfo.value) blobInfo.value = meta;
+  },
+);
 onBeforeUnmount(revoke);
 
 async function store(file: File): Promise<void> {
@@ -172,7 +187,11 @@ async function store(file: File): Promise<void> {
     });
     emit('update', {
       binaryKey: key,
-      binaryMeta: { name: file.name || t('untitledFile'), size: file.size, mime: file.type || 'application/octet-stream' },
+      binaryMeta: {
+        name: file.name || t('untitledFile'),
+        size: file.size,
+        mime: file.type || 'application/octet-stream',
+      },
     });
   } catch (error) {
     console.error('[Ajax Tools] 保存二进制文件失败', error);

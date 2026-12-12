@@ -40,7 +40,9 @@ export function defaultVariant(patch: Partial<ResponseVariant> = {}): ResponseVa
  * 无条件换新数组会触发失效 → 重新计算 → 再换新数组的主线程死循环。
  * 旧结构的规则（没有 lanes）不在这里处理，读取入口已按“没有规则”过滤。
  */
-export function normalizeRule<T extends Partial<DefaultInterfaceObject>>(rule: T): T & { responses: ResponseVariant[] } {
+export function normalizeRule<T extends Partial<DefaultInterfaceObject>>(
+  rule: T,
+): T & { responses: ResponseVariant[] } {
   const attached = rule as T & { responses: ResponseVariant[] };
   if (!Array.isArray(attached.responses)) attached.responses = [];
   for (const variant of attached.responses) {
@@ -50,7 +52,9 @@ export function normalizeRule<T extends Partial<DefaultInterfaceObject>>(rule: T
 }
 
 /** 批量归一化一个分组列表 */
-export function normalizeRules<T extends Partial<DefaultInterfaceObject>>(rules: T[]): Array<T & { responses: ResponseVariant[] }> {
+export function normalizeRules<T extends Partial<DefaultInterfaceObject>>(
+  rules: T[],
+): Array<T & { responses: ResponseVariant[] }> {
   return (rules ?? []).map((rule) => normalizeRule(rule));
 }
 

@@ -27,7 +27,9 @@ export function t(key: MessageKey): string {
 
 /** 带占位符的文案：tf('key', { n: 3 }) 把文案里的 {n} 换成 3；没有对应参数的占位符原样保留 */
 export function tf(key: MessageKey, params: Record<string, string | number>): string {
-  return t(key).replace(/\{(\w+)\}/g, (match, name: string) => (Object.hasOwn(params, name) ? String(params[name]) : match));
+  return t(key).replace(/\{(\w+)\}/g, (match, name: string) =>
+    Object.hasOwn(params, name) ? String(params[name]) : match,
+  );
 }
 
 /** 切换语言并持久化 */

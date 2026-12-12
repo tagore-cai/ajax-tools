@@ -22,7 +22,9 @@ registerHooks({
         try {
           const url = new URL(specifier + suffix, context.parentURL);
           if (existsSync(fileURLToPath(url))) return { url: url.href, shortCircuit: true };
-        } catch { /* 尝试下一个后缀 */ }
+        } catch {
+          /* 尝试下一个后缀 */
+        }
       }
     }
     return nextResolve(specifier, context);

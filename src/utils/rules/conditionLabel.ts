@@ -6,14 +6,29 @@ import type { RuleFilter } from '../../types';
 import { t, type MessageKey } from '../i18n';
 
 const FIELD_LABEL: Record<string, MessageKey> = {
-  url: 'filterFieldUrl', method: 'filterFieldMethod', protocol: 'filterFieldProtocol',
-  header: 'filterFieldHeader', query: 'filterFieldQuery', body: 'filterFieldBody',
-  status: 'filterFieldStatus', host: 'filterFieldHost', path: 'filterFieldPath', hash: 'filterFieldHash',
+  url: 'filterFieldUrl',
+  method: 'filterFieldMethod',
+  protocol: 'filterFieldProtocol',
+  header: 'filterFieldHeader',
+  query: 'filterFieldQuery',
+  body: 'filterFieldBody',
+  status: 'filterFieldStatus',
+  host: 'filterFieldHost',
+  path: 'filterFieldPath',
+  hash: 'filterFieldHash',
 };
 const OP_LABEL: Record<string, MessageKey> = {
-  eq: 'filterOpEq', neq: 'filterOpNeq', contains: 'filterOpContains', ncontains: 'filterOpNcontains',
-  gt: 'filterOpGt', lt: 'filterOpLt', regex: 'filterOpRegex',
-  starts: 'filterOpStarts', ends: 'filterOpEnds', exists: 'filterOpExists', nexists: 'filterOpNexists',
+  eq: 'filterOpEq',
+  neq: 'filterOpNeq',
+  contains: 'filterOpContains',
+  ncontains: 'filterOpNcontains',
+  gt: 'filterOpGt',
+  lt: 'filterOpLt',
+  regex: 'filterOpRegex',
+  starts: 'filterOpStarts',
+  ends: 'filterOpEnds',
+  exists: 'filterOpExists',
+  nexists: 'filterOpNexists',
 };
 
 /** 供界面按语言拼的「字段 · 关系」标签（条件名不含值） */

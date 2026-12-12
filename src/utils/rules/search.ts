@@ -6,16 +6,24 @@ import type { AjaxDataListObject, DefaultInterfaceObject } from '../../types';
 import { requestSchemesOf } from '@ajax-tools/rule-engine';
 
 function normalizeKeyword(keyword: string | undefined): string {
-  return String(keyword ?? '').trim().toLowerCase();
+  return String(keyword ?? '')
+    .trim()
+    .toLowerCase();
 }
 
 export function matchesRuleSearch(item: DefaultInterfaceObject, keyword: string | undefined): boolean {
   const needle = normalizeKeyword(keyword);
   if (!needle) return true;
   const variantText = (item.responses ?? []).flatMap((variant) => [variant.name ?? '', variant.responseText]);
-  const schemeText = requestSchemesOf(item).flatMap((scheme) => [scheme.name ?? '', JSON.stringify(scheme.actions ?? {})]);
-  return [item.request, item.requestDes, item.alias, item.matchMethod, ...variantText, ...schemeText]
-    .some((value) => String(value ?? '').toLowerCase().includes(needle));
+  const schemeText = requestSchemesOf(item).flatMap((scheme) => [
+    scheme.name ?? '',
+    JSON.stringify(scheme.actions ?? {}),
+  ]);
+  return [item.request, item.requestDes, item.alias, item.matchMethod, ...variantText, ...schemeText].some((value) =>
+    String(value ?? '')
+      .toLowerCase()
+      .includes(needle),
+  );
 }
 
 export function countRules(groups: AjaxDataListObject[]): number {
@@ -23,7 +31,10 @@ export function countRules(groups: AjaxDataListObject[]): number {
 }
 
 export function countMatchedRules(groups: AjaxDataListObject[], keyword: string | undefined): number {
-  return groups.reduce((sum, group) => sum + (group.interfaceList ?? []).filter((rule) => matchesRuleSearch(rule, keyword)).length, 0);
+  return groups.reduce(
+    (sum, group) => sum + (group.interfaceList ?? []).filter((rule) => matchesRuleSearch(rule, keyword)).length,
+    0,
+  );
 }
 
 export function groupHasMatches(group: AjaxDataListObject, keyword: string | undefined): boolean {

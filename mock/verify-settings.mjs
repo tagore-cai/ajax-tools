@@ -28,35 +28,61 @@ function check(label, ok, detail = '') {
   console.log(`${ok ? '✔' : '✘'} ${label}${detail ? `：${detail}` : ''}`);
 }
 
-const A = { ajaxToolsSwitchOn: false, ajaxToolsSwitchOnNot200: false, ajaxToolsTopLevelOnly: false, ajaxToolsSkin: 'dark', unetworkMergeWindow: 3000, ajaxToolsLocale: 'zh' };
-const B = { ajaxToolsSwitchOn: true, ajaxToolsSwitchOnNot200: true, ajaxToolsTopLevelOnly: true, ajaxToolsSkin: 'light', unetworkMergeWindow: 1500, ajaxToolsLocale: 'en' };
+const A = {
+  ajaxToolsSwitchOn: false,
+  ajaxToolsSwitchOnNot200: false,
+  ajaxToolsTopLevelOnly: false,
+  ajaxToolsSkin: 'dark',
+  unetworkMergeWindow: 3000,
+  ajaxToolsLocale: 'zh',
+};
+const B = {
+  ajaxToolsSwitchOn: true,
+  ajaxToolsSwitchOnNot200: true,
+  ajaxToolsTopLevelOnly: true,
+  ajaxToolsSkin: 'light',
+  unetworkMergeWindow: 1500,
+  ajaxToolsLocale: 'en',
+};
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-settings-'));
 const ctx = await chromium.launchPersistentContext(tmp, {
   executablePath: BROWSER,
   headless: process.env.HEADLESS !== '0',
-  args: ['--no-first-run', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--enable-unsafe-extension-debugging'],
+  args: [
+    '--no-first-run',
+    `--disable-extensions-except=${EXT}`,
+    `--load-extension=${EXT}`,
+    '--enable-unsafe-extension-debugging',
+  ],
 });
 
 try {
-  const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
+  const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker', { timeout: 15000 }));
   const extId = new URL(worker.url()).host;
   const page = await ctx.newPage();
   const dialogs = [];
-  page.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss().catch(() => {}); });
+  page.on('dialog', (d) => {
+    dialogs.push(d.message());
+    d.dismiss().catch(() => {});
+  });
   await page.setViewportSize({ width: 1100, height: 820 });
   await page.goto(`chrome-extension://${extId}/main.html`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(900);
 
   const setSettings = (s) => worker.evaluate(async (v) => chrome.storage.local.set(v), s);
-  const readSettings = () => worker.evaluate(async () => {
-    const all = await chrome.storage.local.get(null);
-    return {
-      ajaxToolsSwitchOn: all.ajaxToolsSwitchOn, ajaxToolsSwitchOnNot200: all.ajaxToolsSwitchOnNot200,
-      ajaxToolsTopLevelOnly: all.ajaxToolsTopLevelOnly, ajaxToolsSkin: all.ajaxToolsSkin,
-      unetworkMergeWindow: all.unetworkMergeWindow, ajaxToolsLocale: all.ajaxToolsLocale,
-    };
-  });
+  const readSettings = () =>
+    worker.evaluate(async () => {
+      const all = await chrome.storage.local.get(null);
+      return {
+        ajaxToolsSwitchOn: all.ajaxToolsSwitchOn,
+        ajaxToolsSwitchOnNot200: all.ajaxToolsSwitchOnNot200,
+        ajaxToolsTopLevelOnly: all.ajaxToolsTopLevelOnly,
+        ajaxToolsSkin: all.ajaxToolsSkin,
+        unetworkMergeWindow: all.unetworkMergeWindow,
+        ajaxToolsLocale: all.ajaxToolsLocale,
+      };
+    });
   /**
    * 打开下拉并点某项：naive 的 popover 有入场动画，点完触发器要等选项真正可见；
    * 等不到再按 Esc 重试（页面刚加载时 storage 同步会重渲染，可能把下拉关掉）。
@@ -71,7 +97,9 @@ try {
         await opt.click();
         await page.waitForTimeout(500);
         return;
-      } catch { /* 没弹出来，重试 */ }
+      } catch {
+        /* 没弹出来，重试 */
+      }
       await page.keyboard.press('Escape');
       await page.waitForTimeout(250);
     }
@@ -93,7 +121,11 @@ try {
   const zipPath = path.join(tmp, 'settings-only.zip');
   await download.saveAs(zipPath);
   const asText = fs.readFileSync(zipPath).toString('latin1');
-  check('包里有 settings.json、没有 rules.json', asText.includes('settings.json') && !asText.includes('rules.json'), '');
+  check(
+    '包里有 settings.json、没有 rules.json',
+    asText.includes('settings.json') && !asText.includes('rules.json'),
+    '',
+  );
 
   // ---- 2. 改成 B 后导入 zip 恢复 ----
   await setSettings(B);
@@ -109,7 +141,14 @@ try {
 
   // ---- 3. 直接导入设置 .json ----
   const settingsJson = path.join(tmp, 'settings.json');
-  fs.writeFileSync(settingsJson, JSON.stringify({ format: 'ajax-tools-settings', version: 1, settings: { ajaxToolsSwitchOn: true, ajaxToolsSkin: 'dark', ajaxToolsLocale: 'en' } }));
+  fs.writeFileSync(
+    settingsJson,
+    JSON.stringify({
+      format: 'ajax-tools-settings',
+      version: 1,
+      settings: { ajaxToolsSwitchOn: true, ajaxToolsSkin: 'dark', ajaxToolsLocale: 'en' },
+    }),
+  );
   await setSettings({ ...B, ajaxToolsSwitchOn: false, ajaxToolsSkin: 'light' });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1200);
@@ -119,9 +158,11 @@ try {
   await page.locator('.n-card__footer button').last().click();
   await page.waitForTimeout(1200);
   const afterJson = await readSettings();
-  check('直接导入设置 json 生效',
+  check(
+    '直接导入设置 json 生效',
     afterJson.ajaxToolsSwitchOn === true && afterJson.ajaxToolsSkin === 'dark' && afterJson.ajaxToolsLocale === 'en',
-    JSON.stringify(afterJson));
+    JSON.stringify(afterJson),
+  );
 
   // ---- 4. 坏文件不动配置 ----
   const bad = path.join(tmp, 'bad.json');
@@ -132,7 +173,11 @@ try {
   await page.locator('.n-card__footer button').last().click();
   await page.waitForTimeout(900);
   const afterBad = await readSettings();
-  check('坏文件不改配置', afterBad.ajaxToolsSwitchOn === true && afterBad.ajaxToolsSkin === 'dark', JSON.stringify(afterBad));
+  check(
+    '坏文件不改配置',
+    afterBad.ajaxToolsSwitchOn === true && afterBad.ajaxToolsSkin === 'dark',
+    JSON.stringify(afterBad),
+  );
 
   await page.close();
 } finally {

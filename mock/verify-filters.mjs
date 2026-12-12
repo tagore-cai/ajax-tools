@@ -8,7 +8,17 @@
  * 用法：node --import ./mock/ts-loader.mjs mock/verify-filters.mjs
  */
 
-import { parsePath, getByPath, normalizeBody, queryOf, headerOf, matchesFilter, matchFilters, splitFilters, hasInvalidRegex } from '@ajax-tools/rule-engine';
+import {
+  parsePath,
+  getByPath,
+  normalizeBody,
+  queryOf,
+  headerOf,
+  matchesFilter,
+  matchFilters,
+  splitFilters,
+  hasInvalidRegex,
+} from '@ajax-tools/rule-engine';
 import { groupMatchesPage } from '@ajax-tools/rule-engine';
 import { detectTextKind, formatTextByKind, parseStreamFrames, textKindOf } from '../src/utils/rules/textKind.ts';
 import { binaryKindOf, formatBytes } from '../src/utils/rules/binaryKind.ts';
@@ -23,8 +33,12 @@ function check(label, ok, detail = '') {
   if (!ok) failed += 1;
   console.log((ok ? '✔' : '✘') + ' ' + label + (detail ? '：' + detail : ''));
 }
-const eq = (label, actual, expected) => check(label, JSON.stringify(actual) === JSON.stringify(expected),
-  JSON.stringify(actual) + ' ≠ ' + JSON.stringify(expected));
+const eq = (label, actual, expected) =>
+  check(
+    label,
+    JSON.stringify(actual) === JSON.stringify(expected),
+    JSON.stringify(actual) + ' ≠ ' + JSON.stringify(expected),
+  );
 const f = (field, op, value, key) => ({ id: field + '-' + op, field, op, value, key });
 
 /* ---------- 1. jq 风格路径 ---------- */
@@ -54,7 +68,11 @@ eq('对象原样', normalizeBody({ z: 1 }), { z: 1 });
 console.log('\n[3] query / header');
 eq('query 解析', queryOf('https://a.com/x?page=2&q=hi'), { page: '2', q: 'hi' });
 eq('query 无问号', queryOf('https://a.com/x'), {});
-eq('header 大小写不敏感', headerOf({ headers: { 'Content-Type': 'application/json' } }, 'content-type'), 'application/json');
+eq(
+  'header 大小写不敏感',
+  headerOf({ headers: { 'Content-Type': 'application/json' } }, 'content-type'),
+  'application/json',
+);
 eq('header 数组形式', headerOf({ headers: [['X-A', '1']] }, 'x-a'), '1');
 eq('header 缺失', headerOf({ headers: {} }, 'x-b'), undefined);
 
@@ -75,7 +93,10 @@ check('url regex', matchesFilter(f('url', 'regex', '/order\\/create/'), subject)
 check('method eq', matchesFilter(f('method', 'eq', 'POST'), subject));
 check('method neq', matchesFilter(f('method', 'neq', 'GET'), subject));
 check('protocol eq', matchesFilter(f('protocol', 'eq', 'fetch'), subject));
-check('页面筛选的 protocol 从页面 URL 解析', matchesFilter(f('protocol', 'eq', 'https'), { url: 'https://shop.example.com/orders' }));
+check(
+  '页面筛选的 protocol 从页面 URL 解析',
+  matchesFilter(f('protocol', 'eq', 'https'), { url: 'https://shop.example.com/orders' }),
+);
 check('header eq', matchesFilter(f('header', 'eq', 'application/json', 'content-type'), subject));
 check('header contains', matchesFilter(f('header', 'contains', 'abc', 'x-trace'), subject));
 check('header regex', matchesFilter(f('header', 'regex', '/^abc-\\d+$/', 'X-Trace'), subject));
@@ -89,12 +110,27 @@ check('body 路径 regex', matchesFilter(f('body', 'regex', '/^hello/', 'name'),
 check('body 数组下标', matchesFilter(f('body', 'eq', '3', 'list[2]'), subject));
 check('缺失 eq 不命中', !matchesFilter(f('body', 'eq', 'x', 'none.deep'), subject));
 check('缺失 ncontains 命中', matchesFilter(f('body', 'ncontains', 'x', 'none.deep'), subject));
-check('不可读正文不被 neq 或 ncontains 误判成字段不存在', !matchesFilter(f('body', 'neq', 'x', 'none'), { url: subject.url, bodyUnavailable: true }) && !matchesFilter(f('body', 'ncontains', 'x', 'none'), { url: subject.url, bodyUnavailable: true }));
+check(
+  '不可读正文不被 neq 或 ncontains 误判成字段不存在',
+  !matchesFilter(f('body', 'neq', 'x', 'none'), { url: subject.url, bodyUnavailable: true }) &&
+    !matchesFilter(f('body', 'ncontains', 'x', 'none'), { url: subject.url, bodyUnavailable: true }),
+);
 check('status gt', matchesFilter(f('status', 'gt', '200'), { ...subject, status: 500 }));
 check('status lt', !matchesFilter(f('status', 'lt', '200'), { ...subject, status: 500 }));
-check('带 g 标记的 URL 正则重复判断不交替', matchRuleUrl({ request: '/api/item/g', matchType: 'regex' }, 'https://x.com/api/item') && matchRuleUrl({ request: '/api/item/g', matchType: 'regex' }, 'https://x.com/api/item'));
-check('条件筛选的全局正则重复判断不交替', matchesFilter(f('body', 'regex', '/hello/g', 'name'), subject) && matchesFilter(f('body', 'regex', '/hello/g', 'name'), subject));
-check('带 y 标记的页面正则重复判断不交替', matchPageUrl('/^https/y', 'https://x.com/a') && matchPageUrl('/^https/y', 'https://x.com/a'));
+check(
+  '带 g 标记的 URL 正则重复判断不交替',
+  matchRuleUrl({ request: '/api/item/g', matchType: 'regex' }, 'https://x.com/api/item') &&
+    matchRuleUrl({ request: '/api/item/g', matchType: 'regex' }, 'https://x.com/api/item'),
+);
+check(
+  '条件筛选的全局正则重复判断不交替',
+  matchesFilter(f('body', 'regex', '/hello/g', 'name'), subject) &&
+    matchesFilter(f('body', 'regex', '/hello/g', 'name'), subject),
+);
+check(
+  '带 y 标记的页面正则重复判断不交替',
+  matchPageUrl('/^https/y', 'https://x.com/a') && matchPageUrl('/^https/y', 'https://x.com/a'),
+);
 check('非法正则不命中', !matchesFilter(f('url', 'regex', '/[/'), subject));
 
 /* ---------- 5. 组合 / 拆分 ---------- */
@@ -113,26 +149,236 @@ check('合法正则检测', !hasInvalidRegex([f('url', 'regex', '/ok/')]));
 /* ---------- 6. 组规则（页面 URL） ---------- */
 console.log('\n[6] 组规则');
 const page = 'https://shop.example.com/order/list';
-check('无组规则=命中', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [] }, page));
-check('页面 URL 正则命中', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], pageUrlFilter: '/order/' }, page));
-check('页面 URL 正则不命中', !groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], pageUrlFilter: '/cart/' }, page));
-check('组筛选命中（path 前缀）', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'starts', '/order')] }, page));
-check('组筛选不命中（path 前缀）', !groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'starts', '/cart')] }, page));
-check('组筛选不命中（host 不符）', !groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('host', 'eq', 'other.com')] }, page));
-check('组筛选 HTTPS 协议命中页面 scheme', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('protocol', 'eq', 'https')] }, page));
-check('页面未知时全部命中', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'starts', '/cart')] }, ''));
+check(
+  '无组规则=命中',
+  groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [] }, page),
+);
+check(
+  '页面 URL 正则命中',
+  groupMatchesPage(
+    { summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], pageUrlFilter: '/order/' },
+    page,
+  ),
+);
+check(
+  '页面 URL 正则不命中',
+  !groupMatchesPage(
+    { summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], pageUrlFilter: '/cart/' },
+    page,
+  ),
+);
+check(
+  '组筛选命中（path 前缀）',
+  groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('path', 'starts', '/order')],
+    },
+    page,
+  ),
+);
+check(
+  '组筛选不命中（path 前缀）',
+  !groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('path', 'starts', '/cart')],
+    },
+    page,
+  ),
+);
+check(
+  '组筛选不命中（host 不符）',
+  !groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('host', 'eq', 'other.com')],
+    },
+    page,
+  ),
+);
+check(
+  '组筛选 HTTPS 协议命中页面 scheme',
+  groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('protocol', 'eq', 'https')],
+    },
+    page,
+  ),
+);
+check(
+  '页面未知时全部命中',
+  groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('path', 'starts', '/cart')],
+    },
+    '',
+  ),
+);
 // 组匹配只认 URL 维度：老数据里的非页面字段必须被忽略，否则会把整组藏起来
-check('老数据 method 字段被忽略', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('method', 'eq', 'POST')] }, page));
-check('老数据 status 字段被忽略', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('status', 'eq', '500')] }, page));
-check('host 包含', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('host', 'contains', 'shop')] }, page));
-check('path 开头是不误伤 /my-order/', !groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'starts', '/order')] }, 'https://x.com/my-order/list'));
-check('path 结尾是', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'ends', '/list')] }, page));
-check('hash 不带 #', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('hash', 'eq', '/route')] }, 'https://x.com/a#/route'));
-check('query 存在', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('query', 'exists', '', 'debug')] }, 'https://x.com/a?debug=1'));
-check('query 不存在', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('query', 'nexists', '', 'debug')] }, 'https://x.com/a'));
-check('AND 组合全满足', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('host', 'contains', 'shop'), f('path', 'starts', '/order')], filterMode: 'all' }, page));
-check('AND 有一条不满足即不命中', !groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('host', 'contains', 'shop'), f('path', 'starts', '/cart')], filterMode: 'all' }, page));
-check('OR 任一满足', groupMatchesPage({ summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [], filter: [f('path', 'starts', '/cart'), f('path', 'starts', '/order')], filterMode: 'any' }, page));
+check(
+  '老数据 method 字段被忽略',
+  groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('method', 'eq', 'POST')],
+    },
+    page,
+  ),
+);
+check(
+  '老数据 status 字段被忽略',
+  groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('status', 'eq', '500')],
+    },
+    page,
+  ),
+);
+check(
+  'host 包含',
+  groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('host', 'contains', 'shop')],
+    },
+    page,
+  ),
+);
+check(
+  'path 开头是不误伤 /my-order/',
+  !groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('path', 'starts', '/order')],
+    },
+    'https://x.com/my-order/list',
+  ),
+);
+check(
+  'path 结尾是',
+  groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('path', 'ends', '/list')],
+    },
+    page,
+  ),
+);
+check(
+  'hash 不带 #',
+  groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('hash', 'eq', '/route')],
+    },
+    'https://x.com/a#/route',
+  ),
+);
+check(
+  'query 存在',
+  groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('query', 'exists', '', 'debug')],
+    },
+    'https://x.com/a?debug=1',
+  ),
+);
+check(
+  'query 不存在',
+  groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('query', 'nexists', '', 'debug')],
+    },
+    'https://x.com/a',
+  ),
+);
+check(
+  'AND 组合全满足',
+  groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('host', 'contains', 'shop'), f('path', 'starts', '/order')],
+      filterMode: 'all',
+    },
+    page,
+  ),
+);
+check(
+  'AND 有一条不满足即不命中',
+  !groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('host', 'contains', 'shop'), f('path', 'starts', '/cart')],
+      filterMode: 'all',
+    },
+    page,
+  ),
+);
+check(
+  'OR 任一满足',
+  groupMatchesPage(
+    {
+      summaryText: 'g',
+      collapseActiveKeys: [],
+      headerClass: '',
+      interfaceList: [],
+      filter: [f('path', 'starts', '/cart'), f('path', 'starts', '/order')],
+      filterMode: 'any',
+    },
+    page,
+  ),
+);
 
 /* ---------- 7. 文本类型与格式化 ---------- */
 console.log('\n[7] 文本类型');
@@ -151,7 +397,11 @@ eq('规则类型：默认 text', textKindOf({ language: 'text/plain' }), 'text')
 eq('JSON 美化', formatTextByKind('{"a":1}', 'json'), '{\n    "a": 1\n}');
 const sseIn = 'event: message\ndata: {"n":1}\n\ndata: [DONE]';
 const sseOut = formatTextByKind(sseIn, 'sse');
-check('SSE 规范帧：事件间空行', sseOut.includes('event: message\ndata: {\ndata:     "n": 1\ndata: }\n\ndata: [DONE]'), sseOut);
+check(
+  'SSE 规范帧：事件间空行',
+  sseOut.includes('event: message\ndata: {\ndata:     "n": 1\ndata: }\n\ndata: [DONE]'),
+  sseOut,
+);
 const wsIn = '<{"a":1}\n>  {"b":2}\n';
 const wsOut = formatTextByKind(wsIn, 'websocket');
 eq('WS 规范帧', wsOut, '< {"a":1}\n> {"b":2}\n');
@@ -160,7 +410,11 @@ const frames = parseStreamFrames('event: tick\ndata: 1\n\ndata: 2\n\n', 'sse');
 eq('SSE 帧数', frames.length, 2);
 eq('SSE 帧名', frames[0].label, 'tick');
 const wf = parseStreamFrames('< one\n> two\n', 'websocket');
-eq('WS 帧方向', wf.map((x) => x.direction), ['recv', 'send']);
+eq(
+  'WS 帧方向',
+  wf.map((x) => x.direction),
+  ['recv', 'send'],
+);
 
 /* ---------- 8. 二进制分类 ---------- */
 console.log('\n[8] 二进制分类');
@@ -193,12 +447,29 @@ const n1 = normalizeRule(legacy);
 check('旧扁平字段不再被读成方案', n1.responses.length === 0, JSON.stringify(n1.responses.length));
 check('归一化幂等（同一个数组引用）', normalizeRule(n1).responses === n1.responses);
 
-const v = (id, conditions, text, open = true) => ({ id, open, conditions, responseText: text, language: 'json', executionMode: 'mock' });
-const js = (id, conditions = []) => ({ ...v(id, conditions, 'return 1'), language: 'javascript', executionMode: 'transform' });
+const v = (id, conditions, text, open = true) => ({
+  id,
+  open,
+  conditions,
+  responseText: text,
+  language: 'json',
+  executionMode: 'mock',
+});
+const js = (id, conditions = []) => ({
+  ...v(id, conditions, 'return 1'),
+  language: 'javascript',
+  executionMode: 'transform',
+});
 const cond = (field, key, op, value) => ({ id: 'c-' + field + key, field, key, op, value });
 const withResponses = (responses, extra = {}) => ({
-  key: 'r', open: true, matchType: 'normal', matchMethod: '', request: '/api/order',
-  lanes: { request: { enabled: true, schemes: [] }, response: { enabled: true } }, responses, ...extra,
+  key: 'r',
+  open: true,
+  matchType: 'normal',
+  matchMethod: '',
+  request: '/api/order',
+  lanes: { request: { enabled: true, schemes: [] }, response: { enabled: true } },
+  responses,
+  ...extra,
 });
 const subj = (url) => ({ url, method: 'GET', protocol: 'http' });
 
@@ -207,11 +478,23 @@ const variants = [
   v('b', [cond('query', 'amount', 'gt', '100')], 'B'),
   v('c', [], 'C'),
 ];
-check('第一个满足的生效（命中 a）', pickStaticMock(withResponses(variants), subj('https://x.com/a?id=999'))?.id === 'a');
-check('第一个不满足则往下（命中 b）', pickStaticMock(withResponses(variants), subj('https://x.com/a?amount=200'))?.id === 'b');
+check(
+  '第一个满足的生效（命中 a）',
+  pickStaticMock(withResponses(variants), subj('https://x.com/a?id=999'))?.id === 'a',
+);
+check(
+  '第一个不满足则往下（命中 b）',
+  pickStaticMock(withResponses(variants), subj('https://x.com/a?amount=200'))?.id === 'b',
+);
 check('都不满足则到无条件方案', pickStaticMock(withResponses(variants), subj('https://x.com/a'))?.id === 'c');
-check('关掉的方案跳过', pickStaticMock(withResponses([v('a', [], 'A', false), v('c', [], 'C')]), subj('https://x.com/a'))?.id === 'c');
-check('全关掉返回 undefined', pickStaticMock(withResponses([v('a', [], 'A', false)]), subj('https://x.com/a')) === undefined);
+check(
+  '关掉的方案跳过',
+  pickStaticMock(withResponses([v('a', [], 'A', false), v('c', [], 'C')]), subj('https://x.com/a'))?.id === 'c',
+);
+check(
+  '全关掉返回 undefined',
+  pickStaticMock(withResponses([v('a', [], 'A', false)]), subj('https://x.com/a')) === undefined,
+);
 check('空数组返回 undefined', pickStaticMock(withResponses([]), subj('https://x.com/a')) === undefined);
 
 /*
@@ -219,22 +502,42 @@ check('空数组返回 undefined', pickStaticMock(withResponses([]), subj('https
  * 无条件方案排在前面就会接住所有请求（旧引擎会把它挪到最后，那次修复的 bug 在新模型里不复存在）。
  */
 const unconditionalFirst = [v('c', [], 'C'), v('a', [cond('query', 'id', 'eq', '999')], 'A')];
-check('无条件方案在前就接住全部（顺序即优先级，不重排）', pickStaticMock(withResponses(unconditionalFirst), subj('https://x.com/a?id=999'))?.id === 'c');
-check('两个无条件都有内容时取更靠前的', pickStaticMock(withResponses([v('a', [], 'A'), v('b', [], 'B')]), subj('https://x.com/a'))?.id === 'a');
-check('有内容时不会被前面的空行占位', pickStaticMock(withResponses([v('空', [], ''), v('有内容', [], 'REAL')]), subj('https://x.com/a'))?.id === '有内容');
-check('只有空行时不算配置（不参与匹配）', pickStaticMock(withResponses([v('空', [], '')]), subj('https://x.com/a')) === undefined);
+check(
+  '无条件方案在前就接住全部（顺序即优先级，不重排）',
+  pickStaticMock(withResponses(unconditionalFirst), subj('https://x.com/a?id=999'))?.id === 'c',
+);
+check(
+  '两个无条件都有内容时取更靠前的',
+  pickStaticMock(withResponses([v('a', [], 'A'), v('b', [], 'B')]), subj('https://x.com/a'))?.id === 'a',
+);
+check(
+  '有内容时不会被前面的空行占位',
+  pickStaticMock(withResponses([v('空', [], ''), v('有内容', [], 'REAL')]), subj('https://x.com/a'))?.id === '有内容',
+);
+check(
+  '只有空行时不算配置（不参与匹配）',
+  pickStaticMock(withResponses([v('空', [], '')]), subj('https://x.com/a')) === undefined,
+);
 // 「只改状态码、响应体留空」「只改响应头」「二进制文件」都必须仍然生效
 const statusOnly = { ...v('只改状态码', [], ''), statusCode: '200' };
 const headersOnly = { ...v('只改响应头', [], ''), responseHeaders: 'x-test: active' };
 const binaryOnly = { ...v('二进制', [], ''), binaryKey: 'bin-1' };
 const explicitEmpty = { ...v('明确空响应', [], ''), bodyMode: 'replace' };
-for (const [label, variant] of [['空响应体但有状态码覆写', statusOnly], ['空响应体但只改响应头', headersOnly], ['空响应体但有二进制文件', binaryOnly], ['replace + 空正文 = 明确返回空响应', explicitEmpty]]) {
+for (const [label, variant] of [
+  ['空响应体但有状态码覆写', statusOnly],
+  ['空响应体但只改响应头', headersOnly],
+  ['空响应体但有二进制文件', binaryOnly],
+  ['replace + 空正文 = 明确返回空响应', explicitEmpty],
+]) {
   check(label + ' → 仍算已配置', pickStaticMock(withResponses([variant]), subj('https://x.com/a'))?.id === variant.id);
 }
 
 check('JS 方案不进静态 Mock 的选择', pickStaticMock(withResponses([js('t')]), subj('https://x.com/a')) === undefined);
 check('JS 方案由转换阶段选出', pickTransform(withResponses([js('t')]), subj('https://x.com/a'), 200)?.id === 't');
-check('未写 executionMode 时按语言推导（JavaScript = 转换）', pickTransform(withResponses([{ ...js('t'), executionMode: undefined }]), subj('https://x.com/a'), 200)?.id === 't');
+check(
+  '未写 executionMode 时按语言推导（JavaScript = 转换）',
+  pickTransform(withResponses([{ ...js('t'), executionMode: undefined }]), subj('https://x.com/a'), 200)?.id === 't',
+);
 
 /*
  * 归一化不得给 conditions / responses 赋**新数组**：它在 computed 里被调用，
@@ -250,27 +553,39 @@ check(
     return rule.responses.every((row, i) => row.conditions === before[i]);
   })(),
 );
-check('normalize 给缺 conditions 的方案补空数组', normalizeRule(withResponses([{ id: 'x', open: true, responseText: 'a', language: 'json' }])).responses[0].conditions.length === 0);
+check(
+  'normalize 给缺 conditions 的方案补空数组',
+  normalizeRule(withResponses([{ id: 'x', open: true, responseText: 'a', language: 'json' }])).responses[0].conditions
+    .length === 0,
+);
 
 const keys = binaryKeysOf({
   responses: [v('a', [], ''), { ...v('b', [], ''), binaryKey: 'bin-1' }],
   binaryKey: 'bin-legacy',
 });
-check('收集全部 binaryKey（方案上的 + 规则级残留的，删 IDB 记录前不能漏）', keys.length === 2 && keys.includes('bin-1') && keys.includes('bin-legacy'), JSON.stringify(keys));
+check(
+  '收集全部 binaryKey（方案上的 + 规则级残留的，删 IDB 记录前不能漏）',
+  keys.length === 2 && keys.includes('bin-1') && keys.includes('bin-legacy'),
+  JSON.stringify(keys),
+);
 
 /* ---------- 11. 规则选择：全局顺序 first-match ---------- */
 console.log('\n[11] 规则选择（全局顺序 first-match）');
 const group = { summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [] };
 const r = (key, extra = {}) => ({ rule: withResponses([v(key, [], 'x')], { key, ...extra }), group });
 const ctx = (url, method = 'GET') => ({
-  pageUrl: 'https://shop.example.com/order', requestUrl: url, method,
+  pageUrl: 'https://shop.example.com/order',
+  requestUrl: url,
+  method,
   subject: { url, method, protocol: 'http' },
 });
 
 check(
   '排在前面的规则胜出（eq 不再压过 contains）',
-  selectParent([r('宽', { request: '/api/order' }), r('窄', { request: 'https://x/api/order/detail', matchType: 'eq' })],
-    ctx('https://x/api/order/detail'))?.rule.key === '宽',
+  selectParent(
+    [r('宽', { request: '/api/order' }), r('窄', { request: 'https://x/api/order/detail', matchType: 'eq' })],
+    ctx('https://x/api/order/detail'),
+  )?.rule.key === '宽',
 );
 check(
   '只有一条时顺序不变',
@@ -278,34 +593,83 @@ check(
 );
 check(
   '前面都不命中时往后找',
-  selectParent([r('无关', { request: '/nope' }), r('后', { request: '/order' })], ctx('https://x/api/order'))?.rule.key === '后',
+  selectParent([r('无关', { request: '/nope' }), r('后', { request: '/order' })], ctx('https://x/api/order'))?.rule
+    .key === '后',
 );
-check('没有任何规则命中返回 undefined', selectParent([r('无关', { request: '/nope' })], ctx('https://x/api/order')) === undefined);
-check('方案全部关闭的规则不会抢走有效规则', selectParent([r('关闭方案', { responses: [{ ...v('disabled', [], 'x'), open: false }] }), r('有效')], ctx('https://x/api/order'))?.rule.key === '有效');
-check('方案全空的规则（占位行）不会抢走有效规则', selectParent([r('占位', { responses: [v('blank', [], '')] }), r('有效')], ctx('https://x/api/order'))?.rule.key === '有效');
-check('响应分区关闭且没有请求方案的规则不会抢走有效规则', selectParent([r('关响应', { lanes: { request: { enabled: true, schemes: [] }, response: { enabled: false } } }), r('有效')], ctx('https://x/api/order'))?.rule.key === '有效');
+check(
+  '没有任何规则命中返回 undefined',
+  selectParent([r('无关', { request: '/nope' })], ctx('https://x/api/order')) === undefined,
+);
+check(
+  '方案全部关闭的规则不会抢走有效规则',
+  selectParent(
+    [r('关闭方案', { responses: [{ ...v('disabled', [], 'x'), open: false }] }), r('有效')],
+    ctx('https://x/api/order'),
+  )?.rule.key === '有效',
+);
+check(
+  '方案全空的规则（占位行）不会抢走有效规则',
+  selectParent([r('占位', { responses: [v('blank', [], '')] }), r('有效')], ctx('https://x/api/order'))?.rule.key ===
+    '有效',
+);
+check(
+  '响应分区关闭且没有请求方案的规则不会抢走有效规则',
+  selectParent(
+    [r('关响应', { lanes: { request: { enabled: true, schemes: [] }, response: { enabled: false } } }), r('有效')],
+    ctx('https://x/api/order'),
+  )?.rule.key === '有效',
+);
 check(
   '规则级条件不满足的规则不会抢走有效规则',
-  selectParent([r('条件', { filters: [cond('query', 'id', 'eq', '100')], filterMode: 'all' }), r('有效')], ctx('https://x/api/order?id=9'))?.rule.key === '有效',
+  selectParent(
+    [r('条件', { filters: [cond('query', 'id', 'eq', '100')], filterMode: 'all' }), r('有效')],
+    ctx('https://x/api/order?id=9'),
+  )?.rule.key === '有效',
 );
 // 规则选中后，三个执行点都只在它里面找：方案条件不满足就原样通过，不回退到后面的规则
 const conditionalOnly = r('条件方案', { responses: [v('conditional', [cond('query', 'id', 'eq', '100')], 'x')] });
-check('规则选中后方案没命中：不回退到后面的规则', selectParent([conditionalOnly, r('有效')], ctx('https://x/api/order?id=9'))?.rule.key === '条件方案');
-check('没命中方案时静态 Mock 为空（真实请求透传）', pickStaticMock(conditionalOnly.rule, ctx('https://x/api/order?id=9').subject) === undefined);
+check(
+  '规则选中后方案没命中：不回退到后面的规则',
+  selectParent([conditionalOnly, r('有效')], ctx('https://x/api/order?id=9'))?.rule.key === '条件方案',
+);
+check(
+  '没命中方案时静态 Mock 为空（真实请求透传）',
+  pickStaticMock(conditionalOnly.rule, ctx('https://x/api/order?id=9').subject) === undefined,
+);
 check(
   '关掉的规则不参与选择',
-  selectParent([r('窄', { request: 'https://x/api/order/detail', matchType: 'eq', open: false }), r('宽')],
-    ctx('https://x/api/order/detail'))?.rule.key === '宽',
+  selectParent(
+    [r('窄', { request: 'https://x/api/order/detail', matchType: 'eq', open: false }), r('宽')],
+    ctx('https://x/api/order/detail'),
+  )?.rule.key === '宽',
 );
 check(
   '方法不匹配的规则不参与选择',
-  selectParent([r('窄', { request: 'https://x/api/order/detail', matchType: 'eq', matchMethod: 'POST' }), r('宽')],
-    ctx('https://x/api/order/detail', 'GET'))?.rule.key === '宽',
+  selectParent(
+    [r('窄', { request: 'https://x/api/order/detail', matchType: 'eq', matchMethod: 'POST' }), r('宽')],
+    ctx('https://x/api/order/detail', 'GET'),
+  )?.rule.key === '宽',
 );
 check(
   '没有 lanes 的旧结构规则不参与选择',
-  selectParent([{ rule: { key: '旧', open: true, matchType: 'normal', matchMethod: '', request: '/api/order', responseText: 'x', language: 'json' }, group }, r('新')],
-    ctx('https://x/api/order'))?.rule.key === '新',
+  selectParent(
+    [
+      {
+        rule: {
+          key: '旧',
+          open: true,
+          matchType: 'normal',
+          matchMethod: '',
+          request: '/api/order',
+          responseText: 'x',
+          language: 'json',
+        },
+        group,
+      },
+      r('新'),
+    ],
+    ctx('https://x/api/order'),
+  )?.rule.key === '新',
 );
 
 /* ---------- 12. status 条件 ---------- */
@@ -316,17 +680,31 @@ const ANY_STATUS = [cond('query', 'id', 'eq', '7'), cond('status', '', 'eq', '40
 const withStatus = (extra = {}) => r('s', { filterMode: 'any', filters: ANY_STATUS, ...extra });
 const qNo = { url: 'https://x/api/order?id=9', method: 'GET', protocol: 'http' };
 
-eq('父规则条件里的 status 行读取时丢弃', parentFilters(withStatus().rule).map((row) => row.field), ['query']);
-check('any + status：请求侧没过 → 父规则不匹配（不推迟到响应阶段）', !parentMatches(withStatus(), ctx('https://x/api/order?id=9')));
+eq(
+  '父规则条件里的 status 行读取时丢弃',
+  parentFilters(withStatus().rule).map((row) => row.field),
+  ['query'],
+);
+check(
+  'any + status：请求侧没过 → 父规则不匹配（不推迟到响应阶段）',
+  !parentMatches(withStatus(), ctx('https://x/api/order?id=9')),
+);
 check('any + status：请求侧已过 → 命中', parentMatches(withStatus(), ctx('https://x/api/order?id=7')));
-check('all + status：同样只看请求侧', parentMatches(withStatus({ filterMode: 'all' }), ctx('https://x/api/order?id=7')) && !parentMatches(withStatus({ filterMode: 'all' }), ctx('https://x/api/order?id=9')));
+check(
+  'all + status：同样只看请求侧',
+  parentMatches(withStatus({ filterMode: 'all' }), ctx('https://x/api/order?id=7')) &&
+    !parentMatches(withStatus({ filterMode: 'all' }), ctx('https://x/api/order?id=9')),
+);
 
 // status 只在 JS 转换方案里有意义：那时真实响应已经回来
 const byStatus = withResponses([js('t', [cond('status', '', 'eq', '404')])]);
 check('JS 转换：status 命中才选中', pickTransform(byStatus, qNo, 404)?.id === 't');
 check('JS 转换：status 不命中不选中', pickTransform(byStatus, qNo, 200) === undefined);
 check('status 未知（响应异常）时不选中带 status 条件的方案', pickTransform(byStatus, qNo, undefined) === undefined);
-check('静态 Mock 不认 status 条件（发请求前拿不到）', pickStaticMock(withResponses([v('m', [cond('status', '', 'eq', '404')], 'M')]), qNo)?.id === 'm');
+check(
+  '静态 Mock 不认 status 条件（发请求前拿不到）',
+  pickStaticMock(withResponses([v('m', [cond('status', '', 'eq', '404')], 'M')]), qNo)?.id === 'm',
+);
 
 /* ---------- 13. 状态码解析 ---------- */
 console.log('\n[13] 状态码校验');

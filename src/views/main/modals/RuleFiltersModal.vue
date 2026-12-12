@@ -1,6 +1,11 @@
 <template>
-  <n-modal :show="show" preset="card" :bordered="false" class="at-filters-modal"
-           style="width:880px;max-width:96vw;" @update:show="(value: boolean) => emit('update:show', value)"
+  <n-modal
+    :show="show"
+    preset="card"
+    :bordered="false"
+    class="at-filters-modal"
+    style="width: 880px; max-width: 96vw"
+    @update:show="(value: boolean) => emit('update:show', value)"
   >
     <template #header>
       <div class="at-filters-head">
@@ -13,12 +18,7 @@
     <!-- 副标题：说清「不满足时什么都不会发生」，避免用户以为筛选是「返回什么」 -->
     <p class="at-scope-hint">{{ t('gateHint') }}</p>
 
-    <FilterListEditor
-      v-model="filters"
-      v-model:mode="mode"
-      :readonly="readonly"
-      :page-scope="false"
-    />
+    <FilterListEditor v-model="filters" v-model:mode="mode" :readonly="readonly" :page-scope="false" />
 
     <!-- 条目级页面范围：低频需求，默认折叠，避免和筛选条件抢注意力 -->
     <details class="at-scope-advanced" :open="!!pageScope">

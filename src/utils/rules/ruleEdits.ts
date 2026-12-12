@@ -1,8 +1,19 @@
 /** 规则列表上的常见编辑：定位、分区补齐、编辑器保存回写（纯函数，不碰 storage）。 */
-import type { AjaxDataListObject, DefaultInterfaceObject, RequestScheme, RequestSchemeModalSave, ResponseVariant, RuleLanes, VariantEditorSave } from '../../types';
+import type {
+  AjaxDataListObject,
+  DefaultInterfaceObject,
+  RequestScheme,
+  RequestSchemeModalSave,
+  ResponseVariant,
+  RuleLanes,
+  VariantEditorSave,
+} from '../../types';
 import { createLanes, defaultVariant, newVariantId, normalizeRule, requestSchemesOf } from '@ajax-tools/rule-engine';
 
-export function findRuleByKey(list: AjaxDataListObject[], ruleKey: string): { group: AjaxDataListObject; item: DefaultInterfaceObject } | undefined {
+export function findRuleByKey(
+  list: AjaxDataListObject[],
+  ruleKey: string,
+): { group: AjaxDataListObject; item: DefaultInterfaceObject } | undefined {
   for (const group of list) {
     const item = group.interfaceList?.find((rule) => rule.key === ruleKey);
     if (item) return { group, item };

@@ -38,11 +38,16 @@ export function matchRuleUrl(rule: { matchType?: string; request?: string }, url
   const request = rule.request;
   if (!request) return false;
   switch (rule.matchType) {
-    case 'regex': return testRegExp(strToRegExp(request), url);
-    case 'eq': return url === request;
-    case 'neq': return url !== request;
-    case 'ncontains': return !url.includes(request);
-    default: return url.includes(request);
+    case 'regex':
+      return testRegExp(strToRegExp(request), url);
+    case 'eq':
+      return url === request;
+    case 'neq':
+      return url !== request;
+    case 'ncontains':
+      return !url.includes(request);
+    default:
+      return url.includes(request);
   }
 }
 

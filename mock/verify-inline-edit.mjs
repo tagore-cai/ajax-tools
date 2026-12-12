@@ -18,27 +18,49 @@ const check = (name, ok, detail = '') => {
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'inline-'));
 const ctx = await chromium.launchPersistentContext(tmp, {
-  executablePath: BROWSER, headless: true,
+  executablePath: BROWSER,
+  headless: true,
   args: ['--no-first-run', '--disable-extensions-except=' + EXT, '--load-extension=' + EXT],
 });
-const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
+const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker', { timeout: 15000 }));
 const extId = new URL(worker.url()).host;
 const page = await ctx.newPage();
 await page.setViewportSize({ width: 1200, height: 900 });
 await page.goto('chrome-extension://' + extId + '/main.html', { waitUntil: 'domcontentloaded' });
-await worker.evaluate(async ({ list }) => {
-  await chrome.storage.local.set({
-    ajaxToolsLocale: 'zh', ajaxToolsSkin: 'light', ajaxToolsPageUrl: 'https://shop.example.com/order',
-    ajaxDataList: list,
-  });
-}, { list: upgradeGroups([{
-  summaryText: '新建分组', collapseActiveKeys: [], headerClass: 'ajax-tools-color-blue', pageUrlFilter: '',
-  interfaceList: [{
-    key: 'r1', open: true, matchType: 'normal', matchMethod: 'POST',
-    request: '/collect', requestDes: 'POST /collect', alias: 'POST /collect',
-    sourceUrl: 'https://api.example.com/collect', responseText: '', language: 'text',
-  }],
-}]) });
+await worker.evaluate(
+  async ({ list }) => {
+    await chrome.storage.local.set({
+      ajaxToolsLocale: 'zh',
+      ajaxToolsSkin: 'light',
+      ajaxToolsPageUrl: 'https://shop.example.com/order',
+      ajaxDataList: list,
+    });
+  },
+  {
+    list: upgradeGroups([
+      {
+        summaryText: '新建分组',
+        collapseActiveKeys: [],
+        headerClass: 'ajax-tools-color-blue',
+        pageUrlFilter: '',
+        interfaceList: [
+          {
+            key: 'r1',
+            open: true,
+            matchType: 'normal',
+            matchMethod: 'POST',
+            request: '/collect',
+            requestDes: 'POST /collect',
+            alias: 'POST /collect',
+            sourceUrl: 'https://api.example.com/collect',
+            responseText: '',
+            language: 'text',
+          },
+        ],
+      },
+    ]),
+  },
+);
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1200);
 
@@ -52,8 +74,8 @@ const pathInput = row.locator('input.at-rule-path');
 const aliasInput = row.locator('input.at-rule-alias');
 
 console.log('\n[1] 行头是输入框而不是只读文本');
-check('路径是可编辑输入框', await pathInput.count() === 1);
-check('别名是可编辑输入框', await aliasInput.count() === 1);
+check('路径是可编辑输入框', (await pathInput.count()) === 1);
+check('别名是可编辑输入框', (await aliasInput.count()) === 1);
 check('路径回显 /collect', (await pathInput.inputValue()) === '/collect', await pathInput.inputValue());
 check('别名回显 POST /collect', (await aliasInput.inputValue()) === 'POST /collect', await aliasInput.inputValue());
 
@@ -89,11 +111,20 @@ console.log('\n[6] 点行头输入框不会误展开/折叠');
 const expandedBefore = await row.locator('.at-rule-body').count();
 await pathInput.click();
 await page.waitForTimeout(400);
-check('点击输入框不触发展开切换', (await row.locator('.at-rule-body').count()) === expandedBefore,
-  expandedBefore + ' → ' + (await row.locator('.at-rule-body').count()));
+check(
+  '点击输入框不触发展开切换',
+  (await row.locator('.at-rule-body').count()) === expandedBefore,
+  expandedBefore + ' → ' + (await row.locator('.at-rule-body').count()),
+);
 
 await ctx.close();
 fs.rmSync(tmp, { recursive: true, force: true });
 const failed = results.filter((r) => !r.ok);
-console.log('\n' + (failed.length ? '\x1b[31m' + failed.length + ' 项失败\x1b[0m' : '\x1b[32m全部通过\x1b[0m') + '（' + results.length + ' 项）');
+console.log(
+  '\n' +
+    (failed.length ? '\x1b[31m' + failed.length + ' 项失败\x1b[0m' : '\x1b[32m全部通过\x1b[0m') +
+    '（' +
+    results.length +
+    ' 项）',
+);
 process.exit(failed.length ? 1 : 0);

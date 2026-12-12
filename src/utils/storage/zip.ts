@@ -34,7 +34,8 @@ function crc32(data: Uint8Array): number {
 /** DOS 时间/日期（zip 只支持 2 秒精度） */
 function dosDateTime(date: Date): { time: number; date: number } {
   const time = ((date.getHours() & 0x1f) << 11) | ((date.getMinutes() & 0x3f) << 5) | ((date.getSeconds() >> 1) & 0x1f);
-  const d = (((date.getFullYear() - 1980) & 0x7f) << 9) | (((date.getMonth() + 1) & 0x0f) << 5) | (date.getDate() & 0x1f);
+  const d =
+    (((date.getFullYear() - 1980) & 0x7f) << 9) | (((date.getMonth() + 1) & 0x0f) << 5) | (date.getDate() & 0x1f);
   return { time, date: d };
 }
 
@@ -74,8 +75,8 @@ export async function createZip(files: ZipFileInput[]): Promise<Blob> {
     const local = new Uint8Array(30 + nameBytes.length);
     const lv = new DataView(local.buffer);
     lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(4, 20, true);           // version needed
-    lv.setUint16(6, 0x0800, true);       // flags: UTF-8 文件名
+    lv.setUint16(4, 20, true); // version needed
+    lv.setUint16(6, 0x0800, true); // flags: UTF-8 文件名
     lv.setUint16(8, method, true);
     lv.setUint16(10, time, true);
     lv.setUint16(12, date, true);
@@ -91,8 +92,8 @@ export async function createZip(files: ZipFileInput[]): Promise<Blob> {
     const cd = new Uint8Array(46 + nameBytes.length);
     const cv = new DataView(cd.buffer);
     cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, 20, true);           // version made by
-    cv.setUint16(6, 20, true);           // version needed
+    cv.setUint16(4, 20, true); // version made by
+    cv.setUint16(6, 20, true); // version needed
     cv.setUint16(8, 0x0800, true);
     cv.setUint16(10, method, true);
     cv.setUint16(12, time, true);
@@ -101,11 +102,11 @@ export async function createZip(files: ZipFileInput[]): Promise<Blob> {
     cv.setUint32(20, body.length, true);
     cv.setUint32(24, file.data.length, true);
     cv.setUint16(28, nameBytes.length, true);
-    cv.setUint16(30, 0, true);           // extra len
-    cv.setUint16(32, 0, true);           // comment len
-    cv.setUint16(34, 0, true);           // disk start
-    cv.setUint16(36, 0, true);           // internal attrs
-    cv.setUint32(38, 0, true);           // external attrs
+    cv.setUint16(30, 0, true); // extra len
+    cv.setUint16(32, 0, true); // comment len
+    cv.setUint16(34, 0, true); // disk start
+    cv.setUint16(36, 0, true); // internal attrs
+    cv.setUint32(38, 0, true); // external attrs
     cv.setUint32(42, offset, true);
     cd.set(nameBytes, 46);
     central.push(cd);
@@ -136,7 +137,13 @@ export async function readZip(blob: Blob): Promise<ZipEntry[]> {
   const view = new DataView(buf.buffer);
   if (buf.length < 22) throw new Error('不是有效的 zip 文件');
   const requireRange = (offset: number, size: number, label: string): void => {
-    if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(size) || offset < 0 || size < 0 || offset + size > buf.length) {
+    if (
+      !Number.isSafeInteger(offset) ||
+      !Number.isSafeInteger(size) ||
+      offset < 0 ||
+      size < 0 ||
+      offset + size > buf.length
+    ) {
       throw new Error(`zip ${label}越界`);
     }
   };
@@ -145,7 +152,10 @@ export async function readZip(blob: Blob): Promise<ZipEntry[]> {
   let eocd = -1;
   const limit = Math.max(0, buf.length - 22 - 0xffff);
   for (let i = buf.length - 22; i >= limit; i--) {
-    if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
   }
   if (eocd < 0) throw new Error('不是有效的 zip 文件');
   requireRange(eocd, 22, '目录尾');

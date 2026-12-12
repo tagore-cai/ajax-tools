@@ -13,11 +13,7 @@
     }"
   >
     <template #header>
-      <div
-        class="ajax-tools-rule-row1 at-rule-header"
-        @dragover="onDragOver"
-        @drop="onDrop"
-      >
+      <div class="ajax-tools-rule-row1 at-rule-header" @dragover="onDragOver" @drop="onDrop">
         <span
           class="at-drag-handle"
           :class="{ 'is-disabled': readOnly }"
@@ -103,7 +99,9 @@
             <AppIcon name="alert" :size="11" />
             <span>{{ t('ruleFailed') }}</span>
           </span>
-          <span v-else-if="item.open === false" class="at-rule-state is-off" data-rule-disabled>{{ t('ruleDisabledLabel') }}</span>
+          <span v-else-if="item.open === false" class="at-rule-state is-off" data-rule-disabled>{{
+            t('ruleDisabledLabel')
+          }}</span>
         </span>
       </div>
     </template>
@@ -117,12 +115,7 @@
           :title="t('enableRule')"
           @update:value="(value: boolean) => setRuleOpen(value)"
         />
-        <n-dropdown
-          v-if="!readOnly"
-          trigger="click"
-          :options="menuItems"
-          @select="onSelect"
-        >
+        <n-dropdown v-if="!readOnly" trigger="click" :options="menuItems" @select="onSelect">
           <button type="button" class="at-icon-btn" :title="t('more')" :aria-label="t('more')">
             <AppIcon name="more" />
           </button>
@@ -172,20 +165,23 @@ import VariantList from './VariantList.vue';
  * 收起态展示「method + 捕获时的完整路径 + 别名 + 两个分区摘要」；展开后是「请求改写」与
  * 「响应处理」两张有序方案表。组件只发事件，不直接改存储（数据写入由 App.vue 统一负责）。
  */
-const props = withDefaults(defineProps<{
-  item: DefaultInterfaceObject;
-  groupIndex: number;
-  index: number;
-  readOnly?: boolean;
-  dragging?: boolean;
-  /** 搜索时该行是否命中（父级统一判定） */
-  visible?: boolean;
-  dropIndicator?: 'before' | 'after' | null;
-  /** 最近一次执行失败（storage.session 汇总，规则保存后清除） */
-  failure?: RuleFailureRecord;
-  /** 修改这条规则：由 App 按 key 定位并持久化 */
-  mutate: RuleMutator;
-}>(), { readOnly: false, dragging: false, dropIndicator: null, visible: true, failure: undefined });
+const props = withDefaults(
+  defineProps<{
+    item: DefaultInterfaceObject;
+    groupIndex: number;
+    index: number;
+    readOnly?: boolean;
+    dragging?: boolean;
+    /** 搜索时该行是否命中（父级统一判定） */
+    visible?: boolean;
+    dropIndicator?: 'before' | 'after' | null;
+    /** 最近一次执行失败（storage.session 汇总，规则保存后清除） */
+    failure?: RuleFailureRecord;
+    /** 修改这条规则：由 App 按 key 定位并持久化 */
+    mutate: RuleMutator;
+  }>(),
+  { readOnly: false, dragging: false, dropIndicator: null, visible: true, failure: undefined },
+);
 
 const emit = defineEmits<{
   (e: 'add-request-scheme'): void;
@@ -240,7 +236,8 @@ const responseSummaryTitle = computed(() => {
 const failureTitle = computed(() => {
   const failure = props.failure;
   if (!failure) return '';
-  const phase = failure.phase === 'mock' ? t('phaseMock') : failure.phase === 'transform' ? t('phaseTransform') : t('phaseRequest');
+  const phase =
+    failure.phase === 'mock' ? t('phaseMock') : failure.phase === 'transform' ? t('phaseTransform') : t('phaseRequest');
   const outcome = failure.outcome === 'skipped' ? t('outcomeSkipped') : t('outcomeRolledBack');
   return `${t('ruleFailedTip')} · ${phase} · ${outcome} · ${failure.message} · ${failure.count} ${t('failureCount')} · ${failure.url}`;
 });
@@ -252,7 +249,9 @@ const filterTip = computed(() => t('filtersEntryTip') + ' · ' + t('filterCountT
 const method = computed(() => props.item.matchMethod || '*');
 const methodClass = computed(() => ('method-' + (props.item.matchMethod || 'any')).toLowerCase());
 /** 方法徽标说明：空值 = 任意方法（星号容易看不懂），否则标明当前锁定的方法 */
-const methodTip = computed(() => props.item.matchMethod ? t('filterFieldMethod') + ': ' + method.value : t('methodAnyTip'));
+const methodTip = computed(() =>
+  props.item.matchMethod ? t('filterFieldMethod') + ': ' + method.value : t('methodAnyTip'),
+);
 const alias = computed(() => props.item.alias || props.item.requestDes || '');
 /**
  * 行头展示的路径：优先 sourceUrl（捕获时的完整 URL，带查询串），
@@ -277,13 +276,17 @@ const pathText = computed(() => {
   try {
     const url = new URL(raw);
     return url.pathname + url.search;
-  } catch { return raw; }
+  } catch {
+    return raw;
+  }
 });
 
 /** 输入框失焦/回车提交；提交的是用户在框里看到的那个值（可能是路径，也可能是完整 URL） */
 function setRuleOpen(value: boolean): void {
   if (props.readOnly) return;
-  props.mutate(props.item, (rule) => { rule.open = value; });
+  props.mutate(props.item, (rule) => {
+    rule.open = value;
+  });
 }
 
 function onPathCommit(event: Event): void {
@@ -360,7 +363,8 @@ function positionOf(event: DragEvent): 'before' | 'after' {
 function onDragOver(event: DragEvent): void {
   if (props.readOnly) return;
   event.preventDefault();
-  if (event.dataTransfer) event.dataTransfer.dropEffect = (event.altKey || event.metaKey || event.ctrlKey) ? 'copy' : 'move';
+  if (event.dataTransfer)
+    event.dataTransfer.dropEffect = event.altKey || event.metaKey || event.ctrlKey ? 'copy' : 'move';
   emit('drag-over', positionOf(event));
 }
 
@@ -369,5 +373,4 @@ function onDrop(event: DragEvent): void {
   event.preventDefault();
   emit('drop', positionOf(event), !!(event.altKey || event.metaKey || event.ctrlKey));
 }
-
 </script>

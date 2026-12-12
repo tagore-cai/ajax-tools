@@ -2,11 +2,25 @@ import type { NetworkRecord } from '../../../utils/capture/types';
 import type { CapturedExchangeSnapshot } from '../../../utils/capture/capturedExchange';
 import { t } from '../../../utils/i18n';
 
-export type CaptureReadiness = 'ready' | 'empty' | 'bodyless' | 'cache-validation' | 'reading' | 'unavailable' | 'truncated' | 'ambiguous' | 'timeout' | 'read-failed' | 'unsupported-encoding' | 'stream' | 'informational';
+export type CaptureReadiness =
+  | 'ready'
+  | 'empty'
+  | 'bodyless'
+  | 'cache-validation'
+  | 'reading'
+  | 'unavailable'
+  | 'truncated'
+  | 'ambiguous'
+  | 'timeout'
+  | 'read-failed'
+  | 'unsupported-encoding'
+  | 'stream'
+  | 'informational';
 
 export function captureReadiness(record: NetworkRecord): CaptureReadiness {
   const status = Number(record.response.status);
-  const mime = record.response.headers.find((header) => header.name.toLowerCase() === 'content-type')?.value.toLowerCase() ?? '';
+  const mime =
+    record.response.headers.find((header) => header.name.toLowerCase() === 'content-type')?.value.toLowerCase() ?? '';
   if (/text\/event-stream|websocket/.test(mime)) return 'stream';
   if (status > 0 && status < 200) return 'informational';
   if (status === 304) return 'cache-validation';
@@ -29,15 +43,35 @@ export function snapshotReadiness(snapshot: CapturedExchangeSnapshot): CaptureRe
   if (snapshot.response.availability === 'truncated') return 'truncated';
   if (snapshot.response.availability === 'unavailable') {
     const issue = snapshot.response.issue;
-    return issue === 'ambiguous' || issue === 'timeout' || issue === 'read-failed' || issue === 'unsupported-encoding' ? issue : 'unavailable';
+    return issue === 'ambiguous' || issue === 'timeout' || issue === 'read-failed' || issue === 'unsupported-encoding'
+      ? issue
+      : 'unavailable';
   }
   if (snapshot.request.family !== 'http') return 'ready';
-  return captureReadiness({ request: { url: snapshot.request.url, method: snapshot.request.method ?? '', headers: [], queryString: [] }, response: { status: snapshot.response.status ?? '', headers: snapshot.response.headers }, cachedContent: snapshot.response.text, cachedEncoding: snapshot.response.isBase64 ? 'base64' : undefined, responseBodyAvailability: snapshot.response.availability });
+  return captureReadiness({
+    request: { url: snapshot.request.url, method: snapshot.request.method ?? '', headers: [], queryString: [] },
+    response: { status: snapshot.response.status ?? '', headers: snapshot.response.headers },
+    cachedContent: snapshot.response.text,
+    cachedEncoding: snapshot.response.isBase64 ? 'base64' : undefined,
+    responseBodyAvailability: snapshot.response.availability,
+  });
 }
 
 export function readinessLabel(state: CaptureReadiness): string {
   const labels = {
-    ready: t('captureStateReady'), empty: t('captureStateEmpty'), bodyless: t('captureStateBodyless'), 'cache-validation': t('captureStateCache'), reading: t('captureStateReading'), unavailable: t('captureStateUnavailable'), truncated: t('captureStateTruncated'), ambiguous: t('captureStateAmbiguous'), timeout: t('captureStateTimeout'), 'read-failed': t('captureStateReadFailed'), 'unsupported-encoding': t('captureStateEncoding'), stream: t('captureStateStream'), informational: t('captureStateInformational'),
+    ready: t('captureStateReady'),
+    empty: t('captureStateEmpty'),
+    bodyless: t('captureStateBodyless'),
+    'cache-validation': t('captureStateCache'),
+    reading: t('captureStateReading'),
+    unavailable: t('captureStateUnavailable'),
+    truncated: t('captureStateTruncated'),
+    ambiguous: t('captureStateAmbiguous'),
+    timeout: t('captureStateTimeout'),
+    'read-failed': t('captureStateReadFailed'),
+    'unsupported-encoding': t('captureStateEncoding'),
+    stream: t('captureStateStream'),
+    informational: t('captureStateInformational'),
   };
   return labels[state];
 }

@@ -1,7 +1,7 @@
 <template>
   <div class="at-operation-history">
     <n-button v-if="showTrigger" size="small" secondary @click="open">{{ t('operationHistory') }}</n-button>
-    <n-modal v-model:show="show" preset="card" :title="t('recentOperations')" style="width:620px;max-width:96vw;">
+    <n-modal v-model:show="show" preset="card" :title="t('recentOperations')" style="width: 620px; max-width: 96vw">
       <div v-if="!operations.length" class="at-operation-empty">{{ t('operationNothing') }}</div>
       <div v-for="operation in operations" :key="operation.id" class="at-operation-row">
         <div class="at-operation-copy">
@@ -16,7 +16,8 @@
           :loading="undoing === operation.id"
           :disabled="!!undoing"
           @click="undo(operation.id)"
-        >{{ t('operationUndo') }}</n-button>
+          >{{ t('operationUndo') }}</n-button
+        >
       </div>
       <p v-if="error" class="at-operation-error" role="alert">{{ error }}</p>
       <div class="at-operation-live" aria-live="polite" role="status">{{ announcement }}</div>
@@ -51,7 +52,11 @@ async function open(): Promise<void> {
   show.value = true;
   error.value = '';
   announcement.value = '';
-  try { await refresh(); } catch { error.value = t('operationHistoryFailed'); }
+  try {
+    await refresh();
+  } catch {
+    error.value = t('operationHistoryFailed');
+  }
 }
 
 async function undo(id: string): Promise<void> {
@@ -63,9 +68,14 @@ async function undo(id: string): Promise<void> {
     announcement.value = t('operationUndone');
     await refresh();
   } catch (cause) {
-    error.value = cause instanceof Error && cause.message === 'rule-conflict' ? t('operationUndoConflict') : t('operationUndoFailed');
+    error.value =
+      cause instanceof Error && cause.message === 'rule-conflict'
+        ? t('operationUndoConflict')
+        : t('operationUndoFailed');
     await refresh().catch(() => undefined);
-  } finally { undoing.value = ''; }
+  } finally {
+    undoing.value = '';
+  }
 }
 
 function statusLabel(operation: RuleOperationRecord): string {
@@ -80,13 +90,48 @@ defineExpose({ open });
 </script>
 
 <style scoped lang="scss">
-.at-operation-empty { padding: 24px 8px; text-align: center; color: var(--at-muted); }
-.at-operation-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--at-border); }
-.at-operation-copy { display: grid; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
-.at-operation-copy > span, .at-operation-copy > small { color: var(--at-muted); font-size: 12px; }
-.at-operation-status { font-weight: 600; }
-.at-operation-status.is-committed { color: var(--at-success); }
-.at-operation-status.is-not-undoable, .at-operation-status.is-expired { color: var(--at-warning); }
-.at-operation-error { color: var(--at-danger); }
-.at-operation-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.at-operation-empty {
+  padding: 24px 8px;
+  text-align: center;
+  color: var(--at-muted);
+}
+.at-operation-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--at-border);
+}
+.at-operation-copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.at-operation-copy > span,
+.at-operation-copy > small {
+  color: var(--at-muted);
+  font-size: 12px;
+}
+.at-operation-status {
+  font-weight: 600;
+}
+.at-operation-status.is-committed {
+  color: var(--at-success);
+}
+.at-operation-status.is-not-undoable,
+.at-operation-status.is-expired {
+  color: var(--at-warning);
+}
+.at-operation-error {
+  color: var(--at-danger);
+}
+.at-operation-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
 </style>

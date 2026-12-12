@@ -1,9 +1,5 @@
 <template>
-  <div
-    v-show="visible"
-    class="ajax-tools-group"
-    :class="{ 'is-collapsed': collapsedState, 'is-unmatched': unmatched }"
-  >
+  <div v-show="visible" class="ajax-tools-group" :class="{ 'is-collapsed': collapsedState, 'is-unmatched': unmatched }">
     <div
       class="ajax-tools-iframe-body-header"
       :class="group.headerClass"
@@ -23,7 +19,7 @@
         <AppIcon name="chevron-right" :size="15" />
       </button>
 
-      <div style="width:100%;flex:1">
+      <div style="width: 100%; flex: 1">
         <n-input
           :value="group.summaryText"
           size="small"
@@ -47,7 +43,7 @@
         {{ t('unmatchedBadge') }}
       </span>
 
-      <n-popover trigger="click" placement="bottom-end" :show-arrow="false" style="width: 360px;">
+      <n-popover trigger="click" placement="bottom-end" :show-arrow="false" style="width: 360px">
         <template #trigger>
           <button
             type="button"
@@ -61,7 +57,7 @@
             <span v-else-if="pageFilter" class="at-scope-label">{{ t('pageScopeOn') }}</span>
           </button>
         </template>
-        <div class="at-scope-panel" style="width: 100%;">
+        <div class="at-scope-panel" style="width: 100%">
           <div class="at-scope-head">
             <AppIcon name="scope" :size="14" />
             <strong>{{ t('pageScope') }}</strong>
@@ -113,11 +109,7 @@
     </div>
 
     <div v-if="!collapsedState || searching" class="at-group-content">
-      <n-collapse
-        :key="index"
-        :expanded-names="expandedNames"
-        @update:expanded-names="onCollapseNames"
-      >
+      <n-collapse :key="index" :expanded-names="expandedNames" @update:expanded-names="onCollapseNames">
         <RuleItem
           v-for="(item, i) in group.interfaceList"
           :key="item.key"
@@ -174,7 +166,13 @@
 
 <script setup lang="ts">
 import { computed, h } from 'vue';
-import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RuleFailureRecord, RuleFilter } from '../../../types';
+import type {
+  AjaxDataListObject,
+  DefaultInterfaceObject,
+  FilterMode,
+  RuleFailureRecord,
+  RuleFilter,
+} from '../../../types';
 import type { GroupMutator, RuleMutator } from '../lib/ruleMutation';
 import AppIcon from '../../../components/ui/AppIcon.vue';
 import RuleItem from './RuleItem.vue';
@@ -249,32 +247,47 @@ const collapsedState = computed(() => props.collapsed);
 
 function toggleCollapse(): void {
   if (props.searching) return;
-  props.mutateGroup(props.group, (group) => { group.collapsed = !props.collapsed; });
+  props.mutateGroup(props.group, (group) => {
+    group.collapsed = !props.collapsed;
+  });
 }
 function onNameChange(value: string): void {
   if (props.readOnly) return;
-  props.mutateGroup(props.group, (group) => { group.summaryText = value; });
+  props.mutateGroup(props.group, (group) => {
+    group.summaryText = value;
+  });
 }
 function onPageFilter(value: string): void {
   if (props.readOnly) return;
-  props.mutateGroup(props.group, (group) => { group.pageUrlFilter = value; });
+  props.mutateGroup(props.group, (group) => {
+    group.pageUrlFilter = value;
+  });
 }
 function onFilterRows(rows: RuleFilter[]): void {
   if (props.readOnly) return;
-  props.mutateGroup(props.group, (group) => { group.filter = rows; });
+  props.mutateGroup(props.group, (group) => {
+    group.filter = rows;
+  });
 }
 function onFilterMode(mode: FilterMode): void {
   if (props.readOnly) return;
-  props.mutateGroup(props.group, (group) => { group.filterMode = mode; });
+  props.mutateGroup(props.group, (group) => {
+    group.filterMode = mode;
+  });
 }
 function onCollapseNames(names: string[]): void {
   if (props.readOnly || props.searching) return;
-  props.mutateGroup(props.group, (group) => { group.collapseActiveKeys = names; });
+  props.mutateGroup(props.group, (group) => {
+    group.collapseActiveKeys = names;
+  });
 }
 function setGroupOpen(open: boolean): void {
   if (props.readOnly) return;
   props.mutateGroup(props.group, (group) => {
-    group.interfaceList = group.interfaceList.map((rule) => { rule.open = open; return rule; });
+    group.interfaceList = group.interfaceList.map((rule) => {
+      rule.open = open;
+      return rule;
+    });
   });
 }
 function addRule(): void {
@@ -324,7 +337,10 @@ const menuItems = computed(() => [
   { label: t('deleteGroup'), key: 'delete', icon: iconOf('trash') },
 ]);
 function onMenuSelect(key: string): void {
-  if (key === 'enableAll' || key === 'disableAll') { setGroupOpen(key === 'enableAll'); return; }
+  if (key === 'enableAll' || key === 'disableAll') {
+    setGroupOpen(key === 'enableAll');
+    return;
+  }
   if (key === 'expandAllRules' || key === 'collapseAllRules') {
     props.mutateGroup(props.group, (group) => {
       group.collapsed = false;
@@ -332,7 +348,10 @@ function onMenuSelect(key: string): void {
     });
     return;
   }
-  if (key === 'top' || key === 'bottom') { props.moveGroup(key); return; }
+  if (key === 'top' || key === 'bottom') {
+    props.moveGroup(key);
+    return;
+  }
   if (key === 'delete') props.removeGroup();
 }
 </script>

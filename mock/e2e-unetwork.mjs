@@ -25,12 +25,15 @@ const EXT_DIR = path.join(ROOT, '.output/chrome-mv3');
 const PORT = Number(process.env.PORT || 5178);
 // 末尾斜杠会让 `${BASE}/` 变成 `//`，服务端按目录处理直接 404；统一去掉
 const BASE = (process.env.BASE || `http://localhost:${PORT}`).replace(/\/+$/, '');
-const BROWSER_BIN = process.env.BROWSER_BIN
-  || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
+const BROWSER_BIN = process.env.BROWSER_BIN || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 
 const C = {
-  dim: '\x1b[2m', reset: '\x1b[0m', red: '\x1b[31m', green: '\x1b[32m',
-  yellow: '\x1b[33m', bold: '\x1b[1m',
+  dim: '\x1b[2m',
+  reset: '\x1b[0m',
+  red: '\x1b[31m',
+  green: '\x1b[32m',
+  yellow: '\x1b[33m',
+  bold: '\x1b[1m',
 };
 const regressionChecks = [];
 function check(label, ok, detail = '') {
@@ -41,23 +44,110 @@ function check(label, ok, detail = '') {
 
 /** 场景表：id / 触发方式 / 路径 / 预期落点 */
 const SCENARIOS = [
-  { id: 'es-charset', title: 'EventSource（text/event-stream; charset=utf-8）', transport: 'eventsource', url: '/api/sse?case=un-es-charset', expect: 'sse' },
-  { id: 'es-plain', title: 'EventSource（text/event-stream）', transport: 'eventsource', url: '/api/sse/plain?case=un-es-plain', expect: 'sse' },
-  { id: 'es-upper', title: 'EventSource（TEXT/EVENT-STREAM 大写）', transport: 'eventsource', url: '/api/sse/upper?case=un-es-upper', expect: 'sse' },
-  { id: 'es-named', title: 'EventSource（自定义事件名 tick）', transport: 'eventsource-named', url: '/api/sse/named?case=un-es-named', expect: 'sse' },
+  {
+    id: 'es-charset',
+    title: 'EventSource（text/event-stream; charset=utf-8）',
+    transport: 'eventsource',
+    url: '/api/sse?case=un-es-charset',
+    expect: 'sse',
+  },
+  {
+    id: 'es-plain',
+    title: 'EventSource（text/event-stream）',
+    transport: 'eventsource',
+    url: '/api/sse/plain?case=un-es-plain',
+    expect: 'sse',
+  },
+  {
+    id: 'es-upper',
+    title: 'EventSource（TEXT/EVENT-STREAM 大写）',
+    transport: 'eventsource',
+    url: '/api/sse/upper?case=un-es-upper',
+    expect: 'sse',
+  },
+  {
+    id: 'es-named',
+    title: 'EventSource（自定义事件名 tick）',
+    transport: 'eventsource-named',
+    url: '/api/sse/named?case=un-es-named',
+    expect: 'sse',
+  },
   // 同一 URL 连两次：必须分成两组，不能并成一组
-  { id: 'es-dup', title: 'EventSource 同一 URL 连两次', transport: 'eventsource', url: '/api/sse?case=un-es-dup', expect: 'sse', repeat: 2 },
-  { id: 'fetch-sse', title: 'fetch 流式 SSE（LLM 常见用法）', transport: 'fetch-sse', url: '/api/sse?case=un-fetch-sse', expect: 'sse' },
+  {
+    id: 'es-dup',
+    title: 'EventSource 同一 URL 连两次',
+    transport: 'eventsource',
+    url: '/api/sse?case=un-es-dup',
+    expect: 'sse',
+    repeat: 2,
+  },
+  {
+    id: 'fetch-sse',
+    title: 'fetch 流式 SSE（LLM 常见用法）',
+    transport: 'fetch-sse',
+    url: '/api/sse?case=un-fetch-sse',
+    expect: 'sse',
+  },
   { id: 'xhr-sse', title: 'XHR 流式 SSE', transport: 'xhr-sse', url: '/api/sse?case=un-xhr-sse', expect: 'sse' },
-  { id: 'fetch-sse-no-mime', title: 'fetch SSE（无 Content-Type，按 Accept 判断）', transport: 'fetch-sse-no-mime', url: '/api/sse/no-mime?case=un-fetch-sse-no-mime', expect: 'sse' },
-  { id: 'xhr-sse-no-mime', title: 'XHR SSE（无 Content-Type，按 Accept 判断）', transport: 'xhr-sse-no-mime', url: '/api/sse/no-mime?case=un-xhr-sse-no-mime', expect: 'sse' },
-  { id: 'fetch-sse-post', title: 'fetch POST 流式 SSE', transport: 'fetch-sse-post', url: '/api/sse/post?case=un-fetch-sse-post', expect: 'sse' },
-  { id: 'fetch-sse-500', title: 'fetch SSE（HTTP 500）', transport: 'fetch-sse', url: '/api/sse/error?case=un-fetch-sse-500', expect: 'sse' },
-  { id: 'fetch-ndjson', title: 'fetch NDJSON 流', transport: 'fetch-stream', url: '/api/ndjson?case=un-fetch-ndjson', expect: 'http' },
-  { id: 'fetch-json-sse-shaped', title: 'JSON 正文包含 SSE 样式文本', transport: 'fetch-json', url: '/api/json/sse-shaped?case=un-fetch-json-sse-shaped', expect: 'http' },
+  {
+    id: 'fetch-sse-no-mime',
+    title: 'fetch SSE（无 Content-Type，按 Accept 判断）',
+    transport: 'fetch-sse-no-mime',
+    url: '/api/sse/no-mime?case=un-fetch-sse-no-mime',
+    expect: 'sse',
+  },
+  {
+    id: 'xhr-sse-no-mime',
+    title: 'XHR SSE（无 Content-Type，按 Accept 判断）',
+    transport: 'xhr-sse-no-mime',
+    url: '/api/sse/no-mime?case=un-xhr-sse-no-mime',
+    expect: 'sse',
+  },
+  {
+    id: 'fetch-sse-post',
+    title: 'fetch POST 流式 SSE',
+    transport: 'fetch-sse-post',
+    url: '/api/sse/post?case=un-fetch-sse-post',
+    expect: 'sse',
+  },
+  {
+    id: 'fetch-sse-500',
+    title: 'fetch SSE（HTTP 500）',
+    transport: 'fetch-sse',
+    url: '/api/sse/error?case=un-fetch-sse-500',
+    expect: 'sse',
+  },
+  {
+    id: 'fetch-ndjson',
+    title: 'fetch NDJSON 流',
+    transport: 'fetch-stream',
+    url: '/api/ndjson?case=un-fetch-ndjson',
+    expect: 'http',
+  },
+  {
+    id: 'fetch-json-sse-shaped',
+    title: 'JSON 正文包含 SSE 样式文本',
+    transport: 'fetch-json',
+    url: '/api/json/sse-shaped?case=un-fetch-json-sse-shaped',
+    expect: 'http',
+  },
   // 这两个不喂 devtools 记录：验证「仅靠页面捕获」也能在 HTTP 表格里出行（面板不在 DevTools 时的路径）
-  { id: 'fetch-json', title: 'fetch 普通 JSON（不喂 devtools）', transport: 'fetch-json', url: '/api/json/simple?case=un-fetch-json', expect: 'http', noDevtools: true },
-  { id: 'xhr-json', title: 'XHR 普通 JSON（不喂 devtools）', transport: 'xhr-json', url: '/api/json/simple?case=un-xhr-json', expect: 'http', noDevtools: true },
+  {
+    id: 'fetch-json',
+    title: 'fetch 普通 JSON（不喂 devtools）',
+    transport: 'fetch-json',
+    url: '/api/json/simple?case=un-fetch-json',
+    expect: 'http',
+    noDevtools: true,
+  },
+  {
+    id: 'xhr-json',
+    title: 'XHR 普通 JSON（不喂 devtools）',
+    transport: 'xhr-json',
+    url: '/api/json/simple?case=un-xhr-json',
+    expect: 'http',
+    noDevtools: true,
+  },
 ];
 
 /* ------------------------------------------------------------------ 基础设施 */
@@ -66,7 +156,9 @@ async function ping(base) {
   try {
     const res = await fetch(`${base}/__ping`, { signal: AbortSignal.timeout(1200) });
     return res.ok;
-  } catch { return false; }
+  } catch {
+    return false;
+  }
 }
 
 async function ensureServer() {
@@ -112,65 +204,83 @@ async function waitWorker(context, timeout = 10000) {
 
 /** 在测试页里跑一个场景，返回实际拿到的字节数（仅用于证明请求真的发生） */
 async function runScenario(page, scenario) {
-  return page.evaluate(async ({ transport, url }) => {
-    const full = location.origin + url;
+  return page.evaluate(
+    async ({ transport, url }) => {
+      const full = location.origin + url;
 
-    if (transport.startsWith('eventsource')) {
-      return new Promise((resolve) => {
-        const messages = [];
-        const es = new EventSource(full);
-        es.onmessage = (e) => messages.push(e.data);
-        if (transport === 'eventsource-named') es.addEventListener('tick', (e) => messages.push(`tick:${e.data}`));
-        es.onerror = () => {};
-        // 重复 close 的异常无需处理
-        setTimeout(() => { try { es.close(); } catch { /* 已关闭 */ } resolve({ bytes: messages.join('').length, messages: messages.length }); }, 2200);
-      });
-    }
-
-    if (transport.startsWith('fetch-sse') || transport === 'fetch-stream') {
-      const init = transport === 'fetch-sse-post'
-        ? { method: 'POST', headers: { 'content-type': 'application/json', Accept: 'text/event-stream' }, body: JSON.stringify({ prompt: 'hi' }) }
-        : transport.endsWith('no-mime') ? { headers: { Accept: 'text/event-stream' } } : {};
-      const res = await fetch(full, init);
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let text = '';
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        text += decoder.decode(value, { stream: true });
-      }
-      return { bytes: text.length, status: res.status, ct: res.headers.get('content-type') };
-    }
-
-    if (transport === 'xhr-json') {
-      return new Promise((resolve) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('GET', full);
-        xhr.onload = () => resolve({ bytes: xhr.responseText.length, status: xhr.status });
-        xhr.send();
-      });
-    }
-
-    if (transport.startsWith('xhr-sse')) {
-      return new Promise((resolve) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('GET', full);
-        xhr.setRequestHeader('Accept', 'text/event-stream');
-        xhr.onload = () => resolve({
-          bytes: xhr.responseText.length,
-          status: xhr.status,
-          ct: xhr.getResponseHeader('content-type') ?? '',
+      if (transport.startsWith('eventsource')) {
+        return new Promise((resolve) => {
+          const messages = [];
+          const es = new EventSource(full);
+          es.onmessage = (e) => messages.push(e.data);
+          if (transport === 'eventsource-named') es.addEventListener('tick', (e) => messages.push(`tick:${e.data}`));
+          es.onerror = () => {};
+          // 重复 close 的异常无需处理
+          setTimeout(() => {
+            try {
+              es.close();
+            } catch {
+              /* 已关闭 */
+            }
+            resolve({ bytes: messages.join('').length, messages: messages.length });
+          }, 2200);
         });
-        xhr.onerror = () => resolve({ bytes: 0, status: xhr.status, error: 'XHR error' });
-        xhr.send();
-      });
-    }
+      }
 
-    const res = await fetch(full);
-    const text = await res.text();
-    return { bytes: text.length, status: res.status, ct: res.headers.get('content-type') };
-  }, { transport: scenario.transport, url: scenario.url });
+      if (transport.startsWith('fetch-sse') || transport === 'fetch-stream') {
+        const init =
+          transport === 'fetch-sse-post'
+            ? {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', Accept: 'text/event-stream' },
+                body: JSON.stringify({ prompt: 'hi' }),
+              }
+            : transport.endsWith('no-mime')
+              ? { headers: { Accept: 'text/event-stream' } }
+              : {};
+        const res = await fetch(full, init);
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let text = '';
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          text += decoder.decode(value, { stream: true });
+        }
+        return { bytes: text.length, status: res.status, ct: res.headers.get('content-type') };
+      }
+
+      if (transport === 'xhr-json') {
+        return new Promise((resolve) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('GET', full);
+          xhr.onload = () => resolve({ bytes: xhr.responseText.length, status: xhr.status });
+          xhr.send();
+        });
+      }
+
+      if (transport.startsWith('xhr-sse')) {
+        return new Promise((resolve) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('GET', full);
+          xhr.setRequestHeader('Accept', 'text/event-stream');
+          xhr.onload = () =>
+            resolve({
+              bytes: xhr.responseText.length,
+              status: xhr.status,
+              ct: xhr.getResponseHeader('content-type') ?? '',
+            });
+          xhr.onerror = () => resolve({ bytes: 0, status: xhr.status, error: 'XHR error' });
+          xhr.send();
+        });
+      }
+
+      const res = await fetch(full);
+      const text = await res.text();
+      return { bytes: text.length, status: res.status, ct: res.headers.get('content-type') };
+    },
+    { transport: scenario.transport, url: scenario.url },
+  );
 }
 
 /* ------------------------------------------------------------------ 面板 */
@@ -254,15 +364,21 @@ async function readPanel(panel) {
       return withTitle?.getAttribute('title') ?? tr.innerText.replace(/\s+/g, ' ').trim();
     });
   });
-  const httpCount = await panel.evaluate(() => document.querySelector('.un-filter-count')?.innerText?.replace(/\s+/g, ' ').trim() ?? '');
+  const httpCount = await panel.evaluate(
+    () => document.querySelector('.un-filter-count')?.innerText?.replace(/\s+/g, ' ').trim() ?? '',
+  );
   // 图表卡片里的耗时（webRequest 提供给，devtools 记录这边故意不给 time）
-  const chartValues = await panel.evaluate(() => [...document.querySelectorAll('.un-card-value')].map((el) => el.textContent?.trim() ?? ''));
+  const chartValues = await panel.evaluate(() =>
+    [...document.querySelectorAll('.un-card-value')].map((el) => el.textContent?.trim() ?? ''),
+  );
 
   // SSE tab（第三个）
   await panel.click('.n-tabs-tab >> nth=2');
   await panel.waitForTimeout(200);
   const sse = await panel.evaluate(() => {
-    const pane = [...document.querySelectorAll('.un-tabs > .n-tab-pane')].find((element) => element.getClientRects().length > 0);
+    const pane = [...document.querySelectorAll('.un-tabs > .n-tab-pane')].find(
+      (element) => element.getClientRects().length > 0,
+    );
     const urls = [...pane.querySelectorAll('.un-group-url')].map((el) => el.getAttribute('title') ?? el.textContent);
     // 每个分组头里的「N events」，用来确认不是空分组
     const groups = [...pane.querySelectorAll('.n-collapse-item')].map((item) => ({
@@ -299,7 +415,9 @@ async function main() {
       try {
         const full = await chrome.tabs.get(tab.id);
         if ((full.url ?? '').includes('localhost')) return full.id;
-      } catch { /* ignore */ }
+      } catch {
+        /* ignore */
+      }
     }
     return undefined;
   });
@@ -345,7 +463,13 @@ async function main() {
     const info = observed.get(url) ?? {};
     const record = {
       url,
-      resourceType: info.resourceType ?? (scenario.transport.startsWith('eventsource') ? 'eventsource' : scenario.transport.startsWith('xhr') ? 'xmlhttprequest' : 'fetch'),
+      resourceType:
+        info.resourceType ??
+        (scenario.transport.startsWith('eventsource')
+          ? 'eventsource'
+          : scenario.transport.startsWith('xhr')
+            ? 'xmlhttprequest'
+            : 'fetch'),
       method: info.method ?? 'GET',
       status: info.status ?? result.status ?? 200,
       contentType: info.contentType ?? result.ct ?? '',
@@ -369,7 +493,7 @@ async function main() {
   async function setSseExpanded(want) {
     await sseItem().waitFor({ state: 'visible' });
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      if (await isSseExpanded() === want) return;
+      if ((await isSseExpanded()) === want) return;
       await sseItem().locator('.n-collapse-item__header').click();
       await panel.waitForTimeout(250);
     }
@@ -406,7 +530,10 @@ async function main() {
       else if (!hitSse) verdict = { state: 'fail', detail: 'SSE 丢失：两个表格都没有' };
       else if (events === 0) verdict = { state: 'fail', detail: 'SSE 分组是空的（帧没抓到）' };
       else if (scenario.repeat && groups.length !== scenario.repeat) {
-        verdict = { state: 'fail', detail: `同一 URL 连了 ${scenario.repeat} 次，却只有 ${groups.length} 个分组（被合并）` };
+        verdict = {
+          state: 'fail',
+          detail: `同一 URL 连了 ${scenario.repeat} 次，却只有 ${groups.length} 个分组（被合并）`,
+        };
       } else if (scenario.repeat && events < scenario.repeat * 3) {
         verdict = { state: 'fail', detail: `分组数对但帧数只有 ${events}，疑似串到别的分组` };
       } else {
@@ -422,8 +549,15 @@ async function main() {
       if (occurrences > 1) verdict = { state: 'fail', detail: `同一请求出现 ${occurrences} 行（两源未合并）` };
       else if (hitSse) verdict = { state: 'fail', detail: 'HTTP 请求只出现在 SSE 分组' };
       else if (!hitHttp) verdict = { state: 'fail', detail: 'HTTP 请求丢失' };
-      else if (scenario.noDevtools && avgMs <= 0) verdict = { state: 'fail', detail: '行出现了但没有耗时（webRequest 元数据没到）' };
-      else verdict = { state: 'pass', detail: scenario.noDevtools ? `仅靠捕获 + webRequest 出行（均耗时 ${avgMs}ms）` : '只在 HTTP 表格（多源已合并为 1 行）' };
+      else if (scenario.noDevtools && avgMs <= 0)
+        verdict = { state: 'fail', detail: '行出现了但没有耗时（webRequest 元数据没到）' };
+      else
+        verdict = {
+          state: 'pass',
+          detail: scenario.noDevtools
+            ? `仅靠捕获 + webRequest 出行（均耗时 ${avgMs}ms）`
+            : '只在 HTTP 表格（多源已合并为 1 行）',
+        };
     }
     rows.push({ ...scenario, url, hitHttp, hitSse, groups: groups.length, events, bytes: result.bytes, verdict });
   }
@@ -431,13 +565,23 @@ async function main() {
   /* ---------------- 设置与降级（放到主判定之后，清空面板不会影响上面的结果） ---------------- */
   await panel.locator('.n-tabs-tab').filter({ hasText: 'HTTP' }).first().click();
   const setSetting = async (key, value) => {
-    await worker.evaluate(async ([k, v]) => { await chrome.storage.local.set({ [k]: v }); }, [key, value]);
+    await worker.evaluate(
+      async ([k, v]) => {
+        await chrome.storage.local.set({ [k]: v });
+      },
+      [key, value],
+    );
     await panel.waitForTimeout(350);
   };
   const clearButton = panel.locator('.ajax-tools-devtools-action-bar button').nth(1);
-  const rowsFor = (marker) => panel.evaluate((m) => [...document.querySelectorAll('.n-data-table-tbody tr')]
-    .map((tr) => tr.querySelector('[title]')?.getAttribute('title') ?? '')
-    .filter((url) => url.includes(m)).length, marker);
+  const rowsFor = (marker) =>
+    panel.evaluate(
+      (m) =>
+        [...document.querySelectorAll('.n-data-table-tbody tr')]
+          .map((tr) => tr.querySelector('[title]')?.getAttribute('title') ?? '')
+          .filter((url) => url.includes(m)).length,
+      marker,
+    );
   const settingsChecks = [];
   // 本段用文案定位控件：固定中文界面，避免受浏览器语言影响
   await setSetting('ajaxToolsLocale', 'zh');
@@ -469,13 +613,15 @@ async function main() {
     await panel.waitForTimeout(200);
     await appPage.evaluate((m) => fetch(`/api/json/simple?case=${m}`), marker);
     await panel.waitForTimeout(1000);
-    await feedRecords(panel, [{
-      url: `${BASE}/api/json/simple?case=${marker}`,
-      resourceType: 'fetch',
-      method: 'GET',
-      status: 200,
-      contentType: 'application/json',
-    }]);
+    await feedRecords(panel, [
+      {
+        url: `${BASE}/api/json/simple?case=${marker}`,
+        resourceType: 'fetch',
+        method: 'GET',
+        status: 200,
+        contentType: 'application/json',
+      },
+    ]);
     await panel.waitForTimeout(450);
     return rowsFor(marker);
   };
@@ -494,7 +640,9 @@ async function main() {
   await setSetting('unetworkMergeWindow', 1500);
 
   console.log(`\n${C.bold}U-Network 分组结果${C.reset}`);
-  console.log(`${C.dim}面板 HTTP 行 ${http.length} 条（${httpCount}） · SSE 分组 ${sse.urls.length} 个 · 喂入 devtools 记录 ${fed.fed} 条（监听器 ${fed.listeners} 个）${C.reset}\n`);
+  console.log(
+    `${C.dim}面板 HTTP 行 ${http.length} 条（${httpCount}） · SSE 分组 ${sse.urls.length} 个 · 喂入 devtools 记录 ${fed.fed} 条（监听器 ${fed.listeners} 个）${C.reset}\n`,
+  );
   for (const row of rows) {
     const color = row.verdict.state === 'pass' ? C.green : C.red;
     const mark = row.verdict.state === 'pass' ? '✓' : '✗';
@@ -517,7 +665,7 @@ async function main() {
     return tabId === undefined ? undefined : contexts?.[String(tabId)]?.visible;
   }, appPage.url());
   const matrix = /matrix\(([^)]+)\)/.exec(sideState.transform);
-  const tx = matrix ? Number(matrix[1].split(',')[4]) : (sideState.transform === 'none' ? 0 : Number.NaN);
+  const tx = matrix ? Number(matrix[1].split(',')[4]) : sideState.transform === 'none' ? 0 : Number.NaN;
   settingsChecks.push({
     id: 'open-side-panel',
     ok: sideState.hasContainer && tx === 0 && panelContext === true && !!sideTip && !/失败|Failed/.test(sideTip),
@@ -533,7 +681,7 @@ async function main() {
         const el = document.querySelector('.ajax-interceptor-container');
         if (!el) return NaN;
         const m = /matrix(([^)]+))/.exec(getComputedStyle(el).transform);
-        return m ? Number(m[1].split(',')[4]) : (getComputedStyle(el).transform === 'none' ? 0 : NaN);
+        return m ? Number(m[1].split(',')[4]) : getComputedStyle(el).transform === 'none' ? 0 : NaN;
       });
       if (predicate(value)) return value;
       await page.waitForTimeout(120);
@@ -548,25 +696,34 @@ async function main() {
   const standalone = await context.newPage();
   const standaloneErrors = [];
   standalone.on('pageerror', (e) => standaloneErrors.push(String(e).split('\n')[0]));
-  await standalone.goto(`chrome-extension://${extensionId}/unetwork.html?tabId=${tabId}`, { waitUntil: 'domcontentloaded' });
+  await standalone.goto(`chrome-extension://${extensionId}/unetwork.html?tabId=${tabId}`, {
+    waitUntil: 'domcontentloaded',
+  });
   await standalone.waitForSelector('.ajax-tools-devtools-action-bar', { timeout: 10000 });
   const standaloneDevtoolsApi = await standalone.evaluate(() => typeof chrome.devtools);
   await standalone.locator('[data-testid="open-side-panel"]').click();
   await standalone.waitForTimeout(700);
   await waitTx(appPage, (v) => v === 0);
-  const standaloneTip = await standalone.evaluate(() => document.querySelector('.un-side-tip')?.textContent?.trim() ?? '');
+  const standaloneTip = await standalone.evaluate(
+    () => document.querySelector('.un-side-tip')?.textContent?.trim() ?? '',
+  );
   const reopenedTx = await appPage.evaluate(() => {
     const el = document.querySelector('.ajax-interceptor-container');
     const m = el ? /matrix\(([^)]+)\)/.exec(getComputedStyle(el).transform) : null;
-    return el ? (m ? Number(m[1].split(',')[4]) : (getComputedStyle(el).transform === 'none' ? 0 : NaN)) : NaN;
+    return el ? (m ? Number(m[1].split(',')[4]) : getComputedStyle(el).transform === 'none' ? 0 : NaN) : NaN;
   });
   settingsChecks.push({
     id: 'side-panel-standalone',
-    ok: standaloneDevtoolsApi === 'undefined' && standaloneErrors.length === 0
-      && hiddenTx !== 0 && reopenedTx === 0
-      && !!standaloneTip && !/失败|Failed|找不到|No inspected/.test(standaloneTip),
-    detail: `chrome.devtools=${standaloneDevtoolsApi} · 收起后 tx ${hiddenTx} → 再打开 tx ${reopenedTx} · 提示「${standaloneTip}」`
-      + (standaloneErrors.length ? ` · 异常 ${standaloneErrors[0]}` : ''),
+    ok:
+      standaloneDevtoolsApi === 'undefined' &&
+      standaloneErrors.length === 0 &&
+      hiddenTx !== 0 &&
+      reopenedTx === 0 &&
+      !!standaloneTip &&
+      !/失败|Failed|找不到|No inspected/.test(standaloneTip),
+    detail:
+      `chrome.devtools=${standaloneDevtoolsApi} · 收起后 tx ${hiddenTx} → 再打开 tx ${reopenedTx} · 提示「${standaloneTip}」` +
+      (standaloneErrors.length ? ` · 异常 ${standaloneErrors[0]}` : ''),
   });
   await standalone.close();
 
@@ -599,7 +756,16 @@ async function main() {
   await clearButton.click();
   const copiedRaw = ' { "copied": true }\n';
   const copyUrl = `${BASE}/api/json/simple?case=captured-foundation`;
-  await feedRecords(panel, [{ url: copyUrl, resourceType: 'fetch', method: 'POST', status: 404, contentType: 'application/json', body: copiedRaw }]);
+  await feedRecords(panel, [
+    {
+      url: copyUrl,
+      resourceType: 'fetch',
+      method: 'POST',
+      status: 404,
+      contentType: 'application/json',
+      body: copiedRaw,
+    },
+  ]);
   await panel.locator('[data-testid="add-rule"]').first().click();
   await panel.waitForTimeout(700);
   // 单条添加现在一律先弹「目标分组」选择器（已有分组下拉 + 新建分组），必须先确认
@@ -607,7 +773,13 @@ async function main() {
   const pickerOptions = await panel.locator('.n-modal .at-group-picker-select').count();
   const pageContextUnknown = await panel.locator('.n-modal .at-captured-page-unknown').count();
   const captureConfirm = panel.locator('.n-modal .n-card__footer button').last();
-  const captureConfirmState = pickerReady ? await captureConfirm.evaluate((button) => ({ disabled: button.disabled, text: button.innerText, dialogs: [...document.querySelectorAll('.n-modal')].map((modal) => modal.textContent?.trim().slice(0, 260)) })) : { disabled: true, text: '', dialogs: [] };
+  const captureConfirmState = pickerReady
+    ? await captureConfirm.evaluate((button) => ({
+        disabled: button.disabled,
+        text: button.innerText,
+        dialogs: [...document.querySelectorAll('.n-modal')].map((modal) => modal.textContent?.trim().slice(0, 260)),
+      }))
+    : { disabled: true, text: '', dialogs: [] };
   if (pickerReady) {
     if (!captureConfirmState.disabled) await captureConfirm.click();
   }
@@ -615,7 +787,12 @@ async function main() {
   const txAfterCopy = await waitTx(appPage, (v) => v === 0);
   settingsChecks.push({
     id: 'copy-opens-side-panel',
-    ok: txAfterCopy === 0 && pickerReady > 0 && pickerOptions > 0 && pageContextUnknown > 0 && !captureConfirmState.disabled,
+    ok:
+      txAfterCopy === 0 &&
+      pickerReady > 0 &&
+      pickerOptions > 0 &&
+      pageContextUnknown > 0 &&
+      !captureConfirmState.disabled,
     detail: `收起状态下点复制：translateX ${txAfterCopy}（期望 0，自动展开） · 历史记录页上下文未知提示 ${pageContextUnknown} · ${JSON.stringify(captureConfirmState)}`,
   });
   const storedCopy = await worker.evaluate(async (sourceUrl) => {
@@ -629,9 +806,15 @@ async function main() {
   }, copyUrl);
   settingsChecks.push({
     id: 'capture-raw-method-status',
-    ok: storedCopy?.matchType === 'regex' && storedCopy?.matchMethod === 'POST'
-      && storedCopy?.responses?.[0]?.responseText === copiedRaw && storedCopy?.responses?.[0]?.statusCode === '404'
-      && replay.postStatus === 404 && replay.postBody === copiedRaw && replay.getStatus === 200 && replay.getBody.includes('real-server'),
+    ok:
+      storedCopy?.matchType === 'regex' &&
+      storedCopy?.matchMethod === 'POST' &&
+      storedCopy?.responses?.[0]?.responseText === copiedRaw &&
+      storedCopy?.responses?.[0]?.statusCode === '404' &&
+      replay.postStatus === 404 &&
+      replay.postBody === copiedRaw &&
+      replay.getStatus === 200 &&
+      replay.getBody.includes('real-server'),
     detail: `POST status ${replay.postStatus} · raw ${replay.postBody === copiedRaw} · GET status ${replay.getStatus}`,
   });
 
@@ -649,15 +832,30 @@ async function main() {
   });
 
   // 8) 批量添加：勾选两行 → 批量添加（可选目标分组）→ 规则落到分组里
-  const totalRules = async () => worker.evaluate(async () => {
-    const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
-    return (ajaxDataList ?? []).reduce((n, g) => n + (g.interfaceList?.length ?? 0), 0);
-  });
+  const totalRules = async () =>
+    worker.evaluate(async () => {
+      const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
+      return (ajaxDataList ?? []).reduce((n, g) => n + (g.interfaceList?.length ?? 0), 0);
+    });
   const beforeBatch = await totalRules();
   await clearButton.click();
   await feedRecords(panel, [
-    { url: `${BASE}/api/json/array?case=batch-foundation-one`, resourceType: 'fetch', method: 'GET', status: 200, contentType: 'application/json', body: '[1,2]' },
-    { url: `${BASE}/api/json/nested?case=batch-foundation-two`, resourceType: 'fetch', method: 'GET', status: 200, contentType: 'application/json', body: '{"nested":true}' },
+    {
+      url: `${BASE}/api/json/array?case=batch-foundation-one`,
+      resourceType: 'fetch',
+      method: 'GET',
+      status: 200,
+      contentType: 'application/json',
+      body: '[1,2]',
+    },
+    {
+      url: `${BASE}/api/json/nested?case=batch-foundation-two`,
+      resourceType: 'fetch',
+      method: 'GET',
+      status: 200,
+      contentType: 'application/json',
+      body: '{"nested":true}',
+    },
   ]);
   await panel.waitForTimeout(200);
   const boxes = panel.locator('.n-data-table-tbody .n-checkbox');
@@ -676,21 +874,43 @@ async function main() {
   // 目标分组选「新建分组」，验证新建分支
   await panel.locator('.un-batch-row .n-base-selection').first().click();
   await panel.waitForTimeout(300);
-  await panel.locator('.n-base-select-option', { hasText: /新建分组|New group/ }).first().click();
+  await panel
+    .locator('.n-base-select-option', { hasText: /新建分组|New group/ })
+    .first()
+    .click();
   await panel.waitForTimeout(200);
   const batchConfirm = panel.locator('.n-modal .n-card__footer button').last();
-  const batchConfirmState = await batchConfirm.evaluate((button) => ({ disabled: button.disabled, text: button.innerText, alerts: [...document.querySelectorAll('.n-alert')].map((alert) => alert.textContent?.trim()), dialogs: [...document.querySelectorAll('.n-modal')].map((modal) => modal.textContent?.trim().slice(0, 160)) }));
+  const batchConfirmState = await batchConfirm.evaluate((button) => ({
+    disabled: button.disabled,
+    text: button.innerText,
+    alerts: [...document.querySelectorAll('.n-alert')].map((alert) => alert.textContent?.trim()),
+    dialogs: [...document.querySelectorAll('.n-modal')].map((modal) => modal.textContent?.trim().slice(0, 160)),
+  }));
   if (!batchConfirmState.disabled) await batchConfirm.click();
   await panel.waitForTimeout(800);
   const afterBatch = await totalRules();
   settingsChecks.push({
     id: 'batch-add-rules',
-    ok: boxCount >= 2 && /2/.test(batchBtnText) && batchTitleReady > 0 && groupSelectOptions > 0 && !batchConfirmState.disabled && afterBatch === beforeBatch + 2,
+    ok:
+      boxCount >= 2 &&
+      /2/.test(batchBtnText) &&
+      batchTitleReady > 0 &&
+      groupSelectOptions > 0 &&
+      !batchConfirmState.disabled &&
+      afterBatch === beforeBatch + 2,
     detail: `可勾选 ${boxCount} 行 · 按钮「${batchBtnText.trim()}」· 分组选择器 ${groupSelectOptions} 个 · 规则 ${beforeBatch} → ${afterBatch}（期望 +2） · ${JSON.stringify(batchConfirmState)}`,
   });
   await clearButton.click();
   const beforeUnavailable = await totalRules();
-  await feedRecords(panel, [{ url: `${BASE}/api/json/simple?case=unavailable-response`, resourceType: 'fetch', method: 'GET', status: 200, contentType: 'application/json' }]);
+  await feedRecords(panel, [
+    {
+      url: `${BASE}/api/json/simple?case=unavailable-response`,
+      resourceType: 'fetch',
+      method: 'GET',
+      status: 200,
+      contentType: 'application/json',
+    },
+  ]);
   await panel.locator('[data-testid="add-rule"]').first().click();
   const unavailableRow = panel.locator('.at-captured-item').first();
   await unavailableRow.waitFor();
@@ -704,12 +924,26 @@ async function main() {
   await panel.waitForTimeout(400);
   settingsChecks.push({
     id: 'capture-missing-response',
-    ok: /未取得正文|Body unavailable/.test(unavailableText) && unavailableDisabledBeforeSkip && !unavailableDisabledAfterSkip && await totalRules() === beforeUnavailable && await panel.locator('.n-modal .at-captured-item').count() === 0,
+    ok:
+      /未取得正文|Body unavailable/.test(unavailableText) &&
+      unavailableDisabledBeforeSkip &&
+      !unavailableDisabledAfterSkip &&
+      (await totalRules()) === beforeUnavailable &&
+      (await panel.locator('.n-modal .at-captured-item').count()) === 0,
     detail: `逐条显示原因并阻止误提交；明确跳过后结果为 no-op。${unavailableText} · disabled ${unavailableDisabledBeforeSkip}→${unavailableDisabledAfterSkip}`,
   });
 
   await clearButton.click();
-  await feedRecords(panel, [{ url: `${BASE}/api/json/simple?case=retry-response`, resourceType: 'fetch', method: 'GET', status: 200, contentType: 'application/json', retryBody: '{"retried":true}' }]);
+  await feedRecords(panel, [
+    {
+      url: `${BASE}/api/json/simple?case=retry-response`,
+      resourceType: 'fetch',
+      method: 'GET',
+      status: 200,
+      contentType: 'application/json',
+      retryBody: '{"retried":true}',
+    },
+  ]);
   await panel.locator('[data-testid="add-rule"]').first().click();
   const retryRow = panel.locator('.at-captured-item').first();
   await retryRow.waitFor();
@@ -720,20 +954,40 @@ async function main() {
   const originalViewport = panel.viewportSize();
   const shotDir = path.join(ROOT, '.shots', 'captured-add');
   fs.mkdirSync(shotDir, { recursive: true });
-  for (const appearance of [{ skin: 'light', width: 1100, height: 900, zoom: 1 }, { skin: 'dark', width: 360, height: 900, zoom: 1 }, { skin: 'light', width: 720, height: 1000, zoom: 2 }]) {
+  for (const appearance of [
+    { skin: 'light', width: 1100, height: 900, zoom: 1 },
+    { skin: 'dark', width: 360, height: 900, zoom: 1 },
+    { skin: 'light', width: 720, height: 1000, zoom: 2 },
+  ]) {
     await worker.evaluate((skin) => chrome.storage.local.set({ ajaxToolsSkin: skin }), appearance.skin);
     await panel.setViewportSize({ width: appearance.width, height: appearance.height });
-    await panel.evaluate((zoom) => { document.documentElement.style.zoom = String(zoom); }, appearance.zoom);
+    await panel.evaluate((zoom) => {
+      document.documentElement.style.zoom = String(zoom);
+    }, appearance.zoom);
     await panel.waitForTimeout(200);
-    const overflow = await panel.locator('.n-modal').evaluate((element) => element.scrollWidth > element.clientWidth + 2);
-    settingsChecks.push({ id: `preview-layout-${appearance.skin}-${appearance.width}-${appearance.zoom}`, ok: !overflow, detail: `弹窗内容横向溢出 ${overflow} · 缩放 ${appearance.zoom * 100}%` });
-    await panel.screenshot({ path: path.join(shotDir, `${appearance.skin}-${appearance.width}-${appearance.zoom}.png`) });
+    const overflow = await panel
+      .locator('.n-modal')
+      .evaluate((element) => element.scrollWidth > element.clientWidth + 2);
+    settingsChecks.push({
+      id: `preview-layout-${appearance.skin}-${appearance.width}-${appearance.zoom}`,
+      ok: !overflow,
+      detail: `弹窗内容横向溢出 ${overflow} · 缩放 ${appearance.zoom * 100}%`,
+    });
+    await panel.screenshot({
+      path: path.join(shotDir, `${appearance.skin}-${appearance.width}-${appearance.zoom}.png`),
+    });
   }
-  await panel.evaluate(() => { document.documentElement.style.zoom = ''; });
+  await panel.evaluate(() => {
+    document.documentElement.style.zoom = '';
+  });
   await panel.setViewportSize(originalViewport);
   await worker.evaluate(() => chrome.storage.local.set({ ajaxToolsSkin: 'light' }));
   await panel.locator('.n-modal .n-card__footer button').first().click();
-  settingsChecks.push({ id: 'capture-body-retry', ok: retryWorked === 3, detail: `读取句柄调用次数 ${retryWorked}，重试成功后状态恢复可添加` });
+  settingsChecks.push({
+    id: 'capture-body-retry',
+    ok: retryWorked === 3,
+    detail: `读取句柄调用次数 ${retryWorked}，重试成功后状态恢复可添加`,
+  });
 
   for (const check of settingsChecks) {
     const color = check.ok ? C.green : C.red;
@@ -743,23 +997,32 @@ async function main() {
   const bad = rows.filter((r) => r.verdict.state !== 'pass');
   const badRegressionChecks = regressionChecks.filter((item) => !item.ok);
   const badSettings = settingsChecks.filter((check) => !check.ok);
-  console.log(`\n${C.bold}汇总：${bad.length + badSettings.length + badRegressionChecks.length ? C.red + (bad.length + badSettings.length + badRegressionChecks.length) + ' 个问题' : C.green + '全部检查通过'}${C.reset}`);
+  console.log(
+    `\n${C.bold}汇总：${bad.length + badSettings.length + badRegressionChecks.length ? C.red + (bad.length + badSettings.length + badRegressionChecks.length) + ' 个问题' : C.green + '全部检查通过'}${C.reset}`,
+  );
   if (stubError) console.log(`${C.yellow}stub 错误：${stubError}${C.reset}`);
   if (!fed.listeners) console.log(`${C.yellow}警告：devtools.network 未被面板接管，HTTP 表格不可信${C.reset}`);
 
   const reportPath = path.join(ROOT, 'mock/report-unetwork.json');
-  fs.writeFileSync(reportPath, JSON.stringify({
-    at: new Date().toISOString(),
-    stubError,
-    httpRows: http,
-    httpCount,
-    chartValues,
-    sseGroups: sse,
-    records,
-    rows,
-    regressionChecks,
-    settingsChecks,
-  }, null, 2));
+  fs.writeFileSync(
+    reportPath,
+    JSON.stringify(
+      {
+        at: new Date().toISOString(),
+        stubError,
+        httpRows: http,
+        httpCount,
+        chartValues,
+        sseGroups: sse,
+        records,
+        rows,
+        regressionChecks,
+        settingsChecks,
+      },
+      null,
+      2,
+    ),
+  );
   console.log(`${C.dim}报告：${reportPath}${C.reset}`);
 
   await context.close();

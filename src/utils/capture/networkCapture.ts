@@ -25,7 +25,7 @@ const captureDocumentId = `${Date.now().toString(36)}-${Math.random().toString(3
 let captureSession = 0;
 const activeSseReaders = new Set<ReadableStreamDefaultReader<Uint8Array>>();
 
-const currentPageUrl = (): string | undefined => typeof location === 'undefined' ? undefined : location.href;
+const currentPageUrl = (): string | undefined => (typeof location === 'undefined' ? undefined : location.href);
 
 export function captureConnectionId(connectionId: string): string {
   return `${captureDocumentId}:${connectionId}`;
@@ -86,7 +86,9 @@ export function captureStreamingSse(response: Response, url: string, identifiedB
   emitSse({ sseState: 'open' });
 
   let stream: ReadableStream<Uint8Array> | null = null;
-  try { stream = response.clone().body; } catch {
+  try {
+    stream = response.clone().body;
+  } catch {
     emitSse({ sseState: 'error' });
     return;
   }
@@ -158,22 +160,39 @@ export const captureInterceptor: Interceptor = {
       if (session === captureSession) emit({ ...metadata, ...encoded });
     };
     const original = response.originalResponse;
-    const binaryMime = !!mime && !/^(text\/|application\/(?:[^;]*json|[^;]*xml|[^;]*javascript|x-www-form-urlencoded|graphql)(?:;|$))/i.test(mime);
+    const binaryMime =
+      !!mime &&
+      !/^(text\/|application\/(?:[^;]*json|[^;]*xml|[^;]*javascript|x-www-form-urlencoded|graphql)(?:;|$))/i.test(mime);
     if (original instanceof Response && binaryMime) {
       try {
-        void original.clone().arrayBuffer().then((data) => send({ body: bytesToBase64(data), isBase64: true })).catch(() => send({}));
-      } catch { send({}); }
+        void original
+          .clone()
+          .arrayBuffer()
+          .then((data) => send({ body: bytesToBase64(data), isBase64: true }))
+          .catch(() => send({}));
+      } catch {
+        send({});
+      }
       return response;
     }
-    if (transport === 'xhr' && binaryMime && response.meta?.responseType !== 'blob' && response.meta?.responseType !== 'arraybuffer') {
+    if (
+      transport === 'xhr' &&
+      binaryMime &&
+      response.meta?.responseType !== 'blob' &&
+      response.meta?.responseType !== 'arraybuffer'
+    ) {
       send({});
       return response;
     }
-    const raw = response.meta?.responseType === 'blob' || response.meta?.responseType === 'arraybuffer'
-      ? (original as XMLHttpRequest | undefined)?.response
-      : response.data;
+    const raw =
+      response.meta?.responseType === 'blob' || response.meta?.responseType === 'arraybuffer'
+        ? (original as XMLHttpRequest | undefined)?.response
+        : response.data;
     if (raw instanceof Blob) {
-      void raw.arrayBuffer().then((data) => send({ body: bytesToBase64(data), isBase64: true })).catch(() => send({}));
+      void raw
+        .arrayBuffer()
+        .then((data) => send({ body: bytesToBase64(data), isBase64: true }))
+        .catch(() => send({}));
     } else send(encodeBody(raw));
     return response;
   },

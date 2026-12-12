@@ -24,17 +24,29 @@ import { existsSync } from 'node:fs';
 const SUITES = [
   { name: 'sse-parser', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-sse-parser.mjs'], pure: true },
   { name: 'xhr-request', file: 'mock/verify-xhr-request.mjs' },
-  { name: 'rule-import-plan', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-rule-import-plan.mjs'], pure: true },
+  {
+    name: 'rule-import-plan',
+    cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-rule-import-plan.mjs'],
+    pure: true,
+  },
   { name: 'capture-bodies', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-capture-bodies.mjs'], pure: true },
   { name: 'request-body', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-request-body.mjs'], pure: true },
-  { name: 'captured-foundation', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-captured-foundation.mjs'], pure: true },
+  {
+    name: 'captured-foundation',
+    cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-captured-foundation.mjs'],
+    pure: true,
+  },
   { name: 'rule-mutations', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-rule-mutations.mjs'], pure: true },
   { name: 'package-api', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-package-api.mjs'], pure: true },
   { name: 'request-rewrite', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-request-rewrite.mjs'], pure: true },
   { name: 'request-rewrite-e2e', file: 'mock/verify-request-rewrite-e2e.mjs' },
   { name: 'request-rewrite-ui', file: 'mock/verify-request-rewrite-ui.mjs' },
   { name: 'response-plan', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-response-plan.mjs'], pure: true },
-  { name: 'captured-add-plan', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-captured-add-plan.mjs'], pure: true },
+  {
+    name: 'captured-add-plan',
+    cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-captured-add-plan.mjs'],
+    pure: true,
+  },
   { name: 'rule-copy-plan', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-rule-copy-plan.mjs'], pure: true },
   { name: 'rule-history', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-rule-history.mjs'], pure: true },
   { name: 'filters', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-filters.mjs'], pure: true },
@@ -68,7 +80,10 @@ const SUITES = [
 const args = process.argv.slice(2);
 const only = args.find((arg) => arg === '--pure' || arg === '--browser');
 const filter = args.find((arg) => !arg.startsWith('--')) ?? '';
-const names = filter.split(',').map((name) => name.trim()).filter(Boolean);
+const names = filter
+  .split(',')
+  .map((name) => name.trim())
+  .filter(Boolean);
 let suites = SUITES;
 if (only === '--pure') suites = suites.filter((suite) => suite.pure);
 if (only === '--browser') suites = suites.filter((suite) => !suite.pure);
@@ -104,11 +119,19 @@ function run(suite) {
     let timedOut = false;
     const timer = setTimeout(() => {
       timedOut = true;
-      try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+      try {
+        process.kill(-child.pid, 'SIGKILL');
+      } catch {
+        child.kill('SIGKILL');
+      }
     }, TIMEOUT_MS);
     let out = '';
-    child.stdout.on('data', (d) => { out += d; });
-    child.stderr.on('data', (d) => { out += d; });
+    child.stdout.on('data', (d) => {
+      out += d;
+    });
+    child.stderr.on('data', (d) => {
+      out += d;
+    });
     child.on('close', (code) => {
       clearTimeout(timer);
       // 去掉 ANSI 颜色码：e2e 用 chalk 输出，带码的正则匹配不到摘要
@@ -121,7 +144,12 @@ function run(suite) {
         .map((l) => l.trim());
       const failures = lines.filter((line) => /^\s*✘|(?:Error|AssertionError|TimeoutError):|at .*mock\//.test(line));
       const timeoutLine = timedOut ? [`⏱ 超时（${TIMEOUT_MS / 1000}s），进程组已终止`] : [];
-      resolve({ name: suite.name, code: timedOut ? 124 : code, summary: timedOut ? timeoutLine : summary, tail: [...timeoutLine, ...new Set([...failures, ...lines.slice(-6)])].slice(-18) });
+      resolve({
+        name: suite.name,
+        code: timedOut ? 124 : code,
+        summary: timedOut ? timeoutLine : summary,
+        tail: [...timeoutLine, ...new Set([...failures, ...lines.slice(-6)])].slice(-18),
+      });
     });
   });
 }
@@ -139,7 +167,10 @@ for (const suite of suites) {
 
 const failed = results.filter((r) => !r.ok);
 const total = ((Date.now() - started) / 1000).toFixed(0);
-console.log('\n' + (failed.length === 0
-  ? '全部通过 · ' + results.length + ' 个套件 · ' + total + 's'
-  : failed.length + ' 个套件失败：' + failed.map((r) => r.name).join(', ')));
+console.log(
+  '\n' +
+    (failed.length === 0
+      ? '全部通过 · ' + results.length + ' 个套件 · ' + total + 's'
+      : failed.length + ' 个套件失败：' + failed.map((r) => r.name).join(', ')),
+);
 process.exit(failed.length === 0 ? 0 : 1);

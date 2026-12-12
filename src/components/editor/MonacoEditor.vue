@@ -8,7 +8,7 @@
           v-model:value="currentLang"
           size="small"
           class="ajax-tools-monaco-language-select"
-          :options="languageSelectOptions.map(l => ({ label: l, value: l }))"
+          :options="languageSelectOptions.map((l) => ({ label: l, value: l }))"
           @update:value="changeLanguage"
         />
       </div>
@@ -27,7 +27,13 @@
             <AppIcon name="chevron-down" :size="11" />
           </button>
         </n-dropdown>
-        <button v-else-if="examples.length === 1" type="button" class="at-editor-btn" :title="t('examples')" @click="requestExample(examples[0])">
+        <button
+          v-else-if="examples.length === 1"
+          type="button"
+          class="at-editor-btn"
+          :title="t('examples')"
+          @click="requestExample(examples[0])"
+        >
           <AppIcon name="book" :size="13" />
           <span class="at-editor-btn-label">{{ t('examples') }}</span>
         </button>
@@ -42,7 +48,7 @@
       :show="confirmOpen"
       preset="card"
       :title="t('templateReplaceTitle')"
-      style="width:420px;max-width:calc(100vw - 32px);"
+      style="width: 420px; max-width: calc(100vw - 32px)"
       :bordered="false"
       @update:show="onConfirmVisible"
     >
@@ -56,8 +62,10 @@
     </n-modal>
     <!-- 高度放在外层 wrapper：monaco.editor.create 会改写传入容器节点的 style，
          直接把 height 绑在 containerRef 上会被它冲掉（编辑器塌成 5px）。容器自身用 CSS 类撑满。 -->
-    <div class="ajax-tools-monaco-editor-wrap" :class="{ 'is-fill': fill }"
-         :style="fill ? undefined : { height: editorHeight as any, minHeight: 100 }"
+    <div
+      class="ajax-tools-monaco-editor-wrap"
+      :class="{ 'is-fill': fill }"
+      :style="fill ? undefined : { height: editorHeight as any, minHeight: 100 }"
     >
       <div ref="containerRef" class="ajax-tools-monaco-editor-host"></div>
     </div>
@@ -87,34 +95,40 @@ import AppIcon from '../ui/AppIcon.vue';
 (self as unknown as { MonacoEnvironment: monaco.Environment }).MonacoEnvironment = {
   getWorker(_id: string, label: string) {
     switch (label) {
-      case 'json': return new JsonWorker();
+      case 'json':
+        return new JsonWorker();
       case 'typescript':
-      case 'javascript': return new TsWorker();
-      default: return new EditorWorker();
+      case 'javascript':
+        return new TsWorker();
+      default:
+        return new EditorWorker();
     }
   },
 };
 
-const props = withDefaults(defineProps<{
-  language?: string;
-  languageSelectOptions?: string[];
-  editorHeight?: number | string;
-  /** 撑满父容器剩余高度（父容器需为 flex 列）；适合整页编辑器，头部固定、内容区滚动 */
-  fill?: boolean;
-  /** 是否显示工具栏里的原生格式化按钮；调用方已有自己的格式化动作时可关闭 */
-  showFormat?: boolean;
-  text?: string;
-  examples?: ExampleItem[];
-  theme?: string;
-  headerLeftNode?: string;
-}>(), {
-  language: 'json',
-  languageSelectOptions: () => ['json', 'javascript'],
-  showFormat: true,
-  text: '',
-  examples: () => [],
-  theme: 'vs',
-});
+const props = withDefaults(
+  defineProps<{
+    language?: string;
+    languageSelectOptions?: string[];
+    editorHeight?: number | string;
+    /** 撑满父容器剩余高度（父容器需为 flex 列）；适合整页编辑器，头部固定、内容区滚动 */
+    fill?: boolean;
+    /** 是否显示工具栏里的原生格式化按钮；调用方已有自己的格式化动作时可关闭 */
+    showFormat?: boolean;
+    text?: string;
+    examples?: ExampleItem[];
+    theme?: string;
+    headerLeftNode?: string;
+  }>(),
+  {
+    language: 'json',
+    languageSelectOptions: () => ['json', 'javascript'],
+    showFormat: true,
+    text: '',
+    examples: () => [],
+    theme: 'vs',
+  },
+);
 
 const emit = defineEmits<{
   (e: 'didChangeContent', value: string): void;
@@ -207,24 +221,32 @@ onBeforeUnmount(() => {
   editor.value = null;
 });
 
-watch(() => props.text, (val) => {
-  const text = val || '';
-  // 延迟到宏任务更新 Monaco：避免在 Vue 响应式更新中嵌套 Monaco 变更导致死锁
-  setTimeout(() => {
-    const model = editor.value?.getModel();
-    if (model && model.getValue() !== text) model.setValue(text);
-  }, 0);
-});
+watch(
+  () => props.text,
+  (val) => {
+    const text = val || '';
+    // 延迟到宏任务更新 Monaco：避免在 Vue 响应式更新中嵌套 Monaco 变更导致死锁
+    setTimeout(() => {
+      const model = editor.value?.getModel();
+      if (model && model.getValue() !== text) model.setValue(text);
+    }, 0);
+  },
+);
 // 外部切换语言（单编辑器多 tab 场景）时同步 model 语言
-watch(() => props.language, (lang) => {
-  if (lang && lang !== currentLang.value) {
-    currentLang.value = lang;
-    const model = editor.value?.getModel();
-    if (model) monaco.editor.setModelLanguage(model, monacoLang(lang));
-  }
-});
+watch(
+  () => props.language,
+  (lang) => {
+    if (lang && lang !== currentLang.value) {
+      currentLang.value = lang;
+      const model = editor.value?.getModel();
+      if (model) monaco.editor.setModelLanguage(model, monacoLang(lang));
+    }
+  },
+);
 
-watch(effectiveTheme, (theme) => { monaco.editor.setTheme(theme); });
+watch(effectiveTheme, (theme) => {
+  monaco.editor.setTheme(theme);
+});
 
 function formatDocument() {
   editor.value?.getAction('editor.action.formatDocument')?.run();

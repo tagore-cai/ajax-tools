@@ -10,7 +10,7 @@
     :close-on-esc="false"
     :on-esc="requestClose"
     :on-close="onModalClose"
-    style="width:100%;max-width:none;height:100vh;margin:0;border-radius:0;"
+    style="width: 100%; max-width: none; height: 100vh; margin: 0; border-radius: 0"
   >
     <div class="at-ve-shell">
       <!-- 只展示这条方案所属规则的 URL，只读：改 URL 是规则级操作，不在响应编辑器里做 -->
@@ -28,11 +28,20 @@
         执行结果常驻：由内容形态决定，不要求用户先理解“Mock / 修改真实响应”两个内部概念。
         静态内容 = 完全 Mock、不发网络；JavaScript = 先请求真实服务再转换。
       -->
-      <div class="at-ve-execution" :class="executionMode === 'transform' ? 'is-transform' : 'is-mock'" role="status" data-variant-execution>
+      <div
+        class="at-ve-execution"
+        :class="executionMode === 'transform' ? 'is-transform' : 'is-mock'"
+        role="status"
+        data-variant-execution
+      >
         <AppIcon :name="executionMode === 'transform' ? 'code' : 'layers'" :size="13" />
         <div class="at-ve-execution-text">
-          <strong>{{ executionMode === 'transform' ? t('executionResultTransform') : t('executionResultMock') }}</strong>
-          <span v-if="showSideEffect" class="at-ve-side-effect" data-variant-side-effect>{{ t('mockSideEffect') }}</span>
+          <strong>{{
+            executionMode === 'transform' ? t('executionResultTransform') : t('executionResultMock')
+          }}</strong>
+          <span v-if="showSideEffect" class="at-ve-side-effect" data-variant-side-effect>{{
+            t('mockSideEffect')
+          }}</span>
         </div>
       </div>
 
@@ -49,8 +58,15 @@
             {{ t('variantConditions') }}
             <span class="at-ve-hint">{{ t('variantConditionsHint2') }}</span>
           </div>
-          <FilterListEditor v-model="conditions" v-model:mode="conditionMode" :fields="conditionFields" :empty-text="t('variantCondEmpty2')" />
-          <p v-if="executionMode === 'mock'" class="at-modal-hint" style="margin:6px 0 0;" data-variant-status-note>{{ t('statusFieldJsOnly') }}</p>
+          <FilterListEditor
+            v-model="conditions"
+            v-model:mode="conditionMode"
+            :fields="conditionFields"
+            :empty-text="t('variantCondEmpty2')"
+          />
+          <p v-if="executionMode === 'mock'" class="at-modal-hint" style="margin: 6px 0 0" data-variant-status-note>
+            {{ t('statusFieldJsOnly') }}
+          </p>
         </div>
 
         <div class="at-ve-section at-ve-row">
@@ -79,7 +95,9 @@
           <div v-if="currentRuleKind === 'sse'" class="at-modal-behavior at-ve-sse-keep">
             <span>{{ t('sseBehavior') }}</span>
             <n-switch v-model:value="sseKeepOpen" size="small" />
-            <span class="at-modal-hint" style="margin:0;">{{ sseKeepOpen ? t('sseKeepOpenHint') : t('sseCloseHint') }}</span>
+            <span class="at-modal-hint" style="margin: 0">{{
+              sseKeepOpen ? t('sseKeepOpenHint') : t('sseCloseHint')
+            }}</span>
           </div>
         </div>
       </div>
@@ -109,7 +127,9 @@
           <span class="at-ve-hint">{{ t('explicitEmptyResponseHint') }}</span>
         </label>
         <!-- 正文为空但配了状态码 / 响应头：方案照样命中并返回空正文，“明确返回空响应”已经成立，不用再勾 -->
-        <p v-else-if="showExplicitEmpty" class="at-modal-hint" style="margin:0;" data-variant-empty-note>{{ t('emptyBodyWithStatusHint') }}</p>
+        <p v-else-if="showExplicitEmpty" class="at-modal-hint" style="margin: 0" data-variant-empty-note>
+          {{ t('emptyBodyWithStatusHint') }}
+        </p>
         <p v-if="saveError" class="at-rw-error" role="alert" data-variant-error>{{ saveError }}</p>
         <BinaryRuleEditor
           v-if="isBinaryMode"
@@ -148,7 +168,7 @@
     v-model:show="discardOpen"
     preset="card"
     :title="t('discardVariantTitle')"
-    style="width:420px;max-width:calc(100vw - 32px);"
+    style="width: 420px; max-width: calc(100vw - 32px)"
     :bordered="false"
   >
     <p class="at-ve-discard-text">{{ t('discardVariantMessage') }}</p>
@@ -177,7 +197,15 @@ import MonacoEditor from '../../../components/editor/MonacoEditor.vue';
 import BinaryRuleEditor from '../components/BinaryRuleEditor.vue';
 import FilterListEditor from '../../../components/rules/FilterListEditor.vue';
 import AppIcon from '../../../components/ui/AppIcon.vue';
-import type { BinaryMetaInfo, DefaultInterfaceObject, FilterField, FilterMode, RuleFilter, SchemeExecutionMode, VariantEditorSave } from '../../../types';
+import type {
+  BinaryMetaInfo,
+  DefaultInterfaceObject,
+  FilterField,
+  FilterMode,
+  RuleFilter,
+  SchemeExecutionMode,
+  VariantEditorSave,
+} from '../../../types';
 import { textKindOf, formatTextByKind } from '../../../utils/rules/textKind';
 import { executionModeForLanguage, normalizeRule, ruleKindOf } from '@ajax-tools/rule-engine';
 import { statusCodeState } from '@ajax-tools/rule-engine';
@@ -238,24 +266,34 @@ const emit = defineEmits<{
 }>();
 
 /** 当前方案属于哪种形态：决定展示二进制上传区还是文本编辑器 */
-const currentRuleKind = computed(() => ruleKindOf({
-  language: responseLanguage.value,
-  binaryKey: binaryKey.value,
-  streamKind: streamKind.value,
-}));
+const currentRuleKind = computed(() =>
+  ruleKindOf({
+    language: responseLanguage.value,
+    binaryKey: binaryKey.value,
+    streamKind: streamKind.value,
+  }),
+);
 
 /** 执行方式由内容形态决定：JavaScript = 真实响应转换，其余（含 SSE / WS / 二进制）= 静态 Mock */
-const executionMode = computed<SchemeExecutionMode>(() => executionModeForLanguage(responseLanguage.value, {
-  language: responseLanguage.value,
-  binaryKey: binaryKey.value,
-  streamKind: streamKind.value,
-}));
+const executionMode = computed<SchemeExecutionMode>(() =>
+  executionModeForLanguage(responseLanguage.value, {
+    language: responseLanguage.value,
+    binaryKey: binaryKey.value,
+    streamKind: streamKind.value,
+  }),
+);
 /** JS 真实响应转换可以按真实 status 分流；静态 Mock 在发请求前判定，没有 status 条件 */
-const conditionFields = computed<FilterField[]>(() => (executionMode.value === 'transform' ? FILTER_FIELDS : VARIANT_FILTER_FIELDS));
+const conditionFields = computed<FilterField[]>(() =>
+  executionMode.value === 'transform' ? FILTER_FIELDS : VARIANT_FILTER_FIELDS,
+);
 /** 静态 Mock 用于可能带副作用的请求（method 不限或不是 GET / HEAD）：命中后不会访问服务端 */
-const showSideEffect = computed(() => executionMode.value === 'mock' && !['GET', 'HEAD'].includes((matchMethod.value || '').toUpperCase()));
+const showSideEffect = computed(
+  () => executionMode.value === 'mock' && !['GET', 'HEAD'].includes((matchMethod.value || '').toUpperCase()),
+);
 /** 静态文本内容留空时，让用户明确选“占位”还是“返回空响应” */
-const showExplicitEmpty = computed(() => executionMode.value === 'mock' && !isBinaryMode.value && !(responseText.value ?? '').length);
+const showExplicitEmpty = computed(
+  () => executionMode.value === 'mock' && !isBinaryMode.value && !(responseText.value ?? '').length,
+);
 /** 正文为空但配了状态码 / 响应头：方案照样命中并返回空正文（与引擎“已配置”的判定一致） */
 const emptyImplied = computed(() => !!(statusCode.value.trim() || responseHeaders.value.trim()));
 
@@ -278,16 +316,19 @@ const showNativeFormat = computed(() => !isSseRule.value && !isWsRule.value && r
 const statusInvalid = computed(() => statusCodeState(statusCode.value) === 'invalid');
 
 /** 二进制上传区要的只是一个带 binaryKey / binaryMeta 的对象 */
-const binaryItem = computed(() => ({
-  key: '',
-  open: true,
-  matchType: 'normal',
-  matchMethod: '',
-  request: request.value,
-  requestDes: '',
-  binaryKey: binaryKey.value,
-  binaryMeta: binaryMeta.value,
-} as unknown as DefaultInterfaceObject));
+const binaryItem = computed(
+  () =>
+    ({
+      key: '',
+      open: true,
+      matchType: 'normal',
+      matchMethod: '',
+      request: request.value,
+      requestDes: '',
+      binaryKey: binaryKey.value,
+      binaryMeta: binaryMeta.value,
+    }) as unknown as DefaultInterfaceObject,
+);
 
 const typeHint = computed(() => {
   const kind = currentRuleKind.value;
@@ -434,16 +475,23 @@ function onBinaryClear(): void {
 
 function onFormat(): void {
   if (isBinaryMode.value) return;
-  const pretty = formatTextByKind(responseText.value, textKindOf({
-    language: responseLanguage.value,
-    streamKind: streamKind.value,
-  }));
+  const pretty = formatTextByKind(
+    responseText.value,
+    textKindOf({
+      language: responseLanguage.value,
+      streamKind: streamKind.value,
+    }),
+  );
   if (pretty !== responseText.value) responseText.value = pretty;
 }
 
 function onLanguageChange(language: string): void {
   // JavaScript → 静态内容：status 条件在发请求前判定不了，不能再留在方案里
-  if (language !== 'javascript' && language !== 'js' && conditions.value.some((condition) => condition.field === 'status')) {
+  if (
+    language !== 'javascript' &&
+    language !== 'js' &&
+    conditions.value.some((condition) => condition.field === 'status')
+  ) {
     conditions.value = conditions.value.filter((condition) => condition.field !== 'status');
     saveError.value = t('dropStatusConditions');
   }
@@ -468,7 +516,13 @@ function onSave(): void {
     }
   }
   // 静态内容全空：既没有正文，也没有状态码 / 响应头，又没勾“明确返回空响应”，等于没配置
-  if (!isBinaryMode.value && !text.trim() && !statusCode.value.trim() && !responseHeaders.value.trim() && !explicitEmpty.value) {
+  if (
+    !isBinaryMode.value &&
+    !text.trim() &&
+    !statusCode.value.trim() &&
+    !responseHeaders.value.trim() &&
+    !explicitEmpty.value
+  ) {
     saveError.value = t('schemeEmptyBlocked');
     return;
   }
@@ -477,7 +531,12 @@ function onSave(): void {
     variantId: variantId.value,
     responseText: text,
     // 正文为空且（勾选“明确返回空响应”或配了状态码 / 响应头）= 参与匹配并返回空正文；否则是占位行（没有 bodyMode）
-    bodyMode: !isBinaryMode.value && !text.trim() ? (explicitEmpty.value || emptyImplied.value ? 'replace' : undefined) : 'replace',
+    bodyMode:
+      !isBinaryMode.value && !text.trim()
+        ? explicitEmpty.value || emptyImplied.value
+          ? 'replace'
+          : undefined
+        : 'replace',
     executionMode: executionMode.value,
     language: responseLanguage.value,
     responseHeaders: responseHeaders.value,

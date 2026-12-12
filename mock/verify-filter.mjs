@@ -53,39 +53,60 @@ function startServer() {
 }
 
 /** 组级 / 条目级过滤 + 开关，组合出各种场景 */
-const buildList = (opts) => [{
-  summaryText: 'filter group',
-  collapseActiveKeys: [],
-  headerClass: '',
-  ...(opts.groupFilter !== undefined ? { pageUrlFilter: opts.groupFilter } : {}),
-  interfaceList: [{
-    key: 'f1', open: true, matchType: 'normal', matchMethod: '',
-    request: opts.request ?? '/api/echo',
-    requestDes: 'filter', replacementMethod: '', replacementUrl: '', replacementStatusCode: '',
-    headers: '', requestPayloadText: '', responseText: RULE_BODY, language: 'json',
-    ...(opts.itemFilter !== undefined ? { pageUrlFilter: opts.itemFilter } : {}),
-  }],
-}];
+const buildList = (opts) => [
+  {
+    summaryText: 'filter group',
+    collapseActiveKeys: [],
+    headerClass: '',
+    ...(opts.groupFilter !== undefined ? { pageUrlFilter: opts.groupFilter } : {}),
+    interfaceList: [
+      {
+        key: 'f1',
+        open: true,
+        matchType: 'normal',
+        matchMethod: '',
+        request: opts.request ?? '/api/echo',
+        requestDes: 'filter',
+        replacementMethod: '',
+        replacementUrl: '',
+        replacementStatusCode: '',
+        headers: '',
+        requestPayloadText: '',
+        responseText: RULE_BODY,
+        language: 'json',
+        ...(opts.itemFilter !== undefined ? { pageUrlFilter: opts.itemFilter } : {}),
+      },
+    ],
+  },
+];
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-filter-'));
 const server = await startServer();
 const ctx = await chromium.launchPersistentContext(tmp, {
   executablePath: BROWSER,
   headless: process.env.HEADLESS !== '0',
-  args: ['--no-first-run', `--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, '--enable-unsafe-extension-debugging'],
+  args: [
+    '--no-first-run',
+    `--disable-extensions-except=${EXT}`,
+    `--load-extension=${EXT}`,
+    '--enable-unsafe-extension-debugging',
+  ],
 });
 
 try {
-  const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
+  const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker', { timeout: 15000 }));
   const page = await ctx.newPage();
   await page.goto(`${ORIGIN}/page-a`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(600);
 
   /** 写入规则并重新加载页面，返回页面实际拿到的 body */
   const run = async (list, pathName = '/page-a', switchOn = true) => {
-    await worker.evaluate(async ([l, on]) => {
-      await chrome.storage.local.set({ ajaxDataList: l, ajaxToolsSwitchOn: on, ajaxToolsSwitchOnNot200: true });
-    }, [upgradeGroups(list), switchOn]);
+    await worker.evaluate(
+      async ([l, on]) => {
+        await chrome.storage.local.set({ ajaxDataList: l, ajaxToolsSwitchOn: on, ajaxToolsSwitchOnNot200: true });
+      },
+      [upgradeGroups(list), switchOn],
+    );
     await page.goto(`${ORIGIN}${pathName}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__res !== null, null, { timeout: 10000 });
     return page.evaluate(() => window.__res);
@@ -112,10 +133,12 @@ try {
   check('条目页面正则命中（/pattern/ 写法）→ 改写', body === RULE_BODY, body);
 
   // 5) 组命中 + 条目不命中 → 仍然放行（两层是与关系）
-  body = await run(buildList({
-    groupFilter: `^${ORIGIN.replace(/\./g, '\\.')}/`,
-    itemFilter: '/another-page/',
-  }));
+  body = await run(
+    buildList({
+      groupFilter: `^${ORIGIN.replace(/\./g, '\\.')}/`,
+      itemFilter: '/another-page/',
+    }),
+  );
   check('组命中但条目不命中 → 放行', body === SERVER_BODY, body);
 
   // 6) 换到不匹配的页面路径 → 放行

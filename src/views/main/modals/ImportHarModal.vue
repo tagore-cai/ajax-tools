@@ -1,5 +1,5 @@
 <template>
-  <n-modal v-model:show="visible" preset="card" :title="t('harTitle')" style="width:820px;max-width:96vw;">
+  <n-modal v-model:show="visible" preset="card" :title="t('harTitle')" style="width: 820px; max-width: 96vw">
     <label class="at-har-drop">
       <input type="file" accept=".har,application/json" @change="onFileChange" />
       <span class="at-har-drop-icon"><AppIcon name="inbox" :size="20" /></span>
@@ -14,7 +14,7 @@
     </div>
     <div v-if="entries.length" class="at-har-target">
       <span>{{ t('chooseGroup') }}</span>
-      <GroupPicker v-model="target" :groups="props.groups" style="width:300px;" />
+      <GroupPicker v-model="target" :groups="props.groups" style="width: 300px" />
     </div>
     <div v-if="warnMsg" class="at-har-warn">{{ warnMsg }}</div>
 
@@ -22,23 +22,32 @@
       <table class="at-har-table">
         <thead>
           <tr>
-            <th style="width:34px;">
+            <th style="width: 34px">
               <input type="checkbox" :checked="allSelected" @change="selectAll(!allSelected)" />
             </th>
-            <th style="width:76px;">{{ t('harColMethod') }}</th>
+            <th style="width: 76px">{{ t('harColMethod') }}</th>
             <th>{{ t('harColPath') }}</th>
-            <th style="width:76px;">{{ t('harColStatus') }}</th>
-            <th style="width:160px;">{{ t('harColType') }}</th>
-            <th style="width:84px;">{{ t('harColSize') }}</th>
+            <th style="width: 76px">{{ t('harColStatus') }}</th>
+            <th style="width: 160px">{{ t('harColType') }}</th>
+            <th style="width: 84px">{{ t('harColSize') }}</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="row in entries" :key="row.id" :class="{ 'is-skip': !!row.skipReason }">
             <td>
-              <input type="checkbox" :checked="selected.has(row.id)" :disabled="!!row.skipReason" @change="toggle(row)" />
+              <input
+                type="checkbox"
+                :checked="selected.has(row.id)"
+                :disabled="!!row.skipReason"
+                @change="toggle(row)"
+              />
             </td>
-            <td><span class="at-har-method">{{ row.method }}</span></td>
-            <td :title="row.url"><code class="at-har-path">{{ row.path }}</code></td>
+            <td>
+              <span class="at-har-method">{{ row.method }}</span>
+            </td>
+            <td :title="row.url">
+              <code class="at-har-path">{{ row.path }}</code>
+            </td>
             <td>{{ row.status || '-' }}</td>
             <td>
               {{ row.language }}<span v-if="row.skipReason" class="at-har-skip"> · {{ skipText(row.skipReason) }}</span>
@@ -51,8 +60,12 @@
 
     <template #footer>
       <div class="ajax-tools-modal-footer">
-        <n-button v-if="importableRows.length" size="small" quaternary @click="selectAll(true)">{{ t('harSelectAll') }}</n-button>
-        <n-button v-if="importableRows.length" size="small" quaternary @click="selectAll(false)">{{ t('harSelectNone') }}</n-button>
+        <n-button v-if="importableRows.length" size="small" quaternary @click="selectAll(true)">{{
+          t('harSelectAll')
+        }}</n-button>
+        <n-button v-if="importableRows.length" size="small" quaternary @click="selectAll(false)">{{
+          t('harSelectNone')
+        }}</n-button>
         <n-button size="small" @click="visible = false">{{ t('cancel') }}</n-button>
         <n-button size="small" type="primary" :disabled="selectedCount === 0" @click="handleImport">
           {{ t('harImportSelected') }} ({{ selectedCount }})
@@ -66,7 +79,13 @@
 import { computed, onMounted, ref } from 'vue';
 import type { AjaxDataListObject } from '../../../types';
 import { t, initLocale } from '../../../utils/i18n';
-import { parseHar, harEntriesToGroups, harEntriesToRules, type HarEntryPreview, type HarSkipReason } from '../../../utils/rules/har';
+import {
+  parseHar,
+  harEntriesToGroups,
+  harEntriesToRules,
+  type HarEntryPreview,
+  type HarSkipReason,
+} from '../../../utils/rules/har';
 import AppIcon from '../../../components/ui/AppIcon.vue';
 import GroupPicker, { type GroupTarget } from '../../../components/ui/GroupPicker.vue';
 
@@ -77,7 +96,15 @@ import GroupPicker, { type GroupTarget } from '../../../components/ui/GroupPicke
 const props = withDefaults(defineProps<{ groups?: AjaxDataListObject[] }>(), { groups: () => [] });
 const emit = defineEmits<{
   (e: 'imported', data: AjaxDataListObject[]): void;
-  (e: 'importedInto', payload: { groupIndex: number; groupId?: string; newGroupName?: string; rules: ReturnType<typeof harEntriesToRules> }): void;
+  (
+    e: 'importedInto',
+    payload: {
+      groupIndex: number;
+      groupId?: string;
+      newGroupName?: string;
+      rules: ReturnType<typeof harEntriesToRules>;
+    },
+  ): void;
 }>();
 
 /** 目标分组：-1 = 新建（可改名）；>=0 = 追加到现有分组 */
@@ -91,7 +118,9 @@ const warnMsg = ref('');
 
 const importableRows = computed(() => entries.value.filter((e) => !e.skipReason));
 const selectedCount = computed(() => importableRows.value.filter((e) => selected.value.has(e.id)).length);
-const allSelected = computed(() => importableRows.value.length > 0 && selectedCount.value === importableRows.value.length);
+const allSelected = computed(
+  () => importableRows.value.length > 0 && selectedCount.value === importableRows.value.length,
+);
 
 function defaultGroupName(): string {
   return t('harGroupName') + ' ' + new Date().toLocaleString();

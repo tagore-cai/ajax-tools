@@ -16,12 +16,7 @@ export default defineConfig({
   },
   // 忽略产物目录，避免 inotify 监听器耗尽（ENOSPC）
   watchOptions: {
-    ignored: [
-      '**/node_modules/**',
-      '**/.output/**',
-      '**/.wxt/**',
-      '**/public/mock.js',
-    ],
+    ignored: ['**/node_modules/**', '**/.output/**', '**/.wxt/**', '**/public/mock.js'],
   },
   // Vite 缓存挪到全新目录，避开沙箱对 .vite/deps 批量删除的拦截
   vite: () => ({
@@ -94,13 +89,7 @@ export default defineConfig({
       {
         // 相对扩展根目录、不带前导斜杠：老版本 Chrome 对 "/xxx" 的 WAR 路径匹配更严格，
         // 带斜杠会让 MAIN world 注入的 pageScript.js 与面板页被判为不可访问。
-        resources: [
-          'pageScript.js',
-          'mock.js',
-          'main.html',
-          'unetwork.html',
-          'dnr.html',
-        ],
+        resources: ['pageScript.js', 'mock.js', 'main.html', 'unetwork.html', 'dnr.html'],
         matches: ['<all_urls>'],
       },
     ],

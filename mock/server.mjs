@@ -110,7 +110,12 @@ async function buildEcho(req, url) {
   if (buf.length) {
     if (contentType.includes('application/json')) {
       bodyKind = 'json';
-      try { body = JSON.parse(buf.toString('utf8')); } catch { body = buf.toString('utf8'); bodyKind = 'json-invalid'; }
+      try {
+        body = JSON.parse(buf.toString('utf8'));
+      } catch {
+        body = buf.toString('utf8');
+        bodyKind = 'json-invalid';
+      }
     } else if (contentType.includes('application/x-www-form-urlencoded')) {
       bodyKind = 'form';
       body = parseForm(buf.toString('utf8'));
@@ -176,22 +181,39 @@ function wsFrame(opcode, payload) {
 
 function handleUpgrade(req, socket, head) {
   const key = req.headers['sec-websocket-key'];
-  if (!key) { socket.destroy(); return; }
-  const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
+  if (!key) {
+    socket.destroy();
+    return;
+  }
+  const accept = crypto
+    .createHash('sha1')
+    .update(key + WS_GUID)
+    .digest('base64');
   socket.write(
-    'HTTP/1.1 101 Switching Protocols\r\n'
-    + 'Upgrade: websocket\r\n'
-    + 'Connection: Upgrade\r\n'
-    + `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
+    'HTTP/1.1 101 Switching Protocols\r\n' +
+      'Upgrade: websocket\r\n' +
+      'Connection: Upgrade\r\n' +
+      `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
   );
-  requestLog.push({ at: new Date().toISOString(), method: 'WS', path: req.url ?? '', query: '', origin: req.headers.origin ?? '', length: 0 });
+  requestLog.push({
+    at: new Date().toISOString(),
+    method: 'WS',
+    path: req.url ?? '',
+    query: '',
+    origin: req.headers.origin ?? '',
+    length: 0,
+  });
 
   let buffer = Buffer.concat(head ? [head] : []);
   let closed = false;
 
   const write = (opcode, payload) => {
     if (closed) return;
-    try { socket.write(wsFrame(opcode, payload)); } catch { closed = true; }
+    try {
+      socket.write(wsFrame(opcode, payload));
+    } catch {
+      closed = true;
+    }
   };
 
   const push = (msg) => write(0x1, msg);
@@ -205,10 +227,20 @@ function handleUpgrade(req, socket, head) {
     if (closed) return;
     closed = true;
     clearInterval(timer);
-    try { socket.end(wsFrame(0x8, '')); } catch { /* ignore */ }
+    try {
+      socket.end(wsFrame(0x8, ''));
+    } catch {
+      /* ignore */
+    }
   };
-  socket.on('close', () => { closed = true; clearInterval(timer); });
-  socket.on('error', () => { closed = true; clearInterval(timer); });
+  socket.on('close', () => {
+    closed = true;
+    clearInterval(timer);
+  });
+  socket.on('error', () => {
+    closed = true;
+    clearInterval(timer);
+  });
 
   socket.on('data', (chunk) => {
     buffer = Buffer.concat([buffer, chunk]);
@@ -217,7 +249,15 @@ function handleUpgrade(req, socket, head) {
       const masked = (buffer[1] & 0x80) !== 0;
       let len = buffer[1] & 0x7f;
       let offset = 2;
-      if (len === 126) { if (buffer.length < 4) return; len = buffer.readUInt16BE(2); offset = 4; } else if (len === 127) { if (buffer.length < 10) return; len = Number(buffer.readBigUInt64BE(2)); offset = 10; }
+      if (len === 126) {
+        if (buffer.length < 4) return;
+        len = buffer.readUInt16BE(2);
+        offset = 4;
+      } else if (len === 127) {
+        if (buffer.length < 10) return;
+        len = Number(buffer.readBigUInt64BE(2));
+        offset = 10;
+      }
       const maskLen = masked ? 4 : 0;
       if (buffer.length < offset + maskLen + len) return;
 
@@ -228,11 +268,20 @@ function handleUpgrade(req, socket, head) {
       }
       buffer = buffer.subarray(offset + maskLen + len);
 
-      if (opcode === 0x8) { close(); return; }
-      if (opcode === 0x9) { write(0xa, payload); continue; } // ping → pong
+      if (opcode === 0x8) {
+        close();
+        return;
+      }
+      if (opcode === 0x9) {
+        write(0xa, payload);
+        continue;
+      } // ping → pong
       if (opcode === 0x1 || opcode === 0x2) {
         const msg = payload.toString('utf8');
-        if (msg === 'bye') { close(); return; }
+        if (msg === 'bye') {
+          close();
+          return;
+        }
         write(opcode, `[echo] ${msg}`);
       }
     }
@@ -275,7 +324,9 @@ function streamSse(req, res, url, variant) {
       res.write(`id: ${id}\nevent: ${name}\ndata: ${JSON.stringify({ id, variant, text: `第 ${id} 条` })}\n\n`);
       return;
     }
-    res.write(`id: ${id}\nevent: message\ndata: ${JSON.stringify({ id, variant, text: `第 ${id} 条消息`, at: Date.now() })}\n\n`);
+    res.write(
+      `id: ${id}\nevent: message\ndata: ${JSON.stringify({ id, variant, text: `第 ${id} 条消息`, at: Date.now() })}\n\n`,
+    );
   };
 
   sendEvent();
@@ -334,12 +385,18 @@ async function handle(req, res) {
     return json(res, { payload: 'event: message\ndata: this is JSON text, not an SSE frame\n\n' });
   }
   if (pathname === '/api/json/array') {
-    return json(res, Array.from({ length: 3 }, (_, i) => ({ id: i + 1, title: `real item ${i + 1}` })));
+    return json(
+      res,
+      Array.from({ length: 3 }, (_, i) => ({ id: i + 1, title: `real item ${i + 1}` })),
+    );
   }
   if (pathname === '/api/json/nested') {
     return json(res, {
       level1: { level2: { level3: { level4: { level5: { level6: { value: 'deep', list: [1, 2, 3] } } } } } },
-      arr: [[1, 2], [3, 4]],
+      arr: [
+        [1, 2],
+        [3, 4],
+      ],
     });
   }
   if (pathname === '/api/json/big') {
@@ -372,9 +429,14 @@ async function handle(req, res) {
   }
   if (pathname === '/api/json/bom') {
     // UTF-8 BOM + JSON：JSON.parse 会因 BOM 抛错，是常见真实坑
-    return send(res, 200, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('{"bom":true,"msg":"带BOM的JSON"}', 'utf8')]), {
-      'content-type': 'application/json; charset=utf-8',
-    });
+    return send(
+      res,
+      200,
+      Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('{"bom":true,"msg":"带BOM的JSON"}', 'utf8')]),
+      {
+        'content-type': 'application/json; charset=utf-8',
+      },
+    );
   }
 
   // —— 文本类 ——
@@ -391,7 +453,11 @@ async function handle(req, res) {
   }
   if (pathname === '/api/csv') return text(res, 'id,name,score\n1,张三,90\n2,李四,85\n', 'text/csv; charset=utf-8');
   if (pathname === '/api/js') {
-    return text(res, 'window.__MOCK_JS__ = { from: "server", value: 42 };\nconsole.log("mock js loaded");', 'application/javascript; charset=utf-8');
+    return text(
+      res,
+      'window.__MOCK_JS__ = { from: "server", value: 42 };\nconsole.log("mock js loaded");',
+      'application/javascript; charset=utf-8',
+    );
   }
   if (pathname === '/api/empty-body') return send(res, 200, '', { 'content-type': 'text/plain; charset=utf-8' });
   if (pathname === '/api/charset/gbk') {
@@ -423,7 +489,13 @@ async function handle(req, res) {
   }
   if (pathname === '/api/hang') {
     // 永不响应：验证 timeout / abort 生命周期（60s 后兜底断开，避免连接泄漏）
-    const timer = setTimeout(() => { try { req.socket.destroy(); } catch { /* ignore */ } }, 60_000);
+    const timer = setTimeout(() => {
+      try {
+        req.socket.destroy();
+      } catch {
+        /* ignore */
+      }
+    }, 60_000);
     res.on('close', () => clearTimeout(timer));
     return undefined;
   }
@@ -468,7 +540,9 @@ async function handle(req, res) {
     return json(res, { ok: true, cookies: 2 });
   }
   if (pathname === '/api/gzip') {
-    const payload = zlib.gzipSync(Buffer.from(JSON.stringify({ gzip: true, msg: '压缩响应', list: [1, 2, 3] }), 'utf8'));
+    const payload = zlib.gzipSync(
+      Buffer.from(JSON.stringify({ gzip: true, msg: '压缩响应', list: [1, 2, 3] }), 'utf8'),
+    );
     return send(res, 200, payload, {
       'content-type': 'application/json; charset=utf-8',
       'content-encoding': 'gzip',
@@ -503,7 +577,10 @@ async function handle(req, res) {
     const timer = setInterval(() => {
       i += 1;
       res.write(`${JSON.stringify({ seq: i, text: `chunk ${i}`, at: Date.now() })}\n`);
-      if (i >= 10) { clearInterval(timer); res.end(); }
+      if (i >= 10) {
+        clearInterval(timer);
+        res.end();
+      }
     }, 120);
     res.on('close', () => clearInterval(timer));
     return undefined;
@@ -514,7 +591,10 @@ async function handle(req, res) {
     const timer = setInterval(() => {
       i += 1;
       res.write(`chunk-${i};`);
-      if (i >= 8) { clearInterval(timer); res.end('end'); }
+      if (i >= 8) {
+        clearInterval(timer);
+        res.end('end');
+      }
     }, 100);
     res.on('close', () => clearInterval(timer));
     return undefined;

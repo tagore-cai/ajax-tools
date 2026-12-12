@@ -49,12 +49,17 @@ export function useRulePersistence(list: Ref<AjaxDataListObject[]>) {
       const latest = await readRules();
       const desired = cloneRules(list.value);
       const merged = applyRulePatches(latest.list, diffRules(viewBase.list, desired));
-      if (!merged) { ruleSaveError.value = t('ruleSaveManualConflict'); return; }
+      if (!merged) {
+        ruleSaveError.value = t('ruleSaveManualConflict');
+        return;
+      }
       viewBase = latest;
       list.value = merged;
       ruleSaveError.value = '';
       await persist();
-    } catch { ruleSaveError.value = t('ruleSaveFailed'); }
+    } catch {
+      ruleSaveError.value = t('ruleSaveFailed');
+    }
   }
 
   async function reloadRuleDraft(): Promise<void> {
@@ -62,7 +67,9 @@ export function useRulePersistence(list: Ref<AjaxDataListObject[]>) {
     try {
       replaceDraft(await readRules());
       ruleSaveError.value = '';
-    } catch { ruleSaveError.value = t('ruleSaveFailed'); }
+    } catch {
+      ruleSaveError.value = t('ruleSaveFailed');
+    }
   }
 
   function persist(): Promise<void> {
@@ -89,31 +96,44 @@ export function useRulePersistence(list: Ref<AjaxDataListObject[]>) {
     stampDraftIdentities(list.value);
     const sent = cloneRules(list.value);
     writeInFlight = true;
-    const write = writeRules(sent, { base: viewBase }).then((snapshot) => {
-      const pending = diffRules(sent, cloneRules(list.value));
-      const merged = applyRulePatches(snapshot.list, pending);
-      viewBase = cloneRules(snapshot);
-      if (!merged) { ruleSaveError.value = t('ruleSaveManualConflict'); return; }
-      if (JSON.stringify(merged) !== JSON.stringify(list.value)) list.value = merged;
-    }).catch((error: unknown) => {
-      if (error instanceof RuleConflictError) console.warn('[rule-mutation-conflict] ' + JSON.stringify({ conflicts: error.conflicts, base: viewBase.revision, remote: error.snapshot.revision }));
-      ruleSaveError.value = t(error instanceof RuleConflictError ? 'ruleSaveManualConflict' : 'ruleSaveFailed');
-    }).finally(() => {
-      localPersistCount = Math.max(0, localPersistCount - 1);
-      writeInFlight = false;
-      if (persistPromise) {
-        if (ruleSaveError.value) {
-          const finish = persistSettle;
-          persistSettle = null;
-          persistPromise = null;
-          localPersistCount = Math.max(0, localPersistCount - 1);
-          finish?.(Promise.resolve());
-        } else flushPersist();
-      }
-    });
+    const write = writeRules(sent, { base: viewBase })
+      .then((snapshot) => {
+        const pending = diffRules(sent, cloneRules(list.value));
+        const merged = applyRulePatches(snapshot.list, pending);
+        viewBase = cloneRules(snapshot);
+        if (!merged) {
+          ruleSaveError.value = t('ruleSaveManualConflict');
+          return;
+        }
+        if (JSON.stringify(merged) !== JSON.stringify(list.value)) list.value = merged;
+      })
+      .catch((error: unknown) => {
+        if (error instanceof RuleConflictError)
+          console.warn(
+            '[rule-mutation-conflict] ' +
+              JSON.stringify({ conflicts: error.conflicts, base: viewBase.revision, remote: error.snapshot.revision }),
+          );
+        ruleSaveError.value = t(error instanceof RuleConflictError ? 'ruleSaveManualConflict' : 'ruleSaveFailed');
+      })
+      .finally(() => {
+        localPersistCount = Math.max(0, localPersistCount - 1);
+        writeInFlight = false;
+        if (persistPromise) {
+          if (ruleSaveError.value) {
+            const finish = persistSettle;
+            persistSettle = null;
+            persistPromise = null;
+            localPersistCount = Math.max(0, localPersistCount - 1);
+            finish?.(Promise.resolve());
+          } else flushPersist();
+        }
+      });
     // 没有等待者也要把失败咽掉，否则是一条 unhandled rejection
     if (settle) settle(write);
-    else void write.catch(() => { /* storage 自己会上报 */ });
+    else
+      void write.catch(() => {
+        /* storage 自己会上报 */
+      });
   }
 
   function onVisibilityChange(): void {
@@ -133,5 +153,15 @@ export function useRulePersistence(list: Ref<AjaxDataListObject[]>) {
     flushPersist();
   });
 
-  return { ruleSaveError, isLocalWrite, setBaseFromCached, adoptExternal, replaceDraft, persist, flushPersist, retryRuleSave, reloadRuleDraft };
+  return {
+    ruleSaveError,
+    isLocalWrite,
+    setBaseFromCached,
+    adoptExternal,
+    replaceDraft,
+    persist,
+    flushPersist,
+    retryRuleSave,
+    reloadRuleDraft,
+  };
 }

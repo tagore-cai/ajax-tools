@@ -17,7 +17,15 @@
         data-lane-toggle="response"
         @update:value="(v: boolean) => toggleLane(v)"
       />
-      <button v-if="!readonly" type="button" class="at-lane-add" data-lane-add="response" :title="t('addResponseScheme')" :aria-label="t('addResponseScheme')" @click="emit('add')">
+      <button
+        v-if="!readonly"
+        type="button"
+        class="at-lane-add"
+        data-lane-add="response"
+        :title="t('addResponseScheme')"
+        :aria-label="t('addResponseScheme')"
+        @click="emit('add')"
+      >
         <AppIcon name="plus" :size="12" />
         <span>{{ t('addResponseScheme') }}</span>
       </button>
@@ -27,7 +35,9 @@
     <!-- 分阶段展示：静态 Mock 在发请求前判定，JS 转换在真实响应后判定；同阶段内 = 列表顺序 -->
     <template v-for="stage in STAGES" :key="stage">
       <div v-if="rowsOf(stage).length" class="at-stage-head" :data-stage="stage">
-        <span class="at-stage-title" :class="'stage-' + stage">{{ stage === 'mock' ? t('stageMock') : t('stageTransform') }}</span>
+        <span class="at-stage-title" :class="'stage-' + stage">{{
+          stage === 'mock' ? t('stageMock') : t('stageTransform')
+        }}</span>
         <span class="at-stage-hint">{{ stage === 'mock' ? t('stageMockHint') : t('stageTransformHint') }}</span>
         <span class="at-rule-spacer"></span>
         <span class="at-stage-order">{{ t('stageFirstMatch') }}</span>
@@ -61,7 +71,11 @@
             :data-variant-type="variant.id"
             @update:value="(next: TextKind) => onTypeChange(variant, next)"
           />
-          <span class="at-stage-chip" :class="'stage-' + stageOf(variant)" :title="stageOf(variant) === 'mock' ? t('stageMockHint') : t('stageTransformHint')">
+          <span
+            class="at-stage-chip"
+            :class="'stage-' + stageOf(variant)"
+            :title="stageOf(variant) === 'mock' ? t('stageMockHint') : t('stageTransformHint')"
+          >
             {{ stageOf(variant) === 'mock' ? t('mockBadge') : t('transformBadge') }}
           </span>
           <button
@@ -92,7 +106,12 @@
             :title="t('enableVariant')"
             @update:value="(v: boolean) => onField(variant, 'open', v)"
           />
-          <n-dropdown v-if="!readonly" trigger="click" :options="menuOptions()" @select="(key: string) => onMenuSelect(key, variant)">
+          <n-dropdown
+            v-if="!readonly"
+            trigger="click"
+            :options="menuOptions()"
+            @select="(key: string) => onMenuSelect(key, variant)"
+          >
             <button type="button" class="at-icon-btn" :title="t('more')" :aria-label="t('more')">
               <AppIcon name="more" />
             </button>
@@ -107,7 +126,9 @@
             </span>
           </template>
           <!-- 无条件且已配置 = 匹配父规则范围内的所有请求（用户显式添加，不是系统兜底） -->
-          <span v-else-if="isConfigured(variant)" class="at-match-all-chip" :title="t('variantCondEmpty2')">{{ t('schemeMatchAll') }}</span>
+          <span v-else-if="isConfigured(variant)" class="at-match-all-chip" :title="t('variantCondEmpty2')">{{
+            t('schemeMatchAll')
+          }}</span>
           <span v-else class="at-cond-static">{{ t('unconfiguredScheme') }}</span>
           <n-popover
             v-if="!readonly"
@@ -119,7 +140,7 @@
             :width="condWidth"
             :flip="false"
             content-class="at-cond-popover"
-            style="padding: 0;"
+            style="padding: 0"
             :data-cond-version="condVersion(variant)"
           >
             <template #trigger>
@@ -160,7 +181,9 @@
         </div>
 
         <!-- 一行内容摘要：展开才出现正文编辑区 -->
-        <div class="at-scheme-summary" :title="bodySummary(variant)" data-variant-summary>{{ bodySummary(variant) }}</div>
+        <div class="at-scheme-summary" :title="bodySummary(variant)" data-variant-summary>
+          {{ bodySummary(variant) }}
+        </div>
 
         <!--
           被同阶段更靠前的“匹配全部 / 同条件”方案挡住：这一行永远不会命中。
@@ -244,7 +267,9 @@
       </div>
     </template>
     <!-- 方案可以删到空：空分区仍然存在，明确说明它不参与拦截，并保留添加入口 -->
-    <p v-if="!variants.length" class="at-lane-empty" data-lane-empty="response">{{ t('stageNone') }} · {{ t('laneEmptyResponse') }}</p>
+    <p v-if="!variants.length" class="at-lane-empty" data-lane-empty="response">
+      {{ t('stageNone') }} · {{ t('laneEmptyResponse') }}
+    </p>
   </section>
 </template>
 
@@ -265,7 +290,14 @@
  */
 import { computed, ref } from 'vue';
 import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
-import type { DefaultInterfaceObject, FilterField, FilterMode, ResponseVariant, RuleFilter, SchemeExecutionMode } from '../../../types';
+import type {
+  DefaultInterfaceObject,
+  FilterField,
+  FilterMode,
+  ResponseVariant,
+  RuleFilter,
+  SchemeExecutionMode,
+} from '../../../types';
 import type { RuleMutator } from '../lib/ruleMutation';
 import AppIcon from '../../../components/ui/AppIcon.vue';
 import FilterListEditor from '../../../components/rules/FilterListEditor.vue';
@@ -276,7 +308,14 @@ import { showToast } from '../../../utils/ui/toast';
 import { JSON_RESPONSE_EXAMPLES, JS_RESPONSE_EXAMPLES, SSE_EXAMPLES, WS_EXAMPLES } from '../../../utils/rules/examples';
 import { FILTER_FIELDS, VARIANT_FILTER_FIELDS } from '@ajax-tools/rule-engine';
 import { statusCodeState } from '@ajax-tools/rule-engine';
-import { textKindOf, formatTextByKind, languageOfTextKind, streamKindOfTextKind, isFormattableKind, type TextKind } from '../../../utils/rules/textKind';
+import {
+  textKindOf,
+  formatTextByKind,
+  languageOfTextKind,
+  streamKindOfTextKind,
+  isFormattableKind,
+  type TextKind,
+} from '../../../utils/rules/textKind';
 import { isResponseSchemeConfigured } from '@ajax-tools/rule-engine';
 import { executionModeOf, newVariantId, normalizeRule } from '@ajax-tools/rule-engine';
 import { conditionLabel } from '../../../utils/rules/conditionLabel';
@@ -313,10 +352,29 @@ const openCond = ref<Record<string, boolean>>({});
 const expanded = ref<Record<string, boolean>>({});
 
 const TYPE_LABEL: Record<TextKind, MessageKey> = {
-  json: 'typeJson', javascript: 'typeJs', sse: 'typeSse', websocket: 'typeWs',
-  text: 'typeText', html: 'typeHtml', xml: 'typeXml', css: 'typeCss', markdown: 'typeMd', binary: 'typeBinary',
+  json: 'typeJson',
+  javascript: 'typeJs',
+  sse: 'typeSse',
+  websocket: 'typeWs',
+  text: 'typeText',
+  html: 'typeHtml',
+  xml: 'typeXml',
+  css: 'typeCss',
+  markdown: 'typeMd',
+  binary: 'typeBinary',
 };
-const TYPE_OPTIONS: TextKind[] = ['json', 'javascript', 'text', 'sse', 'websocket', 'html', 'xml', 'css', 'markdown', 'binary'];
+const TYPE_OPTIONS: TextKind[] = [
+  'json',
+  'javascript',
+  'text',
+  'sse',
+  'websocket',
+  'html',
+  'xml',
+  'css',
+  'markdown',
+  'binary',
+];
 const typeOptions = computed(() => TYPE_OPTIONS.map((value) => ({ label: t(TYPE_LABEL[value]), value })));
 
 function stageOf(variant: ResponseVariant): SchemeExecutionMode {
@@ -347,10 +405,17 @@ function isShadowed(variant: ResponseVariant): boolean {
   if (variant.open === false || !isConfigured(variant)) return false;
   const index = props.variants.indexOf(variant);
   const signature = conditionSignature(variant.conditions, variant.conditionMode);
-  return props.variants.slice(0, index).some((earlier) => earlier.open !== false
-    && isConfigured(earlier)
-    && stageOf(earlier) === stageOf(variant)
-    && (earlier.conditions.length === 0 || (variant.conditions.length > 0 && conditionSignature(earlier.conditions, earlier.conditionMode) === signature)));
+  return props.variants
+    .slice(0, index)
+    .some(
+      (earlier) =>
+        earlier.open !== false &&
+        isConfigured(earlier) &&
+        stageOf(earlier) === stageOf(variant) &&
+        (earlier.conditions.length === 0 ||
+          (variant.conditions.length > 0 &&
+            conditionSignature(earlier.conditions, earlier.conditionMode) === signature)),
+    );
 }
 
 /**
@@ -369,7 +434,8 @@ function conditionFields(variant: ResponseVariant): FilterField[] {
 function bodySummary(variant: ResponseVariant): string {
   const kind = kindOf(variant);
   if (!isConfigured(variant)) return t('unconfiguredScheme');
-  if (kind === 'binary') return variant.binaryMeta?.name ? `${variant.binaryMeta.name} · ${variant.binaryMeta.size} B` : t('typeBinary');
+  if (kind === 'binary')
+    return variant.binaryMeta?.name ? `${variant.binaryMeta.name} · ${variant.binaryMeta.size} B` : t('typeBinary');
   if (variant.bodyMode === 'passthrough') return t('bodySummaryPassthrough');
   const text = variant.responseText ?? '';
   if (!text.trim()) return [variant.statusCode?.trim(), t('bodySummaryEmptyExplicit')].filter(Boolean).join(' · ');
@@ -401,12 +467,18 @@ function toggleLane(value: boolean): void {
 }
 
 function onMenuSelect(key: string, variant: ResponseVariant): void {
-  if (key === 'copy-to-group') { emit('copy-to-group', variant.id); return; }
+  if (key === 'copy-to-group') {
+    emit('copy-to-group', variant.id);
+    return;
+  }
   props.mutate(props.item, (rule) => {
     const list = variantsOf(rule);
     const index = list.findIndex((entry) => entry.id === variant.id);
     if (index < 0) return;
-    if (key === 'remove') { list.splice(index, 1); return; }
+    if (key === 'remove') {
+      list.splice(index, 1);
+      return;
+    }
     if (key === 'duplicate') {
       const source = list[index]!;
       const clone: ResponseVariant = {
@@ -435,18 +507,31 @@ function kindOf(variant: ResponseVariant): TextKind {
 }
 function editorLanguageOf(variant: ResponseVariant): EditorLanguage {
   const map: Record<TextKind, EditorLanguage> = {
-    json: 'json', javascript: 'javascript', sse: 'sse', websocket: 'websocket',
-    text: 'text', html: 'html', xml: 'xml', css: 'css', markdown: 'markdown', binary: 'text',
+    json: 'json',
+    javascript: 'javascript',
+    sse: 'sse',
+    websocket: 'websocket',
+    text: 'text',
+    html: 'html',
+    xml: 'xml',
+    css: 'css',
+    markdown: 'markdown',
+    binary: 'text',
   };
   return map[kindOf(variant)];
 }
 function examplesOf(variant: ResponseVariant) {
   switch (kindOf(variant)) {
-    case 'json': return JSON_RESPONSE_EXAMPLES;
-    case 'javascript': return JS_RESPONSE_EXAMPLES;
-    case 'sse': return SSE_EXAMPLES;
-    case 'websocket': return WS_EXAMPLES;
-    default: return [];
+    case 'json':
+      return JSON_RESPONSE_EXAMPLES;
+    case 'javascript':
+      return JS_RESPONSE_EXAMPLES;
+    case 'sse':
+      return SSE_EXAMPLES;
+    case 'websocket':
+      return WS_EXAMPLES;
+    default:
+      return [];
   }
 }
 function formatableOf(variant: ResponseVariant): boolean {
@@ -467,9 +552,15 @@ function statusTip(variant: ResponseVariant): string {
 
 function onTypeChange(variant: ResponseVariant, next: TextKind): void {
   if (props.readonly) return;
-  const nextKind = textKindOf({ language: languageOfTextKind(next), streamKind: streamKindOfTextKind(next) } as Partial<DefaultInterfaceObject>);
+  const nextKind = textKindOf({
+    language: languageOfTextKind(next),
+    streamKind: streamKindOfTextKind(next),
+  } as Partial<DefaultInterfaceObject>);
   // 执行方式由内容形态决定：JavaScript = 真实响应转换，其余 = 静态 Mock
-  const patch: Partial<ResponseVariant> = { language: languageOfTextKind(next), executionMode: nextKind === 'javascript' ? 'transform' : 'mock' };
+  const patch: Partial<ResponseVariant> = {
+    language: languageOfTextKind(next),
+    executionMode: nextKind === 'javascript' ? 'transform' : 'mock',
+  };
   const stream = streamKindOfTextKind(next);
   if (stream) patch.streamKind = stream;
   else patch.streamKind = undefined;
@@ -531,9 +622,7 @@ function measureCondSpace(variantId: string, event?: MouseEvent): void {
 }
 
 function setConditionsOpen(variant: ResponseVariant, open: boolean): void {
-  openCond.value = open
-    ? { [variant.id]: true }
-    : { ...openCond.value, [variant.id]: false };
+  openCond.value = open ? { [variant.id]: true } : { ...openCond.value, [variant.id]: false };
 }
 
 function openConditions(variant: ResponseVariant): void {
@@ -571,11 +660,18 @@ function onField(variant: ResponseVariant, key: keyof ResponseVariant, value: un
   patchVariant(variant, patch);
 }
 
-function onBinaryUpdate(variant: ResponseVariant, payload: { binaryKey: string; binaryMeta: { name: string; size: number; mime: string } }): void {
+function onBinaryUpdate(
+  variant: ResponseVariant,
+  payload: { binaryKey: string; binaryMeta: { name: string; size: number; mime: string } },
+): void {
   patchVariant(variant, { binaryKey: payload.binaryKey, binaryMeta: payload.binaryMeta, language: 'binary' });
 }
 function onBinaryClear(variant: ResponseVariant): void {
-  patchVariant(variant, { binaryKey: undefined, binaryMeta: undefined, ...(variant.language === 'binary' ? { language: 'json' } : {}) });
+  patchVariant(variant, {
+    binaryKey: undefined,
+    binaryMeta: undefined,
+    ...(variant.language === 'binary' ? { language: 'json' } : {}),
+  });
 }
 function onFormatVariant(variant: ResponseVariant): void {
   if (props.readonly) return;

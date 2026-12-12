@@ -2,7 +2,8 @@ import type { NetworkRecord } from './types';
 import { capturedIdentity, type CaptureFamily, type CapturedIdentity } from '../rules/capturedIdentity';
 
 export type CaptureAvailability = 'available' | 'empty' | 'unavailable' | 'truncated';
-export type CaptureBodyIssue = 'missing' | 'timeout' | 'read-failed' | 'ambiguous' | 'truncated' | 'unsupported-encoding';
+export type CaptureBodyIssue =
+  'missing' | 'timeout' | 'read-failed' | 'ambiguous' | 'truncated' | 'unsupported-encoding';
 
 export interface CapturedBody {
   availability: CaptureAvailability;
@@ -36,14 +37,22 @@ function mimeOf(headers: NetworkRecord['response']['headers']): string {
 
 function responseBody(text: unknown, encoding?: string): CapturedBody {
   if (typeof text !== 'string') return { availability: 'unavailable', isBase64: false, issue: 'missing' };
-  if (encoding && encoding !== 'base64') return { availability: 'unavailable', isBase64: false, issue: 'unsupported-encoding' };
+  if (encoding && encoding !== 'base64')
+    return { availability: 'unavailable', isBase64: false, issue: 'unsupported-encoding' };
   return { availability: text.length ? 'available' : 'empty', text, isBase64: encoding === 'base64' };
 }
 
 export function readCapturedResponse(record: NetworkRecord, timeoutMs = 3000): Promise<CapturedBody> {
-  if (record.responseBodyAvailability === 'truncated') return Promise.resolve({ availability: 'truncated', isBase64: false, issue: 'truncated' });
-  if (typeof record.cachedContent === 'string' && record.responseBodyAvailability !== 'unavailable') return Promise.resolve(responseBody(record.cachedContent, record.cachedEncoding));
-  if (!record.getContent) return Promise.resolve({ availability: 'unavailable', isBase64: false, issue: record.bodyAssociation === 'ambiguous' ? 'ambiguous' : 'missing' });
+  if (record.responseBodyAvailability === 'truncated')
+    return Promise.resolve({ availability: 'truncated', isBase64: false, issue: 'truncated' });
+  if (typeof record.cachedContent === 'string' && record.responseBodyAvailability !== 'unavailable')
+    return Promise.resolve(responseBody(record.cachedContent, record.cachedEncoding));
+  if (!record.getContent)
+    return Promise.resolve({
+      availability: 'unavailable',
+      isBase64: false,
+      issue: record.bodyAssociation === 'ambiguous' ? 'ambiguous' : 'missing',
+    });
   return new Promise((resolve) => {
     let settled = false;
     const finish = (body: CapturedBody): void => {
@@ -52,7 +61,10 @@ export function readCapturedResponse(record: NetworkRecord, timeoutMs = 3000): P
       clearTimeout(timer);
       resolve(body);
     };
-    const timer = setTimeout(() => finish({ availability: 'unavailable', isBase64: false, issue: 'timeout' }), timeoutMs);
+    const timer = setTimeout(
+      () => finish({ availability: 'unavailable', isBase64: false, issue: 'timeout' }),
+      timeoutMs,
+    );
     try {
       record.getContent!((text, encoding) => finish(responseBody(text, encoding)));
     } catch {
@@ -64,8 +76,15 @@ export function readCapturedResponse(record: NetworkRecord, timeoutMs = 3000): P
 function requestBody(record: NetworkRecord): CapturedBody {
   const data = record.request.postData;
   const availability = record.requestBodyAvailability;
-  if (availability === 'unavailable' || availability === 'truncated') return { availability, mime: data?.mimeType, isBase64: false };
-  if (typeof data?.text === 'string') return { availability: data.text.length ? 'available' : 'empty', text: data.text, mime: data.mimeType, isBase64: false };
+  if (availability === 'unavailable' || availability === 'truncated')
+    return { availability, mime: data?.mimeType, isBase64: false };
+  if (typeof data?.text === 'string')
+    return {
+      availability: data.text.length ? 'available' : 'empty',
+      text: data.text,
+      mime: data.mimeType,
+      isBase64: false,
+    };
   if (data?.params && data.mimeType?.split(';')[0]?.trim().toLowerCase() === 'application/x-www-form-urlencoded') {
     const text = new URLSearchParams(data.params.map((param) => [param.name, param.value])).toString();
     return { availability: text.length ? 'available' : 'empty', text, mime: data.mimeType, isBase64: false };
@@ -75,7 +94,10 @@ function requestBody(record: NetworkRecord): CapturedBody {
     : { availability: 'unavailable', mime: data?.mimeType, isBase64: false };
 }
 
-export async function snapshotCapturedExchange(record: NetworkRecord, options: { captureId?: string; pageUrl?: string; timeoutMs?: number; family?: CaptureFamily } = {}): Promise<CapturedExchangeSnapshot> {
+export async function snapshotCapturedExchange(
+  record: NetworkRecord,
+  options: { captureId?: string; pageUrl?: string; timeoutMs?: number; family?: CaptureFamily } = {},
+): Promise<CapturedExchangeSnapshot> {
   const capturedAt = Date.now();
   const request: CapturedExchangeSnapshot['request'] = {
     ...capturedIdentity(record.request.url, record.request.method, options.family),
@@ -87,7 +109,8 @@ export async function snapshotCapturedExchange(record: NetworkRecord, options: {
   };
   const headers = record.response.headers.map((header) => ({ ...header }));
   const numericStatus = Number(record.response.status);
-  const status = Number.isInteger(numericStatus) && numericStatus >= 100 && numericStatus <= 599 ? numericStatus : undefined;
+  const status =
+    Number.isInteger(numericStatus) && numericStatus >= 100 && numericStatus <= 599 ? numericStatus : undefined;
   const response = await readCapturedResponse({ ...record }, options.timeoutMs);
   return {
     captureId: options.captureId ?? crypto.randomUUID(),

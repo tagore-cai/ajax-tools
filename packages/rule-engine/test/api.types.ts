@@ -83,4 +83,17 @@ const legacy: Rule = { ...defaultInterface(), lanes: 'legacy' };
 // @ts-expect-error FilterSubject.protocol 是字符串
 const wrongSubject: FilterSubject = { url: subject.url, method: 'GET', protocol: 42 };
 
-void [normalized, lanes, mode, status, next, hit, simulation, wrongMode, wrongBodyMode, wrongQuery, legacy, wrongSubject];
+void [
+  normalized,
+  lanes,
+  mode,
+  status,
+  next,
+  hit,
+  simulation,
+  wrongMode,
+  wrongBodyMode,
+  wrongQuery,
+  legacy,
+  wrongSubject,
+];

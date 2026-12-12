@@ -10,16 +10,7 @@ import { prettyJsonIfValid } from './jsonText';
 import { ruleKindOf } from '@ajax-tools/rule-engine';
 
 export type TextKind =
-  | 'json'
-  | 'javascript'
-  | 'sse'
-  | 'websocket'
-  | 'text'
-  | 'html'
-  | 'xml'
-  | 'css'
-  | 'markdown'
-  | 'binary';
+  'json' | 'javascript' | 'sse' | 'websocket' | 'text' | 'html' | 'xml' | 'css' | 'markdown' | 'binary';
 
 export interface StreamFrame {
   label: string;
@@ -57,16 +48,26 @@ export function textKindOf(rule: Partial<DefaultInterfaceObject> | null | undefi
 /** 类型 → 存储的 language 值（切换类型时写回） */
 export function languageOfTextKind(kind: TextKind): string {
   switch (kind) {
-    case 'json': return 'json';
-    case 'javascript': return 'javascript';
-    case 'sse': return 'sse';
-    case 'websocket': return 'websocket';
-    case 'html': return 'html';
-    case 'xml': return 'xml';
-    case 'css': return 'css';
-    case 'markdown': return 'markdown';
-    case 'binary': return 'binary';
-    default: return 'text/plain';
+    case 'json':
+      return 'json';
+    case 'javascript':
+      return 'javascript';
+    case 'sse':
+      return 'sse';
+    case 'websocket':
+      return 'websocket';
+    case 'html':
+      return 'html';
+    case 'xml':
+      return 'xml';
+    case 'css':
+      return 'css';
+    case 'markdown':
+      return 'markdown';
+    case 'binary':
+      return 'binary';
+    default:
+      return 'text/plain';
   }
 }
 
@@ -104,7 +105,12 @@ export function detectTextKind(text: string | undefined, mime?: string): TextKin
   const src = raw.trim();
   if (!src) return 'text';
   if ((src.startsWith('{') && src.endsWith('}')) || (src.startsWith('[') && src.endsWith(']'))) {
-    try { JSON.parse(src); return 'json'; } catch { /* 继续猜 */ }
+    try {
+      JSON.parse(src);
+      return 'json';
+    } catch {
+      /* 继续猜 */
+    }
   }
   // 注意用 raw 判定：trim 会吃掉帧之间的空行，SSE 就永远猜不出来
   if (/^(event|id|retry|data):/m.test(raw) && /\n\s*\n/.test(raw)) return 'sse';
@@ -117,18 +123,30 @@ function tryPrettyJson(text: string): string | null {
   const trimmed = text.trim();
   if (!trimmed) return null;
   if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return null;
-  try { return JSON.stringify(JSON.parse(trimmed), null, 4); } catch { return null; }
+  try {
+    return JSON.stringify(JSON.parse(trimmed), null, 4);
+  } catch {
+    return null;
+  }
 }
 
 function tryCompactJson(text: string): string | null {
   const trimmed = text.trim();
   if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return null;
-  try { return JSON.stringify(JSON.parse(trimmed)); } catch { return null; }
+  try {
+    return JSON.stringify(JSON.parse(trimmed));
+  } catch {
+    return null;
+  }
 }
 
 /** SSE 规范帧：事件之间空行分隔；data 为 JSON 时按 data: 前缀拆成多行（仍是合法 SSE） */
 export function formatSse(text: string): string {
-  const blocks = String(text ?? '').replace(/\r\n/g, '\n').split(/\n{2,}/).map((block) => block.trim()).filter(Boolean);
+  const blocks = String(text ?? '')
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}/)
+    .map((block) => block.trim())
+    .filter(Boolean);
   if (!blocks.length) return text;
   const rebuilt = blocks.map((block) => {
     const lines = block.split('\n').map((line) => line.trimEnd());
@@ -150,23 +168,35 @@ export function formatSse(text: string): string {
 
 /** WebSocket 规范帧：一行一帧，保留 < / > 方向；JSON 帧压缩成单行 */
 export function formatWebSocket(text: string): string {
-  const lines = String(text ?? '').replace(/\r\n/g, '\n').split('\n').map((line) => line.trim()).filter(Boolean);
+  const lines = String(text ?? '')
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
   if (!lines.length) return text;
-  return lines.map((line) => {
-    const match = /^([<>])\s*(.*)$/.exec(line);
-    const direction = match ? match[1] : '<';
-    const body = match ? match[2] : line;
-    return direction + ' ' + (tryCompactJson(body) ?? body);
-  }).join('\n') + '\n';
+  return (
+    lines
+      .map((line) => {
+        const match = /^([<>])\s*(.*)$/.exec(line);
+        const direction = match ? match[1] : '<';
+        const body = match ? match[2] : line;
+        return direction + ' ' + (tryCompactJson(body) ?? body);
+      })
+      .join('\n') + '\n'
+  );
 }
 
 /** 按类型格式化；不支持的文本类型原样返回（UI 不展示按钮） */
 export function formatTextByKind(text: string, kind: TextKind): string {
   switch (kind) {
-    case 'json': return prettyJsonIfValid(text);
-    case 'sse': return formatSse(text);
-    case 'websocket': return formatWebSocket(text);
-    default: return text;
+    case 'json':
+      return prettyJsonIfValid(text);
+    case 'sse':
+      return formatSse(text);
+    case 'websocket':
+      return formatWebSocket(text);
+    default:
+      return text;
   }
 }
 
@@ -178,16 +208,30 @@ export function isFormattableKind(kind: TextKind): boolean {
 export function parseStreamFrames(text: string, kind: 'sse' | 'websocket'): StreamFrame[] {
   const src = String(text ?? '').replace(/\r\n/g, '\n');
   if (kind === 'sse') {
-    return src.split(/\n{2,}/).map((block) => {
-      const lines = block.split('\n');
-      const event = lines.find((line) => /^event:/.test(line))?.replace(/^event:\s?/, '').trim() || 'message';
-      const data = lines.filter((line) => /^data:/.test(line)).map((line) => line.replace(/^data:\s?/, '')).join('\n');
-      return data || lines.some((line) => line.trim()) ? { label: event, body: data } : null;
-    }).filter((frame): frame is StreamFrame => frame !== null);
+    return src
+      .split(/\n{2,}/)
+      .map((block) => {
+        const lines = block.split('\n');
+        const event =
+          lines
+            .find((line) => /^event:/.test(line))
+            ?.replace(/^event:\s?/, '')
+            .trim() || 'message';
+        const data = lines
+          .filter((line) => /^data:/.test(line))
+          .map((line) => line.replace(/^data:\s?/, ''))
+          .join('\n');
+        return data || lines.some((line) => line.trim()) ? { label: event, body: data } : null;
+      })
+      .filter((frame): frame is StreamFrame => frame !== null);
   }
-  return src.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
-    const match = /^([<>])\s*(.*)$/.exec(line);
-    const direction: 'send' | 'recv' = match?.[1] === '>' ? 'send' : 'recv';
-    return { label: direction, body: match ? match[2] : line, direction };
-  });
+  return src
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const match = /^([<>])\s*(.*)$/.exec(line);
+      const direction: 'send' | 'recv' = match?.[1] === '>' ? 'send' : 'recv';
+      return { label: direction, body: match ? match[2] : line, direction };
+    });
 }

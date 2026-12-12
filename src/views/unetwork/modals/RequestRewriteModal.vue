@@ -4,7 +4,7 @@
     preset="card"
     :title="t('rwCaptureTitle')"
     class="at-rw-modal at-rw-capture-modal"
-    style="width:880px;max-width:96vw;"
+    style="width: 880px; max-width: 96vw"
     :bordered="false"
     :mask-closable="false"
     :auto-focus="false"
@@ -14,7 +14,9 @@
 
     <!-- 捕获样本：与捕获记录一致，只读 -->
     <div v-if="snapshot" class="at-rw-capture-sample" data-rw-sample>
-      <span class="at-rule-method" :class="'method-' + (sample?.method || 'any').toLowerCase()">{{ sample?.method || '*' }}</span>
+      <span class="at-rule-method" :class="'method-' + (sample?.method || 'any').toLowerCase()">{{
+        sample?.method || '*'
+      }}</span>
       <code class="at-rw-url" :title="sample?.url">{{ sample?.url }}</code>
       <span class="at-rw-hint">{{ snapshot.response.status ?? '—' }} · {{ snapshot.response.mime || '—' }}</span>
     </div>
@@ -28,23 +30,44 @@
       <div class="at-rw-capture-scope">
         <label class="at-rw-field">
           <span class="at-rw-field-label">{{ t('rwTargetGroup') }}</span>
-          <GroupPicker :model-value="groupTarget" :groups="groups" :disabled="busy || !isNewTarget" @update:model-value="onGroupChange" />
+          <GroupPicker
+            :model-value="groupTarget"
+            :groups="groups"
+            :disabled="busy || !isNewTarget"
+            @update:model-value="onGroupChange"
+          />
         </label>
         <!-- 追加到已有父规则：匹配范围属于那条规则，只读展示；新建父规则时才可编辑 -->
         <template v-if="isNewTarget">
           <label class="at-rw-field at-rw-capture-method">
             <span class="at-rw-field-label">{{ t('rwMethod') }}</span>
-            <n-select :value="matchMethod" size="small" :options="methodOptions" :disabled="busy" data-rw-match-method @update:value="(v: string) => (matchMethod = v)" />
+            <n-select
+              :value="matchMethod"
+              size="small"
+              :options="methodOptions"
+              :disabled="busy"
+              data-rw-match-method
+              @update:value="(v: string) => (matchMethod = v)"
+            />
           </label>
           <label class="at-rw-field at-rw-capture-url">
             <span class="at-rw-field-label">{{ t('matchingUrl') }}</span>
-            <n-input :value="matchRequest" size="small" spellcheck="false" :disabled="busy" data-rw-match-url @update:value="(v: string) => (matchRequest = v)" />
+            <n-input
+              :value="matchRequest"
+              size="small"
+              spellcheck="false"
+              :disabled="busy"
+              data-rw-match-url
+              @update:value="(v: string) => (matchRequest = v)"
+            />
           </label>
         </template>
         <div v-else class="at-rw-field at-rw-capture-readonly" data-rw-match-readonly>
           <span class="at-rw-field-label">{{ t('rwParentScope') }}</span>
           <div class="at-rw-capture-scope-view">
-            <span class="at-rule-method" :class="'method-' + (existingRule?.matchMethod || 'any').toLowerCase()">{{ existingRule?.matchMethod || '*' }}</span>
+            <span class="at-rule-method" :class="'method-' + (existingRule?.matchMethod || 'any').toLowerCase()">{{
+              existingRule?.matchMethod || '*'
+            }}</span>
             <code :title="existingRule?.request">{{ existingRule?.request || '—' }}</code>
           </div>
         </div>
@@ -53,11 +76,24 @@
       <!-- 已有规则检查：组内可能命中的父规则按侧栏顺序列出，标出赢家 -->
       <div v-if="candidates.length" class="at-rw-candidates" data-rw-candidates>
         <div class="at-rw-label">{{ t('rwExistingCheck') }} · {{ candidates.length }} {{ t('rwCandidatesFound') }}</div>
-        <label v-for="option in targetOptions" :key="option.key" class="at-rw-candidate" :class="{ 'is-selected': targetKey === option.key }" :data-rw-target="option.key">
-          <n-radio :checked="targetKey === option.key" :value="option.key" :disabled="busy" @update:checked="(v: boolean) => v && (targetKey = option.key)" />
+        <label
+          v-for="option in targetOptions"
+          :key="option.key"
+          class="at-rw-candidate"
+          :class="{ 'is-selected': targetKey === option.key }"
+          :data-rw-target="option.key"
+        >
+          <n-radio
+            :checked="targetKey === option.key"
+            :value="option.key"
+            :disabled="busy"
+            @update:checked="(v: boolean) => v && (targetKey = option.key)"
+          />
           <span class="at-rw-candidate-main">
             <span class="at-rw-candidate-title">
-              <span class="at-rule-method" :class="'method-' + (option.method || 'any').toLowerCase()">{{ option.method || '*' }}</span>
+              <span class="at-rule-method" :class="'method-' + (option.method || 'any').toLowerCase()">{{
+                option.method || '*'
+              }}</span>
               <code :title="option.request">{{ option.title }}</code>
               <span v-if="option.badge" class="at-rw-badge" :class="option.badgeTone">{{ option.badge }}</span>
             </span>
@@ -89,7 +125,15 @@
         <span class="at-rule-spacer"></span>
         <label v-if="branch === 'real'" class="at-rw-assume">
           <span class="at-rw-hint">{{ t('rwAssumeStatus') }}</span>
-          <n-select :value="statusAssume ?? null" size="tiny" class="at-rw-assume-status" :options="statusOptions" clearable data-rw-assume-status @update:value="(v: number | null) => (statusAssume = v ?? undefined)" />
+          <n-select
+            :value="statusAssume ?? null"
+            size="tiny"
+            class="at-rw-assume-status"
+            :options="statusOptions"
+            clearable
+            data-rw-assume-status
+            @update:value="(v: number | null) => (statusAssume = v ?? undefined)"
+          />
         </label>
       </div>
       <div class="at-rw-branch-line" data-rw-branch>
@@ -109,12 +153,20 @@
     <template #footer>
       <div class="ajax-tools-modal-footer">
         <n-button size="small" :disabled="busy" @click="requestClose">{{ t('cancel') }}</n-button>
-        <n-button size="small" type="primary" :loading="busy" data-rw-capture-save @click="save">{{ t('rwSaveScheme') }}</n-button>
+        <n-button size="small" type="primary" :loading="busy" data-rw-capture-save @click="save">{{
+          t('rwSaveScheme')
+        }}</n-button>
       </div>
     </template>
   </n-modal>
 
-  <n-modal v-model:show="discardOpen" preset="card" :title="t('rwDiscardTitle')" style="width:420px;max-width:calc(100vw - 32px);" :bordered="false">
+  <n-modal
+    v-model:show="discardOpen"
+    preset="card"
+    :title="t('rwDiscardTitle')"
+    style="width: 420px; max-width: calc(100vw - 32px)"
+    :bordered="false"
+  >
     <p class="at-ve-discard-text">{{ t('rwDiscardMessage') }}</p>
     <template #footer>
       <div class="ajax-tools-modal-footer">
@@ -149,7 +201,13 @@ import { capturedMatchFields, capturedIdentity } from '../../../utils/rules/capt
 import { requestSchemeLines, requestSchemeCountOf } from '../../../utils/rules/requestSummary';
 import { executionModeOf } from '@ajax-tools/rule-engine';
 import { isResponseSchemeConfigured, responseSchemesOf } from '@ajax-tools/rule-engine';
-import { listParentCandidates, simulate, type ParentCandidate, type SampleRequest, type SimulationWarning } from '@ajax-tools/rule-engine';
+import {
+  listParentCandidates,
+  simulate,
+  type ParentCandidate,
+  type SampleRequest,
+  type SimulationWarning,
+} from '@ajax-tools/rule-engine';
 
 const props = defineProps<{
   show: boolean;
@@ -170,7 +228,14 @@ const emit = defineEmits<{
 const NEW_TARGET = '__new__';
 
 const editorRef = ref<InstanceType<typeof RequestSchemeEditor> | null>(null);
-const initialScheme = ref<RequestScheme>({ ...defaultRequestScheme(), id: '', name: '', conditions: [], conditionMode: 'all', actions: {} });
+const initialScheme = ref<RequestScheme>({
+  ...defaultRequestScheme(),
+  id: '',
+  name: '',
+  conditions: [],
+  conditionMode: 'all',
+  actions: {},
+});
 const draftScheme = ref<RequestScheme | null>(null);
 const dirty = ref(false);
 const discardOpen = ref(false);
@@ -184,7 +249,10 @@ const statusAssume = ref<number | undefined>(undefined);
 const submitting = ref(false);
 
 const methodOptions = HTTP_METHOD_MAP.map((method) => ({ label: method, value: method }));
-const statusOptions = [200, 201, 204, 301, 400, 401, 403, 404, 429, 500, 502, 503].map((status) => ({ label: String(status), value: status }));
+const statusOptions = [200, 201, 204, 301, 400, 401, 403, 404, 429, 500, 502, 503].map((status) => ({
+  label: String(status),
+  value: status,
+}));
 
 /** 捕获样本 → 试算用的请求样本 */
 const sample = computed<SampleRequest | undefined>(() => {
@@ -195,7 +263,9 @@ const sample = computed<SampleRequest | undefined>(() => {
     url: snapshot.request.url,
     method: snapshot.request.method ?? 'GET',
     protocol: snapshot.request.transport ?? 'http',
-    headers: snapshot.request.headers ? Object.fromEntries(snapshot.request.headers.map((header) => [header.name, header.value])) : undefined,
+    headers: snapshot.request.headers
+      ? Object.fromEntries(snapshot.request.headers.map((header) => [header.name, header.value]))
+      : undefined,
     body: body.availability === 'available' ? body.text : undefined,
     bodyUnavailable: body.availability === 'unavailable' || body.availability === 'truncated',
     transport: snapshot.request.transport,
@@ -203,19 +273,27 @@ const sample = computed<SampleRequest | undefined>(() => {
 });
 
 /** 候选条件：默认都不勾选，敏感值遮蔽 */
-const candidateResult = computed(() => (props.snapshot ? capturedConditionCandidates(props.snapshot) : { candidates: [], truncated: false, bodyIssue: undefined }));
+const candidateResult = computed(() =>
+  props.snapshot
+    ? capturedConditionCandidates(props.snapshot)
+    : { candidates: [], truncated: false, bodyIssue: undefined },
+);
 const suggestions = computed<CapturedConditionCandidate[]>(() => candidateResult.value.candidates);
 const suggestionIssue = computed(() => candidateResult.value.bodyIssue);
 
 /* ---------------- 目标父规则 ---------------- */
 
 const isNewTarget = computed(() => targetKey.value === NEW_TARGET);
-const selectedGroupId = computed(() => (groupTarget.value.target >= 0 ? groupTarget.value.groupId ?? props.groups[groupTarget.value.target]?.id : undefined));
+const selectedGroupId = computed(() =>
+  groupTarget.value.target >= 0 ? (groupTarget.value.groupId ?? props.groups[groupTarget.value.target]?.id) : undefined,
+);
 
 /** 全局可能命中这条样本的父规则（分组与规则顺序都决定先后；目标分组只影响新规则落点） */
-const candidates = computed<ParentCandidate[]>(() => (props.snapshot && groupTarget.value.target >= 0
-  ? listParentCandidates(props.groups, props.snapshot.pageUrl, sample.value!)
-  : []));
+const candidates = computed<ParentCandidate[]>(() =>
+  props.snapshot && groupTarget.value.target >= 0
+    ? listParentCandidates(props.groups, props.snapshot.pageUrl, sample.value!)
+    : [],
+);
 
 interface TargetOption {
   key: string;
@@ -233,7 +311,11 @@ function describeRule(rule: DefaultInterfaceObject): string {
   const responses = responseSchemesOf(rule).filter((variant) => isResponseSchemeConfigured(variant));
   const mocks = responses.filter((variant) => executionModeOf(variant) === 'mock').length;
   const transforms = responses.length - mocks;
-  const parts = [`${t('laneRequest')} ${schemes}`, `${t('mockBadge')} ${mocks}`, `${t('transformBadge')} ${transforms}`];
+  const parts = [
+    `${t('laneRequest')} ${schemes}`,
+    `${t('mockBadge')} ${mocks}`,
+    `${t('transformBadge')} ${transforms}`,
+  ];
   if (rule.open === false) parts.push(t('ruleDisabledLabel'));
   return parts.join(' · ');
 }
@@ -260,7 +342,11 @@ const targetOptions = computed<TargetOption[]>(() => {
       title: rule.alias || rule.requestDes || rule.request,
       request: rule.request,
       desc: describeRule(rule),
-      badge: isWinner ? t('rwCandidateWinner') : candidate.active ? tf('rwWarnShadowedBy', { n: first?.order ?? 0 }) : t('rwCandidateInactive'),
+      badge: isWinner
+        ? t('rwCandidateWinner')
+        : candidate.active
+          ? tf('rwWarnShadowedBy', { n: first?.order ?? 0 })
+          : t('rwCandidateInactive'),
       badgeTone: isWinner ? 'is-winner' : 'is-warn',
     });
   }
@@ -293,7 +379,12 @@ const simulation = computed(() => {
       target: isNewTarget.value ? 'new' : targetKey.value,
       groupId: selectedGroupId.value,
       newGroupName: groupTarget.value.name,
-      match: { matchMethod: matchMethod.value, matchType: 'regex', request: matchRequest.value, pageUrlFilter: undefined },
+      match: {
+        matchMethod: matchMethod.value,
+        matchType: 'regex',
+        request: matchRequest.value,
+        pageUrlFilter: undefined,
+      },
       scheme: snapshotScheme,
     },
   });
@@ -304,7 +395,8 @@ const branch = computed(() => simulation.value.branch);
 const branchText = computed(() => {
   const result = simulation.value;
   if (result.winner && result.winner !== result.parent) return t('rwWarnParentShadowed');
-  if (!result.parent || result.warnings.includes('parent-disabled') || result.warnings.includes('parent-inactive')) return t('rwBranchInactive');
+  if (!result.parent || result.warnings.includes('parent-disabled') || result.warnings.includes('parent-inactive'))
+    return t('rwBranchInactive');
   if (result.branch === 'mock') return t('rwBranchMock');
   if (result.branch === 'rewrite') return t('rwBranchRewrite');
   return t('rwBranchReal');
@@ -331,7 +423,14 @@ function warningText(warning: SimulationWarning): string {
 /** 打开 / 换样本：按捕获重置草稿与匹配范围 */
 function reset(): void {
   const snapshot = props.snapshot;
-  initialScheme.value = { ...defaultRequestScheme(), id: '', name: '', conditions: [], conditionMode: 'all', actions: {} };
+  initialScheme.value = {
+    ...defaultRequestScheme(),
+    id: '',
+    name: '',
+    conditions: [],
+    conditionMode: 'all',
+    actions: {},
+  };
   draftScheme.value = null;
   dirty.value = false;
   discardOpen.value = false;
@@ -352,7 +451,9 @@ function reset(): void {
 }
 
 function firstGroupTarget(): GroupTarget {
-  return props.groups.length ? { target: 0, groupId: props.groups[0]?.id, name: t('newGroupName') } : { target: -1, name: t('newGroupName') };
+  return props.groups.length
+    ? { target: 0, groupId: props.groups[0]?.id, name: t('newGroupName') }
+    : { target: -1, name: t('newGroupName') };
 }
 
 function onGroupChange(value: GroupTarget): void {
@@ -362,13 +463,22 @@ function onGroupChange(value: GroupTarget): void {
 }
 
 // 快照先到、规则列表后到：等列表可用后再把默认分组落下去，已有规则检查才有内容
-watch(() => props.groups, (groups) => {
-  if (props.show && !groupTouched && groups.length && groupTarget.value.target < 0) groupTarget.value = firstGroupTarget();
-}, { flush: 'sync' });
+watch(
+  () => props.groups,
+  (groups) => {
+    if (props.show && !groupTouched && groups.length && groupTarget.value.target < 0)
+      groupTarget.value = firstGroupTarget();
+  },
+  { flush: 'sync' },
+);
 
-watch(() => [props.show, props.snapshot] as const, ([show]) => {
-  if (show) reset();
-}, { immediate: true, flush: 'sync' });
+watch(
+  () => [props.show, props.snapshot] as const,
+  ([show]) => {
+    if (show) reset();
+  },
+  { immediate: true, flush: 'sync' },
+);
 
 function onDraftChange(): void {
   dirty.value = true;
@@ -418,14 +528,20 @@ async function save(): Promise<void> {
       targetRuleKey: isNewTarget.value ? undefined : targetKey.value,
       groupId: selectedGroupId.value,
       newGroupName: groupTarget.value.name,
-      match: { matchMethod: matchMethod.value, matchType: 'regex', request: matchRequest.value.trim(), pageUrlFilter: undefined },
+      match: {
+        matchMethod: matchMethod.value,
+        matchType: 'regex',
+        request: matchRequest.value.trim(),
+        pageUrlFilter: undefined,
+      },
       scheme,
     });
     const lines = requestSchemeLines(scheme.actions).length;
     emit('saved', { ...result, summary: `${lines} ${t('rwItemsConfigured')}` });
     emit('close');
   } catch (error) {
-    submitError.value = error instanceof Error && error.message === 'stale-target' ? t('captureTargetChanged') : t('captureAddFailed');
+    submitError.value =
+      error instanceof Error && error.message === 'stale-target' ? t('captureTargetChanged') : t('captureAddFailed');
   } finally {
     submitting.value = false;
   }
@@ -443,5 +559,4 @@ function onGlobalKeydown(event: KeyboardEvent): void {
 }
 onMounted(() => window.addEventListener('keydown', onGlobalKeydown, true));
 onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown, true));
-
 </script>

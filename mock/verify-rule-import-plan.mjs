@@ -3,14 +3,31 @@ import { test } from 'node:test';
 import { planRuleImport, uniqueImportedRules } from '../src/utils/rules/ruleImportPlan.ts';
 import { defaultInterface } from '@ajax-tools/rule-engine';
 
-const rule = () => ({ ...defaultInterface(), key: 'rule', request: '/orders', responses: [{ id: 'fallback', name: '', open: true, conditions: [], responseText: 'original', language: 'json' }] });
-const group = (rules, pageUrlFilter = '') => ({ id: crypto.randomUUID(), summaryText: 'Group', headerClass: '', collapseActiveKeys: [], interfaceList: rules, pageUrlFilter });
+const rule = () => ({
+  ...defaultInterface(),
+  key: 'rule',
+  request: '/orders',
+  responses: [{ id: 'fallback', name: '', open: true, conditions: [], responseText: 'original', language: 'json' }],
+});
+const group = (rules, pageUrlFilter = '') => ({
+  id: crypto.randomUUID(),
+  summaryText: 'Group',
+  headerClass: '',
+  collapseActiveKeys: [],
+  interfaceList: rules,
+  pageUrlFilter,
+});
 
 test('same URL does not discard different responses or request filters during import', () => {
   const existing = rule();
-  const changedResponse = structuredClone(existing); changedResponse.responses[0].responseText = 'other';
-  const changedFilter = structuredClone(existing); changedFilter.filters = [{ field: 'query', op: 'eq', key: 'id', value: '1' }];
-  assert.equal(uniqueImportedRules([existing], [changedResponse, changedFilter, structuredClone(existing)]).rules.length, 2);
+  const changedResponse = structuredClone(existing);
+  changedResponse.responses[0].responseText = 'other';
+  const changedFilter = structuredClone(existing);
+  changedFilter.filters = [{ field: 'query', op: 'eq', key: 'id', value: '1' }];
+  assert.equal(
+    uniqueImportedRules([existing], [changedResponse, changedFilter, structuredClone(existing)]).rules.length,
+    2,
+  );
 });
 
 test('rules that only differ by leftover flat fields or by request rewrite are not the same rule', () => {
@@ -20,7 +37,9 @@ test('rules that only differ by leftover flat fields or by request rewrite are n
   assert.equal(uniqueImportedRules([existing], [leftover]).rules.length, 0);
   // 请求改写是规则动作的一部分：不同就是不同的规则
   const rewritten = structuredClone(existing);
-  rewritten.lanes.request.schemes = [{ id: 'scheme', enabled: true, conditions: [], conditionMode: 'all', actions: { method: 'POST' } }];
+  rewritten.lanes.request.schemes = [
+    { id: 'scheme', enabled: true, conditions: [], conditionMode: 'all', actions: { method: 'POST' } },
+  ];
   assert.equal(uniqueImportedRules([existing], [rewritten]).rules.length, 1);
 });
 

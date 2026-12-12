@@ -34,7 +34,11 @@ function syncCapture(tabId: number): void {
   const wanted = captureWanted.get(tabId) === true;
   const on = connected && wanted;
   for (const port of panelPorts.get(tabId) ?? []) {
-    try { port.postMessage({ type: 'ajaxTools_capture_state', on }); } catch { /* 面板已关闭 */ }
+    try {
+      port.postMessage({ type: 'ajaxTools_capture_state', on });
+    } catch {
+      /* 面板已关闭 */
+    }
   }
   void browser.tabs.sendMessage(tabId, { type: 'ajaxTools_capture_control', on }).catch(() => {});
 }
@@ -51,11 +55,14 @@ export function isObserving(tabId: number): boolean {
 
 /** 读取并持续跟踪「网络元数据来源」偏好（background 侧） */
 function bindMetaSource(): void {
-  void browser.storage.local.get(StorageKey.unetworkMetaSource)
+  void browser.storage.local
+    .get(StorageKey.unetworkMetaSource)
     .then((value) => {
       metaSource = value[StorageKey.unetworkMetaSource] === 'capture' ? 'capture' : 'auto';
     })
-    .catch(() => { /* 读不到就用默认 */ });
+    .catch(() => {
+      /* 读不到就用默认 */
+    });
   browser.storage.onChanged.addListener((changes, namespace) => {
     if (namespace !== 'local') return;
     const change = changes[StorageKey.unetworkMetaSource];
@@ -69,7 +76,11 @@ export function broadcastNetRecord(tabId: number, record: NetObservedRecord): vo
   const ports = panelPorts.get(tabId);
   if (!ports?.size) return;
   for (const port of ports) {
-    try { port.postMessage({ type: 'ajaxTools_net', record }); } catch { /* 面板已关闭 */ }
+    try {
+      port.postMessage({ type: 'ajaxTools_net', record });
+    } catch {
+      /* 面板已关闭 */
+    }
   }
 }
 
@@ -80,15 +91,20 @@ export function broadcastNetRecord(tabId: number, record: NetObservedRecord): vo
 async function reportCapabilities(tabId: number, port: DevtoolsPort): Promise<void> {
   let capture = false;
   try {
-    const reply = await browser.tabs.sendMessage(tabId, { type: 'ajaxTools_capability_ping' }) as { ready?: boolean } | undefined;
+    const reply = (await browser.tabs.sendMessage(tabId, { type: 'ajaxTools_capability_ping' })) as
+      { ready?: boolean } | undefined;
     capture = reply?.ready === true;
-  } catch { capture = false; }
+  } catch {
+    capture = false;
+  }
   try {
     port.postMessage({
       type: 'ajaxTools_capabilities',
       capabilities: { webRequest: isNetObserverAvailable(), capture },
     });
-  } catch { /* 面板已关闭 */ }
+  } catch {
+    /* 面板已关闭 */
+  }
 }
 
 /** 在 background 启动时调用 */
@@ -115,7 +131,11 @@ export function setupCaptureBus(): void {
     const ports = panelPorts.get(tabId);
     if (!ports?.size) return;
     for (const port of ports) {
-      try { port.postMessage(forward.event); } catch { /* 面板已关闭 */ }
+      try {
+        port.postMessage(forward.event);
+      } catch {
+        /* 面板已关闭 */
+      }
     }
     return undefined;
   });
@@ -127,7 +147,9 @@ export function setupCaptureBus(): void {
     try {
       const parsed = Number(new URL(port.sender?.url ?? '').searchParams.get('tabId'));
       if (Number.isFinite(parsed) && parsed > 0) tabId = parsed;
-    } catch { /* noop */ }
+    } catch {
+      /* noop */
+    }
     if (tabId === undefined) return;
     if (!panelPorts.has(tabId)) panelPorts.set(tabId, new Set());
     const set = panelPorts.get(tabId)!;

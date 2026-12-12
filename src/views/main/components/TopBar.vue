@@ -38,14 +38,20 @@
         <span v-if="hasSearch" class="at-search-count" :title="matchedCount + ' / ' + totalCount">
           {{ matchedCount }}/{{ totalCount }}
         </span>
-        <button v-if="hasSearch" type="button" class="at-search-clear" :title="t('clear')" @click="emit('update:searchText', '')">
+        <button
+          v-if="hasSearch"
+          type="button"
+          class="at-search-clear"
+          :title="t('clear')"
+          @click="emit('update:searchText', '')"
+        >
           <AppIcon name="close" :size="13" />
         </button>
         <kbd v-else class="at-kbd">{{ isMac ? '⌘K' : 'Ctrl K' }}</kbd>
       </div>
 
       <div class="at-topbar-actions">
-        <n-popover trigger="click" placement="bottom-end" :show-arrow="false" style="width: 312px;">
+        <n-popover trigger="click" placement="bottom-end" :show-arrow="false" style="width: 312px">
           <template #trigger>
             <button type="button" class="at-icon-btn" :title="t('settings')" :aria-label="t('settings')">
               <AppIcon name="settings" />
@@ -58,7 +64,11 @@
                 <span class="at-setting-name">{{ t('topLevelOnly') }}</span>
                 <span class="at-setting-desc">{{ t('topLevelOnlyTip') }}</span>
               </span>
-              <n-switch size="small" :value="topLevelOnly" @update:value="(v: boolean) => emit('update:topLevelOnly', v)" />
+              <n-switch
+                size="small"
+                :value="topLevelOnly"
+                @update:value="(v: boolean) => emit('update:topLevelOnly', v)"
+              />
             </label>
             <label class="at-setting-row">
               <span class="at-setting-text">
@@ -69,7 +79,12 @@
             </label>
             <div class="at-settings-sep"></div>
             <div class="at-settings-title">{{ t('language') }}</div>
-            <n-radio-group :value="locale" size="small" class="at-lang-group" @update:value="(v: Locale) => emit('update:locale', v)">
+            <n-radio-group
+              :value="locale"
+              size="small"
+              class="at-lang-group"
+              @update:value="(v: Locale) => emit('update:locale', v)"
+            >
               <n-radio value="zh">中文</n-radio>
               <n-radio value="en">English</n-radio>
             </n-radio-group>
@@ -128,7 +143,13 @@
         </button>
 
         <n-dropdown trigger="click" :options="menuItems" @select="(key: string) => emit('menu', key)">
-          <button type="button" class="at-icon-btn" :title="t('moreActions')" :aria-label="t('moreActions')" data-testid="main-menu">
+          <button
+            type="button"
+            class="at-icon-btn"
+            :title="t('moreActions')"
+            :aria-label="t('moreActions')"
+            data-testid="main-menu"
+          >
             <AppIcon name="more" />
           </button>
         </n-dropdown>

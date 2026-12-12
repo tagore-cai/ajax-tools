@@ -4,7 +4,7 @@
     preset="card"
     :title="existing ? t('rwEditorTitle') : t('rwEditorCreateTitle')"
     class="at-rw-modal"
-    style="width:760px;max-width:96vw;"
+    style="width: 760px; max-width: 96vw"
     :bordered="false"
     :mask-closable="false"
     :auto-focus="false"
@@ -15,12 +15,21 @@
   >
     <!-- 父规则的匹配范围只读展示：方案只在这条规则的范围内生效 -->
     <div class="at-rw-scope ajax-tools-modal-identity is-readonly" data-rw-scope>
-      <span class="at-rule-method" :class="'method-' + (rule.matchMethod || 'any').toLowerCase()">{{ rule.matchMethod || '*' }}</span>
+      <span class="at-rule-method" :class="'method-' + (rule.matchMethod || 'any').toLowerCase()">{{
+        rule.matchMethod || '*'
+      }}</span>
       <code class="at-identity-request" :title="rule.request">{{ rule.request }}</code>
       <span class="at-rw-hint">{{ t('rwScopeBelongsToRule') }}</span>
     </div>
 
-    <RequestSchemeEditor ref="editorRef" :scheme="initialScheme" @change="dirty = true; error = ''" />
+    <RequestSchemeEditor
+      ref="editorRef"
+      :scheme="initialScheme"
+      @change="
+        dirty = true;
+        error = '';
+      "
+    />
 
     <p v-if="error" class="at-rw-error" role="alert" data-rw-error>{{ error }}</p>
 
@@ -33,7 +42,13 @@
     </template>
   </n-modal>
 
-  <n-modal v-model:show="discardOpen" preset="card" :title="t('rwDiscardTitle')" style="width:420px;max-width:calc(100vw - 32px);" :bordered="false">
+  <n-modal
+    v-model:show="discardOpen"
+    preset="card"
+    :title="t('rwDiscardTitle')"
+    style="width: 420px; max-width: calc(100vw - 32px)"
+    :bordered="false"
+  >
     <p class="at-ve-discard-text">{{ t('rwDiscardMessage') }}</p>
     <template #footer>
       <div class="ajax-tools-modal-footer">
@@ -85,7 +100,9 @@ function openModal(payload: { rule: DefaultInterfaceObject; scheme?: RequestSche
   ruleKey.value = payload.rule.key;
   rule.value = payload.rule;
   existing.value = payload.scheme ? cloneRules(payload.scheme) : null;
-  initialScheme.value = payload.scheme ? cloneRules(payload.scheme) : { ...defaultRequestScheme(), id: '', name: '', conditions: [], conditionMode: 'all', actions: {} };
+  initialScheme.value = payload.scheme
+    ? cloneRules(payload.scheme)
+    : { ...defaultRequestScheme(), id: '', name: '', conditions: [], conditionMode: 'all', actions: {} };
   dirty.value = false;
   error.value = '';
   discardOpen.value = false;

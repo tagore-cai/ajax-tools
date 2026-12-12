@@ -66,7 +66,7 @@ const ctx = await chromium.launchPersistentContext(tmp, {
 const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 try {
-  const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
+  const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker', { timeout: 15000 }));
   const extId = new URL(worker.url()).host;
   const page = await ctx.newPage();
   await page.setViewportSize({ width: 1200, height: 900 });
@@ -76,13 +76,15 @@ try {
       ajaxToolsLocale: 'zh',
       ajaxToolsSkin: 'light',
       ajaxToolsPageUrl: 'https://shop.example.com/fullscreen',
-      ajaxDataList: [{
-        summaryText: '全屏',
-        collapseActiveKeys: [item.key],
-        headerClass: 'ajax-tools-color-blue',
-        pageUrlFilter: '',
-        interfaceList: [item],
-      }],
+      ajaxDataList: [
+        {
+          summaryText: '全屏',
+          collapseActiveKeys: [item.key],
+          headerClass: 'ajax-tools-color-blue',
+          pageUrlFilter: '',
+          interfaceList: [item],
+        },
+      ],
     });
   }, upgradeRule(rule));
   await page.reload({ waitUntil: 'domcontentloaded' });
@@ -94,10 +96,11 @@ try {
   const inlineEditor = row.locator('textarea.at-code-input');
   const fullModal = page.locator('.n-modal:visible').filter({ hasText: '编辑响应方案' });
   const discardModal = page.locator('.n-modal:visible').filter({ hasText: '放弃未保存的修改' });
-  const storedText = () => worker.evaluate(async () => {
-    const list = (await chrome.storage.local.get('ajaxDataList')).ajaxDataList ?? [];
-    return list[0]?.interfaceList?.[0]?.responses?.find((item) => item.id === 'fs-v1')?.responseText;
-  });
+  const storedText = () =>
+    worker.evaluate(async () => {
+      const list = (await chrome.storage.local.get('ajaxDataList')).ajaxDataList ?? [];
+      return list[0]?.interfaceList?.[0]?.responses?.find((item) => item.id === 'fs-v1')?.responseText;
+    });
 
   async function openFromInline() {
     await row.locator('.at-code-expand').click();
@@ -120,11 +123,8 @@ try {
   }
 
   console.log('\n[1] 内联放大入口与内容接力');
-  check('内联编辑器有放大按钮', await row.locator('.at-code-expand').count() === 1);
-  check(
-    '放大按钮有可读提示',
-    await row.locator('.at-code-expand').getAttribute('title') === '放大编辑',
-  );
+  check('内联编辑器有放大按钮', (await row.locator('.at-code-expand').count()) === 1);
+  check('放大按钮有可读提示', (await row.locator('.at-code-expand').getAttribute('title')) === '放大编辑');
   // 先在内联编辑器里输入，再从同一个编辑器放大：不能退回 store 里的旧正文
   await inlineEditor.fill('{"inline":"kept"}');
   await page.waitForTimeout(500);
@@ -137,16 +137,25 @@ try {
   const viewport = page.viewportSize();
   check(
     '弹窗铺满视口',
-    Boolean(modalBox && viewport
-      && Math.abs(modalBox.width - viewport.width) <= 1
-      && Math.abs(modalBox.height - viewport.height) <= 1),
+    Boolean(
+      modalBox &&
+      viewport &&
+      Math.abs(modalBox.width - viewport.width) <= 1 &&
+      Math.abs(modalBox.height - viewport.height) <= 1,
+    ),
     JSON.stringify(modalBox),
   );
   const monacoBox = await fullModal.locator('.at-ve-monaco').boundingBox();
   check('Monaco 吃满剩余高度', Boolean(monacoBox && monacoBox.height > 500), JSON.stringify(monacoBox));
-  check('全屏编辑器没有横向溢出', await fullModal.locator('.at-ve-modal-content').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
-  check('JSON 只保留一个格式化入口', await fullModal.locator('.at-ve-format').count() === 1
-    && await fullModal.locator('.at-editor-btn', { hasText: '格式化' }).count() === 0);
+  check(
+    '全屏编辑器没有横向溢出',
+    await fullModal.locator('.at-ve-modal-content').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+  );
+  check(
+    'JSON 只保留一个格式化入口',
+    (await fullModal.locator('.at-ve-format').count()) === 1 &&
+      (await fullModal.locator('.at-editor-btn', { hasText: '格式化' }).count()) === 0,
+  );
 
   console.log('\n[3] 条件与响应头摘要');
   const metaPanel = fullModal.locator('.at-ve-meta-panel');
@@ -163,7 +172,7 @@ try {
   await fullModal.locator('.at-identity-alias input').focus();
   await page.keyboard.press('Escape');
   check('无改动 Esc 关闭弹窗', await closeFullModal());
-  check('无改动关闭不产生确认弹窗', await discardModal.count() === 0);
+  check('无改动关闭不产生确认弹窗', (await discardModal.count()) === 0);
 
   console.log('\n[5] Esc 有改动出现确认');
   await openFromInline();
@@ -175,15 +184,18 @@ try {
   check('确认前原弹窗仍在', await fullModal.isVisible());
   await discardModal.locator('button', { hasText: '继续编辑' }).click();
   await page.waitForTimeout(350);
-  check('继续编辑保留弹窗与内容', await fullModal.isVisible()
-    && await page.evaluate(() => window.__ajaxToolsMonaco?.getValue() === '{"dirty":true}'));
+  check(
+    '继续编辑保留弹窗与内容',
+    (await fullModal.isVisible()) &&
+      (await page.evaluate(() => window.__ajaxToolsMonaco?.getValue() === '{"dirty":true}')),
+  );
 
   await page.keyboard.press('Escape');
   await page.waitForTimeout(350);
   await discardModal.locator('button', { hasText: '放弃修改' }).click();
   check('放弃修改关闭弹窗', await closeFullModal());
   await page.waitForTimeout(500);
-  check('放弃修改不落库', await storedText() === '{"inline":"kept"}', JSON.stringify(await storedText()));
+  check('放弃修改不落库', (await storedText()) === '{"inline":"kept"}', JSON.stringify(await storedText()));
 
   console.log('\n[6] 标题栏 X 也触发未保存确认');
   await openFromInline();
@@ -198,10 +210,13 @@ try {
   await page.keyboard.press(modifier + '+Enter');
   check('⌘/Ctrl + Enter 保存并关闭', await closeFullModal());
   await page.waitForTimeout(650);
-  check('快捷键保存已落库', await storedText() === '{"dirtyByX":true}', JSON.stringify(await storedText()));
+  check('快捷键保存已落库', (await storedText()) === '{"dirtyByX":true}', JSON.stringify(await storedText()));
 
   console.log('\n[8] 430px 与 360px 窄侧栏');
-  for (const size of [{ width: 430, height: 760 }, { width: 360, height: 640 }]) {
+  for (const size of [
+    { width: 430, height: 760 },
+    { width: 360, height: 640 },
+  ]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
     await openFromInline();
@@ -209,10 +224,16 @@ try {
     const narrowMonacoBox = await fullModal.locator('.at-ve-monaco').boundingBox();
     check(
       `${size.width}px 弹窗适配视口`,
-      Boolean(narrowModalBox && Math.abs(narrowModalBox.width - size.width) <= 1 && narrowModalBox.height <= size.height + 1),
+      Boolean(
+        narrowModalBox && Math.abs(narrowModalBox.width - size.width) <= 1 && narrowModalBox.height <= size.height + 1,
+      ),
       JSON.stringify(narrowModalBox),
     );
-    check(`${size.width}px Monaco 仍有足够高度`, Boolean(narrowMonacoBox && narrowMonacoBox.height > 260), JSON.stringify(narrowMonacoBox));
+    check(
+      `${size.width}px Monaco 仍有足够高度`,
+      Boolean(narrowMonacoBox && narrowMonacoBox.height > 260),
+      JSON.stringify(narrowMonacoBox),
+    );
     check(
       `${size.width}px 内容区无横向溢出`,
       await fullModal.locator('.at-ve-modal-content').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
@@ -225,10 +246,13 @@ try {
     const saveBox = await saveButton.boundingBox();
     check(
       `${size.width}px 保存按钮可见且在视口内`,
-      await saveButton.isVisible() && Boolean(saveBox
-        && saveBox.x >= 0
-        && saveBox.x + saveBox.width <= size.width + 1
-        && saveBox.y + saveBox.height <= size.height + 1),
+      (await saveButton.isVisible()) &&
+        Boolean(
+          saveBox &&
+          saveBox.x >= 0 &&
+          saveBox.x + saveBox.width <= size.width + 1 &&
+          saveBox.y + saveBox.height <= size.height + 1,
+        ),
       JSON.stringify(saveBox),
     );
     check(

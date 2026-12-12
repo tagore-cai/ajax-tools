@@ -11,11 +11,14 @@
 <script setup lang="ts">
 import AppIcon from '../../../components/ui/AppIcon.vue';
 
-withDefaults(defineProps<{
-  icon: string;
-  title: string;
-  desc: string;
-  variantClass?: string;
-  foot?: string;
-}>(), { variantClass: '', foot: '' });
+withDefaults(
+  defineProps<{
+    icon: string;
+    title: string;
+    desc: string;
+    variantClass?: string;
+    foot?: string;
+  }>(),
+  { variantClass: '', foot: '' },
+);
 </script>

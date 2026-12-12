@@ -23,7 +23,12 @@ export interface RuleMutation {
   basedOnRevision: number;
   patches: RulePatch[];
   replacement?: AjaxDataListObject[];
-  history?: { kind: 'captured-add' | 'captured-batch' | 'copy-rule' | 'copy-variant' | 'merge-responses'; summary: string; resourceKeys?: string[]; allowWithoutUndo?: boolean };
+  history?: {
+    kind: 'captured-add' | 'captured-batch' | 'copy-rule' | 'copy-variant' | 'merge-responses';
+    summary: string;
+    resourceKeys?: string[];
+    allowWithoutUndo?: boolean;
+  };
   undo?: { id: string; partial?: boolean };
 }
 
@@ -55,7 +60,8 @@ function sameValue(left: unknown, right: unknown): boolean {
     const result: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value).sort(([left], [right]) => left.localeCompare(right))) {
       // 空的条件 / 方案数组与“没有这个字段”等价：新增占位行前的空数组不该产生补丁
-      if (['conditions', 'filters', 'filter', 'schemes'].includes(key) && Array.isArray(item) && item.length === 0) continue;
+      if (['conditions', 'filters', 'filter', 'schemes'].includes(key) && Array.isArray(item) && item.length === 0)
+        continue;
       if (key === 'id' && 'field' in value && 'op' in value && 'value' in value) continue;
       result[key] = canonicalize(item);
     }
@@ -70,7 +76,7 @@ function objectValue(value: unknown): value is Record<string, unknown> {
 
 function arrayKey(values: unknown[], preferred?: 'id' | 'key'): 'id' | 'key' | undefined {
   if (!values.length) return preferred;
-  for (const field of preferred ? [preferred] : ['id', 'key'] as const) {
+  for (const field of preferred ? [preferred] : (['id', 'key'] as const)) {
     if (values.every((value) => objectValue(value) && typeof value[field] === 'string' && value[field])) {
       const ids = values.map((value) => (value as Record<string, string>)[field]);
       if (new Set(ids).size === ids.length) return field;
@@ -92,23 +98,69 @@ export function diffRules(before: AjaxDataListObject[], after: AjaxDataListObjec
         const rightMap = new Map(right.map((value) => [(value as Record<string, string>)[field]!, value]));
         for (const [id, value] of leftMap) {
           const target = [...path, { field, value: id }];
-          if (!rightMap.has(id)) patches.push({ kind: 'value', path: target, before: { exists: true, value }, after: { exists: false } });
+          if (!rightMap.has(id))
+            patches.push({ kind: 'value', path: target, before: { exists: true, value }, after: { exists: false } });
           else visit(value, rightMap.get(id), target);
         }
-        for (const [id, value] of rightMap) if (!leftMap.has(id)) patches.push({ kind: 'value', path: [...path, { field, value: id }], before: { exists: false }, after: { exists: true, value } });
-        const existingOrder = left.filter((value) => rightMap.has((value as Record<string, string>)[field]!)).map((value) => (value as Record<string, string>)[field]!);
-        const nextOrder = right.filter((value) => leftMap.has((value as Record<string, string>)[field]!)).map((value) => (value as Record<string, string>)[field]!);
-        const createdOrder = right.filter((value) => !leftMap.has((value as Record<string, string>)[field]!)).map((value) => (value as Record<string, string>)[field]!);
+        for (const [id, value] of rightMap)
+          if (!leftMap.has(id))
+            patches.push({
+              kind: 'value',
+              path: [...path, { field, value: id }],
+              before: { exists: false },
+              after: { exists: true, value },
+            });
+        const existingOrder = left
+          .filter((value) => rightMap.has((value as Record<string, string>)[field]!))
+          .map((value) => (value as Record<string, string>)[field]!);
+        const nextOrder = right
+          .filter((value) => leftMap.has((value as Record<string, string>)[field]!))
+          .map((value) => (value as Record<string, string>)[field]!);
+        const createdOrder = right
+          .filter((value) => !leftMap.has((value as Record<string, string>)[field]!))
+          .map((value) => (value as Record<string, string>)[field]!);
         const finalOrder = right.map((value) => (value as Record<string, string>)[field]!);
-        if (!sameValue(existingOrder, nextOrder) || !sameValue([...existingOrder, ...createdOrder], finalOrder)) patches.push({ kind: 'order', path, before: { exists: true, value: left.map((value) => (value as Record<string, string>)[field]!) }, after: { exists: true, value: { field, ids: finalOrder } } });
+        if (!sameValue(existingOrder, nextOrder) || !sameValue([...existingOrder, ...createdOrder], finalOrder))
+          patches.push({
+            kind: 'order',
+            path,
+            before: { exists: true, value: left.map((value) => (value as Record<string, string>)[field]!) },
+            after: { exists: true, value: { field, ids: finalOrder } },
+          });
         return;
       }
     }
     if (objectValue(left) && objectValue(right)) {
       for (const field of new Set([...Object.keys(left), ...Object.keys(right)])) {
-        if (!(field in right)) patches.push({ kind: 'value', path: [...path, field], before: { exists: true, value: left[field] }, after: { exists: false } });
-        else if (!(field in left)) patches.push({ kind: 'value', path: [...path, field], before: { exists: false }, after: { exists: true, value: right[field] } });
-        else visit(left[field], right[field], [...path, field], field === 'interfaceList' ? 'key' : field === 'responses' || field === 'schemes' || field === 'conditions' || field === 'filters' || field === 'filter' ? 'id' : undefined);
+        if (!(field in right))
+          patches.push({
+            kind: 'value',
+            path: [...path, field],
+            before: { exists: true, value: left[field] },
+            after: { exists: false },
+          });
+        else if (!(field in left))
+          patches.push({
+            kind: 'value',
+            path: [...path, field],
+            before: { exists: false },
+            after: { exists: true, value: right[field] },
+          });
+        else
+          visit(
+            left[field],
+            right[field],
+            [...path, field],
+            field === 'interfaceList'
+              ? 'key'
+              : field === 'responses' ||
+                  field === 'schemes' ||
+                  field === 'conditions' ||
+                  field === 'filters' ||
+                  field === 'filter'
+                ? 'id'
+                : undefined,
+          );
       }
       return;
     }
@@ -132,16 +184,26 @@ function resolvePath(root: unknown, path: PathToken[]): unknown {
   return current;
 }
 
-export function applyRulePatches(current: AjaxDataListObject[], patches: RulePatch[]): AjaxDataListObject[] | undefined {
+export function applyRulePatches(
+  current: AjaxDataListObject[],
+  patches: RulePatch[],
+): AjaxDataListObject[] | undefined {
   const next = cloneRules(current);
   try {
     for (const patch of patches) {
       if (patch.kind === 'order') {
         const values = resolvePath(next, patch.path);
         const originalValues = resolvePath(current, patch.path);
-        if (!Array.isArray(values) || !Array.isArray(originalValues) || !patch.before.exists || !patch.after.exists) return undefined;
+        if (!Array.isArray(values) || !Array.isArray(originalValues) || !patch.before.exists || !patch.after.exists)
+          return undefined;
         const { field, ids } = patch.after.value as { field: 'id' | 'key'; ids: string[] };
-        if (!sameValue(originalValues.map((value) => value[field]), patch.before.value)) return undefined;
+        if (
+          !sameValue(
+            originalValues.map((value) => value[field]),
+            patch.before.value,
+          )
+        )
+          return undefined;
         const positions = new Map(ids.map((id, index) => [id, index]));
         if (values.some((value) => !positions.has(value[field]))) return undefined;
         values.sort((left, right) => positions.get(left[field])! - positions.get(right[field])!);
@@ -172,19 +234,24 @@ export function applyRulePatches(current: AjaxDataListObject[], patches: RulePat
       }
     }
     return next;
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
 }
 
 export function inverseRulePatches(patches: RulePatch[]): RulePatch[] {
-  return cloneRules(patches).reverse().map((patch) => ({
-    ...patch,
-    before: patch.after,
-    after: patch.before,
-  }));
+  return cloneRules(patches)
+    .reverse()
+    .map((patch) => ({
+      ...patch,
+      before: patch.after,
+      after: patch.before,
+    }));
 }
 
 export function ruleHistoryPatches(before: AjaxDataListObject[], after: AjaxDataListObject[]): RulePatch[] {
-  const stripView = (list: AjaxDataListObject[]): AjaxDataListObject[] => list.map((group) => ({ ...group, collapsed: false, collapseActiveKeys: [] }));
+  const stripView = (list: AjaxDataListObject[]): AjaxDataListObject[] =>
+    list.map((group) => ({ ...group, collapsed: false, collapseActiveKeys: [] }));
   const start = stripView(before);
   const finish = stripView(after);
   const patches = diffRules(start, finish);
@@ -199,13 +266,25 @@ export function ruleHistoryPatches(before: AjaxDataListObject[], after: AjaxData
     const next = resolvePath(finish, path);
     if (!Array.isArray(previous) || !Array.isArray(next)) continue;
     arrays.add(signature);
-    patches.push({ kind: 'order', path, before: { exists: true, value: previous.map((item) => item[token.field]) }, after: { exists: true, value: { field: token.field, ids: next.map((item) => item[token.field]) } } });
+    patches.push({
+      kind: 'order',
+      path,
+      before: { exists: true, value: previous.map((item) => item[token.field]) },
+      after: { exists: true, value: { field: token.field, ids: next.map((item) => item[token.field]) } },
+    });
   }
   return patches;
 }
 
-export function applyInverseRulePatches(current: AjaxDataListObject[], patches: RulePatch[]): AjaxDataListObject[] | undefined {
-  let next: AjaxDataListObject[] = cloneRules(current).map((group) => ({ ...group, collapsed: false, collapseActiveKeys: [] }));
+export function applyInverseRulePatches(
+  current: AjaxDataListObject[],
+  patches: RulePatch[],
+): AjaxDataListObject[] | undefined {
+  let next: AjaxDataListObject[] = cloneRules(current).map((group) => ({
+    ...group,
+    collapsed: false,
+    collapseActiveKeys: [],
+  }));
   const orders = patches.filter((patch) => patch.kind === 'order');
   try {
     for (const patch of orders) {
@@ -213,9 +292,17 @@ export function applyInverseRulePatches(current: AjaxDataListObject[], patches: 
       if (!Array.isArray(values) || !patch.after.exists) return undefined;
       const { field, ids } = patch.after.value as { field: 'id' | 'key'; ids: string[] };
       const committed = new Set(ids);
-      if (!sameValue(values.map((value) => value[field]).filter((id) => committed.has(id)), ids)) return undefined;
+      if (
+        !sameValue(
+          values.map((value) => value[field]).filter((id) => committed.has(id)),
+          ids,
+        )
+      )
+        return undefined;
     }
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
   for (const patch of inverseRulePatches(patches).filter((entry) => entry.kind !== 'order')) {
     const updated = applyRulePatches(next, [patch]);
     if (!updated) return undefined;
@@ -241,11 +328,15 @@ export function applyInverseRulePatches(current: AjaxDataListObject[], patches: 
       const previous = current.find((entry) => entry.id === group.id);
       if (previous) {
         group.collapsed = previous.collapsed;
-        group.collapseActiveKeys = previous.collapseActiveKeys.filter((key) => group.interfaceList.some((rule) => rule.key === key));
+        group.collapseActiveKeys = previous.collapseActiveKeys.filter((key) =>
+          group.interfaceList.some((rule) => rule.key === key),
+        );
       }
     }
     return next;
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
 }
 
 export function conflictingRulePatchPaths(current: AjaxDataListObject[], patches: RulePatch[]): string[] {
@@ -256,7 +347,16 @@ export function conflictingRulePatchPaths(current: AjaxDataListObject[], patches
         const values = resolvePath(current, patch.path);
         const beforeValue = patch.before.exists ? patch.before.value : undefined;
         const afterValue = patch.after.exists ? patch.after.value : undefined;
-        if (!Array.isArray(values) || !patch.before.exists || !patch.after.exists || !sameValue(values.map((value) => value[(afterValue as { field: 'id' | 'key' }).field]), beforeValue)) paths.push(JSON.stringify(patch.path));
+        if (
+          !Array.isArray(values) ||
+          !patch.before.exists ||
+          !patch.after.exists ||
+          !sameValue(
+            values.map((value) => value[(afterValue as { field: 'id' | 'key' }).field]),
+            beforeValue,
+          )
+        )
+          paths.push(JSON.stringify(patch.path));
         continue;
       }
       const token = patch.path.at(-1);
@@ -266,7 +366,16 @@ export function conflictingRulePatchPaths(current: AjaxDataListObject[], patches
         if (!sameValue(actual, patch.before)) {
           const before = patch.before.exists && objectValue(patch.before.value) ? patch.before.value : undefined;
           const value = actual.exists && objectValue(actual.value) ? actual.value : undefined;
-          const changedFields = before && value ? [...new Set([...Object.keys(before), ...Object.keys(value)])].filter((field) => !sameValue(before[field], value[field])).map((field) => field === 'conditions' && Array.isArray(before[field]) && Array.isArray(value[field]) ? `conditions:${JSON.stringify(before[field])}→${JSON.stringify(value[field])}` : field) : [];
+          const changedFields =
+            before && value
+              ? [...new Set([...Object.keys(before), ...Object.keys(value)])]
+                  .filter((field) => !sameValue(before[field], value[field]))
+                  .map((field) =>
+                    field === 'conditions' && Array.isArray(before[field]) && Array.isArray(value[field])
+                      ? `conditions:${JSON.stringify(before[field])}→${JSON.stringify(value[field])}`
+                      : field,
+                  )
+              : [];
           paths.push(JSON.stringify({ path: patch.path, changedFields }));
         }
       } else if (token && typeof token === 'object' && Array.isArray(parent)) {
@@ -274,16 +383,30 @@ export function conflictingRulePatchPaths(current: AjaxDataListObject[], patches
         const actual = value === undefined ? { exists: false } : { exists: true, value };
         if (!sameValue(actual, patch.before)) {
           const before = patch.before.exists && objectValue(patch.before.value) ? patch.before.value : undefined;
-          const changedFields = before && objectValue(value) ? [...new Set([...Object.keys(before), ...Object.keys(value)])].filter((field) => !sameValue(before[field], value[field])).map((field) => field === 'conditions' && Array.isArray(before[field]) && Array.isArray(value[field]) ? `conditions:${JSON.stringify(before[field])}→${JSON.stringify(value[field])}` : field) : [];
+          const changedFields =
+            before && objectValue(value)
+              ? [...new Set([...Object.keys(before), ...Object.keys(value)])]
+                  .filter((field) => !sameValue(before[field], value[field]))
+                  .map((field) =>
+                    field === 'conditions' && Array.isArray(before[field]) && Array.isArray(value[field])
+                      ? `conditions:${JSON.stringify(before[field])}→${JSON.stringify(value[field])}`
+                      : field,
+                  )
+              : [];
           paths.push(JSON.stringify({ path: patch.path, changedFields }));
         }
       } else paths.push(JSON.stringify(patch.path));
-    } catch { paths.push(JSON.stringify(patch.path)); }
+    } catch {
+      paths.push(JSON.stringify(patch.path));
+    }
   }
   return paths;
 }
 
-export function ensureRuleIdentities(list: AjaxDataListObject[], makeId: () => string = () => crypto.randomUUID()): AjaxDataListObject[] {
+export function ensureRuleIdentities(
+  list: AjaxDataListObject[],
+  makeId: () => string = () => crypto.randomUUID(),
+): AjaxDataListObject[] {
   const groups = cloneRules(list);
   const groupIds = new Set<string>();
   const ruleKeys = new Set<string>();
@@ -323,7 +446,11 @@ export function ensureRuleIdentities(list: AjaxDataListObject[], makeId: () => s
   return groups;
 }
 
-export function createRuleMutationQueue(read: () => Promise<RuleStoreState>, write: (state: RuleStoreState) => Promise<void>, history?: RuleMutationHistory) {
+export function createRuleMutationQueue(
+  read: () => Promise<RuleStoreState>,
+  write: (state: RuleStoreState) => Promise<void>,
+  history?: RuleMutationHistory,
+) {
   let queue: Promise<unknown> = Promise.resolve();
   const serialize = <Result>(run: () => Promise<Result>): Promise<Result> => {
     const result = queue.then(run);
@@ -344,30 +471,46 @@ export function createRuleMutationQueue(read: () => Promise<RuleStoreState>, wri
   };
   return {
     read: () => serialize(load),
-    mutate: (mutation: RuleMutation): Promise<RuleMutationResult> => serialize(async () => {
-      if (mutation.version !== RULE_PROTOCOL_VERSION) return { status: 'failed', code: 'protocol', operationId: mutation.operationId };
-      if (!mutation.operationId || !Array.isArray(mutation.patches)) return { status: 'failed', code: 'invalid', operationId: mutation.operationId };
-      try {
-        const state = await load();
-        if (state.operations.some((entry) => entry.id === mutation.operationId)) {
-          await history?.complete(mutation, state);
-          return { status: 'committed', snapshot: state, operationId: mutation.operationId };
+    mutate: (mutation: RuleMutation): Promise<RuleMutationResult> =>
+      serialize(async () => {
+        if (mutation.version !== RULE_PROTOCOL_VERSION)
+          return { status: 'failed', code: 'protocol', operationId: mutation.operationId };
+        if (!mutation.operationId || !Array.isArray(mutation.patches))
+          return { status: 'failed', code: 'invalid', operationId: mutation.operationId };
+        try {
+          const state = await load();
+          if (state.operations.some((entry) => entry.id === mutation.operationId)) {
+            await history?.complete(mutation, state);
+            return { status: 'committed', snapshot: state, operationId: mutation.operationId };
+          }
+          const list = mutation.undo
+            ? await history?.undo(mutation, state)
+            : mutation.replacement !== undefined
+              ? mutation.basedOnRevision === state.revision
+                ? cloneRules(mutation.replacement)
+                : undefined
+              : applyRulePatches(state.list, mutation.patches);
+          if (!list) return { status: 'conflict', snapshot: state, operationId: mutation.operationId };
+          if (!mutation.patches.length && mutation.replacement === undefined && !mutation.undo)
+            return { status: 'committed', snapshot: state, operationId: mutation.operationId };
+          const revision = state.revision + 1;
+          const committed = {
+            list: ensureRuleIdentities(list),
+            revision,
+            operations: [...state.operations, { id: mutation.operationId, revision }].slice(-100),
+          };
+          await history?.prepare(mutation, state, committed);
+          await write(committed);
+          await history?.complete(mutation, committed).catch(() => undefined);
+          return { status: 'committed', snapshot: committed, operationId: mutation.operationId };
+        } catch (error) {
+          if (mutation.history) await history?.fail(mutation).catch(() => undefined);
+          return {
+            status: 'failed',
+            code: error instanceof Error && error.message === 'history-budget' ? 'history-budget' : 'storage',
+            operationId: mutation.operationId,
+          };
         }
-        const list = mutation.undo ? await history?.undo(mutation, state) : mutation.replacement !== undefined
-          ? mutation.basedOnRevision === state.revision ? cloneRules(mutation.replacement) : undefined
-          : applyRulePatches(state.list, mutation.patches);
-        if (!list) return { status: 'conflict', snapshot: state, operationId: mutation.operationId };
-        if (!mutation.patches.length && mutation.replacement === undefined && !mutation.undo) return { status: 'committed', snapshot: state, operationId: mutation.operationId };
-        const revision = state.revision + 1;
-        const committed = { list: ensureRuleIdentities(list), revision, operations: [...state.operations, { id: mutation.operationId, revision }].slice(-100) };
-        await history?.prepare(mutation, state, committed);
-        await write(committed);
-        await history?.complete(mutation, committed).catch(() => undefined);
-        return { status: 'committed', snapshot: committed, operationId: mutation.operationId };
-      } catch (error) {
-        if (mutation.history) await history?.fail(mutation).catch(() => undefined);
-        return { status: 'failed', code: error instanceof Error && error.message === 'history-budget' ? 'history-budget' : 'storage', operationId: mutation.operationId };
-      }
-    }),
+      }),
   };
 }

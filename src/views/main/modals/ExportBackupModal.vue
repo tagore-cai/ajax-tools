@@ -1,5 +1,5 @@
 <template>
-  <n-modal v-model:show="visible" preset="card" :title="t('exportBackupTitle')" style="width:520px;">
+  <n-modal v-model:show="visible" preset="card" :title="t('exportBackupTitle')" style="width: 520px">
     <div class="at-backup-list">
       <label class="at-backup-item">
         <n-checkbox v-model:checked="selection.rules" />

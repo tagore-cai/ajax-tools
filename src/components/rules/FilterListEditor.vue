@@ -119,25 +119,28 @@ import AppIcon from '../ui/AppIcon.vue';
  * 只负责编辑，不做隐式格式化；所有赋值都通过 update:modelValue 上抛，
  * 父组件决定存到 rule.filters 还是 group.filter（组件保持可整体复用）。
  */
-const props = withDefaults(defineProps<{
-  modelValue: RuleFilter[];
-  mode?: FilterMode;
-  /** 组规则：只提供页面 URL / 协议两个字段 */
-  pageScope?: boolean;
-  readonly?: boolean;
-  /** 紧凑模式（嵌在 popover 里时隐藏说明文字） */
-  compact?: boolean;
-  /**
-   * 可选字段白名单：默认全部字段；变体条件只传请求阶段可判定的字段
-   * （VARIANT_FILTER_FIELDS）。pageScope 时忽略本项，固定用 PAGE_FILTER_FIELDS。
-   */
-  fields?: FilterField[];
-  /**
-   * 空态文案。默认那句「仅按路径匹配」说的是**规则级筛选**；
-   * 变体条件用它就是错的——变体无条件 = 永远命中的兜底，跟路径匹配无关。
-   */
-  emptyText?: string;
-}>(), { mode: 'all', pageScope: false, readonly: false, compact: false, fields: () => FILTER_FIELDS, emptyText: '' });
+const props = withDefaults(
+  defineProps<{
+    modelValue: RuleFilter[];
+    mode?: FilterMode;
+    /** 组规则：只提供页面 URL / 协议两个字段 */
+    pageScope?: boolean;
+    readonly?: boolean;
+    /** 紧凑模式（嵌在 popover 里时隐藏说明文字） */
+    compact?: boolean;
+    /**
+     * 可选字段白名单：默认全部字段；变体条件只传请求阶段可判定的字段
+     * （VARIANT_FILTER_FIELDS）。pageScope 时忽略本项，固定用 PAGE_FILTER_FIELDS。
+     */
+    fields?: FilterField[];
+    /**
+     * 空态文案。默认那句「仅按路径匹配」说的是**规则级筛选**；
+     * 变体条件用它就是错的——变体无条件 = 永远命中的兜底，跟路径匹配无关。
+     */
+    emptyText?: string;
+  }>(),
+  { mode: 'all', pageScope: false, readonly: false, compact: false, fields: () => FILTER_FIELDS, emptyText: '' },
+);
 
 /** 紧凑档（内联在变体卡片里）用 naive 最小控件，宽松档保持 small */
 const fieldSize = computed(() => (props.compact ? 'tiny' : 'small'));
@@ -160,26 +163,37 @@ const FIELD_LABEL: Record<FilterField, MessageKey> = {
   hash: 'filterFieldHash',
 };
 const OP_LABEL: Record<FilterOp, MessageKey> = {
-  eq: 'filterOpEq', neq: 'filterOpNeq', contains: 'filterOpContains',
-  ncontains: 'filterOpNcontains', gt: 'filterOpGt', lt: 'filterOpLt', regex: 'filterOpRegex',
-  starts: 'filterOpStarts', ends: 'filterOpEnds',
-  exists: 'filterOpExists', nexists: 'filterOpNexists',
+  eq: 'filterOpEq',
+  neq: 'filterOpNeq',
+  contains: 'filterOpContains',
+  ncontains: 'filterOpNcontains',
+  gt: 'filterOpGt',
+  lt: 'filterOpLt',
+  regex: 'filterOpRegex',
+  starts: 'filterOpStarts',
+  ends: 'filterOpEnds',
+  exists: 'filterOpExists',
+  nexists: 'filterOpNexists',
 };
 
 /** 页面范围只列 URL 维度；规则条件默认全部字段，变体条件由父级传白名单 */
-const fieldList = computed<FilterField[]>(() => props.pageScope ? PAGE_FILTER_FIELDS : props.fields);
+const fieldList = computed<FilterField[]>(() => (props.pageScope ? PAGE_FILTER_FIELDS : props.fields));
 const fieldOptions = computed(() => fieldList.value.map((field) => ({ label: t(FIELD_LABEL[field]), value: field })));
 const methodOptions = HTTP_METHOD_MAP.map((method) => ({ label: method, value: method }));
-const protocolOptions = computed(() => props.pageScope ? [
-  { label: 'HTTP', value: 'http' },
-  { label: 'HTTPS', value: 'https' },
-] : [
-  { label: 'HTTP', value: 'http' },
-  { label: 'Fetch', value: 'fetch' },
-  { label: 'XHR', value: 'xhr' },
-  { label: 'SSE', value: 'sse' },
-  { label: 'WS', value: 'ws' },
-]);
+const protocolOptions = computed(() =>
+  props.pageScope
+    ? [
+        { label: 'HTTP', value: 'http' },
+        { label: 'HTTPS', value: 'https' },
+      ]
+    : [
+        { label: 'HTTP', value: 'http' },
+        { label: 'Fetch', value: 'fetch' },
+        { label: 'XHR', value: 'xhr' },
+        { label: 'SSE', value: 'sse' },
+        { label: 'WS', value: 'ws' },
+      ],
+);
 
 function needsKey(field: FilterField): boolean {
   return KEYED_FIELDS.includes(field);
@@ -208,7 +222,9 @@ function isInvalidRegex(row: RuleFilter): boolean {
     if (parts) new RegExp(parts[1]!, parts[2]);
     else new RegExp(src);
     return false;
-  } catch { return true; }
+  } catch {
+    return true;
+  }
 }
 
 function patch(index: number, next: Partial<RuleFilter>): void {
@@ -248,7 +264,10 @@ function addRow(): void {
 
 function removeRow(index: number): void {
   if (props.readonly) return;
-  emit('update:modelValue', props.modelValue.filter((_, i) => i !== index));
+  emit(
+    'update:modelValue',
+    props.modelValue.filter((_, i) => i !== index),
+  );
 }
 
 function onModeChange(mode: FilterMode): void {

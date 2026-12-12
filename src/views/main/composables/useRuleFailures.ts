@@ -9,7 +9,11 @@ export function useRuleFailures() {
 
   function onRuleFailuresChanged(changes: Record<string, unknown>): void {
     if (!(RULE_FAILURES_KEY in changes)) return;
-    void readRuleFailures().then((record) => { ruleFailures.value = record; }).catch(() => undefined);
+    void readRuleFailures()
+      .then((record) => {
+        ruleFailures.value = record;
+      })
+      .catch(() => undefined);
   }
 
   onMounted(() => {

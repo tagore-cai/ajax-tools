@@ -9,7 +9,14 @@
  * 引擎（select.ts）与界面（侧栏、编辑器）共用这一份判定，避免两边对
  * “空方案算不算配置”各有各的理解。
  */
-import type { AjaxDataListObject, DefaultInterfaceObject, RequestActions, RequestScheme, ResponseVariant, RuleLanes } from './types';
+import type {
+  AjaxDataListObject,
+  DefaultInterfaceObject,
+  RequestActions,
+  RequestScheme,
+  ResponseVariant,
+  RuleLanes,
+} from './types';
 import { executionModeOf } from './kind';
 
 /** 新建两个分区：都启用、都没有方案 */
@@ -49,8 +56,14 @@ export function hasScriptActions(actions: RequestActions | undefined): boolean {
 export function hasRequestActions(actions: RequestActions | undefined): boolean {
   if (!actions) return false;
   if (hasScriptActions(actions)) return true;
-  return !!(actions.url?.trim() || actions.querySource === 'target' || actions.method?.trim()
-    || actions.query?.length || actions.headers?.length || hasBodyAction(actions.body));
+  return !!(
+    actions.url?.trim() ||
+    actions.querySource === 'target' ||
+    actions.method?.trim() ||
+    actions.query?.length ||
+    actions.headers?.length ||
+    hasBodyAction(actions.body)
+  );
 }
 
 export function isRequestSchemeConfigured(scheme: Partial<RequestScheme> | undefined | null): boolean {
@@ -63,8 +76,13 @@ export function isRequestSchemeConfigured(scheme: Partial<RequestScheme> | undef
  */
 export function isResponseSchemeConfigured(variant: Partial<ResponseVariant> | undefined | null): boolean {
   if (!variant) return false;
-  return !!(variant.bodyMode === 'replace' || variant.responseText?.length || variant.binaryKey
-    || variant.statusCode?.trim() || variant.responseHeaders?.trim());
+  return !!(
+    variant.bodyMode === 'replace' ||
+    variant.responseText?.length ||
+    variant.binaryKey ||
+    variant.statusCode?.trim() ||
+    variant.responseHeaders?.trim()
+  );
 }
 
 /**
@@ -75,8 +93,16 @@ export function isResponseSchemeConfigured(variant: Partial<ResponseVariant> | u
 export function ruleHasActiveScheme(rule: Partial<DefaultInterfaceObject> | undefined | null): boolean {
   const lanes = rule?.lanes;
   if (!lanes) return false;
-  if (lanes.request.enabled && requestSchemesOf(rule).some((scheme) => scheme.enabled !== false && isRequestSchemeConfigured(scheme))) return true;
-  if (lanes.response.enabled && responseSchemesOf(rule).some((variant) => variant.open !== false && isResponseSchemeConfigured(variant))) return true;
+  if (
+    lanes.request.enabled &&
+    requestSchemesOf(rule).some((scheme) => scheme.enabled !== false && isRequestSchemeConfigured(scheme))
+  )
+    return true;
+  if (
+    lanes.response.enabled &&
+    responseSchemesOf(rule).some((variant) => variant.open !== false && isResponseSchemeConfigured(variant))
+  )
+    return true;
   return false;
 }
 
@@ -91,7 +117,9 @@ export function laneSummaryOf(rule: Partial<DefaultInterfaceObject> | undefined 
   const requestSchemes = requestSchemesOf(rule);
   const responseSchemes = responseSchemesOf(rule);
   const requestEnabled = requestSchemes.filter((scheme) => scheme.enabled !== false);
-  const responseEnabled = responseSchemes.filter((variant) => variant.open !== false && isResponseSchemeConfigured(variant));
+  const responseEnabled = responseSchemes.filter(
+    (variant) => variant.open !== false && isResponseSchemeConfigured(variant),
+  );
   return {
     request: {
       total: requestSchemes.length,

@@ -64,10 +64,13 @@ export async function buildBackup(selection: BackupSelection): Promise<{ blob: B
   const assets: BackupAsset[] = [];
   const summary: BackupSummary = { rules: 0, settings: false, binaries: 0, bodies: 0 };
 
-  const rules = selection.rules ? (await getState(['ajaxDataList'])).ajaxDataList ?? [] : [];
+  const rules = selection.rules ? ((await getState(['ajaxDataList'])).ajaxDataList ?? []) : [];
   if (selection.rules) {
     summary.rules = rules.reduce((n, g) => n + (g.interfaceList?.length ?? 0), 0);
-    files.push({ name: 'rules.json', data: jsonBytes({ format: 'ajax-tools-rules', version: 1, ajaxDataList: rules }) });
+    files.push({
+      name: 'rules.json',
+      data: jsonBytes({ format: 'ajax-tools-rules', version: 1, ajaxDataList: rules }),
+    });
   }
   if (selection.settings) {
     files.push({ name: 'settings.json', data: jsonBytes(buildSettingsFile(await collectSettings())) });
@@ -90,7 +93,15 @@ export async function buildBackup(selection: BackupSelection): Promise<{ blob: B
         if (!blob) continue;
         const file = `binaries/${blobIndex++}_${safeName(entry.key)}`;
         files.push({ name: file, data: new Uint8Array(await blob.arrayBuffer()) });
-        assets.push({ kind: 'blob', key: entry.key, hostname: entry.hostname, ruleKey: entry.ruleKey, mime: entry.mime, url: entry.url, file });
+        assets.push({
+          kind: 'blob',
+          key: entry.key,
+          hostname: entry.hostname,
+          ruleKey: entry.ruleKey,
+          mime: entry.mime,
+          url: entry.url,
+          file,
+        });
         summary.binaries += 1;
       } else if (entry.type === 'text') {
         if (!selection.bodies) continue;
@@ -100,11 +111,24 @@ export async function buildBackup(selection: BackupSelection): Promise<{ blob: B
         files.push({
           name: file,
           data: jsonBytes({
-            key: entry.key, hostname: entry.hostname, ruleKey: entry.ruleKey,
-            mime: entry.mime, url: entry.url, body: payload.body, isBase64: !!payload.isBase64,
+            key: entry.key,
+            hostname: entry.hostname,
+            ruleKey: entry.ruleKey,
+            mime: entry.mime,
+            url: entry.url,
+            body: payload.body,
+            isBase64: !!payload.isBase64,
           }),
         });
-        assets.push({ kind: 'text', key: entry.key, hostname: entry.hostname, ruleKey: entry.ruleKey, mime: entry.mime, url: entry.url, file });
+        assets.push({
+          kind: 'text',
+          key: entry.key,
+          hostname: entry.hostname,
+          ruleKey: entry.ruleKey,
+          mime: entry.mime,
+          url: entry.url,
+          file,
+        });
         summary.bodies += 1;
       }
     }
@@ -132,7 +156,9 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
   const manifestRaw = map.get('manifest.json');
   if (!manifestRaw) throw new Error('备份包缺少 manifest.json');
   const manifest = JSON.parse(decoder.decode(manifestRaw)) as {
-    format?: string; version?: number; assets?: BackupAsset[];
+    format?: string;
+    version?: number;
+    assets?: BackupAsset[];
   };
   if (manifest.format !== BACKUP_FORMAT) throw new Error('不是 ajax-tools 备份包');
   if (manifest.version !== BACKUP_VERSION) throw new Error('备份包版本不受支持');
@@ -145,8 +171,10 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
     const parsed = JSON.parse(decoder.decode(rulesRaw)) as { ajaxDataList?: unknown };
     if (Array.isArray(parsed.ajaxDataList)) {
       restoredRules = parsed.ajaxDataList as StoredState['ajaxDataList'];
-      summary.rules = (parsed.ajaxDataList as StoredState['ajaxDataList'])
-        .reduce((n, g) => n + (g.interfaceList?.length ?? 0), 0);
+      summary.rules = (parsed.ajaxDataList as StoredState['ajaxDataList']).reduce(
+        (n, g) => n + (g.interfaceList?.length ?? 0),
+        0,
+      );
     }
   }
 
@@ -162,9 +190,18 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
   const assetKeys = new Set<string>();
   const preparedAssets: Array<{ asset: BackupAsset; input: CacheEntryInput<'blob'> | CacheEntryInput<'text'> }> = [];
   for (const asset of assets) {
-    if (!asset || !['blob', 'text'].includes(asset.kind) || !asset.key || !asset.file
-      || !asset.hostname || !asset.ruleKey || !asset.file.startsWith(asset.kind === 'blob' ? 'binaries/' : 'bodies/')
-      || asset.file.split(/[\\/]/).includes('..') || assetFiles.has(asset.file) || assetKeys.has(asset.key)) {
+    if (
+      !asset ||
+      !['blob', 'text'].includes(asset.kind) ||
+      !asset.key ||
+      !asset.file ||
+      !asset.hostname ||
+      !asset.ruleKey ||
+      !asset.file.startsWith(asset.kind === 'blob' ? 'binaries/' : 'bodies/') ||
+      asset.file.split(/[\\/]/).includes('..') ||
+      assetFiles.has(asset.file) ||
+      assetKeys.has(asset.key)
+    ) {
       throw new Error('备份清单包含无效资源');
     }
     assetFiles.add(asset.file);
@@ -172,29 +209,35 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
     const data = map.get(asset.file);
     if (!data) throw new Error(`备份资源缺失：${asset.file}`);
     if (asset.kind === 'blob') {
-      preparedAssets.push({ asset, input: {
-        key: asset.key,
-        type: 'blob',
-        blob: new Blob([data as BlobPart], { type: asset.mime || 'application/octet-stream' }),
-        hostname: asset.hostname,
-        ruleKey: asset.ruleKey,
-        mime: asset.mime,
-        url: asset.url,
-      } });
+      preparedAssets.push({
+        asset,
+        input: {
+          key: asset.key,
+          type: 'blob',
+          blob: new Blob([data as BlobPart], { type: asset.mime || 'application/octet-stream' }),
+          hostname: asset.hostname,
+          ruleKey: asset.ruleKey,
+          mime: asset.mime,
+          url: asset.url,
+        },
+      });
       summary.binaries += 1;
     } else {
       const parsed = JSON.parse(decoder.decode(data)) as { body?: string; isBase64?: boolean };
       if (typeof parsed.body !== 'string') throw new Error(`备份文本资源无效：${asset.file}`);
-      preparedAssets.push({ asset, input: {
-        key: asset.key,
-        type: 'text',
-        body: parsed.body,
-        isBase64: !!parsed.isBase64,
-        hostname: asset.hostname,
-        ruleKey: asset.ruleKey,
-        mime: asset.mime,
-        url: asset.url,
-      } });
+      preparedAssets.push({
+        asset,
+        input: {
+          key: asset.key,
+          type: 'text',
+          body: parsed.body,
+          isBase64: !!parsed.isBase64,
+          hostname: asset.hostname,
+          ruleKey: asset.ruleKey,
+          mime: asset.mime,
+          url: asset.url,
+        },
+      });
       summary.bodies += 1;
     }
   }
@@ -203,10 +246,17 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
   const allPreviousEntries = new Map((await listAllEntries()).map((entry) => [entry.key, entry]));
   const previousEntries = new Map<string, CacheEntry | null>();
   for (const { asset } of preparedAssets) previousEntries.set(asset.key, allPreviousEntries.get(asset.key) ?? null);
-  const providedBlobKeys = new Set(preparedAssets.filter(({ input }) => input.type === 'blob').map(({ asset }) => asset.key));
-  const existingBlobKeys = new Set([...allPreviousEntries].filter(([, entry]) => entry.type === 'blob').map(([key]) => key));
+  const providedBlobKeys = new Set(
+    preparedAssets.filter(({ input }) => input.type === 'blob').map(({ asset }) => asset.key),
+  );
+  const existingBlobKeys = new Set(
+    [...allPreviousEntries].filter(([, entry]) => entry.type === 'blob').map(([key]) => key),
+  );
   const collectBinaryKeys = (value: unknown, keys = new Set<string>()): Set<string> => {
-    if (Array.isArray(value)) { value.forEach((item) => collectBinaryKeys(item, keys)); return keys; }
+    if (Array.isArray(value)) {
+      value.forEach((item) => collectBinaryKeys(item, keys));
+      return keys;
+    }
     if (!value || typeof value !== 'object') return keys;
     for (const [field, item] of Object.entries(value)) {
       if (field === 'binaryKey' && typeof item === 'string' && item.length > 0) keys.add(item);
@@ -221,7 +271,8 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
   const conflictingTextKeys = preparedAssets
     .filter(({ input, asset }) => input.type === 'text' && activeBinaryKeys.has(asset.key))
     .map(({ asset }) => asset.key);
-  if (conflictingTextKeys.length) throw new Error(`备份文本资源与当前活动规则的二进制引用冲突：${[...new Set(conflictingTextKeys)].join(', ')}`);
+  if (conflictingTextKeys.length)
+    throw new Error(`备份文本资源与当前活动规则的二进制引用冲突：${[...new Set(conflictingTextKeys)].join(', ')}`);
 
   const binaryAssets = preparedAssets.filter(({ input }) => input.type === 'blob');
   if (binaryAssets.length && !restoredRules) throw new Error('备份二进制资源需要同时恢复规则');
@@ -235,13 +286,18 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
   const stagedBinaryKeys = new Map<string, string>();
   for (const { asset } of binaryAssets) {
     let stagedKey = '';
-    do { stagedKey = `restore-${crypto.randomUUID()}`; } while (occupiedKeys.has(stagedKey));
+    do {
+      stagedKey = `restore-${crypto.randomUUID()}`;
+    } while (occupiedKeys.has(stagedKey));
     occupiedKeys.add(stagedKey);
     stagedBinaryKeys.set(asset.key, stagedKey);
   }
   if (restoredRules && stagedBinaryKeys.size) {
     const remapBinaryKeys = (value: unknown): void => {
-      if (Array.isArray(value)) { value.forEach(remapBinaryKeys); return; }
+      if (Array.isArray(value)) {
+        value.forEach(remapBinaryKeys);
+        return;
+      }
       if (!value || typeof value !== 'object') return;
       for (const [field, item] of Object.entries(value)) {
         if (field === 'binaryKey' && typeof item === 'string' && stagedBinaryKeys.has(item)) {
@@ -281,16 +337,28 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
           if (entry.type === 'blob') await putEntry(entry);
           else await putEntry(entry);
         } else await removeEntry(key);
-      } catch (rollbackError) { rollbackErrors.push(rollbackError); }
+      } catch (rollbackError) {
+        rollbackErrors.push(rollbackError);
+      }
     }
     if (previousSettings && settingsAttempted) {
-      try { await applySettings(previousSettings); } catch (rollbackError) { rollbackErrors.push(rollbackError); }
+      try {
+        await applySettings(previousSettings);
+      } catch (rollbackError) {
+        rollbackErrors.push(rollbackError);
+      }
     }
     if (committedRules) {
-      try { await writeRules(base.list, { base: committedRules, replace: true }); } catch (rollbackError) { rollbackErrors.push(rollbackError); }
+      try {
+        await writeRules(base.list, { base: committedRules, replace: true });
+      } catch (rollbackError) {
+        rollbackErrors.push(rollbackError);
+      }
     }
     if (rollbackErrors.length) {
-      throw new Error(`备份恢复失败，且有 ${rollbackErrors.length} 项回滚未完成：${error instanceof Error ? error.message : String(error)}`);
+      throw new Error(
+        `备份恢复失败，且有 ${rollbackErrors.length} 项回滚未完成：${error instanceof Error ? error.message : String(error)}`,
+      );
     }
     throw error;
   }

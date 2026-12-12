@@ -78,11 +78,7 @@ export interface UpdatePageMessage {
 }
 
 /** 需要实时同步到页面 MAIN world 的 storage 键（唯一来源，勿在别处再写一遍字符串） */
-export type PageSyncKey =
-  | 'ajaxDataList'
-  | 'ajaxToolsSwitchOn'
-  | 'ajaxToolsSwitchOnNot200'
-  | 'ajaxToolsCaptureOn';
+export type PageSyncKey = 'ajaxDataList' | 'ajaxToolsSwitchOn' | 'ajaxToolsSwitchOnNot200' | 'ajaxToolsCaptureOn';
 
 /** 发往页面 MAIN world 脚本的消息 */
 export interface PageScriptMessage {

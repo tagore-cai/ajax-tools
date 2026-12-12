@@ -10,7 +10,15 @@ test('Request body context is decoded without consuming the page request', async
 
 test('streaming request does not wait indefinitely for EOF or cancel the page upload', async () => {
   let streamController;
-  const request = new Request('https://api.test/post', { method: 'POST', duplex: 'half', body: new ReadableStream({ start(controller) { streamController = controller; } }) });
+  const request = new Request('https://api.test/post', {
+    method: 'POST',
+    duplex: 'half',
+    body: new ReadableStream({
+      start(controller) {
+        streamController = controller;
+      },
+    }),
+  });
   streamController.enqueue(new TextEncoder().encode('partial'));
   assert.equal(await readRequestBody(request, 10), undefined);
   streamController.enqueue(new TextEncoder().encode('-complete'));

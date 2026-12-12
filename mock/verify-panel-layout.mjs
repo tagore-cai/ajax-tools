@@ -36,25 +36,30 @@ const ctx = await chromium.launchPersistentContext(tmp, {
 });
 
 try {
-  const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
+  const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker', { timeout: 15000 }));
   await worker.evaluate(() => chrome.storage.local.set({ ajaxToolsLocale: 'zh', ajaxToolsSkin: 'light' }));
 
   const page = await ctx.newPage();
   await page.setViewportSize({ width: 1100, height: 800 });
   await page.goto(`http://127.0.0.1:${port}/page`);
   await page.locator('.ajax-interceptor-container').waitFor();
-  const tabId = await worker.evaluate(async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id, page.url());
+  const tabId = await worker.evaluate(
+    async (url) => (await chrome.tabs.query({})).find((tab) => tab.url === url)?.id,
+    page.url(),
+  );
   if (tabId === undefined) throw new Error('missing inspected tab');
 
   const container = page.locator('.ajax-interceptor-container');
-  const waitVisible = async (expected) => page.waitForFunction((want) => {
-    const el = document.querySelector('.ajax-interceptor-container');
-    return !!el && (new DOMMatrix(getComputedStyle(el).transform).m41 === 0) === want;
-  }, expected);
-  const readContext = () => worker.evaluate(async (id) => {
-    const all = (await chrome.storage.session.get('ajaxToolsPanelContext')).ajaxToolsPanelContext ?? {};
-    return all[String(id)];
-  }, tabId);
+  const waitVisible = async (expected) =>
+    page.waitForFunction((want) => {
+      const el = document.querySelector('.ajax-interceptor-container');
+      return !!el && (new DOMMatrix(getComputedStyle(el).transform).m41 === 0) === want;
+    }, expected);
+  const readContext = () =>
+    worker.evaluate(async (id) => {
+      const all = (await chrome.storage.session.get('ajaxToolsPanelContext')).ajaxToolsPanelContext ?? {};
+      return all[String(id)];
+    }, tabId);
   const waitForContext = async (predicate, timeout = 4000) => {
     const started = Date.now();
     while (Date.now() - started < timeout) {
@@ -92,16 +97,21 @@ try {
     const rect = el.getBoundingClientRect();
     return { left: rect.left, right: rect.right, width: rect.width };
   });
-  check('展开态关闭按展开宽度完整移出视口',
+  check(
+    '展开态关闭按展开宽度完整移出视口',
     expandedCloseRect.right <= 0 || expandedCloseRect.left >= 1100,
-    JSON.stringify(expandedCloseRect));
+    JSON.stringify(expandedCloseRect),
+  );
   await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: true }), tabId);
   await waitVisible(true);
   await page.waitForTimeout(350);
   const reopenedExpanded = await box();
-  check('展开态关闭再打开恢复展开宽度',
-    !(await container.evaluate((el) => el.classList.contains('is-mini'))) && near(reopenedExpanded.width, resized.width, 12),
-    JSON.stringify(reopenedExpanded));
+  check(
+    '展开态关闭再打开恢复展开宽度',
+    !(await container.evaluate((el) => el.classList.contains('is-mini'))) &&
+      near(reopenedExpanded.width, resized.width, 12),
+    JSON.stringify(reopenedExpanded),
+  );
 
   await page.locator('.abar-right button').first().click();
   await page.waitForTimeout(420);
@@ -111,7 +121,11 @@ try {
     width: Math.round(el.getBoundingClientRect().width),
     height: Math.round(el.getBoundingClientRect().height),
   }));
-  check('最小化为 180×38 入口', miniState.mini && miniState.width === 180 && miniState.height === 38, JSON.stringify(miniState));
+  check(
+    '最小化为 180×38 入口',
+    miniState.mini && miniState.width === 180 && miniState.height === 38,
+    JSON.stringify(miniState),
+  );
   await waitForContext((state) => state.mini === true);
 
   const brand = await page.locator('.abar-brand').boundingBox();
@@ -122,10 +136,17 @@ try {
   await page.mouse.up();
   await page.waitForTimeout(300);
   const moved = await box();
-  check('迷你入口支持二维拖动', near(moved.x, mini.x - 780, 14) && near(moved.y, mini.y + 180, 14),
-    JSON.stringify({ from: [mini.x, mini.y], to: [moved.x, moved.y] }));
+  check(
+    '迷你入口支持二维拖动',
+    near(moved.x, mini.x - 780, 14) && near(moved.y, mini.y + 180, 14),
+    JSON.stringify({ from: [mini.x, mini.y], to: [moved.x, moved.y] }),
+  );
   const movedContext = await waitForContext((state) => state.mini === true && near(state.miniX, moved.x, 14));
-  check('拖动位置落库', near(movedContext.miniY, moved.y, 14), JSON.stringify({ x: movedContext.miniX, y: movedContext.miniY }));
+  check(
+    '拖动位置落库',
+    near(movedContext.miniY, moved.y, 14),
+    JSON.stringify({ x: movedContext.miniX, y: movedContext.miniY }),
+  );
 
   await page.locator('.abar-brand').click();
   await page.waitForTimeout(420);
@@ -134,16 +155,22 @@ try {
     mini: el.classList.contains('is-mini'),
     left: getComputedStyle(el).left,
   }));
-  check('轻点入口展开且贴左侧', !leftAnchor.mini && near(expanded.x, 0, 2) && leftAnchor.left === '0px',
-    JSON.stringify({ x: expanded.x, ...leftAnchor }));
+  check(
+    '轻点入口展开且贴左侧',
+    !leftAnchor.mini && near(expanded.x, 0, 2) && leftAnchor.left === '0px',
+    JSON.stringify({ x: expanded.x, ...leftAnchor }),
+  );
   check('展开恢复拖动后的宽度', near(expanded.width, resized.width, 12), String(expanded.width));
   const barState = await page.locator('.ajax-interceptor-action-bar').evaluate((el) => ({
     mini: el.classList.contains('is-mini'),
     titleVisible: getComputedStyle(el.querySelector('.abar-title')).display !== 'none',
   }));
   const zoomLabel = await page.locator('.abar-right button').first().getAttribute('aria-label');
-  check('展开后顶栏立即恢复，无需刷新', !barState.mini && barState.titleVisible && zoomLabel === '收起为迷你条',
-    JSON.stringify({ ...barState, zoomLabel }));
+  check(
+    '展开后顶栏立即恢复，无需刷新',
+    !barState.mini && barState.titleVisible && zoomLabel === '收起为迷你条',
+    JSON.stringify({ ...barState, zoomLabel }),
+  );
 
   await page.locator('.abar-right button').first().click();
   await page.waitForTimeout(420);
@@ -151,8 +178,11 @@ try {
     mini: el.classList.contains('is-mini'),
   }));
   const miniZoomLabel = await page.locator('.abar-right button').first().getAttribute('aria-label');
-  check('收起后顶栏立即切换为迷你条，无需刷新', miniBarState.mini && miniZoomLabel === '展开',
-    JSON.stringify({ ...miniBarState, zoomLabel: miniZoomLabel }));
+  check(
+    '收起后顶栏立即切换为迷你条，无需刷新',
+    miniBarState.mini && miniZoomLabel === '展开',
+    JSON.stringify({ ...miniBarState, zoomLabel: miniZoomLabel }),
+  );
   const reBrand = await page.locator('.abar-brand').boundingBox();
   await page.mouse.move(reBrand.x + reBrand.width / 2, reBrand.y + reBrand.height / 2);
   await page.mouse.down();
@@ -168,8 +198,11 @@ try {
   await page.waitForTimeout(350);
   const restored = await box();
   const restoredMini = await container.evaluate((el) => el.classList.contains('is-mini'));
-  check('刷新恢复迷你态与位置', restoredMini && near(restored.x, parked.x, 8) && near(restored.y, parked.y, 8),
-    JSON.stringify({ expect: [parked.x, parked.y], actual: [restored.x, restored.y] }));
+  check(
+    '刷新恢复迷你态与位置',
+    restoredMini && near(restored.x, parked.x, 8) && near(restored.y, parked.y, 8),
+    JSON.stringify({ expect: [parked.x, parked.y], actual: [restored.x, restored.y] }),
+  );
   const restoredContext = await waitForContext((state) => state.width >= 690 && state.mini === true);
   check('刷新后宽度仍保留', near(restoredContext.width, resized.width, 12), String(restoredContext.width));
 
@@ -190,23 +223,30 @@ try {
     const rect = el.getBoundingClientRect();
     return { left: rect.left, right: rect.right, width: rect.width };
   });
-  check('迷你态从屏幕中间关闭后完全移出视口',
+  check(
+    '迷你态从屏幕中间关闭后完全移出视口',
     midCloseRect.right <= 0 || midCloseRect.left >= 1100,
-    JSON.stringify(midCloseRect));
+    JSON.stringify(midCloseRect),
+  );
   await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: true }), tabId);
   await waitVisible(true);
   await page.waitForTimeout(350);
-  check('从屏幕中间关闭后再打开仍恢复迷你态',
-    await container.evaluate((el) => el.classList.contains('is-mini')));
+  check('从屏幕中间关闭后再打开仍恢复迷你态', await container.evaluate((el) => el.classList.contains('is-mini')));
 
   await page.setViewportSize({ width: 500, height: 400 });
   await page.waitForTimeout(500);
   const clamped = await box();
-  check('视口缩小时入口收回可见区', clamped.x + clamped.width <= 500 && clamped.y + clamped.height <= 400,
-    JSON.stringify({ x: clamped.x, y: clamped.y, w: clamped.width, h: clamped.height }));
+  check(
+    '视口缩小时入口收回可见区',
+    clamped.x + clamped.width <= 500 && clamped.y + clamped.height <= 400,
+    JSON.stringify({ x: clamped.x, y: clamped.y, w: clamped.width, h: clamped.height }),
+  );
   const clampedContext = await waitForContext((state) => state.miniX <= 320 && state.miniY <= 362);
-  check('收敛后的位置落库', clampedContext.miniX <= 320 && clampedContext.miniY <= 362,
-    JSON.stringify({ x: clampedContext.miniX, y: clampedContext.miniY }));
+  check(
+    '收敛后的位置落库',
+    clampedContext.miniX <= 320 && clampedContext.miniY <= 362,
+    JSON.stringify({ x: clampedContext.miniX, y: clampedContext.miniY }),
+  );
 
   // 迷你态关闭：按住时允许几像素的真实手抖，不能被拖动状态机吞掉 click
   const closeBox = await page.locator('.abar-close').boundingBox();

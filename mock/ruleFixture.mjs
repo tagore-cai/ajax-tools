@@ -44,14 +44,21 @@ function looksLikeHeaderLines(text) {
 /** 按内容形态推导执行方式：JavaScript（HTTP）= 转换，其余（含 SSE / WS / 二进制）= 静态 Mock */
 function executionModeOf(fields) {
   const language = String(fields.language ?? '').toLowerCase();
-  const stream = !!fields.binaryKey || fields.streamKind === 'ws' || fields.streamKind === 'sse' || STREAM_LANGUAGES.has(language);
+  const stream =
+    !!fields.binaryKey || fields.streamKind === 'ws' || fields.streamKind === 'sse' || STREAM_LANGUAGES.has(language);
   return !stream && isJavaScript(language) ? 'transform' : 'mock';
 }
 
 /** 方案有没有会生效的内容（与引擎 isResponseSchemeConfigured 同义） */
 export function hasContent(variant) {
-  return !!(variant && (variant.bodyMode === 'replace' || variant.responseText?.length || variant.binaryKey
-    || String(variant.statusCode ?? '').trim() || String(variant.responseHeaders ?? '').trim()));
+  return !!(
+    variant &&
+    (variant.bodyMode === 'replace' ||
+      variant.responseText?.length ||
+      variant.binaryKey ||
+      String(variant.statusCode ?? '').trim() ||
+      String(variant.responseHeaders ?? '').trim())
+  );
 }
 
 /**
@@ -60,7 +67,12 @@ export function hasContent(variant) {
  * 所以升级成一条空脚本的转换方案（状态码 / 响应头照旧生效，正文不动），行为与旧引擎一致。
  */
 export function upgradeVariant(variant, index = 0, key = 'v') {
-  if (variant.bodyMode === 'passthrough' && !variant.binaryKey && !variant.streamKind && !STREAM_LANGUAGES.has(String(variant.language ?? '').toLowerCase())) {
+  if (
+    variant.bodyMode === 'passthrough' &&
+    !variant.binaryKey &&
+    !variant.streamKind &&
+    !STREAM_LANGUAGES.has(String(variant.language ?? '').toLowerCase())
+  ) {
     const rest = { ...variant };
     delete rest.responseText;
     return {
@@ -123,7 +135,9 @@ export function upgradeRule(rule) {
   if (Array.isArray(responses) && responses.length) {
     variants = responses.map((variant, index) => upgradeVariant(variant, index, rule.key));
     // 旧引擎读取时把「已配置的无条件方案」当作兜底挪到最后，存量用例的命中预期都建立在这个顺序上
-    const fallbackIndex = variants.findLastIndex((variant) => !(variant.conditions ?? []).length && hasContent(variant));
+    const fallbackIndex = variants.findLastIndex(
+      (variant) => !(variant.conditions ?? []).length && hasContent(variant),
+    );
     if (fallbackIndex >= 0 && fallbackIndex !== variants.length - 1) {
       const [fallback] = variants.splice(fallbackIndex, 1);
       variants.push(fallback);
@@ -163,9 +177,7 @@ export function upgradeRule(rule) {
 
 /** 升级一个分组列表里的全部规则（写进 storage 之前用） */
 export function upgradeGroups(groups) {
-  return (groups ?? []).map((group) => (
-    Array.isArray(group?.interfaceList)
-      ? { ...group, interfaceList: group.interfaceList.map(upgradeRule) }
-      : group
-  ));
+  return (groups ?? []).map((group) =>
+    Array.isArray(group?.interfaceList) ? { ...group, interfaceList: group.interfaceList.map(upgradeRule) } : group,
+  );
 }

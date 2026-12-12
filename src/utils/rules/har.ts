@@ -157,13 +157,15 @@ export function harEntriesToRules(entries: HarEntryPreview[]): DefaultInterfaceO
       matchMethod: '',
       request: entry.path,
       requestDes: `${entry.method} ${entry.path}`.slice(0, 120),
-      responses: [defaultVariant({
-        responseText: entry.responseText,
-        language: entry.language,
-        executionMode: 'mock',
-        // 回放：状态码照抄 HAR（200 也显式写上）
-        statusCode: entry.status > 0 ? String(entry.status) : '',
-      })],
+      responses: [
+        defaultVariant({
+          responseText: entry.responseText,
+          language: entry.language,
+          executionMode: 'mock',
+          // 回放：状态码照抄 HAR（200 也显式写上）
+          statusCode: entry.status > 0 ? String(entry.status) : '',
+        }),
+      ],
     };
   });
 }
@@ -172,10 +174,12 @@ export function harEntriesToRules(entries: HarEntryPreview[]): DefaultInterfaceO
 export function harEntriesToGroups(entries: HarEntryPreview[], groupName: string): AjaxDataListObject[] {
   const list = harEntriesToRules(entries);
   if (!list.length) return [];
-  return [{
-    summaryText: groupName,
-    collapseActiveKeys: list.map((v) => v.key),
-    headerClass: 'ajax-tools-color-blue',
-    interfaceList: list,
-  }];
+  return [
+    {
+      summaryText: groupName,
+      collapseActiveKeys: list.map((v) => v.key),
+      headerClass: 'ajax-tools-color-blue',
+      interfaceList: list,
+    },
+  ];
 }

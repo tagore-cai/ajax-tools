@@ -24,7 +24,8 @@ export async function seedRules(worker, groups, settings = {}, senderPage) {
       replacement: list,
     };
     const result = await chrome.runtime.sendMessage({ type: 'ajaxTools_rules', action: 'mutate', mutation });
-    if (!['applied', 'committed'].includes(result?.status)) throw new Error('rule-seed-failed:' + JSON.stringify(result));
+    if (!['applied', 'committed'].includes(result?.status))
+      throw new Error('rule-seed-failed:' + JSON.stringify(result));
   }, upgradeGroups(groups));
 }
 

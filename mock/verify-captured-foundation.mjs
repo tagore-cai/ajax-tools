@@ -12,8 +12,21 @@ import { verifyParent } from '../src/utils/rules/responsePlan.ts';
 
 function record(overrides = {}) {
   return {
-    request: { url: 'https://api.example.com/orders?id=8', method: 'POST', headers: [{ name: 'x-example', value: 'test' }], queryString: [], postData: { mimeType: 'application/json', text: '{"id":8}' } },
-    response: { status: 404, headers: [{ name: 'Content-Type', value: 'application/json' }, { name: 'set-cookie', value: 'example=fixture' }, { name: 'content-length', value: '999' }] },
+    request: {
+      url: 'https://api.example.com/orders?id=8',
+      method: 'POST',
+      headers: [{ name: 'x-example', value: 'test' }],
+      queryString: [],
+      postData: { mimeType: 'application/json', text: '{"id":8}' },
+    },
+    response: {
+      status: 404,
+      headers: [
+        { name: 'Content-Type', value: 'application/json' },
+        { name: 'set-cookie', value: 'example=fixture' },
+        { name: 'content-length', value: '999' },
+      ],
+    },
     cachedContent: ' { "error": "fixture" }\n',
     _resourceType: 'fetch',
     ...overrides,
@@ -43,17 +56,23 @@ test('snapshot keeps raw response, actual status and request data separate', asy
 test('snapshot uses the request-time page URL carried by a capture row', async () => {
   const source = record({ pageUrl: 'https://site.example.com/account?tab=orders' });
   assert.equal((await snapshotCapturedExchange(source)).pageUrl, source.pageUrl);
-  assert.equal((await snapshotCapturedExchange(source, { pageUrl: 'https://site.example.com/current' })).pageUrl, 'https://site.example.com/current');
+  assert.equal(
+    (await snapshotCapturedExchange(source, { pageUrl: 'https://site.example.com/current' })).pageUrl,
+    'https://site.example.com/current',
+  );
 });
 
 test('missing historical page URL stays unknown instead of inheriting the inspected page', async () => {
   const snapshot = await snapshotCapturedExchange(record());
   assert.equal(snapshot.pageUrl, undefined);
-  assert.equal(verifyParent(
-    { pageUrlFilter: '^https://site\\.example\\.com/', filter: [], filterMode: 'all' },
-    { pageUrlFilter: '/account', filters: [], filterMode: 'all' },
-    snapshot,
-  ), 'unknown');
+  assert.equal(
+    verifyParent(
+      { pageUrlFilter: '^https://site\\.example\\.com/', filter: [], filterMode: 'all' },
+      { pageUrlFilter: '/account', filters: [], filterMode: 'all' },
+      snapshot,
+    ),
+    'unknown',
+  );
 });
 
 test('parent verification uses the captured page URL instead of asking for unknown scope', async () => {
@@ -67,7 +86,12 @@ test('parent verification uses the captured page URL instead of asking for unkno
 
 test('snapshot freezes request and response metadata before an asynchronous body read', async () => {
   let complete;
-  const source = record({ cachedContent: undefined, getContent: (callback) => { complete = callback; } });
+  const source = record({
+    cachedContent: undefined,
+    getContent: (callback) => {
+      complete = callback;
+    },
+  });
   const pending = snapshotCapturedExchange(source);
   source.request.method = 'GET';
   source.request.postData.text = 'changed';
@@ -83,7 +107,12 @@ test('query parsing preserves duplicate keys, plus decoding and empty values', a
   const source = record();
   source.request.url = 'https://a.test/path?tag=one&tag=two&q=a+b&debug=#ignored';
   const snapshot = await snapshotCapturedExchange(source);
-  assert.deepEqual(snapshot.request.queryEntries, [{ name: 'tag', value: 'one' }, { name: 'tag', value: 'two' }, { name: 'q', value: 'a b' }, { name: 'debug', value: '' }]);
+  assert.deepEqual(snapshot.request.queryEntries, [
+    { name: 'tag', value: 'one' },
+    { name: 'tag', value: 'two' },
+    { name: 'q', value: 'a b' },
+    { name: 'debug', value: '' },
+  ]);
 });
 
 test('empty, missing and truncated bodies remain distinct', async () => {
@@ -118,19 +147,58 @@ test('unknown status remains unknown instead of becoming 200', async () => {
 });
 
 test('getContent keeps encoding, cached empty body wins over a later reader', async () => {
-  const binary = await readCapturedResponse(record({ cachedContent: undefined, getContent: (callback) => callback('AAEC', 'base64') }));
+  const binary = await readCapturedResponse(
+    record({ cachedContent: undefined, getContent: (callback) => callback('AAEC', 'base64') }),
+  );
   assert.equal(binary.isBase64, true);
   assert.equal(binary.text, 'AAEC');
-  const empty = await readCapturedResponse(record({ cachedContent: '', getContent: () => { throw new Error('must not read'); } }));
+  const empty = await readCapturedResponse(
+    record({
+      cachedContent: '',
+      getContent: () => {
+        throw new Error('must not read');
+      },
+    }),
+  );
   assert.equal(empty.availability, 'empty');
 });
 
 test('failed, missing, unsupported and timed out reads cannot turn into empty responses', async () => {
-  assert.equal((await readCapturedResponse(record({ cachedContent: undefined, getContent: () => { throw new Error('released'); } }))).issue, 'read-failed');
-  assert.equal((await readCapturedResponse(record({ cachedContent: undefined, bodyAssociation: 'ambiguous' }))).issue, 'ambiguous');
-  assert.equal((await readCapturedResponse(record({ cachedContent: undefined, getContent: (callback) => callback('content', 'unknown') }))).issue, 'unsupported-encoding');
+  assert.equal(
+    (
+      await readCapturedResponse(
+        record({
+          cachedContent: undefined,
+          getContent: () => {
+            throw new Error('released');
+          },
+        }),
+      )
+    ).issue,
+    'read-failed',
+  );
+  assert.equal(
+    (await readCapturedResponse(record({ cachedContent: undefined, bodyAssociation: 'ambiguous' }))).issue,
+    'ambiguous',
+  );
+  assert.equal(
+    (
+      await readCapturedResponse(
+        record({ cachedContent: undefined, getContent: (callback) => callback('content', 'unknown') }),
+      )
+    ).issue,
+    'unsupported-encoding',
+  );
   let lateCallback;
-  const result = await readCapturedResponse(record({ cachedContent: undefined, getContent: (callback) => { lateCallback = callback; } }), 5);
+  const result = await readCapturedResponse(
+    record({
+      cachedContent: undefined,
+      getContent: (callback) => {
+        lateCallback = callback;
+      },
+    }),
+    5,
+  );
   assert.equal(result.issue, 'timeout');
   lateCallback('too late');
   assert.equal(result.text, undefined);
@@ -140,12 +208,27 @@ test('strict patterns isolate origin, path, port, trailing slash and special reg
   const identity = capturedIdentity('https://api.example.com:8443/a+b.(c)/%2F?id=1', 'post');
   const fields = capturedMatchFields(identity);
   assert.equal(fields.matchMethod, 'POST');
-  for (const suffix of ['', '?id=2', '?page=1&id=2#hash', '#hash']) assert(matchRuleUrl(fields, 'https://api.example.com:8443/a+b.(c)/%2F' + suffix));
-  for (const url of ['https://api.example.com/a+b.(c)/%2F', 'https://other.example.com:8443/a+b.(c)/%2F', 'http://api.example.com:8443/a+b.(c)/%2F', 'https://api.example.com:8443/a+b.(c)/%2F/child', 'https://api.example.com:8443/a+b.(c)/%2F/']) assert(!matchRuleUrl(fields, url));
+  for (const suffix of ['', '?id=2', '?page=1&id=2#hash', '#hash'])
+    assert(matchRuleUrl(fields, 'https://api.example.com:8443/a+b.(c)/%2F' + suffix));
+  for (const url of [
+    'https://api.example.com/a+b.(c)/%2F',
+    'https://other.example.com:8443/a+b.(c)/%2F',
+    'http://api.example.com:8443/a+b.(c)/%2F',
+    'https://api.example.com:8443/a+b.(c)/%2F/child',
+    'https://api.example.com:8443/a+b.(c)/%2F/',
+  ])
+    assert(!matchRuleUrl(fields, url));
 });
 
 test('invalid URLs, schemes, credentials and missing HTTP method cannot create broad rules', () => {
-  for (const url of ['/relative', 'data:text/plain,test', 'file:///tmp/test', 'https://user@api.test/orders', 'wss://api.test/orders']) assert.throws(() => capturedIdentity(url, 'GET'));
+  for (const url of [
+    '/relative',
+    'data:text/plain,test',
+    'file:///tmp/test',
+    'https://user@api.test/orders',
+    'wss://api.test/orders',
+  ])
+    assert.throws(() => capturedIdentity(url, 'GET'));
   assert.throws(() => capturedIdentity('https://api.test/orders'));
   assert.throws(() => capturedIdentity('https://api.test/orders', 'GET\nX-Header: invalid'));
   assert.equal(capturedIdentity('wss://api.test/stream', undefined, 'ws').family, 'ws');
@@ -155,12 +238,41 @@ test('candidate compatibility checks actual matcher and method; rule type no lon
   const snapshot = await snapshotCapturedExchange(record());
   const rule = capturedRuleDraft(snapshot, 'rule');
   assert.equal(classifyCapturedTarget(rule, snapshot.request, snapshot.request.url), 'exact');
-  assert.equal(classifyCapturedTarget({ ...rule, matchType: 'normal', request: '/orders' }, snapshot.request, snapshot.request.url), 'possible');
-  assert.equal(classifyCapturedTarget({ ...rule, matchMethod: '' }, snapshot.request, snapshot.request.url), 'possible');
-  assert.equal(classifyCapturedTarget({ ...rule, matchMethod: 'GET' }, snapshot.request, snapshot.request.url), 'incompatible');
-  assert.equal(classifyCapturedTarget({ ...rule, request: '/not-orders' }, snapshot.request, snapshot.request.url), 'incompatible');
+  assert.equal(
+    classifyCapturedTarget(
+      { ...rule, matchType: 'normal', request: '/orders' },
+      snapshot.request,
+      snapshot.request.url,
+    ),
+    'possible',
+  );
+  assert.equal(
+    classifyCapturedTarget({ ...rule, matchMethod: '' }, snapshot.request, snapshot.request.url),
+    'possible',
+  );
+  assert.equal(
+    classifyCapturedTarget({ ...rule, matchMethod: 'GET' }, snapshot.request, snapshot.request.url),
+    'incompatible',
+  );
+  assert.equal(
+    classifyCapturedTarget({ ...rule, request: '/not-orders' }, snapshot.request, snapshot.request.url),
+    'incompatible',
+  );
   // 一条父规则可以同时装 HTTP / SSE / WS / 二进制方案：已有的流方案、二进制方案都不影响它作为候选
-  const withStream = { ...rule, responses: [rule.responses[0], { ...rule.responses[0], id: 'ws', language: 'websocket', streamKind: 'ws', responseText: '< {"a":1}\n', statusCode: '' }] };
+  const withStream = {
+    ...rule,
+    responses: [
+      rule.responses[0],
+      {
+        ...rule.responses[0],
+        id: 'ws',
+        language: 'websocket',
+        streamKind: 'ws',
+        responseText: '< {"a":1}\n',
+        statusCode: '',
+      },
+    ],
+  };
   assert.equal(classifyCapturedTarget(withStream, snapshot.request, snapshot.request.url), 'exact');
   const legacy = { ...rule };
   delete legacy.lanes;
@@ -188,7 +300,8 @@ test('real rule selector enforces method and URL boundary even with ordinary fil
   rule.filters = [{ id: 'example', field: 'query', key: 'id', op: 'eq', value: '8' }];
   rule.filterMode = 'any';
   const group = { summaryText: 'fixture', interfaceList: [rule], collapseActiveKeys: [], headerClass: '' };
-  const select = (url, method) => selectParent([{ group, rule }], { pageUrl: '', requestUrl: url, method, subject: { url, method } });
+  const select = (url, method) =>
+    selectParent([{ group, rule }], { pageUrl: '', requestUrl: url, method, subject: { url, method } });
   assert(select('https://api.example.com/orders?id=8', 'POST'));
   assert(!select('https://api.example.com/orders?id=8', 'GET'));
   assert(!select('https://another.example.com/orders?id=8', 'POST'));
@@ -197,7 +310,8 @@ test('real rule selector enforces method and URL boundary even with ordinary fil
 
 test('protocol no-body responses and whitespace-only bodies remain accurately representable', async () => {
   for (const status of [204, 205, 304]) {
-    const source = record({ cachedContent: undefined }); source.response.status = status;
+    const source = record({ cachedContent: undefined });
+    source.response.status = status;
     const snapshot = await snapshotCapturedExchange(source);
     const draft = capturedRuleDraft(snapshot, 'rule');
     assert.equal(draft.responses[0].statusCode, String(status));
@@ -234,23 +348,46 @@ test('unique cross-source association transfers body and encoding without mutati
 });
 
 test('concurrent same URL captures do not guess nearest response', () => {
-  const devtools = [row('dev1', 'devtools', 100, { cachedContent: undefined }), row('dev2', 'devtools', 105, { cachedContent: undefined })];
-  const captures = [row('cap1', 'capture', 101, { cachedContent: 'first' }), row('cap2', 'capture', 106, { cachedContent: 'second' })];
+  const devtools = [
+    row('dev1', 'devtools', 100, { cachedContent: undefined }),
+    row('dev2', 'devtools', 105, { cachedContent: undefined }),
+  ];
+  const captures = [
+    row('cap1', 'capture', 101, { cachedContent: 'first' }),
+    row('cap2', 'capture', 106, { cachedContent: 'second' }),
+  ];
   const rows = mergeNetworkRows(devtools, [], captures, 50);
   assert.equal(rows.length, 4);
-  assert(rows.filter((item) => item.source === 'devtools').every((item) => item.cachedContent === undefined && item.bodyAssociation === 'ambiguous'));
-  assert.deepEqual(rows.filter((item) => item.source === 'capture').map((item) => item.cachedContent), ['first', 'second']);
+  assert(
+    rows
+      .filter((item) => item.source === 'devtools')
+      .every((item) => item.cachedContent === undefined && item.bodyAssociation === 'ambiguous'),
+  );
+  assert.deepEqual(
+    rows.filter((item) => item.source === 'capture').map((item) => item.cachedContent),
+    ['first', 'second'],
+  );
 });
 
 test('one target with multiple source candidates also stays ambiguous', () => {
-  const rows = mergeNetworkRows([row('dev', 'devtools', 100, { cachedContent: undefined })], [], [row('cap1', 'capture', 101), row('cap2', 'capture', 102)], 50);
+  const rows = mergeNetworkRows(
+    [row('dev', 'devtools', 100, { cachedContent: undefined })],
+    [],
+    [row('cap1', 'capture', 101), row('cap2', 'capture', 102)],
+    50,
+  );
   assert.equal(rows.length, 3);
   assert.equal(rows[0].cachedContent, undefined);
 });
 
 test('method, request body, status and time mismatches prohibit association', () => {
   const dev = row('dev', 'devtools', 100, { cachedContent: undefined });
-  const candidates = [row('method', 'capture', 101), row('body', 'capture', 101), row('status', 'capture', 101), row('time', 'capture', 200)];
+  const candidates = [
+    row('method', 'capture', 101),
+    row('body', 'capture', 101),
+    row('status', 'capture', 101),
+    row('time', 'capture', 200),
+  ];
   candidates[0].request.method = 'GET';
   candidates[1].request.postData.text = '{"id":9}';
   candidates[2].response.status = 200;
@@ -258,7 +395,12 @@ test('method, request body, status and time mismatches prohibit association', ()
 });
 
 test('known empty cached response is not replaced with another body', () => {
-  const rows = mergeNetworkRows([row('dev', 'devtools', 100, { cachedContent: '' })], [], [row('cap', 'capture', 101)], 50);
+  const rows = mergeNetworkRows(
+    [row('dev', 'devtools', 100, { cachedContent: '' })],
+    [],
+    [row('cap', 'capture', 101)],
+    50,
+  );
   assert.equal(rows[0].cachedContent, '');
 });
 
@@ -290,10 +432,22 @@ test('conditions stay optional, repeated query is unsupported and empty query on
 
 test('JSON scalar paths and arrays round-trip through actual matching engine', async () => {
   const source = record();
-  source.request.postData.text = JSON.stringify({ 'a.b': { list: [0, false, 'value'] }, empty: '', nil: null, 'bad]key': 8, '': 9 });
+  source.request.postData.text = JSON.stringify({
+    'a.b': { list: [0, false, 'value'] },
+    empty: '',
+    nil: null,
+    'bad]key': 8,
+    '': 9,
+  });
   const snapshot = await snapshotCapturedExchange(source);
   const candidates = capturedConditionCandidates(snapshot).candidates.filter((candidate) => candidate.field === 'body');
-  for (const candidate of candidates.filter((item) => item.op)) assert(matchesFilter(conditionFromCandidate(candidate), { url: snapshot.request.url, body: source.request.postData.text }));
+  for (const candidate of candidates.filter((item) => item.op))
+    assert(
+      matchesFilter(conditionFromCandidate(candidate), {
+        url: snapshot.request.url,
+        body: source.request.postData.text,
+      }),
+    );
   assert.equal(candidates.filter((candidate) => candidate.op).length, 3);
   assert.equal(candidates.filter((candidate) => candidate.reason === 'unsupported-value').length, 2);
   assert.equal(candidates.filter((candidate) => candidate.reason === 'unsupported-path').length, 2);
@@ -310,11 +464,15 @@ test('urlencoded form preserves duplicate keys and checks special paths against 
 
 test('candidate budget and unknown body prevent unbounded or fabricated conditions', async () => {
   const source = record();
-  source.request.postData.text = JSON.stringify(Object.fromEntries(Array.from({ length: 300 }, (_, index) => [`field${index}`, index])));
+  source.request.postData.text = JSON.stringify(
+    Object.fromEntries(Array.from({ length: 300 }, (_, index) => [`field${index}`, index])),
+  );
   const result = capturedConditionCandidates(await snapshotCapturedExchange(source));
   assert.equal(result.candidates.length, 100);
   assert.equal(result.truncated, true);
-  const missing = capturedConditionCandidates(await snapshotCapturedExchange(record({ requestBodyAvailability: 'unavailable' })));
+  const missing = capturedConditionCandidates(
+    await snapshotCapturedExchange(record({ requestBodyAvailability: 'unavailable' })),
+  );
   assert.equal(missing.bodyIssue, 'unavailable');
   assert(!missing.candidates.some((candidate) => candidate.field === 'body'));
 });

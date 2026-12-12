@@ -35,12 +35,16 @@ export async function broadcastPageStateFromStorage(target: Window = window): Pr
     StorageKey.ajaxToolsSwitchOn,
     StorageKey.ajaxToolsSwitchOnNot200,
   ])) as Partial<StoredState>;
-  broadcastPageState({
-    // 统一归一化：storage 里可能残留旧版本写坏的 {"0":...} / collapseActiveKeys:{}
-    ajaxDataList: normalizeAjaxDataList(result.ajaxDataList),
-    ajaxToolsSwitchOn: result.ajaxToolsSwitchOn ?? true,
-    ajaxToolsSwitchOnNot200: result.ajaxToolsSwitchOnNot200 ?? true,
-  }, target);
-  const reply = await browser.runtime.sendMessage({ type: 'ajaxTools_capture_query' }) as { on?: boolean } | undefined;
+  broadcastPageState(
+    {
+      // 统一归一化：storage 里可能残留旧版本写坏的 {"0":...} / collapseActiveKeys:{}
+      ajaxDataList: normalizeAjaxDataList(result.ajaxDataList),
+      ajaxToolsSwitchOn: result.ajaxToolsSwitchOn ?? true,
+      ajaxToolsSwitchOnNot200: result.ajaxToolsSwitchOnNot200 ?? true,
+    },
+    target,
+  );
+  const reply = (await browser.runtime.sendMessage({ type: 'ajaxTools_capture_query' })) as
+    { on?: boolean } | undefined;
   if (captureRevisions.get(target) === revision) postToPageScript('ajaxToolsCaptureOn', reply?.on === true, target);
 }

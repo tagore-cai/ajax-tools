@@ -19,8 +19,12 @@
     </div>
 
     <div class="abar-right">
-      <button type="button" class="abar-icon" :title="mini ? t('zoomIn') : t('zoomOut')"
-              :aria-label="mini ? t('zoomIn') : t('zoomOut')" @click="onZoom"
+      <button
+        type="button"
+        class="abar-icon"
+        :title="mini ? t('zoomIn') : t('zoomOut')"
+        :aria-label="mini ? t('zoomIn') : t('zoomOut')"
+        @click="onZoom"
       >
         <AppIcon :name="mini ? 'zoom-in' : 'zoom-out'" :size="15" />
       </button>
@@ -35,29 +39,49 @@
         <AppIcon name="pip" :size="15" />
         <span v-if="pipNew" class="ajax-interceptor-new"></span>
       </button>
-      <button type="button" class="abar-icon abar-secondary" :title="mode === 'dark' ? t('themeLight') : t('themeDark')"
-              :aria-label="mode === 'dark' ? t('themeLight') : t('themeDark')" @click="onTheme"
+      <button
+        type="button"
+        class="abar-icon abar-secondary"
+        :title="mode === 'dark' ? t('themeLight') : t('themeDark')"
+        :aria-label="mode === 'dark' ? t('themeLight') : t('themeDark')"
+        @click="onTheme"
       >
         <AppIcon :name="mode === 'dark' ? 'sun' : 'moon'" :size="15" />
       </button>
-      <button type="button" class="abar-icon abar-secondary" :title="t('dnrPage')"
-              :aria-label="t('dnrPage')" @click="onCodeNet"
+      <button
+        type="button"
+        class="abar-icon abar-secondary"
+        :title="t('dnrPage')"
+        :aria-label="t('dnrPage')"
+        @click="onCodeNet"
       >
         <AppIcon name="layers" :size="15" />
         <span v-if="codeNetNew" class="ajax-interceptor-new"></span>
       </button>
-      <button type="button" class="abar-icon abar-secondary" :title="t('newTab')"
-              :aria-label="t('newTab')" @click="emit('newtab')"
+      <button
+        type="button"
+        class="abar-icon abar-secondary"
+        :title="t('newTab')"
+        :aria-label="t('newTab')"
+        @click="emit('newtab')"
       >
         <AppIcon name="external" :size="15" />
       </button>
-      <button type="button" class="abar-icon abar-secondary" :title="t('discussions')"
-              :aria-label="t('discussions')" @click="emit('discussions')"
+      <button
+        type="button"
+        class="abar-icon abar-secondary"
+        :title="t('discussions')"
+        :aria-label="t('discussions')"
+        @click="emit('discussions')"
       >
         <AppIcon name="message" :size="15" />
       </button>
-      <button type="button" class="abar-icon abar-close" :title="t('closePanel')"
-              :aria-label="t('closePanel')" @click="emit('close')"
+      <button
+        type="button"
+        class="abar-icon abar-close"
+        :title="t('closePanel')"
+        :aria-label="t('closePanel')"
+        @click="emit('close')"
       >
         <AppIcon name="close" :size="15" />
       </button>
@@ -91,12 +115,15 @@ const emit = defineEmits<{
 
 type ThemeMode = 'light' | 'dark';
 
-const props = withDefaults(defineProps<{
-  /** 仅用于刷新后恢复初始迷你态；之后由顶栏自己维护 */
-  initialMini?: boolean;
-}>(), {
-  initialMini: false,
-});
+const props = withDefaults(
+  defineProps<{
+    /** 仅用于刷新后恢复初始迷你态；之后由顶栏自己维护 */
+    initialMini?: boolean;
+  }>(),
+  {
+    initialMini: false,
+  },
+);
 /** 迷你态：只有 180px 宽，隐藏次要动作，避免按钮被挤出容器 */
 const mini = ref(props.initialMini);
 const mode = ref<ThemeMode>('light');
@@ -138,19 +165,16 @@ function onCodeNet(): void {
 
 onMounted(() => {
   void initLocale();
-  browser.storage.local.get([
-    'ajaxToolsSkin',
-    'ajaxToolsPipBtnNewHideFlag',
-    'ajaxToolsCodeNetBtnNewHideFlag',
-    'ajaxToolsSwitchOn',
-  ]).then((raw) => {
-    const result = raw as Record<string, unknown>;
-    mode.value = (result.ajaxToolsSkin as ThemeMode) ?? 'light';
-    emit('theme', mode.value); // 同步初始主题到容器
-    pipNew.value = !result.ajaxToolsPipBtnNewHideFlag;
-    codeNetNew.value = !result.ajaxToolsCodeNetBtnNewHideFlag;
-    interceptionOn.value = result.ajaxToolsSwitchOn !== false;
-  });
+  browser.storage.local
+    .get(['ajaxToolsSkin', 'ajaxToolsPipBtnNewHideFlag', 'ajaxToolsCodeNetBtnNewHideFlag', 'ajaxToolsSwitchOn'])
+    .then((raw) => {
+      const result = raw as Record<string, unknown>;
+      mode.value = (result.ajaxToolsSkin as ThemeMode) ?? 'light';
+      emit('theme', mode.value); // 同步初始主题到容器
+      pipNew.value = !result.ajaxToolsPipBtnNewHideFlag;
+      codeNetNew.value = !result.ajaxToolsCodeNetBtnNewHideFlag;
+      interceptionOn.value = result.ajaxToolsSwitchOn !== false;
+    });
   onStorageChanged = (changes, namespace) => {
     if (namespace !== 'local') return;
     if (changes.ajaxToolsSwitchOn) {

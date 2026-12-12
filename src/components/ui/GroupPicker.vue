@@ -36,12 +36,15 @@ export interface GroupTarget {
   name: string;
 }
 
-const props = withDefaults(defineProps<{
-  groups: AjaxDataListObject[];
-  modelValue: GroupTarget;
-  allowKeepFile?: boolean;
-  disabled?: boolean;
-}>(), { allowKeepFile: false, disabled: false });
+const props = withDefaults(
+  defineProps<{
+    groups: AjaxDataListObject[];
+    modelValue: GroupTarget;
+    allowKeepFile?: boolean;
+    disabled?: boolean;
+  }>(),
+  { allowKeepFile: false, disabled: false },
+);
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: GroupTarget): void;
@@ -58,11 +61,15 @@ const options = computed(() => {
 });
 
 const selectedValue = computed(() => props.modelValue.groupId ?? props.modelValue.target);
-watch(() => [props.modelValue, props.groups] as const, () => {
-  if (props.modelValue.target < 0 || props.modelValue.groupId) return;
-  const groupId = props.groups[props.modelValue.target]?.id;
-  if (groupId) emit('update:modelValue', { ...props.modelValue, groupId });
-}, { immediate: true });
+watch(
+  () => [props.modelValue, props.groups] as const,
+  () => {
+    if (props.modelValue.target < 0 || props.modelValue.groupId) return;
+    const groupId = props.groups[props.modelValue.target]?.id;
+    if (groupId) emit('update:modelValue', { ...props.modelValue, groupId });
+  },
+  { immediate: true },
+);
 
 function onChange(value: string | number): void {
   const target = typeof value === 'string' ? props.groups.findIndex((group) => group.id === value) : value;

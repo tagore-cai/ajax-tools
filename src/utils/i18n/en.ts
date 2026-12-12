@@ -15,7 +15,8 @@ export const en = {
   pictureInPicture: 'Picture in picture',
   examples: 'Examples',
   templateReplaceTitle: 'Inserting a template will replace the current body',
-  templateReplaceMessage: 'The response body is not empty. Inserting a template replaces the whole body instead of merging.',
+  templateReplaceMessage:
+    'The response body is not empty. Inserting a template replaces the whole body instead of merging.',
   templateInsert: 'Insert template',
   formatDoc: 'Format',
   save: 'Save',
@@ -55,14 +56,18 @@ export const en = {
   colAction: 'Action',
   events: 'events',
   addToIntercept: 'Add to interception rules',
-  emptyNetworkDesc: 'Click Start recording — capture starts immediately. Requests made before this panel opened are not available.',
+  emptyNetworkDesc:
+    'Click Start recording — capture starts immediately. Requests made before this panel opened are not available.',
   noMatchRequests: 'No matching requests',
   noMatchDesc: 'Try another keyword, or clear the filters.',
   chooseGroupHint: 'Pick the group this rule should be added to.',
   ruleAdded: 'Rule added',
-  captureResponseUnavailable: 'The complete response cannot be reliably read for this record. No rule was added. Capture the request again and retry.',
-  captureResponseUnsupported: 'The current engine cannot accurately replay this empty response, bodyless status, or response type. No rule was added.',
-  captureTargetChanged: 'The destination group changed. No rule was added. Close this dialog and select the destination again.',
+  captureResponseUnavailable:
+    'The complete response cannot be reliably read for this record. No rule was added. Capture the request again and retry.',
+  captureResponseUnsupported:
+    'The current engine cannot accurately replay this empty response, bodyless status, or response type. No rule was added.',
+  captureTargetChanged:
+    'The destination group changed. No rule was added. Close this dialog and select the destination again.',
   captureAddFailed: 'Adding did not complete. Check the captured record and storage, then retry.',
   captureAlreadyExists: 'The same response already exists. No duplicate was written.',
   captureUpdated: 'The target response was updated.',
@@ -87,7 +92,8 @@ export const en = {
   captureResolveDisabled: 'Save a disabled alternative',
   captureResolveSkip: 'Skip this record',
   captureAutoRule: 'Automatically use the exact interface, or create one',
-  captureIssueSameConditions: 'An existing scheme has the same conditions (or both are unconditional): update the target scheme, or save the new one as a disabled alternative.',
+  captureIssueSameConditions:
+    'An existing scheme has the same conditions (or both are unconditional): update the target scheme, or save the new one as a disabled alternative.',
   captureIssueFallback: 'A different fallback exists. Choose whether to replace it or keep a disabled alternative.',
   captureIssueChooseRule: 'Multiple candidates. Select a destination rule.',
   captureIssueUnknown: 'Some parent or response conditions cannot be verified from this sample.',
@@ -115,20 +121,31 @@ export const en = {
   captureStateEncoding: 'Unsupported encoding',
   captureStateStream: 'Use stream records',
   captureStateInformational: 'Interim response',
-  captureEmptyDescription: 'This response has a confirmed empty body (0 bytes). The rule will explicitly return an empty body.',
+  captureEmptyDescription:
+    'This response has a confirmed empty body (0 bytes). The rule will explicitly return an empty body.',
   captureBodylessDescription: 'HEAD / 204 / 205 responses have no body. The rule preserves this protocol behavior.',
-  captureCacheDescription: '304 is a cache validation response, not the cached resource. Only its status and headers will be saved.',
-  captureUnavailableDescription: 'This source did not provide a response body. Its content is unknown, not confirmed empty. Capture it again or skip this record.',
-  captureTruncatedDescription: 'Only part of the response was captured. Capture the complete response again, or explicitly skip this record.',
-  captureAmbiguousDescription: 'Several requests could own this body. Capture the request again to establish a reliable association.',
-  captureTimeoutDescription: 'Reading the response body timed out. Reopen the preview to try again, or capture the response again.',
-  captureReadFailedDescription: 'The browser could not read this response body. Reopen the preview to try again, or capture the response again.',
-  captureEncodingDescription: 'This capture uses an unsupported body encoding. Capture it again using a supported source.',
-  captureStreamDescription: 'This is a stream response. Add it from the SSE / WebSocket records to preserve its event or frame format.',
-  captureInformationalDescription: '1xx is an interim response. It cannot be constructed as a final Fetch response. Capture the final response instead.',
+  captureCacheDescription:
+    '304 is a cache validation response, not the cached resource. Only its status and headers will be saved.',
+  captureUnavailableDescription:
+    'This source did not provide a response body. Its content is unknown, not confirmed empty. Capture it again or skip this record.',
+  captureTruncatedDescription:
+    'Only part of the response was captured. Capture the complete response again, or explicitly skip this record.',
+  captureAmbiguousDescription:
+    'Several requests could own this body. Capture the request again to establish a reliable association.',
+  captureTimeoutDescription:
+    'Reading the response body timed out. Reopen the preview to try again, or capture the response again.',
+  captureReadFailedDescription:
+    'The browser could not read this response body. Reopen the preview to try again, or capture the response again.',
+  captureEncodingDescription:
+    'This capture uses an unsupported body encoding. Capture it again using a supported source.',
+  captureStreamDescription:
+    'This is a stream response. Add it from the SSE / WebSocket records to preserve its event or frame format.',
+  captureInformationalDescription:
+    '1xx is an interim response. It cannot be constructed as a final Fetch response. Capture the final response instead.',
   captureReadingDescription: 'The body has not been read yet. Opening the add preview will attempt to read it.',
   captureReadyDescription: 'The complete response body is available. Whitespace is preserved exactly.',
-  capturePageContextUnknown: 'The page URL at capture time was not recorded. Page scope is treated as unknown; the current page is not assumed.',
+  capturePageContextUnknown:
+    'The page URL at capture time was not recorded. Page scope is treated as unknown; the current page is not assumed.',
   captureOnlyProblems: 'Only show records needing attention',
   captureSkipProblems: 'Explicitly skip records needing attention',
   captureRetryRead: 'Retry reading',
@@ -141,7 +158,8 @@ export const en = {
   ruleSaveConflict: 'Rules are not saved',
   ruleSaveRetry: 'Check again and save',
   ruleSaveReload: 'Discard local changes and reload',
-  ruleSaveManualConflict: 'Another panel changed the same configuration. Your draft is retained. Back up needed content before reloading, or retry saving changes without conflicts.',
+  ruleSaveManualConflict:
+    'Another panel changed the same configuration. Your draft is retained. Back up needed content before reloading, or retry saving changes without conflicts.',
   ruleSaveFailed: 'Saving rules failed. Your local draft is retained. Retry to save.',
   ruleSaveDiscardConfirm: 'Discard unsaved rule changes and load the latest configuration?',
   mockExecFailed: 'Execution failed: ',
@@ -157,7 +175,8 @@ export const en = {
   sseBehavior: 'SSE connection',
   sseKeepOpenHint: 'Keep the connection open after frames are sent',
   sseCloseHint: 'Close right after frames are sent (default)',
-  wsRuleHint: 'WebSocket rule: one frame per line, "< body" is a downstream frame, "> body" replies after the client sends; the connection stays open until the page closes it.',
+  wsRuleHint:
+    'WebSocket rule: one frame per line, "< body" is a downstream frame, "> body" replies after the client sends; the connection stays open until the page closes it.',
   binaryRuleHint: 'Binary rule: the response body comes from a local file and is not stored as text.',
   replacementUrl: 'Replacement URL',
   replaceUrlPlaceholder: 'URL to replace with',
@@ -178,7 +197,8 @@ export const en = {
   scopeInvalid: 'Invalid regular expression',
   groupEnableToggle: 'Enable or disable every rule in this group',
   methodLabel: 'HTTP method',
-  matchPriorityTip: 'The match type only decides whether a rule matches. When several rules match, the first one in the sidebar order wins.',
+  matchPriorityTip:
+    'The match type only decides whether a rule matches. When several rules match, the first one in the sidebar order wins.',
   matchTypeLabel: 'Match type',
   enableRule: 'Enable rule',
   editRule: 'Edit rule',
@@ -308,8 +328,10 @@ export const en = {
   backupExported: 'Backup exported.',
   dnrHelp: 'About this page',
   dnrWhat: 'DNR rule editor',
-  dnrWhatBody: 'This page edits chrome.declarativeNetRequest dynamic rules — the browser network layer: rewrite request headers, redirect, block requests. They apply to every request before it is sent, independent of the extension switch.',
-  dnrDiffBody: 'Interception rules (the sidebar / main panel) are a different mechanism: they hook the page and rewrite response bodies, and live in the extension storage. They never show up here.',
+  dnrWhatBody:
+    'This page edits chrome.declarativeNetRequest dynamic rules — the browser network layer: rewrite request headers, redirect, block requests. They apply to every request before it is sent, independent of the extension switch.',
+  dnrDiffBody:
+    'Interception rules (the sidebar / main panel) are a different mechanism: they hook the page and rewrite response bodies, and live in the extension storage. They never show up here.',
   dnrSaveHint: 'Saving: stop typing → 1s countdown → auto-save after 6s; click 💾 to save immediately.',
   dnrLimit: 'Limit: dynamic + session rules are capped (5000 by default).',
   dnrRefs: 'References',
@@ -322,7 +344,8 @@ export const en = {
   cancel: 'Cancel',
   ok: 'OK',
   allDuplicated: 'All rules already exist. No duplicates were added.',
-  duplicateRequestHint: 'This URL is already intercepted. The more precise URL match wins; on a tie the earlier rule does.',
+  duplicateRequestHint:
+    'This URL is already intercepted. The more precise URL match wins; on a tie the earlier rule does.',
   selectGroup: 'Which group to add to (1-based)?',
   recording: 'Recording',
   paused: 'Paused',
@@ -383,7 +406,8 @@ export const en = {
   metaSourceCapture: 'Page hook only',
   metaSourceTip: 'webRequest observes every XHR and wakes the service worker; switch it off on busy pages.',
   mergeWindowLabel: 'Merge window',
-  mergeWindowTip: 'Records of the same URL + method within this window are treated as one request. Polling pages may need a smaller window.',
+  mergeWindowTip:
+    'Records of the same URL + method within this window are treated as one request. Polling pages may need a smaller window.',
   capDisabledBySetting: 'webRequest observer is off by settings (no timing / headers).',
   openSidePanel: 'Open rule side panel on the inspected page',
   sidePanelOpened: 'Side panel opened',
@@ -408,7 +432,8 @@ export const en = {
   payload: 'Payload',
   loadingResponse: 'Loading response...',
   emptyResponse: 'No response body available.',
-  emptyResponseTip: 'The content may have been released by DevTools, or this resource (e.g. compressed JS / image) cannot be read as text.',
+  emptyResponseTip:
+    'The content may have been released by DevTools, or this resource (e.g. compressed JS / image) cannot be read as text.',
   // ---- 侧栏规则 / U-Network 升级（2026-12） ----
   aliasLabel: 'Alias',
   aliasPlaceholder: 'Optional alias',
@@ -458,7 +483,8 @@ export const en = {
   protocolSse: 'SSE',
   protocolWs: 'WS',
   groupRule: 'Group rule',
-  groupRuleHint: 'Only show this group on pages that match. Empty = every page. Conditions use the page URL only (host / path / query / hash / protocol).',
+  groupRuleHint:
+    'Only show this group on pages that match. Empty = every page. Conditions use the page URL only (host / path / query / hash / protocol).',
   pageRegexAdvanced: 'Advanced: whole-URL regex',
   groupRuleCount: 'group rules',
   showUnmatched: 'Show unmatched groups',
@@ -570,7 +596,8 @@ export const en = {
   // ---- rule modal: rule settings (2026-12) ----
   modalTitleMatchRequest: 'Rule settings',
   requestRewrite: 'Real request rewrite',
-  requestRewriteHint: 'Only applies to plain HTTP rules; stream (SSE / WebSocket) and binary responses are mocked directly and never send a real request.',
+  requestRewriteHint:
+    'Only applies to plain HTTP rules; stream (SSE / WebSocket) and binary responses are mocked directly and never send a real request.',
   requestHeadersLabel: 'Request headers override (JSON)',
   requestHeadersHint: 'Headers sent to the server. Browser-forbidden ones (Cookie / Host / Referer) have no effect.',
   replacementMethod: 'Replace method with',
@@ -601,14 +628,16 @@ export const en = {
   sseConcatText: 'Extract text',
   sseConcatFinal: 'Full result',
   sseConcatFullFrame: 'Full frame (original structure)',
-  sseConcatFullFrameTip: 'Rebuilt into the original JSON structure: newlines/tabs shown literally as \\n \\t, spaces preserved as-is for character-level inspection.',
+  sseConcatFullFrameTip:
+    'Rebuilt into the original JSON structure: newlines/tabs shown literally as \\n \\t, spaces preserved as-is for character-level inspection.',
   sseConcatRaw: 'Raw join',
   sseConcatFrames: 'Normalized frames',
   sseConcatNoDelta: 'No JSON delta detected; data is joined verbatim.',
   sseConcatExtracted: 'Text frames extracted',
   sseConcatPath: 'Text path',
   sseConcatSkipped: 'Control frames skipped',
-  sseConcatCumulative: 'Cumulative stream detected: each frame is a full snapshot, showing the last one (use "Raw join" to see all)',
+  sseConcatCumulative:
+    'Cumulative stream detected: each frame is a full snapshot, showing the last one (use "Raw join" to see all)',
   sseConcatEmpty: '(no events to concatenate)',
   chars: 'chars',
   copy: 'Copy',
@@ -664,27 +693,32 @@ export const en = {
   hideBody: 'Hide content',
   bodySummaryEmptyExplicit: 'Returns an empty body',
   bodySummaryChars: 'chars',
-  variantConditionsHint2: 'Used only when the conditions match; the first enabled scheme from the top wins. No conditions = every request in this rule.',
+  variantConditionsHint2:
+    'Used only when the conditions match; the first enabled scheme from the top wins. No conditions = every request in this rule.',
   variantCondEmpty2: 'No conditions yet: this scheme matches every request covered by the rule.',
   unconfiguredScheme: 'Not configured · takes effect once content, status or headers are set',
   statusFieldJsOnly: 'status conditions are only available for JavaScript transform schemes',
   executionResultMock: 'Static mock · no real network request',
   executionResultTransform: 'Response transform · sends the real request first · can read originalResponse',
-  mockSideEffect: 'When this static mock matches, the server is never called: side effects of POST and other requests will not happen.',
+  mockSideEffect:
+    'When this static mock matches, the server is never called: side effects of POST and other requests will not happen.',
   explicitEmptyResponse: 'Return an explicitly empty response when the body is empty',
   explicitEmptyResponseHint: 'When unchecked, a scheme with an empty body is only a placeholder and does not match.',
   emptyBodyWithStatusHint: 'The body is empty but a status code / headers are configured: a hit returns an empty body.',
   jsCompileError: 'The script does not compile',
   schemeEmptyBlocked: 'Add response content or check "return an explicitly empty response"',
   dropStatusConditions: 'status conditions do not apply to static content and were removed',
-  ruleSettingsHint: 'This only decides when the rule applies: match scope, page scope and rule conditions. Actions live in the two lanes of the rule row.',
+  ruleSettingsHint:
+    'This only decides when the rule applies: match scope, page scope and rule conditions. Actions live in the two lanes of the rule row.',
   rwEditorTitle: 'Request rewrite scheme',
   rwEditorCreateTitle: 'Add request rewrite scheme',
   rwSchemeConditions: 'Scheme conditions',
-  rwSchemeConditionsHint: 'Applies only to requests covered by the rule; the first enabled scheme whose conditions match wins.',
+  rwSchemeConditionsHint:
+    'Applies only to requests covered by the rule; the first enabled scheme whose conditions match wins.',
   rwKeepOriginal: 'Keep as is',
   rwTargetUrl: 'Target protocol, host and path',
-  rwTargetUrlHint: 'Leave empty to keep the URL. New schemes keep the original query by default; edit parameters below.',
+  rwTargetUrlHint:
+    'Leave empty to keep the URL. New schemes keep the original query by default; edit parameters below.',
   rwQueryChoice: 'The target URL contains a query. Choose how to handle it:',
   rwQueryKeepOriginal: 'Keep the original query (ignore the query in the target URL)',
   rwQueryUseTarget: 'Use the target query (drop the original query)',
@@ -701,15 +735,18 @@ export const en = {
   rwHeaderName: 'Header name',
   rwValue: 'Value',
   rwJsonPath: 'JSON path',
-  rwQueryHint: 'Untouched parameters, including repeated ones, are kept. Set replaces all values of a name with one; Remove deletes every value of that name. Rows run in order.',
-  rwHeaderHint: 'Headers the browser forbids scripts from modifying (Cookie, Host, Referer, …) have no effect and are flagged.',
+  rwQueryHint:
+    'Untouched parameters, including repeated ones, are kept. Set replaces all values of a name with one; Remove deletes every value of that name. Rows run in order.',
+  rwHeaderHint:
+    'Headers the browser forbids scripts from modifying (Cookie, Host, Referer, …) have no effect and are flagged.',
   rwBodyHint: 'Paths resolve against JSON object fields; values are JSON typed. Array reordering is not supported.',
   rwBodyMode: 'Request body',
   rwBodyKeep: 'Keep the request body',
   rwBodyFields: 'Edit JSON fields',
   rwBodyReplace: 'Replace with JSON',
   rwBodyRaw: 'Replace raw text',
-  rwBodyRemovedHint: 'With GET / HEAD the body is not sent and Content-Type / Content-Length are removed. This configuration is kept and applies again when the method changes back.',
+  rwBodyRemovedHint:
+    'With GET / HEAD the body is not sent and Content-Type / Content-Length are removed. This configuration is kept and applies again when the method changes back.',
   rwBodyRemovedResult: 'Request body removed',
   rwAdvanced: 'Advanced script',
   rwAdvancedOn: 'Script mode: the scripts below replace all structured actions',
@@ -718,7 +755,8 @@ export const en = {
   rwScriptMethod: 'Method',
   rwScriptHeaders: 'Headers (JSON, or a script returning a name → value object)',
   rwScriptBody: 'Body script',
-  rwScriptBodyGetHint: 'GET / HEAD: the return value becomes the new URL; other methods: the return value becomes the new body.',
+  rwScriptBodyGetHint:
+    'GET / HEAD: the return value becomes the new URL; other methods: the return value becomes the new body.',
   rwUseScript: 'Switch to script mode',
   rwUseStructured: 'Switch to structured actions',
   rwTrial: 'Sample trial',
@@ -735,7 +773,8 @@ export const en = {
   rwKeepAsIs: 'unchanged',
   rwRestricted: 'Restricted by the browser: no effect',
   rwMasked: 'Authorization headers are masked',
-  rwTrialDisclaimer: 'This is not a wire-level preview: the browser may ignore or rewrite headers and may trigger CORS preflight / redirects. Trigger the request again after saving and confirm in Network.',
+  rwTrialDisclaimer:
+    'This is not a wire-level preview: the browser may ignore or rewrite headers and may trigger CORS preflight / redirects. Trigger the request again after saving and confirm in Network.',
   rwScope: 'Applies to page fetch / XHR.',
   rwSaveScheme: 'Save scheme',
   rwNeedOneAction: 'Configure at least one rewrite action',
@@ -752,7 +791,8 @@ export const en = {
   rwDiscardTitle: 'Discard this draft?',
   rwDiscardMessage: 'This configuration is not saved. Discarding clears the draft.',
   rwCaptureTitle: 'Add request rewrite scheme',
-  rwCaptureSubtitle: 'Choose the match scope and the fields to change. A mock in an existing rule may stop the request from being sent.',
+  rwCaptureSubtitle:
+    'Choose the match scope and the fields to change. A mock in an existing rule may stop the request from being sent.',
   rwSample: 'Captured sample',
   rwParentScope: 'Parent rule match scope',
   rwParentScopeHint: 'Matches by method + origin + path by default; the captured query is not part of matching.',
@@ -764,7 +804,8 @@ export const en = {
   rwCandidateInactive: 'no enabled schemes',
   rwTargetParent: 'Target parent rule',
   rwNewParent: 'New parent rule',
-  rwExistingParentHint: 'Choosing an existing rule keeps all of its response configuration; when parent rules overlap, the first one in order wins.',
+  rwExistingParentHint:
+    'Choosing an existing rule keeps all of its response configuration; when parent rules overlap, the first one in order wins.',
   rwScopeReadonly: 'Belongs to an existing rule · match scope is read-only here; adjust it in the rule settings',
   rwBranch: 'Execution for this sample',
   rwBranchInactive: 'The rule is disabled or has no enabled schemes · no effect',
@@ -792,11 +833,14 @@ export const en = {
   rwMatchCheckHint: 'A sample check only; it does not guarantee future requests match',
   rwRuleRow: 'No. {n}',
   rwSaveToExisting: 'Append to existing rule',
-  legacyRulesNotice: 'Rules from the old version are no longer supported and were treated as "no rules". Recreate them with the new request rewrite / response model.',
+  legacyRulesNotice:
+    'Rules from the old version are no longer supported and were treated as "no rules". Recreate them with the new request rewrite / response model.',
   legacyRulesIgnored: 'old-version rules ignored',
   rwSchemeName: 'Scheme name',
-  rwSwitchToScriptConfirm: 'In script mode the structured actions (URL, Query, Header, Body) are replaced by the scripts and are not saved. Switch anyway?',
-  rwScriptTrialUnknown: 'Advanced scripts cannot be computed statically; confirm the actual result in Network after saving.',
+  rwSwitchToScriptConfirm:
+    'In script mode the structured actions (URL, Query, Header, Body) are replaced by the scripts and are not saved. Switch anyway?',
+  rwScriptTrialUnknown:
+    'Advanced scripts cannot be computed statically; confirm the actual result in Network after saving.',
   rwScopeBelongsToRule: 'Belongs to this parent rule: the schemes apply to requests inside its match scope',
   rwLineRemove: 'remove',
   rwEditScopeFirst: 'To change the match scope, use the rule settings in the rule row',
@@ -816,7 +860,8 @@ export const en = {
   mockRowBadge: 'Mock',
   ruleFailureEmpty: 'No rule execution failures',
   ruleFailureTitle: 'Rule execution failures',
-  ruleFailureHint: 'A failure never breaks the request: it rolls back to the original, or the scheme is skipped. Records clear once the rule is fixed and saved.',
+  ruleFailureHint:
+    'A failure never breaks the request: it rolls back to the original, or the scheme is skipped. Records clear once the rule is fixed and saved.',
   rwSuggestRepeated: 'Repeated values: not yet supported as a condition',
   ruleFailureRecord: 'Rule execution failed',
 };

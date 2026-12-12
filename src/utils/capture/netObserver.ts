@@ -21,7 +21,10 @@ type HeaderPair = [string, string];
  * 只声明用到的部分，避免依赖 @types/chrome 的全局命名空间
  * （这个项目走 wxt/browser，typecheck 里没有 chrome 全局）。
  */
-interface HeaderLike { name: string; value?: string }
+interface HeaderLike {
+  name: string;
+  value?: string;
+}
 
 interface RequestBodyLike {
   formData?: Record<string, string[]>;
@@ -106,8 +109,15 @@ function bodyToText(body: RequestBodyLike | undefined): string | undefined {
     const total = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
     const merged = new Uint8Array(total);
     let offset = 0;
-    for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.byteLength; }
-    try { return new TextDecoder('utf-8').decode(merged); } catch { return undefined; }
+    for (const chunk of chunks) {
+      merged.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    try {
+      return new TextDecoder('utf-8').decode(merged);
+    } catch {
+      return undefined;
+    }
   }
   return undefined;
 }
@@ -150,8 +160,7 @@ export function setupNetObserver(): void {
   // wxt 的 browser 在部分上下文里是裁剪过的包装对象，chrome 全局才是完整 API，
   // 两边都取一次，避免「权限有、browser.webRequest 却是 undefined」这种静默失效
   const globalChrome = (globalThis as { chrome?: { webRequest?: WebRequestApi } }).chrome;
-  const webRequest = (browser as unknown as { webRequest?: WebRequestApi }).webRequest
-    ?? globalChrome?.webRequest;
+  const webRequest = (browser as unknown as { webRequest?: WebRequestApi }).webRequest ?? globalChrome?.webRequest;
   // 没有权限 / 不支持的浏览器（如 Safari）直接跳过，面板退化为「捕获 + devtools」两源
   if (!webRequest?.onCompleted?.addListener) return;
   installed = true;
@@ -159,54 +168,72 @@ export function setupNetObserver(): void {
 
   const filter = { urls: ['<all_urls>'], types: ['xmlhttprequest'] };
 
-  webRequest.onBeforeRequest.addListener((details) => {
-    if (!isObserving(details.tabId)) return;
-    prune();
-    pending.set(details.requestId, {
-      requestId: details.requestId,
-      url: details.url,
-      method: details.method,
-      type: details.type,
-      startAt: details.timeStamp,
-      createdAt: Date.now(),
-      requestBody: bodyToText(details.requestBody),
-    });
-  }, filter, ['requestBody']);
+  webRequest.onBeforeRequest.addListener(
+    (details) => {
+      if (!isObserving(details.tabId)) return;
+      prune();
+      pending.set(details.requestId, {
+        requestId: details.requestId,
+        url: details.url,
+        method: details.method,
+        type: details.type,
+        startAt: details.timeStamp,
+        createdAt: Date.now(),
+        requestBody: bodyToText(details.requestBody),
+      });
+    },
+    filter,
+    ['requestBody'],
+  );
 
-  webRequest.onBeforeSendHeaders.addListener((details) => {
-    const record = pending.get(details.requestId);
-    if (!record) return;
-    record.requestHeaders = toPairs(details.requestHeaders);
-    record.requestBodyMime = findHeader(record.requestHeaders, 'content-type');
-  }, filter, ['requestHeaders']);
+  webRequest.onBeforeSendHeaders.addListener(
+    (details) => {
+      const record = pending.get(details.requestId);
+      if (!record) return;
+      record.requestHeaders = toPairs(details.requestHeaders);
+      record.requestBodyMime = findHeader(record.requestHeaders, 'content-type');
+    },
+    filter,
+    ['requestHeaders'],
+  );
 
-  webRequest.onHeadersReceived.addListener((details) => {
-    const record = pending.get(details.requestId);
-    if (!record) return;
-    record.status = details.statusCode;
-    record.responseHeaders = toPairs(details.responseHeaders);
-    record.ip = details.ip;
-  }, filter, ['responseHeaders']);
+  webRequest.onHeadersReceived.addListener(
+    (details) => {
+      const record = pending.get(details.requestId);
+      if (!record) return;
+      record.status = details.statusCode;
+      record.responseHeaders = toPairs(details.responseHeaders);
+      record.ip = details.ip;
+    },
+    filter,
+    ['responseHeaders'],
+  );
 
   webRequest.onCompleted.addListener((details) => {
     const record = pending.get(details.requestId);
     if (!record) return;
     pending.delete(details.requestId);
-    broadcastNetRecord(details.tabId, toRecord(record, {
-      status: record.status ?? details.statusCode,
-      endAt: details.timeStamp,
-      ip: record.ip ?? details.ip,
-      fromCache: details.fromCache,
-    }));
+    broadcastNetRecord(
+      details.tabId,
+      toRecord(record, {
+        status: record.status ?? details.statusCode,
+        endAt: details.timeStamp,
+        ip: record.ip ?? details.ip,
+        fromCache: details.fromCache,
+      }),
+    );
   }, filter);
 
   webRequest.onErrorOccurred.addListener((details) => {
     const record = pending.get(details.requestId);
     if (!record) return;
     pending.delete(details.requestId);
-    broadcastNetRecord(details.tabId, toRecord(record, {
-      endAt: details.timeStamp,
-      error: details.error,
-    }));
+    broadcastNetRecord(
+      details.tabId,
+      toRecord(record, {
+        endAt: details.timeStamp,
+        error: details.error,
+      }),
+    );
   }, filter);
 }

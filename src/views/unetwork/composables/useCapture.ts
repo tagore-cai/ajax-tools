@@ -168,21 +168,29 @@ export function useCapture() {
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
   function flushPending(): void {
-    if (flushTimer !== undefined) { clearTimeout(flushTimer); flushTimer = undefined; }
+    if (flushTimer !== undefined) {
+      clearTimeout(flushTimer);
+      flushTimer = undefined;
+    }
     if (pendingNet.length) {
       for (const record of pendingNet) netRecords.value.push(record);
       pendingNet.length = 0;
-      if (netRecords.value.length > NET_RECORD_LIMIT) netRecords.value.splice(0, netRecords.value.length - NET_RECORD_LIMIT);
+      if (netRecords.value.length > NET_RECORD_LIMIT)
+        netRecords.value.splice(0, netRecords.value.length - NET_RECORD_LIMIT);
     }
     if (pendingHttp.length) {
       for (const capture of pendingHttp) httpCaptures.value.push(capture);
       pendingHttp.length = 0;
-      if (httpCaptures.value.length > HTTP_ROW_LIMIT) httpCaptures.value.splice(0, httpCaptures.value.length - HTTP_ROW_LIMIT);
+      if (httpCaptures.value.length > HTTP_ROW_LIMIT)
+        httpCaptures.value.splice(0, httpCaptures.value.length - HTTP_ROW_LIMIT);
     }
   }
 
   function scheduleFlush(): void {
-    if (pendingHttp.length + pendingNet.length >= FLUSH_BATCH_LIMIT) { flushPending(); return; }
+    if (pendingHttp.length + pendingNet.length >= FLUSH_BATCH_LIMIT) {
+      flushPending();
+      return;
+    }
     if (flushTimer !== undefined) return;
     flushTimer = setTimeout(flushPending, FLUSH_DELAY_MS);
   }
@@ -231,14 +239,26 @@ export function useCapture() {
         message: e.message ?? '',
         timestamp: e.timestamp,
       });
-      if (ruleFailures.value.length > RULE_FAILURE_LIMIT) ruleFailures.value.splice(0, ruleFailures.value.length - RULE_FAILURE_LIMIT);
+      if (ruleFailures.value.length > RULE_FAILURE_LIMIT)
+        ruleFailures.value.splice(0, ruleFailures.value.length - RULE_FAILURE_LIMIT);
       return;
     }
     if (e.kind === 'ws' || e.kind === 'ws-state') {
       const key = e.connectionId ?? 'unknown';
       let group = wsIndex.get(key);
       if (!group) {
-        const created: WsGroup = { id: key, url: e.url, pageUrl: e.pageUrl, frames: [], startedAt: e.timestamp, closed: false, sent: 0, received: 0, mock: false, uniformUrl: true };
+        const created: WsGroup = {
+          id: key,
+          url: e.url,
+          pageUrl: e.pageUrl,
+          frames: [],
+          startedAt: e.timestamp,
+          closed: false,
+          sent: 0,
+          received: 0,
+          mock: false,
+          uniformUrl: true,
+        };
         wsGroups.value.push(created);
         // 必须回取数组里的响应式代理再入索引：直接存原始对象的话，
         // 后续 group.frames.push 不触发 Vue 更新，面板会完全不刷新。
@@ -279,7 +299,18 @@ export function useCapture() {
       const key = e.connectionId ? `${e.url}::${e.connectionId}` : e.url;
       let group = sseIndex.get(key);
       if (!group) {
-        const created: SseGroup = { id: key, url: e.url, pageUrl: e.pageUrl, connectionId: e.connectionId, events: [], startedAt: e.timestamp, lastAt: e.timestamp, ordinal: 1, duplicated: false, totalEvents: 0 };
+        const created: SseGroup = {
+          id: key,
+          url: e.url,
+          pageUrl: e.pageUrl,
+          connectionId: e.connectionId,
+          events: [],
+          startedAt: e.timestamp,
+          lastAt: e.timestamp,
+          ordinal: 1,
+          duplicated: false,
+          totalEvents: 0,
+        };
         sseGroups.value.push(created);
         // 必须回取数组里的响应式代理再入索引：直接存原始对象的话，
         // 后续 group.events.push 不触发 Vue 更新，面板会完全不刷新。
@@ -371,7 +402,11 @@ export function useCapture() {
     } catch {
       const failedPort = port;
       port = null;
-      try { failedPort?.disconnect(); } catch { /* noop */ }
+      try {
+        failedPort?.disconnect();
+      } catch {
+        /* noop */
+      }
       connected.value = false;
       clearTimeout(reconnectTimer);
       reconnectTimer = setTimeout(connect, 1000);
@@ -382,8 +417,15 @@ export function useCapture() {
   onBeforeUnmount(() => {
     disposed = true;
     clearTimeout(reconnectTimer);
-    if (flushTimer !== undefined) { clearTimeout(flushTimer); flushTimer = undefined; }
-    try { port?.disconnect(); } catch { /* noop */ }
+    if (flushTimer !== undefined) {
+      clearTimeout(flushTimer);
+      flushTimer = undefined;
+    }
+    try {
+      port?.disconnect();
+    } catch {
+      /* noop */
+    }
   });
 
   /**
@@ -406,7 +448,10 @@ export function useCapture() {
   }
 
   function clearAll() {
-    if (flushTimer !== undefined) { clearTimeout(flushTimer); flushTimer = undefined; }
+    if (flushTimer !== undefined) {
+      clearTimeout(flushTimer);
+      flushTimer = undefined;
+    }
     pendingHttp.length = 0;
     pendingNet.length = 0;
     wsGroups.value = [];
@@ -427,8 +472,25 @@ export function useCapture() {
   /** 通知 background 开/关该 tab 的捕获（叠加在面板连接状态之上） */
   function setCapture(on: boolean) {
     captureWanted = on;
-    try { port?.postMessage({ type: 'ajaxTools_capture_toggle', on }); } catch { /* noop */ }
+    try {
+      port?.postMessage({ type: 'ajaxTools_capture_toggle', on });
+    } catch {
+      /* noop */
+    }
   }
 
-  return { sseGroups, httpCaptures, netRecords, ruleFailures, capabilities, wsGroups, connected, captureState, findHttpBody, clearAll, clearRuleFailures, setCapture };
+  return {
+    sseGroups,
+    httpCaptures,
+    netRecords,
+    ruleFailures,
+    capabilities,
+    wsGroups,
+    connected,
+    captureState,
+    findHttpBody,
+    clearAll,
+    clearRuleFailures,
+    setCapture,
+  };
 }

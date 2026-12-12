@@ -21,5 +21,5 @@ import AppIcon from '../../../components/ui/AppIcon.vue';
 import { toasts, dismissToast } from '../../../utils/ui/toast';
 
 const iconOf = (kind: 'info' | 'success' | 'error') =>
-  (kind === 'success' ? 'check' : kind === 'error' ? 'alert' : 'info');
+  kind === 'success' ? 'check' : kind === 'error' ? 'alert' : 'info';
 </script>

@@ -1,6 +1,10 @@
 <template>
-  <n-drawer :show="show" :width="'82%'" placement="right" :mask="false"
-            @update:show="(v: boolean) => !v && emit('close')"
+  <n-drawer
+    :show="show"
+    :width="'82%'"
+    placement="right"
+    :mask="false"
+    @update:show="(v: boolean) => !v && emit('close')"
   >
     <n-drawer-content closable class="un-drawer-content">
       <template #header>
@@ -12,7 +16,12 @@
           </span>
           <!-- 「添加规则」只有一个入口、两个明确动作：请求改写 / 响应 -->
           <n-dropdown trigger="click" :options="addOptions" @select="onAddSelect">
-            <button type="button" class="at-editor-btn is-primary un-drawer-add" data-testid="add-rule-menu" :title="t('rwAddRule')">
+            <button
+              type="button"
+              class="at-editor-btn is-primary un-drawer-add"
+              data-testid="add-rule-menu"
+              :title="t('rwAddRule')"
+            >
               <AppIcon name="plus" :size="13" />
               <span>{{ t('rwAddRule') }}</span>
               <AppIcon name="chevron-down" :size="10" />
@@ -26,16 +35,28 @@
           <div v-if="record" class="un-drawer-body">
             <div class="un-kv-section">
               <h4>{{ t('general') }}</h4>
-              <div class="un-kv"><span>{{ t('requestUrl') }}</span><code>{{ record.request.url }}</code></div>
-              <div class="un-kv"><span>{{ t('requestMethod') }}</span><code>{{ record.request.method }}</code></div>
-              <div class="un-kv"><span>{{ t('statusCode') }}</span><code>{{ record.response.status }}</code></div>
-              <div v-if="record.time" class="un-kv"><span>{{ t('duration') }}</span><code>{{ Math.round(record.time) }} ms</code></div>
-              <div v-if="record.serverIPAddress" class="un-kv"><span>{{ t('remoteAddress') }}</span><code>{{ record.serverIPAddress }}</code></div>
+              <div class="un-kv">
+                <span>{{ t('requestUrl') }}</span><code>{{ record.request.url }}</code>
+              </div>
+              <div class="un-kv">
+                <span>{{ t('requestMethod') }}</span><code>{{ record.request.method }}</code>
+              </div>
+              <div class="un-kv">
+                <span>{{ t('statusCode') }}</span><code>{{ record.response.status }}</code>
+              </div>
+              <div v-if="record.time" class="un-kv">
+                <span>{{ t('duration') }}</span><code>{{ Math.round(record.time) }} ms</code>
+              </div>
+              <div v-if="record.serverIPAddress" class="un-kv">
+                <span>{{ t('remoteAddress') }}</span><code>{{ record.serverIPAddress }}</code>
+              </div>
             </div>
 
             <div class="un-kv-section">
               <h4>{{ t('responseHeaders') }}</h4>
-              <div v-if="record.response.httpVersion" class="un-kv"><span>{{ t('httpVersion') }}</span><code>{{ record.response.httpVersion }}</code></div>
+              <div v-if="record.response.httpVersion" class="un-kv">
+                <span>{{ t('httpVersion') }}</span><code>{{ record.response.httpVersion }}</code>
+              </div>
               <div v-for="v in record.response.headers" :key="`res-${v.name}`" class="un-kv">
                 <span>{{ v.name }}</span><code>{{ v.value }}</code>
               </div>
@@ -44,7 +65,9 @@
 
             <div class="un-kv-section">
               <h4>{{ t('requestHeaders') }}</h4>
-              <div v-if="record.request.httpVersion" class="un-kv"><span>{{ t('httpVersion') }}</span><code>{{ record.request.httpVersion }}</code></div>
+              <div v-if="record.request.httpVersion" class="un-kv">
+                <span>{{ t('httpVersion') }}</span><code>{{ record.request.httpVersion }}</code>
+              </div>
               <div v-for="v in record.request.headers" :key="`req-${v.name}`" class="un-kv">
                 <span>{{ v.name }}</span><code>{{ v.value }}</code>
               </div>
@@ -64,8 +87,12 @@
             </div>
             <div class="un-kv-section">
               <h4>{{ t('requestPayload') }}</h4>
-              <div class="un-kv"><span>{{ t('mimeType') }}</span><code>{{ record.request.postData?.mimeType || '—' }}</code></div>
-              <pre v-if="record.request.postData?.text" class="un-drawer-pre">{{ prettyJsonIfValid(record.request.postData.text) }}</pre>
+              <div class="un-kv">
+                <span>{{ t('mimeType') }}</span><code>{{ record.request.postData?.mimeType || '—' }}</code>
+              </div>
+              <pre v-if="record.request.postData?.text" class="un-drawer-pre">{{
+                prettyJsonIfValid(record.request.postData.text)
+              }}</pre>
               <div v-else class="un-kv-empty">—</div>
             </div>
           </div>
@@ -99,7 +126,11 @@ const props = defineProps<{
   record: NetworkRecord | null;
   show: boolean;
 }>();
-const emit = defineEmits<{ (e: 'close'): void; (e: 'addInterceptor', record: NetworkRecord): void; (e: 'addRequestRewrite', record: NetworkRecord): void }>();
+const emit = defineEmits<{
+  (e: 'close'): void;
+  (e: 'addInterceptor', record: NetworkRecord): void;
+  (e: 'addRequestRewrite', record: NetworkRecord): void;
+}>();
 
 const addOptions = computed<DropdownOption[]>(() => [
   { label: t('rwAddRequest'), key: 'request', icon: () => h(AppIcon, { name: 'code', size: 14 }) },
@@ -124,7 +155,7 @@ async function loadResponse(record: NetworkRecord | null): Promise<void> {
   responseLoading.value = true;
   const body = await readCapturedResponse(record);
   if (readId !== responseReadId) return;
-  responseText.value = body.isBase64 ? `[base64] ${body.text ?? ''}` : body.text ?? '';
+  responseText.value = body.isBase64 ? `[base64] ${body.text ?? ''}` : (body.text ?? '');
   responseLoading.value = false;
   responseLoaded.value = true;
 }
@@ -132,7 +163,9 @@ async function loadResponse(record: NetworkRecord | null): Promise<void> {
 // 同时监听 record 与 show：换选请求或重新打开抽屉时都要重新读取
 watch(
   () => [props.show, props.record] as const,
-  ([open]) => { if (open) loadResponse(props.record); },
+  ([open]) => {
+    if (open) loadResponse(props.record);
+  },
   { immediate: true },
 );
 

@@ -58,10 +58,7 @@ export type CacheEntry<T extends CacheType = CacheType> = {
 } & CachePayloads[T];
 
 /** 写入时由调用方提供的字段（时间戳/persisted 由本模块生成） */
-export type CacheEntryInput<T extends CacheType> = Omit<
-  CacheEntry<T>,
-  'createdAt' | 'lastAccessed' | 'persisted'
->;
+export type CacheEntryInput<T extends CacheType> = Omit<CacheEntry<T>, 'createdAt' | 'lastAccessed' | 'persisted'>;
 
 /** 兼容旧代码的类型别名（文本响应体） */
 export type CachedBody = CacheEntry<'text'>;
@@ -81,9 +78,16 @@ interface CacheDB extends DBSchema {
   bodies: {
     key: string;
     value: {
-      key: string; hostname: string; ruleKey: string; body: string;
-      isBase64: boolean; mime: string; url: string;
-      createdAt: number; lastAccessed: number; persisted: boolean;
+      key: string;
+      hostname: string;
+      ruleKey: string;
+      body: string;
+      isBase64: boolean;
+      mime: string;
+      url: string;
+      createdAt: number;
+      lastAccessed: number;
+      persisted: boolean;
     };
     indexes: { hostname: string; ruleKey: string; lastAccessed: number };
   };
@@ -123,18 +127,27 @@ function getDb(): Promise<IDBPDatabase<CacheDB>> {
   return dbPromise;
 }
 
-export async function prepareRuleOperation(input: Omit<RuleOperationRecord, 'createdAt' | 'expiresAt' | 'status'>): Promise<RuleOperationRecord> {
+export async function prepareRuleOperation(
+  input: Omit<RuleOperationRecord, 'createdAt' | 'expiresAt' | 'status'>,
+): Promise<RuleOperationRecord> {
   const db = await getDb();
   const now = Date.now();
-  const active = (await db.getAll('operations')).filter((entry) => entry.id !== input.id && entry.expiresAt > now && (entry.status === 'committed' || entry.status === 'prepared'));
-  const existingBytes = active.reduce((total, entry) => total + new TextEncoder().encode(JSON.stringify(entry.patches)).byteLength, 0);
+  const active = (await db.getAll('operations')).filter(
+    (entry) =>
+      entry.id !== input.id && entry.expiresAt > now && (entry.status === 'committed' || entry.status === 'prepared'),
+  );
+  const existingBytes = active.reduce(
+    (total, entry) => total + new TextEncoder().encode(JSON.stringify(entry.patches)).byteLength,
+    0,
+  );
   const patchBytes = new TextEncoder().encode(JSON.stringify(input.patches)).byteLength;
   const resources = new Set([...active.flatMap((entry) => entry.resourceKeys), ...input.resourceKeys]);
   let resourceBytes = 0;
   for (const key of resources) {
     const entry = await db.get('entries', key);
     if (entry?.type === 'blob' && 'blob' in entry) resourceBytes += entry.blob.size;
-    else if (entry?.type === 'text' && 'body' in entry) resourceBytes += new TextEncoder().encode(entry.body).byteLength;
+    else if (entry?.type === 'text' && 'body' in entry)
+      resourceBytes += new TextEncoder().encode(entry.body).byteLength;
   }
   const undoable = existingBytes + patchBytes + resourceBytes <= RULE_OPERATION_BUDGET_BYTES;
   const record: RuleOperationRecord = {
@@ -148,19 +161,30 @@ export async function prepareRuleOperation(input: Omit<RuleOperationRecord, 'cre
   await tx.store.put(record);
   const records = (await tx.store.getAll()).sort((left, right) => right.createdAt - left.createdAt);
   for (const stale of records.slice(RULE_OPERATION_LIMIT)) await tx.store.delete(stale.id);
-  for (const stale of records.slice(0, RULE_OPERATION_LIMIT).filter((entry) => entry.expiresAt <= now && entry.status !== 'undone')) {
+  for (const stale of records
+    .slice(0, RULE_OPERATION_LIMIT)
+    .filter((entry) => entry.expiresAt <= now && entry.status !== 'undone')) {
     await tx.store.put({ ...stale, status: 'expired', patches: [] });
   }
   await tx.done;
   return record;
 }
 
-export async function finishRuleOperation(id: string, result: { revision: number } | { conflictPaths: string[] }): Promise<void> {
+export async function finishRuleOperation(
+  id: string,
+  result: { revision: number } | { conflictPaths: string[] },
+): Promise<void> {
   const db = await getDb();
   const record = await db.get('operations', id);
   if (!record) return;
-  if ('revision' in result && record.status === 'prepared') await db.put('operations', { ...record, status: 'committed', revision: result.revision });
-  else if ('conflictPaths' in result) await db.put('operations', { ...record, status: record.status === 'prepared' ? 'not-undoable' : record.status, conflictPaths: result.conflictPaths });
+  if ('revision' in result && record.status === 'prepared')
+    await db.put('operations', { ...record, status: 'committed', revision: result.revision });
+  else if ('conflictPaths' in result)
+    await db.put('operations', {
+      ...record,
+      status: record.status === 'prepared' ? 'not-undoable' : record.status,
+      conflictPaths: result.conflictPaths,
+    });
 }
 
 export async function listRuleOperations(): Promise<RuleOperationRecord[]> {
@@ -177,16 +201,22 @@ export async function listRuleOperations(): Promise<RuleOperationRecord[]> {
     } else visible.push(record);
   }
   await tx.done;
-  return visible.sort((left, right) => right.createdAt - left.createdAt || (right.revision ?? 0) - (left.revision ?? 0));
+  return visible.sort(
+    (left, right) => right.createdAt - left.createdAt || (right.revision ?? 0) - (left.revision ?? 0),
+  );
 }
 
 export async function getRuleOperation(id: string): Promise<RuleOperationRecord | null> {
-  return await (await getDb()).get('operations', id) ?? null;
+  return (await (await getDb()).get('operations', id)) ?? null;
 }
 
 export async function pinnedRuleResourceKeys(): Promise<Set<string>> {
   const records = await listRuleOperations();
-  return new Set(records.filter((record) => record.status === 'prepared' || record.status === 'committed').flatMap((record) => record.resourceKeys));
+  return new Set(
+    records
+      .filter((record) => record.status === 'prepared' || record.status === 'committed')
+      .flatMap((record) => record.resourceKeys),
+  );
 }
 
 export async function markRuleOperationUndone(id: string): Promise<void> {
@@ -199,12 +229,16 @@ export async function invalidateRuleOperations(): Promise<void> {
   const db = await getDb();
   const tx = db.transaction('operations', 'readwrite');
   for (const record of await tx.store.getAll()) {
-    if (record.status === 'committed' || record.status === 'prepared') await tx.store.put({ ...record, status: 'not-undoable', patches: [], conflictPaths: ['rules-replaced'] });
+    if (record.status === 'committed' || record.status === 'prepared')
+      await tx.store.put({ ...record, status: 'not-undoable', patches: [], conflictPaths: ['rules-replaced'] });
   }
   await tx.done;
 }
 
-export async function removeUnreferencedRuleResources(keys: string[], referencedKeys: ReadonlySet<string>): Promise<void> {
+export async function removeUnreferencedRuleResources(
+  keys: string[],
+  referencedKeys: ReadonlySet<string>,
+): Promise<void> {
   const pinned = await pinnedRuleResourceKeys();
   for (const key of new Set(keys)) {
     if (!referencedKeys.has(key) && !pinned.has(key)) await removeEntry(key).catch(() => undefined);
@@ -214,8 +248,13 @@ export async function removeUnreferencedRuleResources(keys: string[], referenced
 export async function releaseExpiredRuleResources(referencedKeys: ReadonlySet<string>): Promise<void> {
   const db = await getDb();
   const records = await listRuleOperations();
-  const inactive = records.filter((record) => ['expired', 'undone', 'not-undoable'].includes(record.status) && record.resourceKeys.length);
-  await removeUnreferencedRuleResources(inactive.flatMap((record) => record.resourceKeys), referencedKeys);
+  const inactive = records.filter(
+    (record) => ['expired', 'undone', 'not-undoable'].includes(record.status) && record.resourceKeys.length,
+  );
+  await removeUnreferencedRuleResources(
+    inactive.flatMap((record) => record.resourceKeys),
+    referencedKeys,
+  );
   for (const record of inactive) await db.put('operations', { ...record, patches: [], resourceKeys: [] });
 }
 

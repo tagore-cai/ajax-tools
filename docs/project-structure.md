@@ -71,13 +71,12 @@ src/
 
 ## 2.5 代码风格与保存自动格式化
 
-- **按文件类型分工，互不重叠**：JS / TS / Vue 的唯一格式化器是 **ESLint 9**（flat config：`eslint.config.mjs`，排版规则来自 `@stylistic/eslint-plugin` + `eslint-plugin-vue`）；CSS / SCSS 的唯一格式化器是 **Prettier**（只喂 `src/**/*.scss`，见 `.prettierignore` 与 `pnpm fmt:style`）。两边永远不碰同一类文件，不会打架。
+- **Prettier 是唯一排版来源**：`.prettierrc.json` 统一 JS / TS / Vue / SCSS 的缩进、引号、分号、换行与尾逗号；ESLint 通过 `eslint-plugin-prettier` 把格式差异报成 lint error，并用 `eslint-config-prettier` 关闭冲突规则。`packages/interceptor-core/` 是 vendored 内核，不参与 Prettier 重排。
 - **样式语言是 SCSS**（`sass` 包，Vite 原生支持）：全局样式在 `src/styles/**/*.scss`（入口 `global.scss` 用 `@use` 汇总，sass 已弃用 `@import`）；组件内样式块必须写 `<style scoped lang="scss">`（`vue/block-lang` 强制，`pnpm lint` 把关）。新样式可直接用嵌套、`&`、变量等 SCSS 语法；已有 CSS 原样合法。
-- 核心约定：2 空格缩进、单引号、语句加分号、多行结构带尾逗号、箭头函数单参数也加括号、interface 成员分号结尾、模板缩进 2。
-- `packages/interceptor-core/` 是 vendored 拦截引擎（工作区包），ESLint 只跑正确性规则，不套本项目排版风格。
-- 命令：`pnpm lint`（检查）/ `pnpm lint:fix`（自动修复）。
-- 编辑器：`.vscode/settings.json` 已配好保存时自动 `eslint --fix` + ESLint 作为默认格式化器（需装 `dbaeumer.vscode-eslint` 扩展，`.vscode/extensions.json` 会提示）；非 VS Code 编辑器由 `.editorconfig` 兜底基础风格。
-- 现状：ESLint 0 错误 0 警告；新增代码保持同样标准，不引入 `any` 与未使用变量。
+- 核心约定：2 空格缩进、单引号、语句加分号、多行结构带尾逗号、箭头函数单参数加括号、interface 成员分号结尾。
+- `packages/interceptor-core/` 是 vendored 拦截引擎（工作区包），ESLint 只跑正确性规则，不参与自动排版。
+- 命令：`pnpm lint`（正确性 + 格式检查）/ `pnpm lint:fix`（自动修复）/ `pnpm fmt`（代码 + SCSS 一起格式化）/ `pnpm fmt:check`（一起检查）。
+- 编辑器：`.vscode/settings.json` 已配好保存时自动 `eslint --fix` + ESLint 作为 JS/TS/Vue 默认格式化器；ESLint 内部调用 Prettier，所以保存后的结果与 `pnpm fmt` 一致（需装 `dbaeumer.vscode-eslint` 扩展，`.vscode/extensions.json` 会提示）。
 
 ## 3. 大文件拆分记录
 

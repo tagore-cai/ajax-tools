@@ -18,17 +18,20 @@ try {
   const page = await browser.newPage({ deviceScaleFactor: 1 });
   for (const [name, svg] of sources) {
     for (const size of [16, 24, 32, 48, 128]) {
-      const encoded = await page.evaluate(async ({ svg, size }) => {
-        const image = new Image();
-        image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
-        await image.decode();
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const context = canvas.getContext('2d');
-        context.drawImage(image, 0, 0, size, size);
-        return canvas.toDataURL('image/png').split(',')[1];
-      }, { svg, size });
+      const encoded = await page.evaluate(
+        async ({ svg, size }) => {
+          const image = new Image();
+          image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+          await image.decode();
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const context = canvas.getContext('2d');
+          context.drawImage(image, 0, 0, size, size);
+          return canvas.toDataURL('image/png').split(',')[1];
+        },
+        { svg, size },
+      );
       await fs.writeFile(path.join(iconDir, `${name}${size}.png`), Buffer.from(encoded, 'base64'));
     }
   }

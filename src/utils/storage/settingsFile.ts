@@ -39,8 +39,13 @@ const ENUM_KEYS = {
 /** 导出：从存储读取当前值（只读一次，避免读取过程中设置变化导致文件前后不一致） */
 export async function collectSettings(): Promise<ExportableSettings> {
   const state = await getState([
-    'ajaxToolsSwitchOn', 'ajaxToolsSwitchOnNot200', 'ajaxToolsTopLevelOnly',
-    'ajaxToolsCaptureOn', 'ajaxToolsSkin', 'unetworkMetaSource', 'unetworkMergeWindow',
+    'ajaxToolsSwitchOn',
+    'ajaxToolsSwitchOnNot200',
+    'ajaxToolsTopLevelOnly',
+    'ajaxToolsCaptureOn',
+    'ajaxToolsSkin',
+    'unetworkMetaSource',
+    'unetworkMergeWindow',
   ]);
   const raw = (await browser.storage.local.get(STORAGE_KEY_LOCALE)) as Record<string, unknown>;
   const locale = raw[STORAGE_KEY_LOCALE];
@@ -99,7 +104,8 @@ export function parseSettingsFile(raw: unknown): ParsedSettings {
     }
     if (key === 'unetworkMergeWindow') {
       // 合并时间窗限制在 0.2s~30s：文件可能被手改成离谱的值，夹一下避免面板表现异常
-      if (typeof value === 'number' && Number.isFinite(value)) settings.unetworkMergeWindow = Math.min(30000, Math.max(200, Math.round(value)));
+      if (typeof value === 'number' && Number.isFinite(value))
+        settings.unetworkMergeWindow = Math.min(30000, Math.max(200, Math.round(value)));
       else ignored.push(key);
       continue;
     }

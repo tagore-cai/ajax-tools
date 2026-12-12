@@ -1,5 +1,5 @@
 <template>
-  <n-config-provider :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides" style="height:100%;">
+  <n-config-provider :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides" style="height: 100%">
     <div class="ajax-tools-iframe-container">
       <TopBar
         ref="topbarRef"
@@ -38,7 +38,13 @@
           @resume="toggleMaster"
         />
 
-        <PanelEmptyState v-if="ajaxDataList.length < 1" icon="zap" :title="t('emptyTitle')" :desc="t('emptyDesc')" :foot="t('emptyOrDevtools')">
+        <PanelEmptyState
+          v-if="ajaxDataList.length < 1"
+          icon="zap"
+          :title="t('emptyTitle')"
+          :desc="t('emptyDesc')"
+          :foot="t('emptyOrDevtools')"
+        >
           <n-button type="primary" size="small" @click="onGroupAdd">
             <template #icon><AppIcon name="plus" :size="15" /></template>
             {{ t('addGroup') }}
@@ -84,7 +90,7 @@
           :searching="hasSearch"
           :visible="groupHasMatches(view.group)"
           :expanded-names="expandedOf(view.group)"
-          :dragging-key="dragState?.groupIndex === view.index ? dragState?.key ?? null : null"
+          :dragging-key="dragState?.groupIndex === view.index ? (dragState?.key ?? null) : null"
           :enabled-count="enabledCountOf(view.group)"
           :matched-count="matchedCountOf(view.group)"
           :mutate-group="applyGroupChange"
@@ -97,17 +103,27 @@
           :drop-indicator="(i: number) => dropIndicatorFor(view.index, i)"
           @drag-over-group="onGroupDragOver(view.index)"
           @drop-on-group="(event: DragEvent) => onGroupDrop(view.index, event)"
-          @rule-edit="(item: DefaultInterfaceObject) => openEdit(view.index, view.group.interfaceList.indexOf(item), item)"
+          @rule-edit="
+            (item: DefaultInterfaceObject) => openEdit(view.index, view.group.interfaceList.indexOf(item), item)
+          "
           @rule-filters="openFilters"
           @rule-copy-to-group="(item: DefaultInterfaceObject) => openRuleCopy(view.group.id!, item.key)"
           @rule-add-request-scheme="onRequestSchemeAdd"
           @rule-open-request-scheme-editor="openRequestSchemeEditor"
           @rule-add-variant="onVariantAdd"
-          @rule-copy-variant-to-group="(item: DefaultInterfaceObject, id: string) => openRuleCopy(view.group.id!, item.key, id)"
-          @rule-open-variant-editor="(item: DefaultInterfaceObject, id: string) => openVariantEditor(view.index, item, id)"
-          @rule-drag-start="(item: DefaultInterfaceObject, event: DragEvent) => onRuleDragStart(view.index, item, event)"
+          @rule-copy-variant-to-group="
+            (item: DefaultInterfaceObject, id: string) => openRuleCopy(view.group.id!, item.key, id)
+          "
+          @rule-open-variant-editor="
+            (item: DefaultInterfaceObject, id: string) => openVariantEditor(view.index, item, id)
+          "
+          @rule-drag-start="
+            (item: DefaultInterfaceObject, event: DragEvent) => onRuleDragStart(view.index, item, event)
+          "
           @rule-drag-over="(i: number, position: 'before' | 'after') => onRuleDragOver(view.index, i, position)"
-          @rule-drop="(i: number, position: 'before' | 'after', copy: boolean) => onRuleDrop(view.index, i, position, copy)"
+          @rule-drop="
+            (i: number, position: 'before' | 'after', copy: boolean) => onRuleDrop(view.index, i, position, copy)
+          "
           @rule-drag-end="resetDrag"
         />
       </main>
@@ -134,7 +150,14 @@
         @confirm="confirmRuleCopy"
       />
       <ImportHarModal ref="harModalRef" :groups="ajaxDataList" @imported="onImported" @imported-into="onImportedInto" />
-      <ImportJsonModal ref="importModalRef" :groups="ajaxDataList" @imported="onImported" @imported-into="onImportedInto" @restored="onBackupRestored" @settings-imported="onBackupRestored" />
+      <ImportJsonModal
+        ref="importModalRef"
+        :groups="ajaxDataList"
+        @imported="onImported"
+        @imported-into="onImportedInto"
+        @restored="onBackupRestored"
+        @settings-imported="onBackupRestored"
+      />
       <ExportBackupModal ref="backupModalRef" @exported="onBackupExported" />
       <ToastHost />
     </div>
@@ -143,7 +166,15 @@
 
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
-import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RequestSchemeModalSave, RuleFilter, UpdatePageMessage, VariantEditorSave } from '../../types';
+import type {
+  AjaxDataListObject,
+  DefaultInterfaceObject,
+  FilterMode,
+  RequestSchemeModalSave,
+  RuleFilter,
+  UpdatePageMessage,
+  VariantEditorSave,
+} from '../../types';
 import { defaultAjaxDataList, defaultInterface, COLOR_MAP } from '@ajax-tools/rule-engine';
 import { getState, setState, StorageKey, normalizeAjaxDataList } from '../../utils/storage';
 import { readRules, writeRules } from '../../utils/storage/ruleClient';
@@ -187,7 +218,16 @@ import { darkTheme } from 'naive-ui';
 
 const ajaxDataList = ref<AjaxDataListObject[]>(defaultAjaxDataList());
 let panelContextTabId: number | null = null;
-const { ruleSaveError, isLocalWrite, setBaseFromCached, adoptExternal, replaceDraft, persist, retryRuleSave, reloadRuleDraft } = useRulePersistence(ajaxDataList);
+const {
+  ruleSaveError,
+  isLocalWrite,
+  setBaseFromCached,
+  adoptExternal,
+  replaceDraft,
+  persist,
+  retryRuleSave,
+  reloadRuleDraft,
+} = useRulePersistence(ajaxDataList);
 const ajaxToolsSwitchOn = ref(true);
 const ajaxToolsSwitchOnNot200 = ref(true);
 const ajaxToolsTopLevelOnly = ref(true);
@@ -206,7 +246,11 @@ const copySourceRuleKey = ref('');
 const copySourceVariantId = ref<string>();
 const copyPreferredTargetGroupId = ref<string>();
 const copySubmitting = ref(false);
-const copySourceRule = computed(() => ajaxDataList.value.find((group) => group.id === copySourceGroupId.value)?.interfaceList.find((rule) => rule.key === copySourceRuleKey.value));
+const copySourceRule = computed(() =>
+  ajaxDataList.value
+    .find((group) => group.id === copySourceGroupId.value)
+    ?.interfaceList.find((rule) => rule.key === copySourceRuleKey.value),
+);
 /** 搜索框在 TopBar 内部，快捷键必须经它暴露的方法转发（写死的 ref 从未绑定，等于快捷键全哑） */
 const topbarRef = ref<InstanceType<typeof TopBar> | null>(null);
 const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
@@ -227,14 +271,18 @@ const showUnmatched = ref(false);
 const pageKnown = computed(() => !!pageUrl.value);
 
 /** 组视图：matched 决定默认是否显示、显示后是否只读 */
-const groupViews = computed(() => ajaxDataList.value.map((group, index) => ({
-  group,
-  index,
-  matched: groupMatchesPage(group, pageUrl.value),
-})));
+const groupViews = computed(() =>
+  ajaxDataList.value.map((group, index) => ({
+    group,
+    index,
+    matched: groupMatchesPage(group, pageUrl.value),
+  })),
+);
 
 const hiddenGroups = computed(() => (pageKnown.value ? groupViews.value.filter((view) => !view.matched) : []));
-const visibleGroups = computed(() => groupViews.value.filter((view) => !pageKnown.value || view.matched || showUnmatched.value));
+const visibleGroups = computed(() =>
+  groupViews.value.filter((view) => !pageKnown.value || view.matched || showUnmatched.value),
+);
 
 async function onShowUnmatchedChange(value: boolean): Promise<void> {
   showUnmatched.value = value;
@@ -246,7 +294,9 @@ function toggleUnmatched(): void {
 /* ---------------- 筛选大列表 ---------------- */
 const filtersOpen = ref(false);
 const filtersRuleKey = ref('');
-const filtersRule = computed(() => (filtersRuleKey.value ? findRuleByKey(ajaxDataList.value, filtersRuleKey.value)?.item ?? null : null));
+const filtersRule = computed(() =>
+  filtersRuleKey.value ? (findRuleByKey(ajaxDataList.value, filtersRuleKey.value)?.item ?? null) : null,
+);
 /**
  * 筛选条件的唯一编辑入口（行头 ⚙ 与规则弹窗里的 ⚙ 都打开这一个弹层）。
  * 两处入口、一份状态，不产生两处真相。
@@ -281,7 +331,11 @@ const {
   onRuleDrop,
   onGroupDragOver,
   onGroupDrop,
-} = useRuleDrag(ajaxDataList, () => persist(), (sourceGroupId, ruleKey, targetGroupId) => openRuleCopy(sourceGroupId, ruleKey, undefined, targetGroupId));
+} = useRuleDrag(
+  ajaxDataList,
+  () => persist(),
+  (sourceGroupId, ruleKey, targetGroupId) => openRuleCopy(sourceGroupId, ruleKey, undefined, targetGroupId),
+);
 
 /* ---------------- 规则的两个分区 ---------------- */
 
@@ -341,7 +395,12 @@ function onVariantAdd(item: DefaultInterfaceObject): void {
 
 /** 响应方案可以删到空：没有方案的规则不参与拦截，也不会被自动补兜底 */
 function openRuleCopy(groupId: string, ruleKey: string, variantId?: string, preferredTargetGroupId?: string): void {
-  if (!ajaxDataList.value.some((group) => group.id === groupId && group.interfaceList.some((rule) => rule.key === ruleKey))) return;
+  if (
+    !ajaxDataList.value.some(
+      (group) => group.id === groupId && group.interfaceList.some((rule) => rule.key === ruleKey),
+    )
+  )
+    return;
   copySourceGroupId.value = groupId;
   copySourceRuleKey.value = ruleKey;
   copySourceVariantId.value = variantId;
@@ -349,7 +408,13 @@ function openRuleCopy(groupId: string, ruleKey: string, variantId?: string, pref
   copyModalOpen.value = true;
 }
 
-async function confirmRuleCopy(selection: { targetGroupId: string; targetRuleKey?: string; mode: RuleCopyMode; conflictAction?: 'update' | 'disabled'; acknowledgeParentMismatch: boolean }): Promise<void> {
+async function confirmRuleCopy(selection: {
+  targetGroupId: string;
+  targetRuleKey?: string;
+  mode: RuleCopyMode;
+  conflictAction?: 'update' | 'disabled';
+  acknowledgeParentMismatch: boolean;
+}): Promise<void> {
   if (copySubmitting.value) return;
   copySubmitting.value = true;
   try {
@@ -358,7 +423,16 @@ async function confirmRuleCopy(selection: { targetGroupId: string; targetRuleKey
     const sourceRule = sourceGroup?.interfaceList.find((rule) => rule.key === copySourceRuleKey.value);
     const targetGroup = base.list.find((group) => group.id === selection.targetGroupId);
     if (!sourceGroup || !sourceRule || !targetGroup) throw new Error('stale-target');
-    const plan = planRuleCopy({ sourceGroup, sourceRule, sourceVariantId: copySourceVariantId.value, targetGroup, targetRuleKey: selection.targetRuleKey, mode: selection.mode, conflictAction: selection.conflictAction, acknowledgeParentMismatch: selection.acknowledgeParentMismatch });
+    const plan = planRuleCopy({
+      sourceGroup,
+      sourceRule,
+      sourceVariantId: copySourceVariantId.value,
+      targetGroup,
+      targetRuleKey: selection.targetRuleKey,
+      mode: selection.mode,
+      conflictAction: selection.conflictAction,
+      acknowledgeParentMismatch: selection.acknowledgeParentMismatch,
+    });
     if (plan.issues.length) throw new Error('copy-plan:' + plan.issues.join(','));
     if (plan.action === 'skipped') {
       copyModalOpen.value = false;
@@ -373,19 +447,43 @@ async function confirmRuleCopy(selection: { targetGroupId: string; targetRuleKey
       const entry = await getEntry('blob', oldKey);
       if (!entry) throw new Error('copy-missing-resource');
       const key = 'bin-' + crypto.randomUUID();
-      await putEntry<'blob'>({ key, type: 'blob', blob: entry.blob, hostname: entry.hostname, ruleKey, mime: entry.mime, url: entry.url });
+      await putEntry<'blob'>({
+        key,
+        type: 'blob',
+        blob: entry.blob,
+        hostname: entry.hostname,
+        ruleKey,
+        mime: entry.mime,
+        url: entry.url,
+      });
       resourceMap.set(oldKey, key);
       return key;
     };
-    const originalTargetRule = selection.targetRuleKey ? targetGroup.interfaceList.find((rule) => rule.key === selection.targetRuleKey) : undefined;
+    const originalTargetRule = selection.targetRuleKey
+      ? targetGroup.interfaceList.find((rule) => rule.key === selection.targetRuleKey)
+      : undefined;
     for (const rule of [plan.rule]) {
       const pairs: Array<{ oldKey: string; set: (key: string) => void }> = [];
       const newRule = selection.mode === 'copy-rule';
-      const oldVariants = new Map((originalTargetRule?.responses ?? []).map((variant) => [variant.id, variant.binaryKey]));
-      if (newRule && rule.binaryKey) pairs.push({ oldKey: rule.binaryKey, set: (key) => { rule.binaryKey = key; } });
+      const oldVariants = new Map(
+        (originalTargetRule?.responses ?? []).map((variant) => [variant.id, variant.binaryKey]),
+      );
+      if (newRule && rule.binaryKey)
+        pairs.push({
+          oldKey: rule.binaryKey,
+          set: (key) => {
+            rule.binaryKey = key;
+          },
+        });
       for (const variant of rule.responses ?? []) {
         const oldBinaryKey = oldVariants.get(variant.id);
-        if (variant.binaryKey && (newRule || variant.binaryKey !== oldBinaryKey)) pairs.push({ oldKey: variant.binaryKey, set: (key) => { variant.binaryKey = key; } });
+        if (variant.binaryKey && (newRule || variant.binaryKey !== oldBinaryKey))
+          pairs.push({
+            oldKey: variant.binaryKey,
+            set: (key) => {
+              variant.binaryKey = key;
+            },
+          });
       }
       for (const pair of pairs) pair.set(await newBinaryKey(pair.oldKey, rule.key));
     }
@@ -406,21 +504,51 @@ async function confirmRuleCopy(selection: { targetGroupId: string; targetRuleKey
       await writeRules(list, {
         base,
         operation: {
-          kind: selection.mode === 'copy-rule' ? 'copy-rule' : selection.mode === 'copy-variant' ? 'copy-variant' : 'merge-responses',
-          summary: selection.mode === 'copy-rule' ? t('copyRuleHistorySummary') : selection.mode === 'copy-variant' ? t('copyVariantHistorySummary') : t('mergeHistorySummary'),
+          kind:
+            selection.mode === 'copy-rule'
+              ? 'copy-rule'
+              : selection.mode === 'copy-variant'
+                ? 'copy-variant'
+                : 'merge-responses',
+          summary:
+            selection.mode === 'copy-rule'
+              ? t('copyRuleHistorySummary')
+              : selection.mode === 'copy-variant'
+                ? t('copyVariantHistorySummary')
+                : t('mergeHistorySummary'),
           resourceKeys: [...resourceMap.values()],
         },
       });
     } catch (error) {
       const current = await readRules().catch(() => undefined);
-      if (current) await removeUnreferencedRuleResources([...resourceMap.values()], new Set(current.list.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf))));
+      if (current)
+        await removeUnreferencedRuleResources(
+          [...resourceMap.values()],
+          new Set(current.list.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf))),
+        );
       throw error;
     }
     copyModalOpen.value = false;
-    showToast(`${t('copyComplete')} · ${target.summaryText} · +${plan.added} / ~${plan.updated} / =${plan.skipped}`, 'success', 4200);
+    showToast(
+      `${t('copyComplete')} · ${target.summaryText} · +${plan.added} / ~${plan.updated} / =${plan.skipped}`,
+      'success',
+      4200,
+    );
   } catch (error) {
-    showToast(t(error instanceof Error && error.message === 'copy-missing-resource' ? 'copyMissingResource' : error instanceof Error && error.message === 'stale-target' ? 'captureTargetChanged' : 'copyFailed'), 'error', 6000);
-  } finally { copySubmitting.value = false; }
+    showToast(
+      t(
+        error instanceof Error && error.message === 'copy-missing-resource'
+          ? 'copyMissingResource'
+          : error instanceof Error && error.message === 'stale-target'
+            ? 'captureTargetChanged'
+            : 'copyFailed',
+      ),
+      'error',
+      6000,
+    );
+  } finally {
+    copySubmitting.value = false;
+  }
 }
 
 /**
@@ -450,7 +578,11 @@ onMounted(async () => {
   const requestedTabId = Number(new URLSearchParams(location.search).get('tabId'));
   panelContextTabId = Number.isInteger(requestedTabId) && requestedTabId > 0 ? requestedTabId : null;
   if (panelContextTabId !== null) {
-    const context = await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get', tabId: panelContextTabId }) as { pageUrl?: string } | undefined;
+    const context = (await browser.runtime.sendMessage({
+      type: 'ajaxTools_panel_context',
+      action: 'get',
+      tabId: panelContextTabId,
+    })) as { pageUrl?: string } | undefined;
     pageUrl.value = context?.pageUrl ?? '';
   } else pageUrl.value = '';
   showUnmatched.value = state.ajaxToolsShowUnmatchedGroups === true;
@@ -464,7 +596,10 @@ onMounted(async () => {
   browser.runtime.onMessage.addListener((request: unknown) => {
     const msg = request as UpdatePageMessage;
     const contextMessage = request as { type?: string; context?: { tabId?: number; pageUrl?: string } };
-    if (contextMessage?.type === 'ajaxTools_panel_context_changed' && contextMessage.context?.tabId === panelContextTabId) {
+    if (
+      contextMessage?.type === 'ajaxTools_panel_context_changed' &&
+      contextMessage.context?.tabId === panelContextTabId
+    ) {
       pageUrl.value = contextMessage.context.pageUrl ?? '';
       return;
     }
@@ -484,16 +619,22 @@ onMounted(async () => {
   // storage 变化实时同步：其他 main 标签页 / U-Network 面板改规则时，本页跟着更新
   browser.storage.onChanged.addListener((changes, namespace) => {
     if (namespace !== 'local') return;
-    if (changes[StorageKey.ajaxToolsSwitchOn]) ajaxToolsSwitchOn.value = changes[StorageKey.ajaxToolsSwitchOn].newValue !== false;
-    if (changes[StorageKey.ajaxToolsSwitchOnNot200]) ajaxToolsSwitchOnNot200.value = changes[StorageKey.ajaxToolsSwitchOnNot200].newValue !== false;
-    if (changes[StorageKey.ajaxToolsTopLevelOnly]) ajaxToolsTopLevelOnly.value = changes[StorageKey.ajaxToolsTopLevelOnly].newValue !== false;
+    if (changes[StorageKey.ajaxToolsSwitchOn])
+      ajaxToolsSwitchOn.value = changes[StorageKey.ajaxToolsSwitchOn].newValue !== false;
+    if (changes[StorageKey.ajaxToolsSwitchOnNot200])
+      ajaxToolsSwitchOnNot200.value = changes[StorageKey.ajaxToolsSwitchOnNot200].newValue !== false;
+    if (changes[StorageKey.ajaxToolsTopLevelOnly])
+      ajaxToolsTopLevelOnly.value = changes[StorageKey.ajaxToolsTopLevelOnly].newValue !== false;
     if (changes[StorageKey.ajaxToolsShowUnmatchedGroups]) {
       showUnmatched.value = changes[StorageKey.ajaxToolsShowUnmatchedGroups].newValue === true;
     }
     if (isLocalWrite() || ruleSaveError.value) return;
     const change = changes[StorageKey.ajaxDataList];
     if (change && Array.isArray(change.newValue)) {
-      adoptExternal(normalizeAjaxDataList(change.newValue), Number(changes.ajaxToolsRuleRevision?.newValue) || undefined);
+      adoptExternal(
+        normalizeAjaxDataList(change.newValue),
+        Number(changes.ajaxToolsRuleRevision?.newValue) || undefined,
+      );
     }
   });
 
@@ -518,12 +659,15 @@ function toggleSkin(): void {
 
 function onGroupAdd() {
   const list = ajaxDataList.value;
-  ajaxDataList.value = [...list, {
-    summaryText: t('newGroupName'),
-    collapseActiveKeys: [],
-    headerClass: COLOR_MAP[list.length % COLOR_MAP.length],
-    interfaceList: [{ ...defaultInterface() }],
-  }];
+  ajaxDataList.value = [
+    ...list,
+    {
+      summaryText: t('newGroupName'),
+      collapseActiveKeys: [],
+      headerClass: COLOR_MAP[list.length % COLOR_MAP.length],
+      interfaceList: [{ ...defaultInterface() }],
+    },
+  ];
   persist();
   showToast(t('groupAdded'), 'success');
 }
@@ -572,7 +716,10 @@ function onInterfaceListSave(p: ModifyDataModalOnSave) {
   item.filters = p.filters ?? [];
   item.filterMode = p.filterMode ?? 'all';
   // 别名同步到旧字段，保证导出 / 旧版本导入仍然可读
-  if (p.alias !== undefined) { item.alias = p.alias; item.requestDes = p.alias; }
+  if (p.alias !== undefined) {
+    item.alias = p.alias;
+    item.requestDes = p.alias;
+  }
   void persist();
   showToast(t('ruleSaved'), 'success');
 }
@@ -609,10 +756,22 @@ function onImported(data: AjaxDataListObject[]) {
   else showToast(`${t('importDone')} · ${added}`, 'success');
 }
 /** 导入 / 批量添加的目标分组：已有分组追加，或按名称新建（groupIndex = -1） */
-function onImportedInto(payload: { groupIndex: number; groupId?: string; newGroupName?: string; rules: DefaultInterfaceObject[] }): void {
+function onImportedInto(payload: {
+  groupIndex: number;
+  groupId?: string;
+  newGroupName?: string;
+  rules: DefaultInterfaceObject[];
+}): void {
   if (!Array.isArray(payload.rules) || !payload.rules.length) return;
-  let group = payload.groupId ? ajaxDataList.value.find((entry) => entry.id === payload.groupId) : payload.groupIndex >= 0 ? ajaxDataList.value[payload.groupIndex] : undefined;
-  if (payload.groupIndex >= 0 && !group) { showToast(t('captureTargetChanged'), 'error'); return; }
+  let group = payload.groupId
+    ? ajaxDataList.value.find((entry) => entry.id === payload.groupId)
+    : payload.groupIndex >= 0
+      ? ajaxDataList.value[payload.groupIndex]
+      : undefined;
+  if (payload.groupIndex >= 0 && !group) {
+    showToast(t('captureTargetChanged'), 'error');
+    return;
+  }
   if (!group) {
     group = {
       summaryText: payload.newGroupName?.trim() || t('newGroupName'),
@@ -652,7 +811,9 @@ async function onExportSettings(): Promise<void> {
   exportJSON(`AjaxInterceptorSettings_${stamp}`, buildSettingsFile(settings));
   showToast(t('settingsExported'), 'success');
 }
-function onLocaleChange(next: Locale) { setLocale(next); }
+function onLocaleChange(next: Locale) {
+  setLocale(next);
+}
 
 /** 备份导出完成：告诉用户包里都有什么 */
 function backupSummaryParts(summary: { rules: number; settings: boolean; binaries: number; bodies: number }): string[] {
@@ -671,7 +832,12 @@ function onBackupExported(summary: { rules: number; settings: boolean; binaries:
 async function refreshFromStorage(): Promise<void> {
   // 导入的设置可能包含语言：只在 storage 里改值不会更新内存里的 locale
   await initLocale();
-  const state = await getState(['ajaxToolsSwitchOn', 'ajaxToolsSwitchOnNot200', 'ajaxToolsTopLevelOnly', 'ajaxDataList']);
+  const state = await getState([
+    'ajaxToolsSwitchOn',
+    'ajaxToolsSwitchOnNot200',
+    'ajaxToolsTopLevelOnly',
+    'ajaxDataList',
+  ]);
   ajaxToolsSwitchOn.value = state.ajaxToolsSwitchOn;
   ajaxToolsSwitchOnNot200.value = state.ajaxToolsSwitchOnNot200;
   ajaxToolsTopLevelOnly.value = state.ajaxToolsTopLevelOnly;
@@ -695,5 +861,4 @@ function setAllGroupsCollapsed(collapsed: boolean): void {
   void persist();
 }
 /** 分组仍展开时，批量展开 / 折叠组内所有规则的编辑器 */
-
 </script>

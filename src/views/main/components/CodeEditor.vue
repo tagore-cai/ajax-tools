@@ -39,9 +39,7 @@
           :options="templateOptions"
           @select="onTemplateSelect"
         >
-          <button type="button" class="at-code-format" :title="t('examples')">
-            ▤ {{ t('examples') }}
-          </button>
+          <button type="button" class="at-code-format" :title="t('examples')">▤ {{ t('examples') }}</button>
         </n-dropdown>
         <button
           v-if="formatable"
@@ -50,13 +48,15 @@
           :title="formatLabel || t('formatDoc')"
           @mousedown.prevent
           @click="emit('format')"
-        >≡ {{ formatLabel || t('formatDoc') }}</button>
+        >
+          ≡ {{ formatLabel || t('formatDoc') }}
+        </button>
       </div>
       <n-modal
         :show="confirmOpen"
         preset="card"
         :title="t('templateReplaceTitle')"
-        style="width:420px;max-width:calc(100vw - 32px);"
+        style="width: 420px; max-width: calc(100vw - 32px)"
         :bordered="false"
         @update:show="onConfirmVisible"
       >
@@ -91,30 +91,33 @@ import AppIcon from '../../../components/ui/AppIcon.vue';
  */
 export type EditorLanguage = 'json' | 'javascript' | 'sse' | 'websocket' | 'text' | 'html' | 'xml' | 'css' | 'markdown';
 
-const props = withDefaults(defineProps<{
-  modelValue?: string;
-  placeholder?: string;
-  readonly?: boolean;
-  /** 按类型着色；text 原样显示 */
-  language?: EditorLanguage;
-  height?: number;
-  /** 右上角是否显示格式化按钮（json/sse/ws 才有意义） */
-  formatable?: boolean;
-  /** 格式化按钮文案（按类型显示「美化 JSON / 规范帧」） */
-  formatLabel?: string;
-  /** 可插入的模板；SSE / WS 编辑器各用自己的一组 */
-  examples?: ExampleItem[];
-  /** 是否显示「放大编辑」入口 */
-  expandable?: boolean;
-}>(), {
-  modelValue: '',
-  language: 'json',
-  height: 112,
-  formatable: false,
-  formatLabel: '',
-  examples: () => [],
-  expandable: false,
-});
+const props = withDefaults(
+  defineProps<{
+    modelValue?: string;
+    placeholder?: string;
+    readonly?: boolean;
+    /** 按类型着色；text 原样显示 */
+    language?: EditorLanguage;
+    height?: number;
+    /** 右上角是否显示格式化按钮（json/sse/ws 才有意义） */
+    formatable?: boolean;
+    /** 格式化按钮文案（按类型显示「美化 JSON / 规范帧」） */
+    formatLabel?: string;
+    /** 可插入的模板；SSE / WS 编辑器各用自己的一组 */
+    examples?: ExampleItem[];
+    /** 是否显示「放大编辑」入口 */
+    expandable?: boolean;
+  }>(),
+  {
+    modelValue: '',
+    language: 'json',
+    height: 112,
+    formatable: false,
+    formatLabel: '',
+    examples: () => [],
+    expandable: false,
+  },
+);
 
 const emit = defineEmits<{
   (e: 'update:modelValue', value: string): void;
@@ -130,10 +133,12 @@ const confirmOpen = ref(false);
 const pendingExample = ref<ExampleItem | null>(null);
 
 const lineCount = computed(() => props.modelValue.split('\n').length);
-const templateOptions = computed(() => props.examples.map((example, index) => ({
-  label: example.egTitle || `${t('examples')} ${index + 1}`,
-  key: String(index),
-})));
+const templateOptions = computed(() =>
+  props.examples.map((example, index) => ({
+    label: example.egTitle || `${t('examples')} ${index + 1}`,
+    key: String(index),
+  })),
+);
 
 function applyExample(example: ExampleItem): void {
   emitValue(example.egText);
@@ -169,7 +174,8 @@ function escapeHtml(s: string): string {
 }
 
 const JSON_TOKEN = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)|([{}[\],])/g;
-const JS_TOKEN = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60)|\b(true|false|null|undefined|return|function|const|let|var|if|else|for|while|switch|case|break|continue|new|typeof|instanceof|this|class|extends|async|await|throw|try|catch)\b|(-?\d+(?:\.\d+)?)/g;
+const JS_TOKEN =
+  /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60)|\b(true|false|null|undefined|return|function|const|let|var|if|else|for|while|switch|case|break|continue|new|typeof|instanceof|this|class|extends|async|await|throw|try|catch)\b|(-?\d+(?:\.\d+)?)/g;
 const HTML_TOKEN = /(<!--[\s\S]*?-->)|(<\/?)([\w:-]+)([^>]*?)(\/?>)/g;
 
 function span(cls: string, text: string): string {
@@ -222,9 +228,15 @@ function highlightMarkup(text: string): string {
     else {
       out += span('at-code-punc', m[2] ?? '');
       out += span('at-code-key', m[3] ?? '');
-      const attrs = (m[4] ?? '').replace(/([\w:-]+)(=)("[^"]*"|'[^']*')?/g, (_all, name, eq, val) =>
-        '<span class="at-code-attr">' + escapeHtml(String(name)) + '</span>' + escapeHtml(String(eq))
-        + (val ? span('at-code-str', String(val)) : ''));
+      const attrs = (m[4] ?? '').replace(
+        /([\w:-]+)(=)("[^"]*"|'[^']*')?/g,
+        (_all, name, eq, val) =>
+          '<span class="at-code-attr">' +
+          escapeHtml(String(name)) +
+          '</span>' +
+          escapeHtml(String(eq)) +
+          (val ? span('at-code-str', String(val)) : ''),
+      );
       out += attrs;
       out += span('at-code-punc', m[5] ?? '');
     }
@@ -234,36 +246,58 @@ function highlightMarkup(text: string): string {
 }
 
 function highlightStream(text: string, kind: 'sse' | 'websocket'): string {
-  return text.split('\n').map((line) => {
-    if (kind === 'sse') {
-      const m = /^(event|id|retry|data|:)(.*)$/.exec(line);
-      if (m) return span('at-code-key', m[1]) + span('at-code-str', m[2] ?? '');
+  return text
+    .split('\n')
+    .map((line) => {
+      if (kind === 'sse') {
+        const m = /^(event|id|retry|data|:)(.*)$/.exec(line);
+        if (m) return span('at-code-key', m[1]) + span('at-code-str', m[2] ?? '');
+        return escapeHtml(line);
+      }
+      const m = /^([<>])(.*)$/.exec(line);
+      if (m) return span(m[1] === '>' ? 'at-code-ws-send' : 'at-code-ws-recv', m[1]) + escapeHtml(m[2] ?? '');
       return escapeHtml(line);
-    }
-    const m = /^([<>])(.*)$/.exec(line);
-    if (m) return span(m[1] === '>' ? 'at-code-ws-send' : 'at-code-ws-recv', m[1]) + escapeHtml(m[2] ?? '');
-    return escapeHtml(line);
-  }).join('\n');
+    })
+    .join('\n');
 }
 
 function highlightMarkdown(text: string): string {
-  return text.replace(/^(#{1,6}\s+.*)$/gm, (all) => span('at-code-key', all))
+  return text
+    .replace(/^(#{1,6}\s+.*)$/gm, (all) => span('at-code-key', all))
     .replace(/\*\*([^*]+)\*\*/g, (_all, val) => '<span class="at-code-lit">**' + escapeHtml(String(val)) + '**</span>')
-    .replace(/\x60([^\x60]+)\x60/g, (_all, val) => '<span class="at-code-str">\x60' + escapeHtml(String(val)) + '\x60</span>');
+    .replace(
+      /\x60([^\x60]+)\x60/g,
+      (_all, val) => '<span class="at-code-str">\x60' + escapeHtml(String(val)) + '\x60</span>',
+    );
 }
 
 function highlight(text: string): string {
   switch (props.language) {
-    case 'json': return highlightJson(text);
-    case 'javascript': return highlightJs(text);
-    case 'sse': return highlightStream(text, 'sse');
-    case 'websocket': return highlightStream(text, 'websocket');
+    case 'json':
+      return highlightJson(text);
+    case 'javascript':
+      return highlightJs(text);
+    case 'sse':
+      return highlightStream(text, 'sse');
+    case 'websocket':
+      return highlightStream(text, 'websocket');
     case 'html':
-    case 'xml': return highlightMarkup(text);
-    case 'markdown': return highlightMarkdown(text);
-    case 'css': return text.replace(/(\/\*[\s\S]*?\*\/)|([.#]?[\w-]+)(?=\s*\{)|([\w-]+)(?=\s*:)/g,
-      (_all, comment, selector, prop) => comment ? span('at-code-com', comment) : selector ? span('at-code-key', selector) : span('at-code-attr', prop));
-    default: return escapeHtml(text);
+    case 'xml':
+      return highlightMarkup(text);
+    case 'markdown':
+      return highlightMarkdown(text);
+    case 'css':
+      return text.replace(
+        /(\/\*[\s\S]*?\*\/)|([.#]?[\w-]+)(?=\s*\{)|([\w-]+)(?=\s*:)/g,
+        (_all, comment, selector, prop) =>
+          comment
+            ? span('at-code-com', comment)
+            : selector
+              ? span('at-code-key', selector)
+              : span('at-code-attr', prop),
+      );
+    default:
+      return escapeHtml(text);
   }
 }
 
@@ -312,7 +346,7 @@ function onKeydown(event: KeyboardEvent): void {
   const before = ta.value.slice(0, s);
   const after = ta.value.slice(ta.selectionEnd);
   const lineStart = before.lastIndexOf('\n') + 1;
-  const indent = (/^[ \t]*/.exec(before.slice(lineStart))?.[0]) ?? '';
+  const indent = /^[ \t]*/.exec(before.slice(lineStart))?.[0] ?? '';
   const opensBlock = /[[{]\s*$/.test(before);
   // 光标正好在 } ] 前面时不多加一层，避免要手动删缩进
   const extra = opensBlock && !/^\s*[\]}]/.test(after) ? '  ' : '';

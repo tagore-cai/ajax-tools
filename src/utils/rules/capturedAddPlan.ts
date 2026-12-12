@@ -39,7 +39,12 @@ export interface CapturedAddPlan {
   ready: boolean;
 }
 
-export function planCapturedAdd(list: AjaxDataListObject[], snapshots: CapturedExchangeSnapshot[], destinations: CapturedAddDestination[], preparedRules?: Array<DefaultInterfaceObject | undefined>): CapturedAddPlan {
+export function planCapturedAdd(
+  list: AjaxDataListObject[],
+  snapshots: CapturedExchangeSnapshot[],
+  destinations: CapturedAddDestination[],
+  preparedRules?: Array<DefaultInterfaceObject | undefined>,
+): CapturedAddPlan {
   const next = cloneRules(list);
   const items: CapturedAddItemResult[] = [];
   const selected = new Set<string>();
@@ -49,45 +54,112 @@ export function planCapturedAdd(list: AjaxDataListObject[], snapshots: CapturedE
     selected.add(destinationId);
     let group = destination.groupId ? next.find((entry) => entry.id === destination.groupId) : undefined;
     if (!destination.groupId) {
-      group = { id: destination.newGroupId ?? crypto.randomUUID(), summaryText: destination.newGroupName?.trim() || 'New group', headerClass: 'ajax-tools-color-blue', collapseActiveKeys: [], collapsed: false, interfaceList: [] };
+      group = {
+        id: destination.newGroupId ?? crypto.randomUUID(),
+        summaryText: destination.newGroupName?.trim() || 'New group',
+        headerClass: 'ajax-tools-color-blue',
+        collapseActiveKeys: [],
+        collapsed: false,
+        interfaceList: [],
+      };
       next.push(group);
     }
     for (const [index, snapshot] of snapshots.entries()) {
       const choice = destination.choices.find((entry) => entry.captureId === snapshot.captureId);
-      const result: CapturedAddItemResult = { captureId: snapshot.captureId, groupId: group?.id ?? destinationId, action: 'unresolved', issues: [] };
+      const result: CapturedAddItemResult = {
+        captureId: snapshot.captureId,
+        groupId: group?.id ?? destinationId,
+        action: 'unresolved',
+        issues: [],
+      };
       items.push(result);
-      if (!group) { result.issues.push('stale-target'); continue; }
-      if (!choice) { result.issues.push('missing-choice'); continue; }
-      if (choice.resolution === 'skip') { result.action = 'skipped'; continue; }
-      if (hasInvalidRegex(choice.conditions) || choice.conditions.some((condition) => !VARIANT_FILTER_FIELDS.includes(condition.field))) { result.issues.push('invalid-condition'); continue; }
+      if (!group) {
+        result.issues.push('stale-target');
+        continue;
+      }
+      if (!choice) {
+        result.issues.push('missing-choice');
+        continue;
+      }
+      if (choice.resolution === 'skip') {
+        result.action = 'skipped';
+        continue;
+      }
+      if (
+        hasInvalidRegex(choice.conditions) ||
+        choice.conditions.some((condition) => !VARIANT_FILTER_FIELDS.includes(condition.field))
+      ) {
+        result.issues.push('invalid-condition');
+        continue;
+      }
       let draft: DefaultInterfaceObject;
-      try { draft = cloneRules(preparedRules?.[index] ?? capturedRuleDraft(snapshot, crypto.randomUUID())); } catch (error) {
+      try {
+        draft = cloneRules(preparedRules?.[index] ?? capturedRuleDraft(snapshot, crypto.randomUUID()));
+      } catch (error) {
         result.issues.push(error instanceof Error ? error.message : 'body-unavailable');
         continue;
       }
       draft.key = crypto.randomUUID();
-      draft.responses = draft.responses!.map((variant) => ({ ...variant, id: crypto.randomUUID(), conditions: cloneRules(choice.conditions).map((condition) => ({ ...condition, id: crypto.randomUUID() })) }));
+      draft.responses = draft.responses!.map((variant) => ({
+        ...variant,
+        id: crypto.randomUUID(),
+        conditions: cloneRules(choice.conditions).map((condition) => ({ ...condition, id: crypto.randomUUID() })),
+      }));
       const response = draft.responses[0]!;
       response.conditionMode = choice.conditionMode ?? 'all';
       if (choice.resolution === 'disabled') response.open = false;
-      const exact = group.interfaceList.filter((rule) => classifyCapturedTarget(rule, snapshot.request, snapshot.request.url) === 'exact');
-      const target = choice.targetRuleKey ? group.interfaceList.find((rule) => rule.key === choice.targetRuleKey) : !choice.createIndependent && exact.length === 1 ? exact[0] : undefined;
-      if (choice.targetRuleKey && !target) { result.issues.push('stale-target'); continue; }
-      if (!choice.targetRuleKey && !choice.createIndependent && exact.length > 1) { result.issues.push('ambiguous-rule'); continue; }
-      if (!target && !choice.createIndependent && group.interfaceList.some((rule) => classifyCapturedTarget(rule, snapshot.request, snapshot.request.url) === 'possible')) { result.issues.push('possible-rule'); continue; }
+      const exact = group.interfaceList.filter(
+        (rule) => classifyCapturedTarget(rule, snapshot.request, snapshot.request.url) === 'exact',
+      );
+      const target = choice.targetRuleKey
+        ? group.interfaceList.find((rule) => rule.key === choice.targetRuleKey)
+        : !choice.createIndependent && exact.length === 1
+          ? exact[0]
+          : undefined;
+      if (choice.targetRuleKey && !target) {
+        result.issues.push('stale-target');
+        continue;
+      }
+      if (!choice.targetRuleKey && !choice.createIndependent && exact.length > 1) {
+        result.issues.push('ambiguous-rule');
+        continue;
+      }
+      if (
+        !target &&
+        !choice.createIndependent &&
+        group.interfaceList.some(
+          (rule) => classifyCapturedTarget(rule, snapshot.request, snapshot.request.url) === 'possible',
+        )
+      ) {
+        result.issues.push('possible-rule');
+        continue;
+      }
       if (target) {
-        if (classifyCapturedTarget(target, snapshot.request, snapshot.request.url) === 'incompatible') { result.issues.push('incompatible-target'); continue; }
-        const plan = planResponseAddition({ group, rule: target, draft: response, snapshot, resolution: choice.resolution, acknowledgeUnknown: choice.acknowledgeUnknown, updateVariantId: choice.updateVariantId });
+        if (classifyCapturedTarget(target, snapshot.request, snapshot.request.url) === 'incompatible') {
+          result.issues.push('incompatible-target');
+          continue;
+        }
+        const plan = planResponseAddition({
+          group,
+          rule: target,
+          draft: response,
+          snapshot,
+          resolution: choice.resolution,
+          acknowledgeUnknown: choice.acknowledgeUnknown,
+          updateVariantId: choice.updateVariantId,
+        });
         result.issues = plan.issues;
         result.action = plan.action;
         result.ruleKey = target.key;
         result.variantId = plan.variantId;
-        if (!plan.issues.length && plan.action !== 'duplicate' && plan.action !== 'skipped') group.interfaceList[group.interfaceList.findIndex((rule) => rule.key === target.key)] = plan.rule;
+        if (!plan.issues.length && plan.action !== 'duplicate' && plan.action !== 'skipped')
+          group.interfaceList[group.interfaceList.findIndex((rule) => rule.key === target.key)] = plan.rule;
       } else {
         const parent = verifyParent(group, draft, snapshot);
         const conditions = verifyConditions(response.conditions, response.conditionMode, snapshot);
         if (response.open !== false && parent === 'reject') result.issues.push('parent-rejects');
-        if (response.open !== false && parent === 'unknown' && !choice.acknowledgeUnknown) result.issues.push('parent-unknown');
+        if (response.open !== false && parent === 'unknown' && !choice.acknowledgeUnknown)
+          result.issues.push('parent-unknown');
         if (conditions === 'reject') result.issues.push('condition-rejects');
         if (conditions === 'unknown' && !choice.acknowledgeUnknown) result.issues.push('condition-unknown');
         if (result.issues.length) continue;
@@ -103,5 +175,9 @@ export function planCapturedAdd(list: AjaxDataListObject[], snapshots: CapturedE
       }
     }
   }
-  return { list: next, items, ready: items.length > 0 && items.every((item) => !item.issues.length && item.action !== 'unresolved') };
+  return {
+    list: next,
+    items,
+    ready: items.length > 0 && items.every((item) => !item.issues.length && item.action !== 'unresolved'),
+  };
 }

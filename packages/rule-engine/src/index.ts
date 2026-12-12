@@ -90,7 +90,14 @@ export { isValidStatusCode, parseStatusCode, statusCodeState } from './status';
 export type { StatusCodeState } from './status';
 
 /* ---------- 方案、请求动作 ---------- */
-export { newVariantId, defaultVariant, normalizeRule, normalizeRules, hasVariantContent, binaryKeysOf } from './variant';
+export {
+  newVariantId,
+  defaultVariant,
+  normalizeRule,
+  normalizeRules,
+  hasVariantContent,
+  binaryKeysOf,
+} from './variant';
 export {
   RESTRICTED_REQUEST_HEADER,
   isRestrictedRequestHeader,

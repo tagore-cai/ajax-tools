@@ -20,8 +20,7 @@ import { upgradeGroups } from './ruleFixture.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXT_DIR = path.join(ROOT, '.output/chrome-mv3');
 const OUT_DIR = path.join(ROOT, '.shots');
-const BROWSER_BIN = process.env.BROWSER_BIN
-  || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
+const BROWSER_BIN = process.env.BROWSER_BIN || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 const MOCK_URL = process.env.MOCK_URL || 'http://localhost:5178/';
 
 const argv = process.argv.slice(2);
@@ -34,10 +33,19 @@ const want = (name) => !only || only.split(',').includes(name);
 
 function mockRules() {
   const rule = (key, method, url, des, body, extra = {}) => ({
-    key, open: true, matchType: 'normal', matchMethod: method,
-    request: url, requestDes: des,
-    replacementMethod: '', replacementUrl: '', replacementStatusCode: '',
-    headers: '', requestPayloadText: '', language: 'json', responseText: body,
+    key,
+    open: true,
+    matchType: 'normal',
+    matchMethod: method,
+    request: url,
+    requestDes: des,
+    replacementMethod: '',
+    replacementUrl: '',
+    replacementStatusCode: '',
+    headers: '',
+    requestPayloadText: '',
+    language: 'json',
+    responseText: body,
     ...extra,
   });
   return [
@@ -47,10 +55,25 @@ function mockRules() {
       headerClass: 'ajax-tools-color-blue',
       pageUrlFilter: '',
       interfaceList: [
-        rule('r1', 'POST', '/api/order/create', '创建订单：返回固定成功体',
-          JSON.stringify({ code: 0, data: { orderId: 'MOCK-20261202', payUrl: 'https://pay.example.com/x' }, msg: 'ok' }, null, 2)),
-        rule('r2', 'GET', '/api/order/detail', '订单详情：改状态码为 200',
-          JSON.stringify({ code: 0, data: { status: 'PAID', total: 12900 } }, null, 2), { replacementStatusCode: '200' }),
+        rule(
+          'r1',
+          'POST',
+          '/api/order/create',
+          '创建订单：返回固定成功体',
+          JSON.stringify(
+            { code: 0, data: { orderId: 'MOCK-20261202', payUrl: 'https://pay.example.com/x' }, msg: 'ok' },
+            null,
+            2,
+          ),
+        ),
+        rule(
+          'r2',
+          'GET',
+          '/api/order/detail',
+          '订单详情：改状态码为 200',
+          JSON.stringify({ code: 0, data: { status: 'PAID', total: 12900 } }, null, 2),
+          { replacementStatusCode: '200' },
+        ),
         rule('r3', 'GET', '/api/cart/list', '购物车列表', JSON.stringify({ items: [], count: 0 }, null, 2)),
       ],
     },
@@ -60,10 +83,18 @@ function mockRules() {
       headerClass: 'ajax-tools-color-cyan',
       pageUrlFilter: '^https://example\\.com/',
       interfaceList: [
-        rule('r4', 'GET', '/api/stream/notify', '通知流：发完保持长连接',
-          'event: message\ndata: {"type":"notify","text":"hello"}\n', { language: 'sse', streamKind: 'sse', sseKeepOpen: true }),
-        rule('r5', 'GET', '/api/stream/mock', 'SSE 默认：发完即断开',
-          'event: message\ndata: {"n":1}\n', { language: 'sse', streamKind: 'sse' }),
+        rule(
+          'r4',
+          'GET',
+          '/api/stream/notify',
+          '通知流：发完保持长连接',
+          'event: message\ndata: {"type":"notify","text":"hello"}\n',
+          { language: 'sse', streamKind: 'sse', sseKeepOpen: true },
+        ),
+        rule('r5', 'GET', '/api/stream/mock', 'SSE 默认：发完即断开', 'event: message\ndata: {"n":1}\n', {
+          language: 'sse',
+          streamKind: 'sse',
+        }),
       ],
     },
     {
@@ -87,8 +118,11 @@ async function launch() {
     viewport: { width: 1440, height: 960 },
     deviceScaleFactor: 2,
     args: [
-      '--no-first-run', '--no-default-browser-check', '--disable-features=Translate',
-      `--disable-extensions-except=${EXT_DIR}`, `--load-extension=${EXT_DIR}`,
+      '--no-first-run',
+      '--no-default-browser-check',
+      '--disable-features=Translate',
+      `--disable-extensions-except=${EXT_DIR}`,
+      `--load-extension=${EXT_DIR}`,
       '--enable-unsafe-extension-debugging',
     ],
   });
@@ -123,16 +157,86 @@ const UN_STUB = `
 `;
 
 const UN_RECORDS = [
-  { url: 'https://api.shop.example.com/api/order/create', method: 'POST', status: 200, resourceType: 'xhr', contentType: 'application/json', time: 186 },
-  { url: 'https://api.shop.example.com/api/order/detail?id=20261202', method: 'GET', status: 200, resourceType: 'fetch', contentType: 'application/json', time: 92 },
-  { url: 'https://api.shop.example.com/api/cart/list', method: 'GET', status: 304, resourceType: 'fetch', contentType: 'application/json', time: 24 },
-  { url: 'https://api.shop.example.com/api/user/profile', method: 'GET', status: 401, resourceType: 'xhr', contentType: 'application/json', time: 138 },
-  { url: 'https://cdn.shop.example.com/assets/app.4f2c.js', method: 'GET', status: 200, resourceType: 'fetch', contentType: 'application/javascript', time: 312 },
-  { url: 'https://api.shop.example.com/api/pay/prepare', method: 'POST', status: 500, resourceType: 'xhr', contentType: 'application/json', time: 1240 },
-  { url: 'https://api.shop.example.com/api/promo/list', method: 'GET', status: 200, resourceType: 'fetch', contentType: 'application/json', time: 61 },
-  { url: 'https://api.shop.example.com/api/order/submit', method: 'PUT', status: 204, resourceType: 'xhr', contentType: 'text/plain', time: 210 },
-  { url: 'https://api.shop.example.com/api/legacy/ping', method: 'HEAD', status: 200, resourceType: 'fetch', contentType: 'text/plain', time: 12 },
-  { url: 'https://api.shop.example.com/api/search?q=keyboard', method: 'GET', status: 200, resourceType: 'fetch', contentType: 'application/json', time: 74 },
+  {
+    url: 'https://api.shop.example.com/api/order/create',
+    method: 'POST',
+    status: 200,
+    resourceType: 'xhr',
+    contentType: 'application/json',
+    time: 186,
+  },
+  {
+    url: 'https://api.shop.example.com/api/order/detail?id=20261202',
+    method: 'GET',
+    status: 200,
+    resourceType: 'fetch',
+    contentType: 'application/json',
+    time: 92,
+  },
+  {
+    url: 'https://api.shop.example.com/api/cart/list',
+    method: 'GET',
+    status: 304,
+    resourceType: 'fetch',
+    contentType: 'application/json',
+    time: 24,
+  },
+  {
+    url: 'https://api.shop.example.com/api/user/profile',
+    method: 'GET',
+    status: 401,
+    resourceType: 'xhr',
+    contentType: 'application/json',
+    time: 138,
+  },
+  {
+    url: 'https://cdn.shop.example.com/assets/app.4f2c.js',
+    method: 'GET',
+    status: 200,
+    resourceType: 'fetch',
+    contentType: 'application/javascript',
+    time: 312,
+  },
+  {
+    url: 'https://api.shop.example.com/api/pay/prepare',
+    method: 'POST',
+    status: 500,
+    resourceType: 'xhr',
+    contentType: 'application/json',
+    time: 1240,
+  },
+  {
+    url: 'https://api.shop.example.com/api/promo/list',
+    method: 'GET',
+    status: 200,
+    resourceType: 'fetch',
+    contentType: 'application/json',
+    time: 61,
+  },
+  {
+    url: 'https://api.shop.example.com/api/order/submit',
+    method: 'PUT',
+    status: 204,
+    resourceType: 'xhr',
+    contentType: 'text/plain',
+    time: 210,
+  },
+  {
+    url: 'https://api.shop.example.com/api/legacy/ping',
+    method: 'HEAD',
+    status: 200,
+    resourceType: 'fetch',
+    contentType: 'text/plain',
+    time: 12,
+  },
+  {
+    url: 'https://api.shop.example.com/api/search?q=keyboard',
+    method: 'GET',
+    status: 200,
+    resourceType: 'fetch',
+    contentType: 'application/json',
+    time: 74,
+  },
 ];
 
 async function captureUnetworkData(context, url) {
@@ -151,7 +255,9 @@ async function captureUnetworkData(context, url) {
         request: { url: item.url, method: item.method, headers: [], queryString: [] },
         response: { status: item.status, headers: [{ name: 'content-type', value: item.contentType }] },
         time: item.time,
-        getContent(cb) { cb('{"ok":true,"index":' + index + '}'); },
+        getContent(cb) {
+          cb('{"ok":true,"index":' + index + '}');
+        },
       };
       listeners.forEach((fn) => fn(record));
     });
@@ -325,4 +431,7 @@ async function main() {
   await context.close();
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

@@ -7,9 +7,11 @@ const LEGACY_NOTICE_KEY = 'ajaxToolsLegacyNotice';
 
 export async function notifyLegacyRulesOnce(): Promise<void> {
   try {
-    const state = await browser.storage.local.get(LEGACY_NOTICE_KEY) as Record<string, unknown>;
+    const state = (await browser.storage.local.get(LEGACY_NOTICE_KEY)) as Record<string, unknown>;
     if (state[LEGACY_NOTICE_KEY] !== true) return;
     await browser.storage.local.set({ [LEGACY_NOTICE_KEY]: 'seen' });
     showToast(t('legacyRulesNotice'), 'info', 12000);
-  } catch { /* 提示失败不影响面板 */ }
+  } catch {
+    /* 提示失败不影响面板 */
+  }
 }

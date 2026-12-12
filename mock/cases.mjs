@@ -59,7 +59,8 @@ export function makeRule(id, path, body, extra = {}) {
 /** 读取响应体里的 mock 标记（兼容对象 / 数组 / 带 BOM / 非 JSON 文本） */
 export function readMockMarker(result) {
   const parsed = result?.parsed;
-  const pick = (value) => (value && typeof value === 'object' && typeof value.__mock === 'string' ? value.__mock : null);
+  const pick = (value) =>
+    value && typeof value === 'object' && typeof value.__mock === 'string' ? value.__mock : null;
   const direct = pick(parsed);
   if (direct) return direct;
   if (Array.isArray(parsed)) {
@@ -143,7 +144,11 @@ export const GROUPS = [
   { id: 'rewrite', title: '请求改写', desc: '改 URL / 方法 / 请求头 / 请求体 / 查询串；只改状态码' },
   { id: 'response', title: '响应对象行为', desc: 'status/url/headers、clone、instanceof、流式读取' },
   { id: 'special', title: '特殊调用方式', desc: 'Request/URL 入参、abort、跨域、responseType、同步 XHR、并发' },
-  { id: 'stream', title: '流式与长连接', desc: 'SSE（真实 / mock / 发完保持长连 / 发完即断）、NDJSON、chunked、WebSocket（真实 / mock，均验证连接生命周期）' },
+  {
+    id: 'stream',
+    title: '流式与长连接',
+    desc: 'SSE（真实 / mock / 发完保持长连 / 发完即断）、NDJSON、chunked、WebSocket（真实 / mock，均验证连接生命周期）',
+  },
   { id: 'error', title: '异常链路', desc: '连接被重置、超时挂起、端口不通' },
 ];
 
@@ -294,7 +299,10 @@ return { total: 500, list };`,
     desc: '服务端返回 {}，规则换成有内容的对象',
     method: 'GET',
     path: '/api/json/empty?case=json-empty-object',
-    rule: makeRule('json-empty-object', '/api/json/empty?case=json-empty-object', { __mock: 'json-empty-object', filled: 1 }),
+    rule: makeRule('json-empty-object', '/api/json/empty?case=json-empty-object', {
+      __mock: 'json-empty-object',
+      filled: 1,
+    }),
     verify: expectMock('json-empty-object'),
   },
 
@@ -306,7 +314,12 @@ return { total: 500, list };`,
     desc: 'text/plain；规则用 JS 返回纯文本（非 JSON）',
     method: 'GET',
     path: '/api/text/plain?case=content-text',
-    rule: makeRule('content-text', '/api/text/plain?case=content-text', `return '纯文本已被替换 by __mock content-text';`, { language: 'javascript' }),
+    rule: makeRule(
+      'content-text',
+      '/api/text/plain?case=content-text',
+      `return '纯文本已被替换 by __mock content-text';`,
+      { language: 'javascript' },
+    ),
     verify: expectRaw({ check: (r) => (r.body.includes('content-text') ? null : `body=${JSON.stringify(r.body)}`) }),
   },
   {
@@ -316,7 +329,12 @@ return { total: 500, list };`,
     desc: 'text/html 响应被替换为新的 HTML',
     method: 'GET',
     path: '/api/text/html?case=content-html',
-    rule: makeRule('content-html', '/api/text/html?case=content-html', `return '<section data-mock="content-html"><h2>MOCK HTML</h2></section>';`, { language: 'javascript' }),
+    rule: makeRule(
+      'content-html',
+      '/api/text/html?case=content-html',
+      `return '<section data-mock="content-html"><h2>MOCK HTML</h2></section>';`,
+      { language: 'javascript' },
+    ),
     verify: expectRaw({ includes: ['data-mock="content-html"'] }),
   },
   {
@@ -326,7 +344,12 @@ return { total: 500, list };`,
     desc: 'application/xml 响应被替换',
     method: 'GET',
     path: '/api/xml?case=content-xml',
-    rule: makeRule('content-xml', '/api/xml?case=content-xml', `return '<?xml version="1.0" encoding="UTF-8"?><root mock="content-xml"><item>MOCK</item></root>';`, { language: 'javascript' }),
+    rule: makeRule(
+      'content-xml',
+      '/api/xml?case=content-xml',
+      `return '<?xml version="1.0" encoding="UTF-8"?><root mock="content-xml"><item>MOCK</item></root>';`,
+      { language: 'javascript' },
+    ),
     verify: expectRaw({ includes: ['mock="content-xml"'] }),
   },
   {
@@ -336,7 +359,9 @@ return { total: 500, list };`,
     desc: 'text/csv 响应被替换',
     method: 'GET',
     path: '/api/csv?case=content-csv',
-    rule: makeRule('content-csv', '/api/csv?case=content-csv', `return 'id,name\\n1,mock-csv\\n';`, { language: 'javascript' }),
+    rule: makeRule('content-csv', '/api/csv?case=content-csv', `return 'id,name\\n1,mock-csv\\n';`, {
+      language: 'javascript',
+    }),
     verify: expectRaw({ includes: ['mock-csv'] }),
   },
   {
@@ -346,7 +371,9 @@ return { total: 500, list };`,
     desc: 'application/javascript 响应被替换',
     method: 'GET',
     path: '/api/js?case=content-js',
-    rule: makeRule('content-js', '/api/js?case=content-js', `return 'window.__MOCK_JS__ = { mock: "content-js" };';`, { language: 'javascript' }),
+    rule: makeRule('content-js', '/api/js?case=content-js', `return 'window.__MOCK_JS__ = { mock: "content-js" };';`, {
+      language: 'javascript',
+    }),
     verify: expectRaw({ includes: ['content-js'] }),
   },
   {
@@ -356,7 +383,10 @@ return { total: 500, list };`,
     desc: '服务端返回 200 + 空 body，规则往里塞 JSON',
     method: 'GET',
     path: '/api/empty-body?case=content-empty-body',
-    rule: makeRule('content-empty-body', '/api/empty-body?case=content-empty-body', { __mock: 'content-empty-body', injected: true }),
+    rule: makeRule('content-empty-body', '/api/empty-body?case=content-empty-body', {
+      __mock: 'content-empty-body',
+      injected: true,
+    }),
     verify: expectMock('content-empty-body'),
   },
   {
@@ -371,7 +401,8 @@ return { total: 500, list };`,
       const body = result.body ?? '';
       if (body.includes('中文测试')) return pass(`${result.transport} 按 charset 正确解码`);
       // fetch 的 Response.text() 只能按 UTF-8 解码，非法字节会变成 U+FFFD，这是平台行为
-      if (result.transport === 'fetch' && body.includes('\uFFFD')) return pass('fetch 按 UTF-8 解码（平台行为，非拦截器问题）');
+      if (result.transport === 'fetch' && body.includes('\uFFFD'))
+        return pass('fetch 按 UTF-8 解码（平台行为，非拦截器问题）');
       return fail(`解码结果异常：${JSON.stringify(body)}`);
     },
   },
@@ -382,9 +413,12 @@ return { total: 500, list };`,
     desc: '规则读取 arguments.originalResponse：fetch 必须按 charset 解码，不能把乱码交给规则',
     method: 'GET',
     path: '/api/charset/gbk?case=content-gbk-rewrite',
-    rule: makeRule('content-gbk-rewrite', '/api/charset/gbk?case=content-gbk-rewrite',
+    rule: makeRule(
+      'content-gbk-rewrite',
+      '/api/charset/gbk?case=content-gbk-rewrite',
       `return { __mock: 'content-gbk-rewrite', original: String(args.originalResponse || '') };`,
-      { language: 'javascript' }),
+      { language: 'javascript' },
+    ),
     verify: (result) => {
       if (result.error) return fail(`请求失败：${result.error}`);
       if (readMockMarker(result) !== 'content-gbk-rewrite') return miss('未命中规则');
@@ -431,7 +465,10 @@ return { total: 500, list };`,
     verify: expectRaw({
       includes: ['这是'],
       label: '下载响应正常',
-      check: (r) => (String(r.headers?.['content-disposition'] ?? '').includes('mock-file.txt') ? null : `content-disposition=${r.headers?.['content-disposition']}`),
+      check: (r) =>
+        String(r.headers?.['content-disposition'] ?? '').includes('mock-file.txt')
+          ? null
+          : `content-disposition=${r.headers?.['content-disposition']}`,
     }),
   },
 
@@ -443,7 +480,12 @@ return { total: 500, list };`,
     desc: '最典型场景：接口 404 时伪造成功响应',
     method: 'GET',
     path: '/api/status/404?case=status-404-to-200',
-    rule: makeRule('status-404-to-200', '/api/status/404?case=status-404-to-200', { __mock: 'status-404-to-200', ok: true }, { replacementStatusCode: '200' }),
+    rule: makeRule(
+      'status-404-to-200',
+      '/api/status/404?case=status-404-to-200',
+      { __mock: 'status-404-to-200', ok: true },
+      { replacementStatusCode: '200' },
+    ),
     verify: expectMock('status-404-to-200'),
   },
   {
@@ -453,7 +495,12 @@ return { total: 500, list };`,
     desc: '规则把 500 改成 503 并替换 body',
     method: 'GET',
     path: '/api/status/500?case=status-500-to-503',
-    rule: makeRule('status-500-to-503', '/api/status/500?case=status-500-to-503', { __mock: 'status-500-to-503' }, { replacementStatusCode: '503' }),
+    rule: makeRule(
+      'status-500-to-503',
+      '/api/status/500?case=status-500-to-503',
+      { __mock: 'status-500-to-503' },
+      { replacementStatusCode: '503' },
+    ),
     verify: expectMock('status-500-to-503', { status: 503 }),
   },
   {
@@ -463,7 +510,12 @@ return { total: 500, list };`,
     desc: '规则把鉴权失败改成成功',
     method: 'GET',
     path: '/api/status/401?case=status-401-to-200',
-    rule: makeRule('status-401-to-200', '/api/status/401?case=status-401-to-200', { __mock: 'status-401-to-200', user: 'mock-user' }, { replacementStatusCode: '200' }),
+    rule: makeRule(
+      'status-401-to-200',
+      '/api/status/401?case=status-401-to-200',
+      { __mock: 'status-401-to-200', user: 'mock-user' },
+      { replacementStatusCode: '200' },
+    ),
     verify: expectMock('status-401-to-200'),
   },
   {
@@ -473,7 +525,10 @@ return { total: 500, list };`,
     desc: '规则只设状态码、不写 body：body 必须保持服务端原样',
     method: 'GET',
     path: '/api/json/simple?case=status-200-to-418',
-    rule: makeRule('status-200-to-418', '/api/json/simple?case=status-200-to-418', '', { replacementStatusCode: '418', responseText: '' }),
+    rule: makeRule('status-200-to-418', '/api/json/simple?case=status-200-to-418', '', {
+      replacementStatusCode: '418',
+      responseText: '',
+    }),
     verify: expectStatusOnly(418),
   },
   {
@@ -483,7 +538,12 @@ return { total: 500, list };`,
     desc: '204 不能带 body，改写时不得抛错（Response 构造对 204 有强约束）',
     method: 'GET',
     path: '/api/json/simple?case=status-204',
-    rule: makeRule('status-204', '/api/json/simple?case=status-204', { __mock: 'status-204', ignored: true }, { replacementStatusCode: '204' }),
+    rule: makeRule(
+      'status-204',
+      '/api/json/simple?case=status-204',
+      { __mock: 'status-204', ignored: true },
+      { replacementStatusCode: '204' },
+    ),
     verify: (result) => {
       if (result.error) return fail(`204 改写导致异常：${result.error}`);
       if (result.status !== 204) return fail(`status=${result.status}，期望 204`);
@@ -498,7 +558,12 @@ return { total: 500, list };`,
     desc: '304 同样不允许 body',
     method: 'GET',
     path: '/api/json/simple?case=status-304',
-    rule: makeRule('status-304', '/api/json/simple?case=status-304', { __mock: 'status-304' }, { replacementStatusCode: '304' }),
+    rule: makeRule(
+      'status-304',
+      '/api/json/simple?case=status-304',
+      { __mock: 'status-304' },
+      { replacementStatusCode: '304' },
+    ),
     verify: (result) => {
       if (result.error) return fail(`304 改写导致异常：${result.error}`);
       if (result.status !== 304) return fail(`status=${result.status}，期望 304`);
@@ -512,7 +577,12 @@ return { total: 500, list };`,
     desc: 'POST 创建成功场景',
     method: 'POST',
     path: '/api/status/201?case=status-201',
-    rule: makeRule('status-201', '/api/status/201?case=status-201', { __mock: 'status-201', id: 'new-1' }, { replacementStatusCode: '201' }),
+    rule: makeRule(
+      'status-201',
+      '/api/status/201?case=status-201',
+      { __mock: 'status-201', id: 'new-1' },
+      { replacementStatusCode: '201' },
+    ),
     body: { name: 'create-me' },
     verify: expectMock('status-201', { status: 201 }),
   },
@@ -523,7 +593,10 @@ return { total: 500, list };`,
     desc: '请求 /api/redirect（302 → /api/json/simple），规则按原始 URL 命中并改写最终响应',
     method: 'GET',
     path: '/api/redirect?case=status-redirect',
-    rule: makeRule('status-redirect', '/api/redirect?case=status-redirect', { __mock: 'status-redirect', viaRedirect: true }),
+    rule: makeRule('status-redirect', '/api/redirect?case=status-redirect', {
+      __mock: 'status-redirect',
+      viaRedirect: true,
+    }),
     verify: expectMock('status-redirect'),
   },
   {
@@ -533,7 +606,12 @@ return { total: 500, list };`,
     desc: '规则只改 body，靠「非 200 强制 200」开关把 500 变 200（该开关默认开启）',
     method: 'GET',
     path: '/api/status/500?case=status-not200-switch',
-    rule: makeRule('status-not200-switch', '/api/status/500?case=status-not200-switch', { __mock: 'status-not200-switch' }, { replacementStatusCode: '' }),
+    rule: makeRule(
+      'status-not200-switch',
+      '/api/status/500?case=status-not200-switch',
+      { __mock: 'status-not200-switch' },
+      { replacementStatusCode: '' },
+    ),
     verify: expectMock('status-not200-switch', { status: 200 }),
   },
 
@@ -573,7 +651,12 @@ return { total: 500, list };`,
     path: '/api/echo?case=method-post-form',
     body: 'a=1&b=2&cn=%E4%B8%AD%E6%96%87',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    verify: expectRaw({ check: (r) => (r.parsed?.bodyKind === 'form' && r.parsed?.body?.cn === '中文' ? null : `body=${JSON.stringify(r.parsed?.body)}`) }),
+    verify: expectRaw({
+      check: (r) =>
+        r.parsed?.bodyKind === 'form' && r.parsed?.body?.cn === '中文'
+          ? null
+          : `body=${JSON.stringify(r.parsed?.body)}`,
+    }),
   },
   {
     id: 'method-post-formdata',
@@ -601,7 +684,9 @@ return { total: 500, list };`,
     path: '/api/echo?case=method-post-text',
     body: 'hello 中文 body',
     headers: { 'content-type': 'text/plain;charset=UTF-8' },
-    verify: expectRaw({ check: (r) => (r.parsed?.body === 'hello 中文 body' ? null : `body=${JSON.stringify(r.parsed?.body)}`) }),
+    verify: expectRaw({
+      check: (r) => (r.parsed?.body === 'hello 中文 body' ? null : `body=${JSON.stringify(r.parsed?.body)}`),
+    }),
   },
   {
     id: 'method-post-blob',
@@ -715,7 +800,10 @@ return { total: 500, list };`,
     method: 'GET',
     path: '/api/echo?case=query-custom-header',
     headers: { 'x-mock-header': 'from-page' },
-    verify: expectRaw({ check: (r) => (r.parsed?.headers?.['x-mock-header'] === 'from-page' ? null : `header=${r.parsed?.headers?.['x-mock-header']}`) }),
+    verify: expectRaw({
+      check: (r) =>
+        r.parsed?.headers?.['x-mock-header'] === 'from-page' ? null : `header=${r.parsed?.headers?.['x-mock-header']}`,
+    }),
   },
 
   /* ---------------- 请求改写 ---------------- */
@@ -782,17 +870,22 @@ return { total: 500, list };`,
     method: 'POST',
     path: '/api/echo/rewrite-body-json?case=rewrite-body-json',
     body: { a: 1 },
-    rule: makeRule('rewrite-body-json', '/api/echo/rewrite-body-json?case=rewrite-body-json', `const payload = JSON.parse(args);
-payload.injected = true;
-return JSON.stringify(payload);`, {
-      language: 'javascript',
-      requestPayloadText: `const payload = JSON.parse(args);
+    rule: makeRule(
+      'rewrite-body-json',
+      '/api/echo/rewrite-body-json?case=rewrite-body-json',
+      `const payload = JSON.parse(args);
 payload.injected = true;
 return JSON.stringify(payload);`,
-      responseText: '',
-      replacementStatusCode: '',
-      matchMethod: 'POST',
-    }),
+      {
+        language: 'javascript',
+        requestPayloadText: `const payload = JSON.parse(args);
+payload.injected = true;
+return JSON.stringify(payload);`,
+        responseText: '',
+        replacementStatusCode: '',
+        matchMethod: 'POST',
+      },
+    ),
     verify: (result) => {
       if (result.error) return fail(`请求失败：${result.error}`);
       const body = result.parsed?.body;
@@ -828,13 +921,19 @@ return requestUrl.replace('x=1', 'x=2');`,
     desc: '规则收到 originalResponse（服务端原文）后再加工',
     method: 'GET',
     path: '/api/json/simple?case=rewrite-args-original',
-    rule: makeRule('rewrite-args-original', '/api/json/simple?case=rewrite-args-original', `const { originalResponse, method, payload } = args;
+    rule: makeRule(
+      'rewrite-args-original',
+      '/api/json/simple?case=rewrite-args-original',
+      `const { originalResponse, method, payload } = args;
 const data = JSON.parse(originalResponse);
-return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.keys(data), hadQuery: Object.keys(payload.queryStringParameters).length > 0 };`, { language: 'javascript' }),
+return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.keys(data), hadQuery: Object.keys(payload.queryStringParameters).length > 0 };`,
+      { language: 'javascript' },
+    ),
     verify: (result) => {
       if (readMockMarker(result) !== 'rewrite-args-original') return miss('未命中规则');
       if (result.parsed?.gotMethod !== 'GET') return fail(`method 入参错误：${result.parsed?.gotMethod}`);
-      if (!Array.isArray(result.parsed?.gotKeys) || !result.parsed.gotKeys.includes('code')) return fail('originalResponse 未传入');
+      if (!Array.isArray(result.parsed?.gotKeys) || !result.parsed.gotKeys.includes('code'))
+        return fail('originalResponse 未传入');
       if (result.parsed?.hadQuery !== true) return fail('payload.queryStringParameters 为空');
       return pass('arguments 透传正确');
     },
@@ -855,7 +954,8 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
       if (result.status !== 200) return fail(`status=${result.status}`);
       if (!String(result.url ?? '').includes('/api/json/simple')) return fail(`url 丢失：${result.url}`);
       if (result.extra?.type !== 'basic') return fail(`type=${result.extra?.type}`);
-      if (!String(result.headers?.['content-type'] ?? '').includes('json')) return fail(`content-type=${result.headers?.['content-type']}`);
+      if (!String(result.headers?.['content-type'] ?? '').includes('json'))
+        return fail(`content-type=${result.headers?.['content-type']}`);
       return pass('Response 属性完整');
     },
   },
@@ -868,7 +968,10 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     path: '/api/json/simple?case=response-clone',
     transports: ['fetch'],
     mode: 'clone',
-    rule: makeRule('response-clone', '/api/json/simple?case=response-clone', { __mock: 'response-clone', note: 'cloned' }),
+    rule: makeRule('response-clone', '/api/json/simple?case=response-clone', {
+      __mock: 'response-clone',
+      note: 'cloned',
+    }),
     verify: (result) => {
       if (readMockMarker(result) !== 'response-clone') return miss('未命中规则');
       if (result.extra?.cloneOk !== true) return fail(`clone 失败：${result.extra?.cloneError ?? '第二次读取为空'}`);
@@ -883,7 +986,9 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     method: 'GET',
     path: '/api/json/simple?case=response-instanceof',
     transports: ['fetch'],
-    rule: makeRule('response-instanceof', '/api/json/simple?case=response-instanceof', { __mock: 'response-instanceof' }),
+    rule: makeRule('response-instanceof', '/api/json/simple?case=response-instanceof', {
+      __mock: 'response-instanceof',
+    }),
     verify: (result) => {
       if (readMockMarker(result) !== 'response-instanceof') return miss('未命中规则');
       if (result.extra?.isResponse !== true) return fail('instanceof Response 失败');
@@ -900,7 +1005,10 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     path: '/api/json/big?count=200&case=response-stream-read',
     transports: ['fetch'],
     mode: 'stream-read',
-    rule: makeRule('response-stream-read', '/api/json/big?count=200&case=response-stream-read', { __mock: 'response-stream-read', payload: 'x'.repeat(500) }),
+    rule: makeRule('response-stream-read', '/api/json/big?count=200&case=response-stream-read', {
+      __mock: 'response-stream-read',
+      payload: 'x'.repeat(500),
+    }),
     verify: (result) => {
       if (readMockMarker(result) !== 'response-stream-read') return miss('未命中规则');
       if (!(result.extra?.chunks > 0)) return fail('reader 未读到任何块');
@@ -1020,7 +1128,10 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     path: '/api/json/simple?case=xhr-response-type-json',
     transports: ['xhr'],
     xhr: { responseType: 'json' },
-    rule: makeRule('xhr-response-type-json', '/api/json/simple?case=xhr-response-type-json', { __mock: 'xhr-response-type-json', ok: 1 }),
+    rule: makeRule('xhr-response-type-json', '/api/json/simple?case=xhr-response-type-json', {
+      __mock: 'xhr-response-type-json',
+      ok: 1,
+    }),
     verify: (result) => {
       if (readMockMarker(result) !== 'xhr-response-type-json') return miss('未命中规则');
       if (typeof result.parsed !== 'object' || result.parsed === null) return fail('response 不是对象');
@@ -1038,7 +1149,10 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     path: '/api/json/simple?case=xhr-response-type-blob',
     transports: ['xhr'],
     xhr: { responseType: 'blob' },
-    rule: makeRule('xhr-response-type-blob', '/api/json/simple?case=xhr-response-type-blob', { __mock: 'xhr-response-type-blob', viaBlob: true }),
+    rule: makeRule('xhr-response-type-blob', '/api/json/simple?case=xhr-response-type-blob', {
+      __mock: 'xhr-response-type-blob',
+      viaBlob: true,
+    }),
     verify: (result) => {
       if (result.error) return fail(`请求失败：${result.error}`);
       if (!result.extra?.isBlob) return fail(`response 不是 Blob（responseType=blob 应返回 Blob）`);
@@ -1055,10 +1169,14 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     path: '/api/json/simple?case=xhr-response-type-arraybuffer',
     transports: ['xhr'],
     xhr: { responseType: 'arraybuffer' },
-    rule: makeRule('xhr-response-type-arraybuffer', '/api/json/simple?case=xhr-response-type-arraybuffer', { __mock: 'xhr-response-type-arraybuffer', viaBuffer: true }),
+    rule: makeRule('xhr-response-type-arraybuffer', '/api/json/simple?case=xhr-response-type-arraybuffer', {
+      __mock: 'xhr-response-type-arraybuffer',
+      viaBuffer: true,
+    }),
     verify: (result) => {
       if (result.error) return fail(`请求失败：${result.error}`);
-      if (!result.extra?.isArrayBuffer) return fail('response 不是 ArrayBuffer（responseType=arraybuffer 应返回 ArrayBuffer）');
+      if (!result.extra?.isArrayBuffer)
+        return fail('response 不是 ArrayBuffer（responseType=arraybuffer 应返回 ArrayBuffer）');
       if (readMockMarker(result) !== 'xhr-response-type-arraybuffer') return fail('ArrayBuffer 里仍是未改写的原始内容');
       return pass('responseType=arraybuffer 正常');
     },
@@ -1088,14 +1206,18 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     path: '/api/json/simple?case=xhr-reuse-instance',
     transports: ['xhr'],
     mode: 'reuse',
-    rule: makeRule('xhr-reuse-instance', '/api/json/simple?case=xhr-reuse-instance', { __mock: 'xhr-reuse-instance', first: true }),
+    rule: makeRule('xhr-reuse-instance', '/api/json/simple?case=xhr-reuse-instance', {
+      __mock: 'xhr-reuse-instance',
+      first: true,
+    }),
     verify: (result) => {
       if (result.error) return fail(`请求失败：${result.error}`);
       const first = result.extra?.first ?? {};
       const second = result.extra?.second ?? {};
       if (!String(first.text ?? '').includes('xhr-reuse-instance')) return fail('第一次请求未命中规则');
       if (String(second.text ?? '').includes('__mock')) return fail('第二次请求残留了第一次的改写结果');
-      if (safeParse(String(second.text))?.method !== 'GET') return fail(`第二次响应异常：${String(second.text).slice(0, 60)}`);
+      if (safeParse(String(second.text))?.method !== 'GET')
+        return fail(`第二次响应异常：${String(second.text).slice(0, 60)}`);
       return pass('两次请求互不污染');
     },
   },
@@ -1108,10 +1230,16 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     path: '/api/json/simple?case=xhr-handler-this',
     transports: ['xhr'],
     mode: 'handler-this',
-    rule: makeRule('xhr-handler-this', '/api/json/simple?case=xhr-handler-this', { __mock: 'xhr-handler-this', viaThis: true }),
+    rule: makeRule('xhr-handler-this', '/api/json/simple?case=xhr-handler-this', {
+      __mock: 'xhr-handler-this',
+      viaThis: true,
+    }),
     verify: (result) => {
       if (result.error) return fail(`请求失败：${result.error}`);
-      if (readMockMarker({ parsed: safeParse(result.extra?.thisText), body: result.extra?.thisText }) !== 'xhr-handler-this') {
+      if (
+        readMockMarker({ parsed: safeParse(result.extra?.thisText), body: result.extra?.thisText }) !==
+        'xhr-handler-this'
+      ) {
         return fail(`回调里 this.responseText 还是原始内容：${String(result.extra?.thisText).slice(0, 80)}`);
       }
       if (result.extra?.thisStatus !== 200) return fail(`this.status=${result.extra?.thisStatus}`);
@@ -1204,7 +1332,11 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
       'stream-sse-mock',
       '/api/sse-mock?case=stream-sse-mock',
       'data: {"__mock":"stream-sse-mock","seq":1}\n\ndata: {"seq":2}\n\n',
-      { streamKind: 'sse', language: 'json', responseText: 'data: {"__mock":"stream-sse-mock","seq":1}\n\ndata: {"seq":2}\n\n' },
+      {
+        streamKind: 'sse',
+        language: 'json',
+        responseText: 'data: {"__mock":"stream-sse-mock","seq":1}\n\ndata: {"seq":2}\n\n',
+      },
     ),
     verify: (result) => {
       if (result.error) return fail(`SSE mock 失败：${result.error}`);
@@ -1239,7 +1371,8 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
       const states = result.extra?.readyStates ?? [];
       if (openCount !== 1) return fail(`建连 ${openCount} 次（长连接应只建 1 次，出现重连说明被断开了）`);
       if (errorCount > 0) return fail(`出现 ${errorCount} 次 error（长连接不应断流）`);
-      if (!states.length || states.some((s) => s !== 1)) return fail(`readyState 采样 ${JSON.stringify(states)}（应全程 1=OPEN）`);
+      if (!states.length || states.some((s) => s !== 1))
+        return fail(`readyState 采样 ${JSON.stringify(states)}（应全程 1=OPEN）`);
       return pass(`2 条帧 + 连接持续 OPEN（采样 ${JSON.stringify(states)}，未重连）`);
     },
   },
@@ -1317,8 +1450,10 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
       // 连接生命周期：真实 WS 应一次建连、期间保持 OPEN、页面 close 后落到 CLOSED
       const states = result.extra?.readyStates ?? [];
       if ((result.extra?.openCount ?? 0) !== 1) return fail(`建连 ${result.extra?.openCount} 次（应 1 次）`);
-      if (!states.length || states.some((v) => v !== 1)) return fail(`readyState 采样 ${JSON.stringify(states)}（应全程 1=OPEN）`);
-      if (result.extra?.finalReadyState !== 3) return fail(`主动 close 后 readyState=${result.extra?.finalReadyState}（应 3=CLOSED）`);
+      if (!states.length || states.some((v) => v !== 1))
+        return fail(`readyState 采样 ${JSON.stringify(states)}（应全程 1=OPEN）`);
+      if (result.extra?.finalReadyState !== 3)
+        return fail(`主动 close 后 readyState=${result.extra?.finalReadyState}（应 3=CLOSED）`);
       return pass(`WS 收到 ${messages.length} 帧 · 连接 OPEN→CLOSED（采样 ${JSON.stringify(states)}）`);
     },
   },
@@ -1330,11 +1465,16 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     method: 'GET',
     path: '/ws/mock?case=stream-ws-mock',
     transports: ['websocket'],
-    rule: makeRule('stream-ws-mock', '/ws/mock?case=stream-ws-mock', '< {"__mock":"stream-ws-mock","hi":true}\n> {"reply":"pong-from-mock"}\n', {
-      streamKind: 'ws',
-      language: 'json',
-      responseText: '< {"__mock":"stream-ws-mock","hi":true}\n> {"reply":"pong-from-mock"}\n',
-    }),
+    rule: makeRule(
+      'stream-ws-mock',
+      '/ws/mock?case=stream-ws-mock',
+      '< {"__mock":"stream-ws-mock","hi":true}\n> {"reply":"pong-from-mock"}\n',
+      {
+        streamKind: 'ws',
+        language: 'json',
+        responseText: '< {"__mock":"stream-ws-mock","hi":true}\n> {"reply":"pong-from-mock"}\n',
+      },
+    ),
     verify: (result) => {
       if (result.error) return fail(`WS mock 失败：${result.error}`);
       const messages = result.extra?.messages ?? [];
@@ -1343,8 +1483,10 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
       if (result.extra?.networkHit !== false) return fail('声明式 mock 却建立了真实连接');
       // mock WS 的语义是「连接保持到页面主动 close」，这里连状态一起断言
       const states = result.extra?.readyStates ?? [];
-      if (!states.length || states.some((v) => v !== 1)) return fail(`mock 连接 readyState 采样 ${JSON.stringify(states)}（应保持 1=OPEN）`);
-      if (result.extra?.finalReadyState !== 3) return fail(`页面 close 后 readyState=${result.extra?.finalReadyState}（应 3=CLOSED）`);
+      if (!states.length || states.some((v) => v !== 1))
+        return fail(`mock 连接 readyState 采样 ${JSON.stringify(states)}（应保持 1=OPEN）`);
+      if (result.extra?.finalReadyState !== 3)
+        return fail(`页面 close 后 readyState=${result.extra?.finalReadyState}（应 3=CLOSED）`);
       return pass(`WS mock 帧与回帧正常 · 连接保持 OPEN 至页面 close`);
     },
   },
@@ -1383,7 +1525,11 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
 ];
 
 function safeParse(text) {
-  try { return JSON.parse(text); } catch { return undefined; }
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 /* ------------------------------------------------------------------ 规则导出 */

@@ -6,16 +6,29 @@ import { putEntry, removeEntry, removeUnreferencedRuleResources } from '../../..
 import { binaryKeysOf } from '@ajax-tools/rule-engine';
 import { base64ToBlob } from '@ajax-tools/interceptor-core';
 import { t } from '../../../utils/i18n';
-import { planCapturedAdd, type CapturedAddDestination, type CapturedAddItemResult } from '../../../utils/rules/capturedAddPlan';
+import {
+  planCapturedAdd,
+  type CapturedAddDestination,
+  type CapturedAddItemResult,
+} from '../../../utils/rules/capturedAddPlan';
 import { createLanes } from '@ajax-tools/rule-engine';
 import { defaultInterface } from '@ajax-tools/rule-engine';
 import { cloneRules } from '../../../utils/storage/ruleMutations';
 
 export type PendingRule = CapturedExchangeSnapshot;
 
-export async function commitCapturedDestinations(snapshots: CapturedExchangeSnapshot[], destinations: CapturedAddDestination[], expectedGroups: AjaxDataListObject[]): Promise<CapturedAddItemResult[]> {
+export async function commitCapturedDestinations(
+  snapshots: CapturedExchangeSnapshot[],
+  destinations: CapturedAddDestination[],
+  expectedGroups: AjaxDataListObject[],
+): Promise<CapturedAddItemResult[]> {
   if (snapshots.length > 1 && destinations.length !== 1) throw new Error('batch-requires-one-group');
-  const required = snapshots.filter((snapshot) => destinations.some((destination) => destination.choices.find((choice) => choice.captureId === snapshot.captureId)?.resolution !== 'skip'));
+  const required = snapshots.filter((snapshot) =>
+    destinations.some(
+      (destination) =>
+        destination.choices.find((choice) => choice.captureId === snapshot.captureId)?.resolution !== 'skip',
+    ),
+  );
   const { rules, resourceKeys } = await prepareRules(required);
   const byCaptureId = new Map(required.map((snapshot, index) => [snapshot.captureId, rules[index]]));
   try {
@@ -24,20 +37,39 @@ export async function commitCapturedDestinations(snapshots: CapturedExchangeSnap
       if (!destination.groupId) continue;
       const expected = expectedGroups.find((group) => group.id === destination.groupId);
       const current = base.list.find((group) => group.id === destination.groupId);
-      if (!expected || !current || JSON.stringify(expected) !== JSON.stringify(current)) throw new Error('stale-target');
+      if (!expected || !current || JSON.stringify(expected) !== JSON.stringify(current))
+        throw new Error('stale-target');
     }
-    const plan = planCapturedAdd(base.list, snapshots, destinations, snapshots.map((snapshot) => byCaptureId.get(snapshot.captureId)));
+    const plan = planCapturedAdd(
+      base.list,
+      snapshots,
+      destinations,
+      snapshots.map((snapshot) => byCaptureId.get(snapshot.captureId)),
+    );
     if (!plan.ready) throw new Error('plan:' + plan.items.flatMap((item) => item.issues).join(','));
     if (plan.items.every((item) => item.action === 'duplicate' || item.action === 'skipped')) return plan.items;
-    await writeRules(plan.list, { base, operation: { kind: snapshots.length > 1 ? 'captured-batch' : 'captured-add', summary: `${t('captureBatchHistorySummary')} · ${snapshots.length} / ${destinations.length}`, resourceKeys } });
+    await writeRules(plan.list, {
+      base,
+      operation: {
+        kind: snapshots.length > 1 ? 'captured-batch' : 'captured-add',
+        summary: `${t('captureBatchHistorySummary')} · ${snapshots.length} / ${destinations.length}`,
+        resourceKeys,
+      },
+    });
     return plan.items;
   } finally {
     const current = await readRules().catch(() => undefined);
-    if (current) await removeUnreferencedRuleResources(resourceKeys, new Set(current.list.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf))));
+    if (current)
+      await removeUnreferencedRuleResources(
+        resourceKeys,
+        new Set(current.list.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf))),
+      );
   }
 }
 
-async function prepareRules(snapshots: CapturedExchangeSnapshot[]): Promise<{ rules: DefaultInterfaceObject[]; resourceKeys: string[] }> {
+async function prepareRules(
+  snapshots: CapturedExchangeSnapshot[],
+): Promise<{ rules: DefaultInterfaceObject[]; resourceKeys: string[] }> {
   const rules = snapshots.map((snapshot) => capturedRuleDraft(snapshot, crypto.randomUUID()));
   const resourceKeys: string[] = [];
   try {
@@ -48,7 +80,15 @@ async function prepareRules(snapshots: CapturedExchangeSnapshot[]): Promise<{ ru
       const mime = snapshot.response.mime || 'application/octet-stream';
       const blob = base64ToBlob(snapshot.response.text!, mime);
       const binaryMeta = { name: `capture-${index + 1}.bin`, size: blob.size, mime };
-      await putEntry<'blob'>({ key, type: 'blob', blob, hostname: new URL(snapshot.request.url).hostname, ruleKey: rule.key, mime, url: snapshot.request.url });
+      await putEntry<'blob'>({
+        key,
+        type: 'blob',
+        blob,
+        hostname: new URL(snapshot.request.url).hostname,
+        ruleKey: rule.key,
+        mime,
+        url: snapshot.request.url,
+      });
       resourceKeys.push(key);
       rule.binaryKey = key;
       rule.binaryMeta = binaryMeta;
@@ -98,31 +138,53 @@ export async function commitRequestScheme(commit: RequestSchemeCommit): Promise<
       const rule = group.interfaceList.find((entry) => entry.key === commit.targetRuleKey);
       if (!rule) continue;
       rule.lanes = rule.lanes ?? createLanes();
-      rule.lanes.request.schemes = [...(Array.isArray(rule.lanes.request.schemes) ? rule.lanes.request.schemes : []), cloneRules(commit.scheme)];
+      rule.lanes.request.schemes = [
+        ...(Array.isArray(rule.lanes.request.schemes) ? rule.lanes.request.schemes : []),
+        cloneRules(commit.scheme),
+      ];
       group.collapsed = false;
       group.collapseActiveKeys = [...new Set([...group.collapseActiveKeys, rule.key])];
-      await writeRules(list, { base, operation: { kind: 'captured-add', summary: `${t('rwSaved')} · ${rule.alias || rule.requestDes || rule.request}`, resourceKeys: [] } });
+      await writeRules(list, {
+        base,
+        operation: {
+          kind: 'captured-add',
+          summary: `${t('rwSaved')} · ${rule.alias || rule.requestDes || rule.request}`,
+          resourceKeys: [],
+        },
+      });
       return { ruleKey: rule.key, created: false, groupName: group.summaryText };
     }
     throw new Error('stale-target');
   }
   let group = list.find((entry) => entry.id === commit.groupId);
   if (!group) {
-    group = { id: crypto.randomUUID(), summaryText: commit.newGroupName?.trim() || t('newGroupName'), headerClass: 'ajax-tools-color-blue', collapseActiveKeys: [], collapsed: false, interfaceList: [] };
+    group = {
+      id: crypto.randomUUID(),
+      summaryText: commit.newGroupName?.trim() || t('newGroupName'),
+      headerClass: 'ajax-tools-color-blue',
+      collapseActiveKeys: [],
+      collapsed: false,
+      interfaceList: [],
+    };
     list.push(group);
   }
   const rule: DefaultInterfaceObject = {
     ...defaultInterface(),
     key: crypto.randomUUID(),
     ...commit.match,
-    alias: commit.match.matchMethod ? `${commit.match.matchMethod} ${ruleAliasPath(commit.match.request)}`.slice(0, 160) : ruleAliasPath(commit.match.request),
+    alias: commit.match.matchMethod
+      ? `${commit.match.matchMethod} ${ruleAliasPath(commit.match.request)}`.slice(0, 160)
+      : ruleAliasPath(commit.match.request),
     requestDes: ruleAliasPath(commit.match.request),
   };
   rule.lanes = { request: { enabled: true, schemes: [cloneRules(commit.scheme)] }, response: { enabled: true } };
   group.interfaceList.push(rule);
   group.collapsed = false;
   group.collapseActiveKeys = [...new Set([...group.collapseActiveKeys, rule.key])];
-  await writeRules(list, { base, operation: { kind: 'captured-add', summary: `${t('rwSaved')} · ${rule.alias}`, resourceKeys: [] } });
+  await writeRules(list, {
+    base,
+    operation: { kind: 'captured-add', summary: `${t('rwSaved')} · ${rule.alias}`, resourceKeys: [] },
+  });
   return { ruleKey: rule.key, created: true, groupName: group.summaryText };
 }
 

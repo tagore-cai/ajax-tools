@@ -27,15 +27,25 @@
           </span>
         </template>
         <template #right>
-          <button type="button" class="dnr-help-btn" :class="{ 'is-open': showHelp }" :title="t('dnrHelp')"
-                  :aria-label="t('dnrHelp')" data-testid="dnr-help" @click="showHelp = !showHelp"
+          <button
+            type="button"
+            class="dnr-help-btn"
+            :class="{ 'is-open': showHelp }"
+            :title="t('dnrHelp')"
+            :aria-label="t('dnrHelp')"
+            data-testid="dnr-help"
+            @click="showHelp = !showHelp"
           >
             <AppIcon name="help" :size="14" />
           </button>
         </template>
         <template #right-most>
-          <button type="button" class="at-editor-btn at-editor-btn-icon" :title="isDark ? t('themeLight') : t('themeDark')"
-                  :aria-label="isDark ? t('themeLight') : t('themeDark')" @click="setSkin(isDark ? 'light' : 'dark')"
+          <button
+            type="button"
+            class="at-editor-btn at-editor-btn-icon"
+            :title="isDark ? t('themeLight') : t('themeDark')"
+            :aria-label="isDark ? t('themeLight') : t('themeDark')"
+            @click="setSkin(isDark ? 'light' : 'dark')"
           >
             <AppIcon :name="isDark ? 'sun' : 'moon'" :size="14" />
           </button>
@@ -69,7 +79,9 @@
             <a :href="ref.url" target="_blank" rel="noreferrer">{{ ref.label }}</a>
           </li>
         </ul>
-        <a class="dnr-help-rules" :href="assetUrl('main.html')" target="_blank" rel="noreferrer">{{ t('dnrGoRules') }} →</a>
+        <a class="dnr-help-rules" :href="assetUrl('main.html')" target="_blank" rel="noreferrer"
+          >{{ t('dnrGoRules') }} →</a
+        >
       </aside>
     </div>
   </n-config-provider>
@@ -101,13 +113,34 @@ let draftVersion = 0;
 
 /** 官方参考：写规则时的字段语义都在这些页面里 */
 const REFS = [
-  { label: 'declarativeNetRequest API', url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest' },
-  { label: 'Rule（id / priority / action / condition）', url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#type-Rule' },
-  { label: 'RuleAction（block / redirect / modifyHeaders / allow）', url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#type-RuleAction' },
-  { label: 'RuleCondition（urlFilter / regexFilter / requestDomains…）', url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#type-RuleCondition' },
-  { label: 'ResourceType 枚举', url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#type-ResourceType' },
-  { label: 'manifest 里的 declarative_net_request 配置', url: 'https://developer.chrome.com/docs/extensions/reference/manifest/declarative-net-request' },
-  { label: 'testMatchOutcome（哪条规则命中了）', url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#method-testMatchOutcome' },
+  {
+    label: 'declarativeNetRequest API',
+    url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest',
+  },
+  {
+    label: 'Rule（id / priority / action / condition）',
+    url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#type-Rule',
+  },
+  {
+    label: 'RuleAction（block / redirect / modifyHeaders / allow）',
+    url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#type-RuleAction',
+  },
+  {
+    label: 'RuleCondition（urlFilter / regexFilter / requestDomains…）',
+    url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#type-RuleCondition',
+  },
+  {
+    label: 'ResourceType 枚举',
+    url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#type-ResourceType',
+  },
+  {
+    label: 'manifest 里的 declarative_net_request 配置',
+    url: 'https://developer.chrome.com/docs/extensions/reference/manifest/declarative-net-request',
+  },
+  {
+    label: 'testMatchOutcome（哪条规则命中了）',
+    url: 'https://developer.chrome.com/docs/extensions/reference/api/declarativeNetRequest#method-testMatchOutcome',
+  },
 ];
 const editorRef = ref<InstanceType<typeof MonacoEditor> | null>(null);
 let changeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -139,7 +172,11 @@ function clearTimers(): void {
 async function loadRules(): Promise<void> {
   const loadDraft = draftVersion;
   try {
-    const result = await browser.runtime.sendMessage({ type: 'ajaxTools_dnr', action: 'read' }) as { rules?: unknown[]; revision?: number; error?: string };
+    const result = (await browser.runtime.sendMessage({ type: 'ajaxTools_dnr', action: 'read' })) as {
+      rules?: unknown[];
+      revision?: number;
+      error?: string;
+    };
     if (!result?.rules || !Number.isInteger(result.revision)) throw new Error(result?.error ?? 'dnr-protocol');
     if (loadDraft !== draftVersion) return;
     revision.value = result.revision!;
@@ -172,7 +209,12 @@ async function performUpdateRules(rulesStr: string, version: number): Promise<vo
   try {
     const rules = JSON.parse(rulesStr);
     if (!Array.isArray(rules)) throw new Error(t('invalidRules'));
-    const result = await browser.runtime.sendMessage({ type: 'ajaxTools_dnr', action: 'save', rules, baseRevision: revision.value }) as { revision?: number; conflict?: boolean; error?: string };
+    const result = (await browser.runtime.sendMessage({
+      type: 'ajaxTools_dnr',
+      action: 'save',
+      rules,
+      baseRevision: revision.value,
+    })) as { revision?: number; conflict?: boolean; error?: string };
     if (result?.conflict) {
       throw new Error(t('dnrSaveConflict'));
     }
@@ -184,7 +226,9 @@ async function performUpdateRules(rulesStr: string, version: number): Promise<vo
     } else {
       saveState.value = 'unsaved';
       clearTimers();
-      changeTimer = setTimeout(() => { void updateRules(editorRef.value?.getValue() ?? text.value, draftVersion); }, 0);
+      changeTimer = setTimeout(() => {
+        void updateRules(editorRef.value?.getValue() ?? text.value, draftVersion);
+      }, 0);
     }
   } catch (error) {
     if (version === draftVersion) {
@@ -193,7 +237,9 @@ async function performUpdateRules(rulesStr: string, version: number): Promise<vo
     } else {
       saveState.value = 'unsaved';
       clearTimers();
-      changeTimer = setTimeout(() => { void updateRules(editorRef.value?.getValue() ?? text.value, draftVersion); }, 0);
+      changeTimer = setTimeout(() => {
+        void updateRules(editorRef.value?.getValue() ?? text.value, draftVersion);
+      }, 0);
     }
     console.error('[Ajax Tools] DNR save failed', error);
   }
@@ -205,7 +251,9 @@ function onDidChange(value: string): void {
   saveState.value = 'unsaved';
   // 停手 1 秒后再开始 6 秒倒计时，避免边输入边保存把规则写坏
   changeTimer = setTimeout(() => {
-    autoSaveTimer = setTimeout(() => { void updateRules(value, draftVersion); }, 6000);
+    autoSaveTimer = setTimeout(() => {
+      void updateRules(value, draftVersion);
+    }, 6000);
   }, 1000);
 }
 

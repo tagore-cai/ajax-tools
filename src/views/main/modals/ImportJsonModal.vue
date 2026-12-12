@@ -1,6 +1,6 @@
 <template>
-  <n-modal v-model:show="visible" preset="card" :title="t('importTitle')" style="width:560px;">
-    <div style="min-height:190px;margin-top:12px;">
+  <n-modal v-model:show="visible" preset="card" :title="t('importTitle')" style="width: 560px">
+    <div style="min-height: 190px; margin-top: 12px">
       <label class="at-har-drop">
         <input type="file" accept=".json,.zip,application/json,application/zip" @change="onFilePicked" />
         <span class="at-har-drop-icon"><AppIcon name="inbox" :size="20" /></span>
@@ -21,17 +21,13 @@
 
       <div v-if="isRulesLike" class="at-import-target">
         <span>{{ t('importTarget') }}</span>
-        <GroupPicker
-          v-model="target"
-          :groups="props.groups"
-          :allow-keep-file="keepFileGroups"
-        />
+        <GroupPicker v-model="target" :groups="props.groups" :allow-keep-file="keepFileGroups" />
       </div>
 
       <div v-if="warnMsg" class="at-import-warn">{{ warnMsg }}</div>
     </div>
     <template #footer>
-      <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <div style="display: flex; justify-content: flex-end; gap: 8px">
         <n-button size="small" @click="visible = false">{{ t('cancel') }}</n-button>
         <n-button size="small" type="primary" :disabled="!file" @click="handleOk">{{ t('ok') }}</n-button>
       </div>
@@ -62,7 +58,10 @@ const props = withDefaults(defineProps<{ groups?: AjaxDataListObject[] }>(), { g
 
 const emit = defineEmits<{
   (e: 'imported', data: AjaxDataListObject[]): void;
-  (e: 'importedInto', payload: { groupIndex: number; groupId?: string; newGroupName?: string; rules: DefaultInterfaceObject[] }): void;
+  (
+    e: 'importedInto',
+    payload: { groupIndex: number; groupId?: string; newGroupName?: string; rules: DefaultInterfaceObject[] },
+  ): void;
   (e: 'restored', summary: BackupSummary): void;
   (e: 'settingsImported', summary: BackupSummary): void;
 }>();
@@ -97,9 +96,13 @@ function open(): void {
 }
 
 function looksLikeGroups(value: unknown[]): boolean {
-  return value.length > 0 && value.every((item) => (
-    !!item && typeof item === 'object' && Array.isArray((item as { interfaceList?: unknown }).interfaceList)
-  ));
+  return (
+    value.length > 0 &&
+    value.every(
+      (item) =>
+        !!item && typeof item === 'object' && Array.isArray((item as { interfaceList?: unknown }).interfaceList),
+    )
+  );
 }
 
 function flattenRules(source: Parsed | null): DefaultInterfaceObject[] {
@@ -119,8 +122,11 @@ async function onFilePicked(event: Event): Promise<void> {
   input.value = '';
   if (!picked) return;
   const name = picked.name.toLowerCase();
-  const ok = name.endsWith('.zip') || name.endsWith('.json')
-    || picked.type === 'application/json' || picked.type === 'application/zip';
+  const ok =
+    name.endsWith('.zip') ||
+    name.endsWith('.json') ||
+    picked.type === 'application/json' ||
+    picked.type === 'application/zip';
   if (!ok) {
     warnMsg.value = t('onlyJson');
     file.value = null;
@@ -215,7 +221,7 @@ async function handleOk(): Promise<void> {
       emit('importedInto', {
         groupIndex: target.value.target,
         groupId: target.value.groupId,
-        newGroupName: target.value.target === -1 ? (target.value.name.trim() || defaultNewGroupName()) : undefined,
+        newGroupName: target.value.target === -1 ? target.value.name.trim() || defaultNewGroupName() : undefined,
         rules,
       });
     }

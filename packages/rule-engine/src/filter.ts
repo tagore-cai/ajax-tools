@@ -15,8 +15,16 @@ import { strToRegExp, testRegExp } from './match';
 
 /** 规则级条件可用的全部字段 */
 export const FILTER_FIELDS: FilterField[] = [
-  'url', 'method', 'protocol', 'header', 'query', 'body', 'status',
-  'host', 'path', 'hash',
+  'url',
+  'method',
+  'protocol',
+  'header',
+  'query',
+  'body',
+  'status',
+  'host',
+  'path',
+  'hash',
 ];
 
 /**
@@ -75,21 +83,33 @@ export interface FilterSubject {
 /** 把 a.b[0].c / ["a.b"] / $.a 拆成取值路径 */
 export function parsePath(path: string | undefined): Array<string | number> {
   if (!path) return [];
-  const src = String(path).trim().replace(/^\$\.?/, '');
+  const src = String(path)
+    .trim()
+    .replace(/^\$\.?/, '');
   if (!src) return [];
   const tokens: Array<string | number> = [];
   let buf = '';
   let i = 0;
   const flush = (): void => {
-    if (buf) { tokens.push(buf); buf = ''; }
+    if (buf) {
+      tokens.push(buf);
+      buf = '';
+    }
   };
   while (i < src.length) {
     const ch = src[i];
-    if (ch === '.') { flush(); i += 1; continue; }
+    if (ch === '.') {
+      flush();
+      i += 1;
+      continue;
+    }
     if (ch === '[') {
       flush();
       const end = src.indexOf(']', i);
-      if (end < 0) { buf += src.slice(i); break; }
+      if (end < 0) {
+        buf += src.slice(i);
+        break;
+      }
       let inner = src.slice(i + 1, end).trim();
       if ((inner.startsWith('"') && inner.endsWith('"')) || (inner.startsWith("'") && inner.endsWith("'"))) {
         inner = inner.slice(1, -1);
@@ -135,13 +155,19 @@ export function normalizeBody(body: unknown): unknown {
   }
   if (typeof ArrayBuffer !== 'undefined') {
     if (body instanceof ArrayBuffer) {
-      try { return parseBodyText(new TextDecoder().decode(new Uint8Array(body))); } catch { return undefined; }
+      try {
+        return parseBodyText(new TextDecoder().decode(new Uint8Array(body)));
+      } catch {
+        return undefined;
+      }
     }
     if (ArrayBuffer.isView(body as ArrayBufferView)) {
       const view = body as ArrayBufferView;
       try {
         return parseBodyText(new TextDecoder().decode(new Uint8Array(view.buffer, view.byteOffset, view.byteLength)));
-      } catch { return undefined; }
+      } catch {
+        return undefined;
+      }
     }
   }
   return body;
@@ -151,15 +177,23 @@ function parseBodyText(text: string): unknown {
   const trimmed = text.trim();
   if (!trimmed) return '';
   if ((trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
-    try { return JSON.parse(trimmed); } catch { /* 继续按表单 / 纯文本处理 */ }
+    try {
+      return JSON.parse(trimmed);
+    } catch {
+      /* 继续按表单 / 纯文本处理 */
+    }
   }
   if (/^[^=&#\s]+=[^&]*(?:&[^=&#\s]+=[^&]*)*$/.test(trimmed)) {
     try {
       const params = new URLSearchParams(trimmed);
       const out: Record<string, string> = {};
-      params.forEach((value, key) => { out[key] = value; });
+      params.forEach((value, key) => {
+        out[key] = value;
+      });
       return out;
-    } catch { /* 不是合法表单 */ }
+    } catch {
+      /* 不是合法表单 */
+    }
   }
   return text;
 }
@@ -177,8 +211,12 @@ export function queryOf(url: string): Record<string, string> {
   }
   if (!search) return out;
   try {
-    new URLSearchParams(search).forEach((value, key) => { out[key] = value; });
-  } catch { /* 忽略非法查询串 */ }
+    new URLSearchParams(search).forEach((value, key) => {
+      out[key] = value;
+    });
+  } catch {
+    /* 忽略非法查询串 */
+  }
   return out;
 }
 
@@ -208,7 +246,11 @@ export function headerOf(subject: FilterSubject, name: string): string | undefin
 function textOf(value: unknown): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'object') {
-    try { return JSON.stringify(value); } catch { return String(value); }
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
   }
   return String(value);
 }
@@ -220,24 +262,35 @@ function missing(value: unknown): boolean {
 /** 取筛选字段的原始值；key 的语义按字段区分 */
 /** 安全解析 URL：非法串返回 null，调用方各自兜底 */
 function parseUrl(url: string): URL | null {
-  try { return new URL(url); } catch { return null; }
+  try {
+    return new URL(url);
+  } catch {
+    return null;
+  }
 }
 
 export function valueOfFilter(filter: RuleFilter, subject: FilterSubject): unknown {
   switch (filter.field) {
-    case 'url': return subject.url;
-    case 'host': return parseUrl(subject.url)?.host ?? '';
-    case 'path': return parseUrl(subject.url)?.pathname ?? '';
+    case 'url':
+      return subject.url;
+    case 'host':
+      return parseUrl(subject.url)?.host ?? '';
+    case 'path':
+      return parseUrl(subject.url)?.pathname ?? '';
     case 'hash': {
       const parsed = parseUrl(subject.url);
       if (!parsed) return '';
       // 兼容「#/route」与「#/route?x=1」两种写法：返回不含前导 #
       return parsed.hash.replace(/^#/, '');
     }
-    case 'method': return subject.method ?? '';
-    case 'protocol': return subject.protocol ?? parseUrl(subject.url)?.protocol.replace(/:$/, '') ?? '';
-    case 'status': return subject.status;
-    case 'header': return headerOf(subject, filter.key ?? '');
+    case 'method':
+      return subject.method ?? '';
+    case 'protocol':
+      return subject.protocol ?? parseUrl(subject.url)?.protocol.replace(/:$/, '') ?? '';
+    case 'status':
+      return subject.status;
+    case 'header':
+      return headerOf(subject, filter.key ?? '');
     case 'query': {
       const query = subject.query ?? queryOf(subject.url);
       if (!filter.key) return query;
@@ -251,7 +304,8 @@ export function valueOfFilter(filter: RuleFilter, subject: FilterSubject): unkno
       if (!filter.key) return body;
       return getByPath(body, filter.key);
     }
-    default: return undefined;
+    default:
+      return undefined;
   }
 }
 
@@ -262,15 +316,23 @@ export function matchesFilter(filter: RuleFilter, subject: FilterSubject): boole
   const isMissing = missing(actual) || actual === '';
   const expected = String(filter.value ?? '');
   switch (filter.op) {
-    case 'eq': return !isMissing && textOf(actual) === expected;
-    case 'neq': return isMissing || textOf(actual) !== expected;
-    case 'contains': return !isMissing && textOf(actual).includes(expected);
-    case 'ncontains': return isMissing || !textOf(actual).includes(expected);
-    case 'starts': return !isMissing && textOf(actual).startsWith(expected);
-    case 'ends': return !isMissing && textOf(actual).endsWith(expected);
+    case 'eq':
+      return !isMissing && textOf(actual) === expected;
+    case 'neq':
+      return isMissing || textOf(actual) !== expected;
+    case 'contains':
+      return !isMissing && textOf(actual).includes(expected);
+    case 'ncontains':
+      return isMissing || !textOf(actual).includes(expected);
+    case 'starts':
+      return !isMissing && textOf(actual).startsWith(expected);
+    case 'ends':
+      return !isMissing && textOf(actual).endsWith(expected);
     // 存在性只看「key 取到没有」：?debug= 这种空值参数也应算存在
-    case 'exists': return !missing(actual);
-    case 'nexists': return missing(actual);
+    case 'exists':
+      return !missing(actual);
+    case 'nexists':
+      return missing(actual);
     case 'gt':
     case 'lt': {
       if (isMissing) return false;
@@ -280,8 +342,10 @@ export function matchesFilter(filter: RuleFilter, subject: FilterSubject): boole
       const cmp = useNumber ? left - right : textOf(actual).localeCompare(expected);
       return filter.op === 'gt' ? cmp > 0 : cmp < 0;
     }
-    case 'regex': return !isMissing && testRegExp(strToRegExp(expected), textOf(actual));
-    default: return false;
+    case 'regex':
+      return !isMissing && testRegExp(strToRegExp(expected), textOf(actual));
+    default:
+      return false;
   }
 }
 
@@ -320,7 +384,9 @@ export function hasInvalidRegex(filters: RuleFilter[] | undefined): boolean {
       const parts = src.match(/^\/(.*?)\/([gimsuy]*)$/);
       if (parts) new RegExp(parts[1]!, parts[2]);
       else new RegExp(src);
-    } catch { return true; }
+    } catch {
+      return true;
+    }
   }
   return false;
 }

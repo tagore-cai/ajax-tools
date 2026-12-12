@@ -12,8 +12,16 @@ import { getEntry, putEntry } from '../../../utils/storage/responseCache';
 import { t } from '../../../utils/i18n';
 import { showToast } from '../../../utils/ui/toast';
 
-interface DragState { groupIndex: number; index: number; key: string }
-interface DropTarget { groupIndex: number; index: number; position: 'before' | 'after' }
+interface DragState {
+  groupIndex: number;
+  index: number;
+  key: string;
+}
+interface DropTarget {
+  groupIndex: number;
+  index: number;
+  position: 'before' | 'after';
+}
 
 export function useRuleDrag(
   ajaxDataList: { value: AjaxDataListObject[] },
@@ -32,7 +40,11 @@ export function useRuleDrag(
     dragState.value = { groupIndex, index, key: item.key };
     if (event.dataTransfer) {
       event.dataTransfer.effectAllowed = 'copyMove';
-      try { event.dataTransfer.setData('text/plain', item.key); } catch { /* noop */ }
+      try {
+        event.dataTransfer.setData('text/plain', item.key);
+      } catch {
+        /* noop */
+      }
     }
   }
 
@@ -65,13 +77,19 @@ export function useRuleDrag(
         if (blob) {
           const newKey = 'bin-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
           await putEntry<'blob'>({
-            key: newKey, type: 'blob', blob,
-            hostname: entry?.hostname ?? '', ruleKey: newKey,
-            mime: entry?.mime ?? (blob.type || 'application/octet-stream'), url: entry?.url ?? '',
+            key: newKey,
+            type: 'blob',
+            blob,
+            hostname: entry?.hostname ?? '',
+            ruleKey: newKey,
+            mime: entry?.mime ?? (blob.type || 'application/octet-stream'),
+            url: entry?.url ?? '',
           });
           clone.binaryKey = newKey;
         }
-      } catch { /* IDB 不可用时保留原 key（两份规则共享文件，删除时另有引用检查） */ }
+      } catch {
+        /* IDB 不可用时保留原 key（两份规则共享文件，删除时另有引用检查） */
+      }
     }
     return clone;
   }
@@ -88,7 +106,12 @@ export function useRuleDrag(
     showToast(t('ruleCopied'), 'success');
   }
 
-  async function moveDragged(toGroup: number, toIndex: number, position: 'before' | 'after', copy: boolean): Promise<void> {
+  async function moveDragged(
+    toGroup: number,
+    toIndex: number,
+    position: 'before' | 'after',
+    copy: boolean,
+  ): Promise<void> {
     const drag = dragState.value;
     resetDrag();
     if (!drag) return;

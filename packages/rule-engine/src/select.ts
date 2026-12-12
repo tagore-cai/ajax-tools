@@ -12,12 +12,26 @@
  *
  * 这里是纯函数：页面引擎（pageScript）、样本推演（simulate）与测试共用，避免三处各写一套。
  */
-import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RequestScheme, ResponseVariant, RuleFilter } from './types';
+import type {
+  AjaxDataListObject,
+  DefaultInterfaceObject,
+  FilterMode,
+  RequestScheme,
+  ResponseVariant,
+  RuleFilter,
+} from './types';
 import { matchPageUrl, matchRuleUrl } from './match';
 import { matchFilters, type FilterSubject } from './filter';
 import { groupMatchesPage } from './groupScope';
 import { executionModeOf, variantKindOf } from './kind';
-import { isCurrentRule, isRequestSchemeConfigured, isResponseSchemeConfigured, requestSchemesOf, responseSchemesOf, ruleHasActiveScheme } from './lanes';
+import {
+  isCurrentRule,
+  isRequestSchemeConfigured,
+  isResponseSchemeConfigured,
+  requestSchemesOf,
+  responseSchemesOf,
+  ruleHasActiveScheme,
+} from './lanes';
 
 /** 参与选择的一条规则及其所属分组 */
 export interface RuleCandidate {
@@ -86,16 +100,25 @@ function requestRows(conditions: RuleFilter[] | undefined): RuleFilter[] {
 }
 
 /** 请求改写方案：请求分区里第一个启用、已配置、条件命中的方案 */
-export function pickRequestScheme(rule: Partial<DefaultInterfaceObject> | undefined | null, subject: FilterSubject): RequestScheme | undefined {
+export function pickRequestScheme(
+  rule: Partial<DefaultInterfaceObject> | undefined | null,
+  subject: FilterSubject,
+): RequestScheme | undefined {
   const lane = rule?.lanes?.request;
   if (!lane?.enabled) return undefined;
-  return requestSchemesOf(rule).find((scheme) => scheme.enabled !== false
-    && isRequestSchemeConfigured(scheme)
-    && matchFilters(requestRows(scheme.conditions), subject, scheme.conditionMode ?? 'all'));
+  return requestSchemesOf(rule).find(
+    (scheme) =>
+      scheme.enabled !== false &&
+      isRequestSchemeConfigured(scheme) &&
+      matchFilters(requestRows(scheme.conditions), subject, scheme.conditionMode ?? 'all'),
+  );
 }
 
 /** 流类 Mock 只对兼容的传输层生效：WS Mock 不能用于 fetch，SSE Mock 不能用于 WebSocket */
-export function mockCompatibleWithTransport(variant: Partial<ResponseVariant> | undefined, transport: string | undefined): boolean {
+export function mockCompatibleWithTransport(
+  variant: Partial<ResponseVariant> | undefined,
+  transport: string | undefined,
+): boolean {
   const kind = variantKindOf(variant);
   if (kind === 'ws') return transport === 'websocket';
   if (kind === 'sse') return transport !== 'websocket';
@@ -116,11 +139,14 @@ export function pickStaticMock(
 ): ResponseVariant | undefined {
   const lane = rule?.lanes?.response;
   if (!lane?.enabled) return undefined;
-  return responseSchemesOf(rule).find((variant) => variant.open !== false
-    && executionModeOf(variant) === 'mock'
-    && isResponseSchemeConfigured(variant)
-    && mockCompatibleWithTransport(variant, transport)
-    && matchFilters(requestRows(variant.conditions), subject, variant.conditionMode ?? 'all'));
+  return responseSchemesOf(rule).find(
+    (variant) =>
+      variant.open !== false &&
+      executionModeOf(variant) === 'mock' &&
+      isResponseSchemeConfigured(variant) &&
+      mockCompatibleWithTransport(variant, transport) &&
+      matchFilters(requestRows(variant.conditions), subject, variant.conditionMode ?? 'all'),
+  );
 }
 
 /** JS 真实响应转换方案：响应分区里第一个启用、已配置、内容形态为 JavaScript（或声明响应体透传）、请求条件与真实 status 都命中的方案 */
@@ -131,8 +157,11 @@ export function pickTransform(
 ): ResponseVariant | undefined {
   const lane = rule?.lanes?.response;
   if (!lane?.enabled) return undefined;
-  return responseSchemesOf(rule).find((variant) => variant.open !== false
-    && executionModeOf(variant) === 'transform'
-    && isResponseSchemeConfigured(variant)
-    && matchFilters(variant.conditions, { ...subject, status }, variant.conditionMode ?? 'all'));
+  return responseSchemesOf(rule).find(
+    (variant) =>
+      variant.open !== false &&
+      executionModeOf(variant) === 'transform' &&
+      isResponseSchemeConfigured(variant) &&
+      matchFilters(variant.conditions, { ...subject, status }, variant.conditionMode ?? 'all'),
+  );
 }

@@ -3,20 +3,54 @@ import { test } from 'node:test';
 import { planCapturedAdd } from '../src/utils/rules/capturedAddPlan.ts';
 import { capturedFieldTemplate, capturedSuggestions } from '../src/utils/rules/capturedSuggestions.ts';
 
-function snapshot(captureId, text, status = 200, availability = text === undefined ? 'unavailable' : text.length ? 'available' : 'empty') {
+function snapshot(
+  captureId,
+  text,
+  status = 200,
+  availability = text === undefined ? 'unavailable' : text.length ? 'available' : 'empty',
+) {
   return {
     captureId,
     capturedAt: 1,
-    request: { family: 'http', origin: 'https://api.test', pathname: '/orders', method: 'GET', url: `https://api.test/orders?id=${captureId}`, queryEntries: [{ name: 'id', value: captureId }], headers: [], body: { availability: 'empty', isBase64: false, text: '' } },
-    response: { availability, text, mime: 'application/json', isBase64: false, status, headers: [{ name: 'content-type', value: 'application/json' }] },
+    request: {
+      family: 'http',
+      origin: 'https://api.test',
+      pathname: '/orders',
+      method: 'GET',
+      url: `https://api.test/orders?id=${captureId}`,
+      queryEntries: [{ name: 'id', value: captureId }],
+      headers: [],
+      body: { availability: 'empty', isBase64: false, text: '' },
+    },
+    response: {
+      availability,
+      text,
+      mime: 'application/json',
+      isBase64: false,
+      status,
+      headers: [{ name: 'content-type', value: 'application/json' }],
+    },
   };
 }
 
-const group = () => ({ id: 'target', summaryText: 'Target', headerClass: '', collapseActiveKeys: [], interfaceList: [] });
+const group = () => ({
+  id: 'target',
+  summaryText: 'Target',
+  headerClass: '',
+  collapseActiveKeys: [],
+  interfaceList: [],
+});
 
 test('new independent rules reject invalid regex and response-only conditions', () => {
-  for (const condition of [{ id: 'bad', field: 'query', key: 'id', op: 'regex', value: '[' }, { id: 'status', field: 'status', op: 'eq', value: '200' }]) {
-    const result = planCapturedAdd([group()], [snapshot('1', 'ok')], [{ groupId: 'target', choices: [{ captureId: '1', conditions: [condition], createIndependent: true }] }]);
+  for (const condition of [
+    { id: 'bad', field: 'query', key: 'id', op: 'regex', value: '[' },
+    { id: 'status', field: 'status', op: 'eq', value: '200' },
+  ]) {
+    const result = planCapturedAdd(
+      [group()],
+      [snapshot('1', 'ok')],
+      [{ groupId: 'target', choices: [{ captureId: '1', conditions: [condition], createIndependent: true }] }],
+    );
     assert.equal(result.ready, false);
     assert.deepEqual(result.items[0].issues, ['invalid-condition']);
     assert.equal(result.list[0].interfaceList.length, 0);
@@ -25,21 +59,45 @@ test('new independent rules reject invalid regex and response-only conditions', 
 
 test('batch preview identifies unavailable body per item without blocking valid items', () => {
   const samples = [snapshot('1', '{"id":1}'), snapshot('2', ''), snapshot('3', undefined)];
-  const choices = samples.map((sample, index) => ({ captureId: sample.captureId, conditions: [{ id: `c${index}`, field: 'query', key: 'id', op: 'eq', value: sample.captureId }], resolution: 'append' }));
+  const choices = samples.map((sample, index) => ({
+    captureId: sample.captureId,
+    conditions: [{ id: `c${index}`, field: 'query', key: 'id', op: 'eq', value: sample.captureId }],
+    resolution: 'append',
+  }));
   const unresolved = planCapturedAdd([group()], samples, [{ groupId: 'target', choices }]);
   assert.equal(unresolved.ready, false);
-  assert.deepEqual(unresolved.items.map((item) => item.issues[0] ?? item.action), ['created', 'added', 'body-unavailable']);
+  assert.deepEqual(
+    unresolved.items.map((item) => item.issues[0] ?? item.action),
+    ['created', 'added', 'body-unavailable'],
+  );
   choices[2].resolution = 'skip';
   const approved = planCapturedAdd([group()], samples, [{ groupId: 'target', choices }]);
   assert.equal(approved.ready, true);
-  assert.deepEqual(approved.items.map((item) => item.action), ['created', 'added', 'skipped']);
+  assert.deepEqual(
+    approved.items.map((item) => item.action),
+    ['created', 'added', 'skipped'],
+  );
   assert.equal(approved.list[0].interfaceList.length, 1);
-  assert(approved.list[0].interfaceList[0].responses.some((variant) => variant.responseText === '' && variant.bodyMode === 'replace'));
+  assert(
+    approved.list[0].interfaceList[0].responses.some(
+      (variant) => variant.responseText === '' && variant.bodyMode === 'replace',
+    ),
+  );
 });
 
 test('whitespace response is preserved and an explicitly empty response has replace semantics', () => {
   const samples = [snapshot('space', ' \n'), snapshot('empty', '')];
-  const plan = planCapturedAdd([group()], samples, [{ groupId: 'target', choices: samples.map((sample) => ({ captureId: sample.captureId, conditions: [], resolution: 'append', createIndependent: true })) }]);
+  const plan = planCapturedAdd([group()], samples, [
+    {
+      groupId: 'target',
+      choices: samples.map((sample) => ({
+        captureId: sample.captureId,
+        conditions: [],
+        resolution: 'append',
+        createIndependent: true,
+      })),
+    },
+  ]);
   assert.equal(plan.ready, true);
   assert.equal(plan.list[0].interfaceList[0].responses[0].responseText, ' \n');
   assert.equal(plan.list[0].interfaceList[1].responses[0].responseText, '');
@@ -66,7 +124,10 @@ test('parameter suggestions require both varying values and differing response s
 
 test('new group draft identity remains stable across preview passes', () => {
   const sample = snapshot('new-group', '{"id":1}');
-  const destination = { newGroupId: 'draft-group', choices: [{ captureId: sample.captureId, conditions: [], createIndependent: true, resolution: 'append' }] };
+  const destination = {
+    newGroupId: 'draft-group',
+    choices: [{ captureId: sample.captureId, conditions: [], createIndependent: true, resolution: 'append' }],
+  };
   const first = planCapturedAdd([], [sample], [destination]);
   const second = planCapturedAdd(first.list.slice(0, 0), [sample], [destination]);
   assert.equal(first.list[0].id, 'draft-group');

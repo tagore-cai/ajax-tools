@@ -17,7 +17,16 @@
         data-lane-toggle="request"
         @update:value="(v: boolean) => toggleLane(v)"
       />
-      <button v-if="!readonly" type="button" class="at-lane-add" data-lane-add="request" :disabled="schemes.length >= SCHEME_LIMIT" :title="t('addRequestScheme')" :aria-label="t('addRequestScheme')" @click="emit('add')">
+      <button
+        v-if="!readonly"
+        type="button"
+        class="at-lane-add"
+        data-lane-add="request"
+        :disabled="schemes.length >= SCHEME_LIMIT"
+        :title="t('addRequestScheme')"
+        :aria-label="t('addRequestScheme')"
+        @click="emit('add')"
+      >
         <AppIcon name="plus" :size="12" />
         <span>{{ t('addRequestScheme') }}</span>
       </button>
@@ -60,7 +69,12 @@
           :aria-label="t('enableScheme')"
           @update:value="(v: boolean) => onField(scheme, 'enabled', v)"
         />
-        <n-dropdown v-if="!readonly" trigger="click" :options="menuOptions(index)" @select="(key: string) => onMenuSelect(key, scheme)">
+        <n-dropdown
+          v-if="!readonly"
+          trigger="click"
+          :options="menuOptions(index)"
+          @select="(key: string) => onMenuSelect(key, scheme)"
+        >
           <button type="button" class="at-icon-btn" :title="t('more')" :aria-label="t('more')">
             <AppIcon name="more" />
           </button>
@@ -78,7 +92,12 @@
         <span v-else class="at-cond-static">{{ t('schemeNoActions') }}</span>
       </div>
 
-      <div v-if="linesOf(scheme).length" class="at-scheme-summary" :title="linesOf(scheme).join(' · ')" data-scheme-summary>
+      <div
+        v-if="linesOf(scheme).length"
+        class="at-scheme-summary"
+        :title="linesOf(scheme).join(' · ')"
+        data-scheme-summary
+      >
         <span v-for="(line, lineIndex) in linesOf(scheme)" :key="lineIndex" class="at-scheme-line">
           {{ lineIndex ? ' · ' : '' }}{{ line }}
         </span>
@@ -90,7 +109,9 @@
         <span>{{ t('schemeCoveredByMock') }}</span>
       </div>
     </div>
-    <p v-if="!schemes.length" class="at-lane-empty" data-lane-empty="request">{{ t('stageNone') }} · {{ t('laneEmptyRequest') }}</p>
+    <p v-if="!schemes.length" class="at-lane-empty" data-lane-empty="request">
+      {{ t('stageNone') }} · {{ t('laneEmptyRequest') }}
+    </p>
   </section>
 </template>
 
@@ -148,7 +169,8 @@ function linesOf(scheme: RequestScheme): string[] {
     const target = line.target ?? '';
     if (line.kind === 'url') return `${t('actionUrl')} → ${target}`;
     if (line.kind === 'method') return `${t('actionMethod')} → ${target}`;
-    const label = line.kind === 'query' ? t('actionQuery') : line.kind === 'header' ? t('actionHeader') : t('actionBody');
+    const label =
+      line.kind === 'query' ? t('actionQuery') : line.kind === 'header' ? t('actionHeader') : t('actionBody');
     if (line.op === 'remove') return `${label} · ${t('rwLineRemove')} ${target}`;
     return `${label} · ${target} = ${line.value ?? ''}`;
   });
@@ -182,7 +204,10 @@ function schemesOf(rule: DefaultInterfaceObject): RequestScheme[] {
 }
 
 function onMenuSelect(key: string, scheme: RequestScheme): void {
-  if (key === 'edit') { emit('edit', scheme.id); return; }
+  if (key === 'edit') {
+    emit('edit', scheme.id);
+    return;
+  }
   if (key === 'duplicate') {
     props.mutate(props.item, (rule) => {
       const schemes = schemesOf(rule);

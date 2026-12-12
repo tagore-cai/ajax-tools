@@ -1,5 +1,11 @@
 <template>
-  <n-modal v-model:show="visible" preset="card" :title="t('modalTitleMatchRequest')" style="width:760px;max-width:96vw;" :bordered="false">
+  <n-modal
+    v-model:show="visible"
+    preset="card"
+    :title="t('modalTitleMatchRequest')"
+    style="width: 760px; max-width: 96vw"
+    :bordered="false"
+  >
     <!--
       身份栏：别名 / 匹配方式 / 匹配 URL / 请求方法 / 筛选入口。
       这个弹窗只负责「什么时候管」；请求改写与响应方案都在规则行的两个分区里配置。
@@ -29,17 +35,11 @@
             <span class="at-identity-kicker">{{ t('matchedUrl') }}</span>
           </template>
         </n-input>
-
       </div>
       <div class="at-identity-secondary">
         <label class="at-identity-alias-field">
           <span class="at-identity-field-label">{{ t('aliasLabel') }}</span>
-          <n-input
-            v-model:value="alias"
-            class="at-identity-alias"
-            size="small"
-            :placeholder="t('aliasPlaceholder')"
-          />
+          <n-input v-model:value="alias" class="at-identity-alias" size="small" :placeholder="t('aliasPlaceholder')" />
         </label>
         <label class="at-identity-method-field">
           <span class="at-identity-field-label">{{ t('methodLabel') }}</span>
@@ -137,9 +137,9 @@ const methodOptions = computed(() => [
   { label: t('anyMethod'), value: '' },
   ...HTTP_METHOD_MAP.map((method) => ({ label: method, value: method })),
 ]);
-const matchMethodTitle = computed(() => matchMethod.value
-  ? t('filterFieldMethod') + ': ' + matchMethod.value
-  : t('methodAnyTip'));
+const matchMethodTitle = computed(() =>
+  matchMethod.value ? t('filterFieldMethod') + ': ' + matchMethod.value : t('methodAnyTip'),
+);
 
 /** 匹配方式的取值是引擎语义（@ajax-tools/rule-engine），只有标签走 i18n */
 /*

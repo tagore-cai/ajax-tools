@@ -28,8 +28,12 @@ function check(label, ok, detail = '') {
   if (!ok) failed += 1;
   console.log((ok ? '✔' : '✘') + ' ' + label + (detail ? '：' + detail : ''));
 }
-const eq = (label, actual, expected) => check(label, JSON.stringify(actual) === JSON.stringify(expected),
-  JSON.stringify(actual) + ' ≠ ' + JSON.stringify(expected));
+const eq = (label, actual, expected) =>
+  check(
+    label,
+    JSON.stringify(actual) === JSON.stringify(expected),
+    JSON.stringify(actual) + ' ≠ ' + JSON.stringify(expected),
+  );
 
 function startServer() {
   const server = http.createServer((req, res) => {
@@ -45,43 +49,76 @@ function startServer() {
 }
 
 const rule = (key, extra = {}) => ({
-  key, open: true, matchType: 'normal', matchMethod: 'POST',
-  request: '/api/order/create', requestDes: '创建订单',
-  alias: '创建订单', sourceUrl: 'https://api.example.com/api/order/create?from=web',
-  replacementMethod: '', replacementUrl: '', replacementStatusCode: '',
-  headers: '', requestPayloadText: '', responseText: '{"code":0}', language: 'json',
+  key,
+  open: true,
+  matchType: 'normal',
+  matchMethod: 'POST',
+  request: '/api/order/create',
+  requestDes: '创建订单',
+  alias: '创建订单',
+  sourceUrl: 'https://api.example.com/api/order/create?from=web',
+  replacementMethod: '',
+  replacementUrl: '',
+  replacementStatusCode: '',
+  headers: '',
+  requestPayloadText: '',
+  responseText: '{"code":0}',
+  language: 'json',
   ...extra,
 });
 
-const groups = () => upgradeGroups([
-  {
-    summaryText: '当前页分组',
-    collapseActiveKeys: ['g1-a', 'g1-b'],
-    headerClass: 'ajax-tools-color-blue',
-    pageUrlFilter: '',
-    interfaceList: [
-      rule('g1-a', { responses: [
-        { id: 'g1-a-default', name: '默认', open: true, conditions: [], conditionMode: 'all', responseText: '{"code":0}', language: 'json' },
-        { id: 'g1-a-branch', name: '条件响应', open: true, conditions: [], conditionMode: 'all', responseText: '{"branch":true}', language: 'json' },
-      ] }),
-      rule('g1-b', { request: '/api/order/detail', alias: '订单详情', sourceUrl: 'https://api.example.com/api/order/detail?id=1' }),
-    ],
-  },
-  {
-    summaryText: '第二个匹配分组',
-    collapseActiveKeys: ['g2-a'],
-    headerClass: 'ajax-tools-color-green',
-    pageUrlFilter: '/order/',
-    interfaceList: [rule('g2-a', { request: '/api/cart/list', alias: '购物车' })],
-  },
-  {
-    summaryText: '其它页面分组',
-    collapseActiveKeys: ['g3-a'],
-    headerClass: 'ajax-tools-color-cyan',
-    pageUrlFilter: '/cart/',
-    interfaceList: [rule('g3-a', { request: '/api/coupon/list', alias: '优惠券' })],
-  },
-]);
+const groups = () =>
+  upgradeGroups([
+    {
+      summaryText: '当前页分组',
+      collapseActiveKeys: ['g1-a', 'g1-b'],
+      headerClass: 'ajax-tools-color-blue',
+      pageUrlFilter: '',
+      interfaceList: [
+        rule('g1-a', {
+          responses: [
+            {
+              id: 'g1-a-default',
+              name: '默认',
+              open: true,
+              conditions: [],
+              conditionMode: 'all',
+              responseText: '{"code":0}',
+              language: 'json',
+            },
+            {
+              id: 'g1-a-branch',
+              name: '条件响应',
+              open: true,
+              conditions: [],
+              conditionMode: 'all',
+              responseText: '{"branch":true}',
+              language: 'json',
+            },
+          ],
+        }),
+        rule('g1-b', {
+          request: '/api/order/detail',
+          alias: '订单详情',
+          sourceUrl: 'https://api.example.com/api/order/detail?id=1',
+        }),
+      ],
+    },
+    {
+      summaryText: '第二个匹配分组',
+      collapseActiveKeys: ['g2-a'],
+      headerClass: 'ajax-tools-color-green',
+      pageUrlFilter: '/order/',
+      interfaceList: [rule('g2-a', { request: '/api/cart/list', alias: '购物车' })],
+    },
+    {
+      summaryText: '其它页面分组',
+      collapseActiveKeys: ['g3-a'],
+      headerClass: 'ajax-tools-color-cyan',
+      pageUrlFilter: '/cart/',
+      interfaceList: [rule('g3-a', { request: '/api/coupon/list', alias: '优惠券' })],
+    },
+  ]);
 
 /** 1x1 透明 PNG（二进制上传用例） */
 const PNG = Buffer.from(
@@ -94,11 +131,16 @@ const server = await startServer();
 const ctx = await chromium.launchPersistentContext(tmp, {
   executablePath: BROWSER,
   headless: process.env.HEADLESS !== '0',
-  args: ['--no-first-run', '--disable-extensions-except=' + EXT, '--load-extension=' + EXT, '--enable-unsafe-extension-debugging'],
+  args: [
+    '--no-first-run',
+    '--disable-extensions-except=' + EXT,
+    '--load-extension=' + EXT,
+    '--enable-unsafe-extension-debugging',
+  ],
 });
 
 try {
-  const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
+  const worker = ctx.serviceWorkers()[0] ?? (await ctx.waitForEvent('serviceworker', { timeout: 15000 }));
   const extId = new URL(worker.url()).host;
   const inspected = await inspectedTab(ctx, worker, 'https://shop.example.com/order/list');
   const MAIN = 'chrome-extension://' + extId + `/main.html?tabId=${inspected.tabId}`;
@@ -134,8 +176,11 @@ try {
   check('行头路径可编辑', (await row.locator('input.at-rule-path').count()) === 1);
   check('行头别名可编辑', (await row.locator('input.at-rule-alias').count()) === 1);
   check('没有旧的备注输入框', (await row.locator('.ajax-tools-iframe-request-des-input').count()) === 0);
-  check('行头显示响应处理分区摘要', (await row.locator('[data-lane-chip="response"]').count()) === 1
-    && (await row.locator('[data-lane-chip="response"]').innerText()).includes('Mock 2'));
+  check(
+    '行头显示响应处理分区摘要',
+    (await row.locator('[data-lane-chip="response"]').count()) === 1 &&
+      (await row.locator('[data-lane-chip="response"]').innerText()).includes('Mock 2'),
+  );
   check('行头显示请求改写分区摘要', (await row.locator('[data-lane-chip="request"]').count()) === 1);
   check('有拖拽把手', (await row.locator('.at-drag-handle').count()) === 1);
 
@@ -161,8 +206,11 @@ try {
     return ajaxDataList[0].interfaceList[0].responses?.[0]?.conditions ?? [];
   });
   eq('条件已落库到变体', storedFilters.length, 1);
-  eq('条件字段/关系/值', [storedFilters[0]?.field, storedFilters[0]?.op, storedFilters[0]?.key, storedFilters[0]?.value],
-    ['body', 'contains', 'a.b', 'hello']);
+  eq(
+    '条件字段/关系/值',
+    [storedFilters[0]?.field, storedFilters[0]?.op, storedFilters[0]?.key, storedFilters[0]?.value],
+    ['body', 'contains', 'a.b', 'hello'],
+  );
   eq('变体头显示条件胶囊', (await row.locator('.at-cond-chip').innerText()).trim(), '请求体.a.b 包含 hello');
 
   /* ---------- 3. 类型切换 / 格式化 ---------- */
@@ -196,35 +244,69 @@ try {
     const rule = ajaxDataList[0].interfaceList[1];
     return rule.responses?.[0]?.responseText ?? '';
   });
-  check('SSE 规范帧：data 拆行', formatted.includes('data: {\ndata:     "n": 1\ndata: }'), JSON.stringify(formatted).slice(0, 80));
-  check('SSE 内联区不再显示帧预览', (await second.locator('.at-frame').count()) === 0, String(await second.locator('.at-frame').count()));
+  check(
+    'SSE 规范帧：data 拆行',
+    formatted.includes('data: {\ndata:     "n": 1\ndata: }'),
+    JSON.stringify(formatted).slice(0, 80),
+  );
+  check(
+    'SSE 内联区不再显示帧预览',
+    (await second.locator('.at-frame').count()) === 0,
+    String(await second.locator('.at-frame').count()),
+  );
 
   /* ---------- 4. 组内拖拽排序 ---------- */
   console.log('\n[4] 拖拽');
-  const drag = async (fromKey, toKey, position, copy = false) => page.evaluate(([from, to, pos, cp]) => {
-    const rows = [...document.querySelectorAll('.at-rule-item')];
-    const byKey = (key) => rows.find((el) => el.querySelector('[draggable="true"]')?.closest('.at-rule-item') === el
-      && el.dataset.ruleKey === key) ?? null;
-    // 用 data-rule-key 定位；没有就退回按顺序取
-    const fromEl = byKey(from) ?? rows[Number(from)];
-    const toEl = byKey(to) ?? rows[Number(to)];
-    if (!fromEl || !toEl) return { error: 'row-not-found' };
-    const handle = fromEl.querySelector('[draggable="true"]');
-    const header = toEl.querySelector('.ajax-tools-rule-row1');
-    const rect = header.getBoundingClientRect();
-    const clientY = pos === 'before' ? rect.top + 2 : rect.bottom - 2;
-    const dt = new DataTransfer();
-    handle.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
-    header.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientY, altKey: cp, metaKey: cp }));
-    header.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientY, altKey: cp, metaKey: cp }));
-    handle.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
-    return { ok: true };
-  }, [fromKey, toKey, position, copy]);
+  const drag = async (fromKey, toKey, position, copy = false) =>
+    page.evaluate(
+      ([from, to, pos, cp]) => {
+        const rows = [...document.querySelectorAll('.at-rule-item')];
+        const byKey = (key) =>
+          rows.find(
+            (el) =>
+              el.querySelector('[draggable="true"]')?.closest('.at-rule-item') === el && el.dataset.ruleKey === key,
+          ) ?? null;
+        // 用 data-rule-key 定位；没有就退回按顺序取
+        const fromEl = byKey(from) ?? rows[Number(from)];
+        const toEl = byKey(to) ?? rows[Number(to)];
+        if (!fromEl || !toEl) return { error: 'row-not-found' };
+        const handle = fromEl.querySelector('[draggable="true"]');
+        const header = toEl.querySelector('.ajax-tools-rule-row1');
+        const rect = header.getBoundingClientRect();
+        const clientY = pos === 'before' ? rect.top + 2 : rect.bottom - 2;
+        const dt = new DataTransfer();
+        handle.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+        header.dispatchEvent(
+          new DragEvent('dragover', {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer: dt,
+            clientY,
+            altKey: cp,
+            metaKey: cp,
+          }),
+        );
+        header.dispatchEvent(
+          new DragEvent('drop', {
+            bubbles: true,
+            cancelable: true,
+            dataTransfer: dt,
+            clientY,
+            altKey: cp,
+            metaKey: cp,
+          }),
+        );
+        handle.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: dt }));
+        return { ok: true };
+      },
+      [fromKey, toKey, position, copy],
+    );
 
-  const orderOf = () => page.evaluate(async () => {
-    const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
-    return (ajaxDataList[0]?.interfaceList ?? []).map((r) => r.key);
-  });
+  const orderOf = () =>
+    page.evaluate(async () => {
+      const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
+      return (ajaxDataList[0]?.interfaceList ?? []).map((r) => r.key);
+    });
   eq('初始顺序', await orderOf(), ['g1-a', 'g1-b']);
   // 把第二行拖到第一行上面（组内上移）
   const dragResult = await drag('g1-b', 'g1-a', 'before');
@@ -274,7 +356,11 @@ try {
     return (ajaxDataList[0]?.interfaceList ?? []).map((r) => r.key);
   });
   eq('Alt 拖拽复制：条数 +1', afterCopy.length, 3);
-  check('复制出的是新 key', afterCopy.length === 3 && afterCopy[1] !== 'g1-a' && new Set(afterCopy).size === 3, JSON.stringify(afterCopy));
+  check(
+    '复制出的是新 key',
+    afterCopy.length === 3 && afterCopy[1] !== 'g1-a' && new Set(afterCopy).size === 3,
+    JSON.stringify(afterCopy),
+  );
 
   /* ---------- 5. 菜单复制规则 ---------- */
   console.log('\n[5] 复制规则');
@@ -287,22 +373,37 @@ try {
     return (ajaxDataList[0]?.interfaceList ?? []).map((r) => ({ key: r.key, alias: r.alias }));
   });
   eq('菜单复制：条数 +1', copied.length, 4);
-  check('副本别名带标记', copied.some((r) => (r.alias ?? '').includes('已复制规则')), JSON.stringify(copied.map((r) => r.alias)));
+  check(
+    '副本别名带标记',
+    copied.some((r) => (r.alias ?? '').includes('已复制规则')),
+    JSON.stringify(copied.map((r) => r.alias)),
+  );
 
   /* ---------- 6. 未匹配分组：默认隐藏 / 切换后只读 ---------- */
   console.log('\n[6] 未匹配分组');
-  const groupTitles = () => page.evaluate(() => [...document.querySelectorAll('.ajax-tools-group')].map((el) => ({
-    title: el.querySelector('.at-group-name input')?.value ?? '',
-    readonly: el.classList.contains('is-unmatched'),
-  })));
+  const groupTitles = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('.ajax-tools-group')].map((el) => ({
+        title: el.querySelector('.at-group-name input')?.value ?? '',
+        readonly: el.classList.contains('is-unmatched'),
+      })),
+    );
   const beforeToggle = await groupTitles();
-  eq('未匹配分组默认不显示', beforeToggle.map((g) => g.title), ['当前页分组', '第二个匹配分组']);
+  eq(
+    '未匹配分组默认不显示',
+    beforeToggle.map((g) => g.title),
+    ['当前页分组', '第二个匹配分组'],
+  );
   const toggle = page.locator('[data-testid="toggle-unmatched"]');
   check('顶部有未匹配分组开关', (await toggle.count()) === 1);
   await toggle.click();
   await page.waitForTimeout(500);
   const afterToggle = await groupTitles();
-  eq('切换后全部显示', afterToggle.map((g) => g.title), ['当前页分组', '第二个匹配分组', '其它页面分组']);
+  eq(
+    '切换后全部显示',
+    afterToggle.map((g) => g.title),
+    ['当前页分组', '第二个匹配分组', '其它页面分组'],
+  );
   check('未匹配分组有视觉标记', afterToggle[2]?.readonly === true, JSON.stringify(afterToggle[2]));
   const readonlyChecks = await page.evaluate(() => {
     const group = [...document.querySelectorAll('.ajax-tools-group')][2];
@@ -329,11 +430,31 @@ try {
   await page.evaluate(async (b64) => {
     const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
     ajaxDataList[0].interfaceList.push({
-      key: 'bin-rule', open: true, matchType: 'normal', matchMethod: 'GET',
-      request: '/api/image', requestDes: '图片', alias: '图片', sourceUrl: 'https://api.example.com/api/image',
-      replacementStatusCode: '', responseText: '', language: 'json', sseKeepOpen: false,
+      key: 'bin-rule',
+      open: true,
+      matchType: 'normal',
+      matchMethod: 'GET',
+      request: '/api/image',
+      requestDes: '图片',
+      alias: '图片',
+      sourceUrl: 'https://api.example.com/api/image',
+      replacementStatusCode: '',
+      responseText: '',
+      language: 'json',
+      sseKeepOpen: false,
       lanes: { request: { enabled: true, schemes: [] }, response: { enabled: true } },
-      responses: [{ id: 'bin-v1', name: '', open: true, conditions: [], conditionMode: 'all', executionMode: 'mock', responseText: '', language: 'binary' }],
+      responses: [
+        {
+          id: 'bin-v1',
+          name: '',
+          open: true,
+          conditions: [],
+          conditionMode: 'all',
+          executionMode: 'mock',
+          responseText: '',
+          language: 'binary',
+        },
+      ],
     });
     await chrome.storage.local.set({ ajaxDataList });
     window.__PNG__ = b64;
@@ -352,11 +473,18 @@ try {
   // 二进制类型显示在响应方案自己的下拉里；先展开父规则，正文仍默认收起
   await binRow.locator('.at-rule-method').click();
   await page.waitForTimeout(500);
-  check('响应方案类型下拉显示 BIN', (await binRow.locator('.at-variant-type').innerText()).includes('BIN'), await binRow.locator('.at-variant-type').innerText());
+  check(
+    '响应方案类型下拉显示 BIN',
+    (await binRow.locator('.at-variant-type').innerText()).includes('BIN'),
+    await binRow.locator('.at-variant-type').innerText(),
+  );
   await binRow.locator('[data-variant-body-toggle]').click();
   await page.waitForTimeout(300);
   const dropzone = binRow.locator('.at-binary-drop');
-  check('展开方案正文后是上传区而不是文本编辑器', (await dropzone.count()) === 1 && (await binRow.locator('.at-code-input').count()) === 0);
+  check(
+    '展开方案正文后是上传区而不是文本编辑器',
+    (await dropzone.count()) === 1 && (await binRow.locator('.at-code-input').count()) === 0,
+  );
   // 通过隐藏 input 上传图片
   const pngPath = path.join(tmp, 'dot.png');
   fs.writeFileSync(pngPath, PNG);
@@ -369,7 +497,11 @@ try {
     const variant = (rule?.responses ?? []).find((v) => v.binaryKey) ?? rule?.responses?.[0];
     return { binaryKey: variant?.binaryKey, meta: variant?.binaryMeta, language: variant?.language };
   });
-  check('上传后写入 binaryKey', typeof binStored.binaryKey === 'string' && binStored.binaryKey.length > 0, JSON.stringify(binStored));
+  check(
+    '上传后写入 binaryKey',
+    typeof binStored.binaryKey === 'string' && binStored.binaryKey.length > 0,
+    JSON.stringify(binStored),
+  );
   eq('上传后 language=binary', binStored.language, 'binary');
   eq('元信息带文件名/大小/mime', [binStored.meta?.name, binStored.meta?.mime], ['dot.png', 'image/png']);
   check('图片预览出现', (await binRow.locator('.at-binary-preview img').count()) === 1);
@@ -412,29 +544,38 @@ try {
   await un.waitForTimeout(600);
   await un.locator('[data-testid="record"]').click();
   await un.waitForTimeout(400);
-  const captureOn = await un.evaluate(async () => (await chrome.storage.local.get('ajaxToolsCaptureOn')).ajaxToolsCaptureOn);
+  const captureOn = await un.evaluate(
+    async () => (await chrome.storage.local.get('ajaxToolsCaptureOn')).ajaxToolsCaptureOn,
+  );
   eq('录制意愿已落库', captureOn, true);
   // 不刷新页面，直接发请求 → 应立刻出现在表格里
   await appPage.evaluate(() => fetch('/api/json/live?case=sidebar-live').then((r) => r.text()));
   await appPage.waitForTimeout(1500);
   // Name 列只显示末段路径，完整 URL 在 title 上：两个都收，按 URL 判定
-  const liveRows = await un.evaluate(() => [...document.querySelectorAll('.n-data-table-tbody tr')].map((tr) => ({
-    text: tr.innerText.replace(/\s+/g, ' '),
-    title: [...tr.querySelectorAll('[title]')].map((el) => el.getAttribute('title')).join(' '),
-  })));
-  check('未刷新即可捕获新请求', liveRows.some((row) => row.title.includes('/api/json/live')), JSON.stringify(liveRows).slice(0, 240));
+  const liveRows = await un.evaluate(() =>
+    [...document.querySelectorAll('.n-data-table-tbody tr')].map((tr) => ({
+      text: tr.innerText.replace(/\s+/g, ' '),
+      title: [...tr.querySelectorAll('[title]')].map((el) => el.getAttribute('title')).join(' '),
+    })),
+  );
+  check(
+    '未刷新即可捕获新请求',
+    liveRows.some((row) => row.title.includes('/api/json/live')),
+    JSON.stringify(liveRows).slice(0, 240),
+  );
 
   /* ---------- 9. 侧栏按钮二次点击关闭 ---------- */
   console.log('\n[9] 侧栏开关');
   await appPage.waitForSelector('.ajax-interceptor-container', { timeout: 10000 });
   await un.locator('[data-testid="open-side-panel"]').click();
   await appPage.waitForTimeout(700);
-  const tx = () => appPage.evaluate(() => {
-    const el = document.querySelector('.ajax-interceptor-container');
-    if (!el) return NaN;
-    const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(el).transform);
-    return m ? Number(m[1].split(',')[4]) : (getComputedStyle(el).transform === 'none' ? 0 : NaN);
-  });
+  const tx = () =>
+    appPage.evaluate(() => {
+      const el = document.querySelector('.ajax-interceptor-container');
+      if (!el) return NaN;
+      const m = /matrix\(([^)]+)\)/.exec(getComputedStyle(el).transform);
+      return m ? Number(m[1].split(',')[4]) : getComputedStyle(el).transform === 'none' ? 0 : NaN;
+    });
   const openTx = await tx();
   eq('第一次点击展开侧栏', openTx, 0);
   await un.locator('[data-testid="open-side-panel"]').click();
@@ -451,10 +592,21 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(800);
   const jsonPath = path.join(tmp, 'rules.json');
-  fs.writeFileSync(jsonPath, JSON.stringify([upgradeRule({
-    key: 'imp-1', open: true, matchType: 'normal', matchMethod: 'GET',
-    request: '/api/imported', requestDes: '导入规则', responseText: '{"ok":true}', language: 'json',
-  })]));
+  fs.writeFileSync(
+    jsonPath,
+    JSON.stringify([
+      upgradeRule({
+        key: 'imp-1',
+        open: true,
+        matchType: 'normal',
+        matchMethod: 'GET',
+        request: '/api/imported',
+        requestDes: '导入规则',
+        responseText: '{"ok":true}',
+        language: 'json',
+      }),
+    ]),
+  );
   const openImport = async () => {
     await page.locator('[data-testid="main-menu"]').click();
     await page.waitForTimeout(300);
@@ -480,10 +632,21 @@ try {
 
   // 再导入一次，选择已有分组
   const jsonPath2 = path.join(tmp, 'rules2.json');
-  fs.writeFileSync(jsonPath2, JSON.stringify([upgradeRule({
-    key: 'imp-2', open: true, matchType: 'normal', matchMethod: 'GET',
-    request: '/api/imported2', requestDes: '第二条', responseText: '{"ok":2}', language: 'json',
-  })]));
+  fs.writeFileSync(
+    jsonPath2,
+    JSON.stringify([
+      upgradeRule({
+        key: 'imp-2',
+        open: true,
+        matchType: 'normal',
+        matchMethod: 'GET',
+        request: '/api/imported2',
+        requestDes: '第二条',
+        responseText: '{"ok":2}',
+        language: 'json',
+      }),
+    ]),
+  );
   await openImport();
   await page.locator('.at-har-drop input[type=file]').setInputFiles(jsonPath2);
   await page.waitForTimeout(500);
