@@ -10,7 +10,7 @@
  * 旧版会在这里为每条规则自动生成兜底变体、并把无条件变体挪到末尾。新模型里
  * 顺序就是优先级，重排会悄悄改变用户配置的语义，所以这两件事都删掉了。
  */
-import type { DefaultInterfaceObject, ResponseVariant } from '../../types';
+import type { DefaultInterfaceObject, ResponseVariant } from './types';
 import { isResponseSchemeConfigured } from './lanes';
 
 /** 生成方案 id（不依赖 crypto.randomUUID：注入脚本环境不一定有） */

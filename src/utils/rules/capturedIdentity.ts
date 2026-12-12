@@ -1,6 +1,6 @@
 import type { DefaultInterfaceObject } from '../../types';
-import { isCurrentRule } from './lanes';
-import { matchRuleUrl } from './match';
+import { isCurrentRule } from '@ajax-tools/rule-engine';
+import { matchRuleUrl } from '@ajax-tools/rule-engine';
 
 export type CaptureFamily = 'http' | 'sse' | 'ws';
 

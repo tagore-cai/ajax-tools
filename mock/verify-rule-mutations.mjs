@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultInterface } from '../src/utils/rules/constants.ts';
+import { defaultInterface } from '@ajax-tools/rule-engine';
 import { cloneRules, diffRules, applyRulePatches, ensureRuleIdentities, createRuleMutationQueue, RULE_PROTOCOL_VERSION } from '../src/utils/storage/ruleMutations.ts';
 
 function fixture() {

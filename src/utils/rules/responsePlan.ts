@@ -1,13 +1,13 @@
 import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, ResponseVariant, RuleFilter } from '../../types';
 import type { CapturedExchangeSnapshot } from '../../components/unetwork/capturedExchange';
 import { cloneRules } from '../storage/ruleMutations';
-import { matchesFilter, hasInvalidRegex, VARIANT_FILTER_FIELDS, type FilterSubject } from './filter';
-import { matchPageUrl } from './match';
-import { groupMatchesPage } from './groupScope';
-import { normalizeRule } from './variant';
-import { executionModeOf } from './kind';
-import { isRequestSchemeConfigured, requestSchemesOf } from './lanes';
-import { pickStaticMock, pickTransform } from './select';
+import { matchesFilter, hasInvalidRegex, VARIANT_FILTER_FIELDS, type FilterSubject } from '@ajax-tools/rule-engine';
+import { matchPageUrl } from '@ajax-tools/rule-engine';
+import { groupMatchesPage } from '@ajax-tools/rule-engine';
+import { normalizeRule } from '@ajax-tools/rule-engine';
+import { executionModeOf } from '@ajax-tools/rule-engine';
+import { isRequestSchemeConfigured, requestSchemesOf } from '@ajax-tools/rule-engine';
+import { pickStaticMock, pickTransform } from '@ajax-tools/rule-engine';
 
 export type Verification = 'pass' | 'reject' | 'unknown';
 export type ResponseResolution = 'append' | 'update' | 'disabled' | 'skip';

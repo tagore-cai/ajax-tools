@@ -9,8 +9,7 @@
  * 只是把“保存后的规则列表”在内存里拼出来再跑一遍——不写规则、不发请求。
  * 所以结果只能说“会 / 预计”，不能当成网络层保证。
  */
-import type { AjaxDataListObject, DefaultInterfaceObject, RequestScheme, ResponseVariant, RuleFilter } from '../../types';
-import { cloneRules } from '../storage/ruleMutations';
+import type { AjaxDataListObject, DefaultInterfaceObject, RequestScheme, ResponseVariant, RuleFilter } from './types';
 import { queryOf, type FilterSubject } from './filter';
 import { executionModeOf } from './kind';
 import { defaultInterface } from './constants';
@@ -19,6 +18,11 @@ import { applyRequestActions, RequestActionError, type RequestActionResult } fro
 import { pickRequestScheme, pickStaticMock, pickTransform, ruleMatchesRequest, selectParent, type RuleCandidate } from './select';
 
 /** 一条用来推演的请求样本（通常来自捕获记录；字段缺失就是“未知”） */
+/** JSON 深拷贝：推演不改动调用方的规则对象 */
+function cloneJson<Value>(value: Value): Value {
+  return JSON.parse(JSON.stringify(value)) as Value;
+}
+
 export interface SampleRequest {
   url: string;
   method: string;
@@ -124,7 +128,7 @@ export function listParentCandidates(
 
 /** 在内存里把草稿方案拼进规则列表：新建父规则（排在分组末尾）或追加到已有父规则的对应分区末尾 */
 function applyDraft(groups: AjaxDataListObject[], draft: SchemeDraft, sample: SampleRequest): string {
-  const scheme = cloneRules(draft.scheme);
+  const scheme = cloneJson(draft.scheme);
   if (draft.target !== 'new') {
     for (const group of groups) {
       const rule = group.interfaceList.find((entry) => entry.key === draft.target);
@@ -163,7 +167,7 @@ export function simulate(input: SimulationInput): Simulation {
   let groups = input.groups;
   let parentKey: string | undefined;
   if (input.draft) {
-    groups = cloneRules(input.groups);
+    groups = cloneJson(input.groups);
     parentKey = applyDraft(groups, input.draft, sample);
   }
   const candidates = flatten(groups);

@@ -40,7 +40,7 @@ import { getState } from '../../utils/storage';
 import { listAllEntries } from '../../utils/storage/responseCache';
 import { buildBackup, type BackupSelection, type BackupSummary } from '../../utils/storage/backup';
 import { downloadBlob } from '../../utils/storage/exportJson';
-import { binaryKeysOf } from '../../utils/rules/variant';
+import { binaryKeysOf } from '@ajax-tools/rule-engine';
 import { t, initLocale } from '../../utils/i18n';
 
 /** 导出备份包：勾选要包含的内容 → 打成一个 zip 下载 */

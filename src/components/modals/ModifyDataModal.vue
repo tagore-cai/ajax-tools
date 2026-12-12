@@ -80,7 +80,7 @@
 import { ref, computed } from 'vue';
 import AppIcon from '../ui/AppIcon.vue';
 import type { FilterMode, RuleFilter } from '../../types';
-import { HTTP_METHOD_MAP } from '../../utils/rules/constants';
+import { HTTP_METHOD_MAP } from '@ajax-tools/rule-engine';
 import { t } from '../../utils/i18n';
 
 /** 规则设置弹窗保存的内容：只包含“什么时候管”的字段 */
@@ -128,7 +128,7 @@ const matchMethod = ref('');
 const pageUrlFilter = ref('');
 const filters = ref<RuleFilter[]>([]);
 const filterMode = ref<FilterMode>('all');
-/** 匹配方式的取值是引擎语义（utils/rules/match.ts），只有标签走 i18n */
+/** 匹配方式的取值是引擎语义（@ajax-tools/rule-engine），只有标签走 i18n */
 /*
  * 选项按**精确度从高到低**排：下拉列表本身就是那条规则的说明。
  * 注意优先级由规则在侧栏里的顺序决定（第一条命中胜出），匹配方式只决定“匹不匹配”。
@@ -141,7 +141,7 @@ const matchMethodTitle = computed(() => matchMethod.value
   ? t('filterFieldMethod') + ': ' + matchMethod.value
   : t('methodAnyTip'));
 
-/** 匹配方式的取值是引擎语义（utils/rules/match.ts），只有标签走 i18n */
+/** 匹配方式的取值是引擎语义（@ajax-tools/rule-engine），只有标签走 i18n */
 /*
  * 选项按**精确度从高到低**排（与 select.ts 的优先级同序）：
  * 下拉列表本身就是那条规则的说明，用户不用去 hover 才知道「等于会压过包含」。

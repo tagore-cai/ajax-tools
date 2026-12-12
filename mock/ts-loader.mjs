@@ -6,13 +6,24 @@ import { registerHooks } from 'node:module';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+const WORKSPACE_PACKAGES = {
+  '@ajax-tools/interceptor-core': '../packages/interceptor-core/src/index.ts',
+  '@ajax-tools/rule-engine': '../packages/rule-engine/src/index.ts',
+};
+
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    // 工作区包直接指向 TS 源码：测试不需要先构建
+    if (WORKSPACE_PACKAGES[specifier]) {
+      return { url: new URL(WORKSPACE_PACKAGES[specifier], import.meta.url).href, shortCircuit: true };
+    }
     if ((specifier.startsWith('./') || specifier.startsWith('../')) && !/\.[a-z]+$/i.test(specifier)) {
-      try {
-        const url = new URL(specifier + '.ts', context.parentURL);
-        if (existsSync(fileURLToPath(url))) return { url: url.href, shortCircuit: true };
-      } catch { /* fall through */ }
+      for (const suffix of ['.ts', '/index.ts']) {
+        try {
+          const url = new URL(specifier + suffix, context.parentURL);
+          if (existsSync(fileURLToPath(url))) return { url: url.href, shortCircuit: true };
+        } catch { /* 尝试下一个后缀 */ }
+      }
     }
     return nextResolve(specifier, context);
   },

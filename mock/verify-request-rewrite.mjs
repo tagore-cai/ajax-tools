@@ -11,13 +11,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { defaultInterface, defaultRequestScheme } from '../src/utils/rules/constants.ts';
-import { dropLegacyRules, isCurrentRule, isRequestSchemeConfigured, isResponseSchemeConfigured, laneSummaryOf, requestSchemesOf, ruleHasActiveScheme } from '../src/utils/rules/lanes.ts';
-import { defaultVariant } from '../src/utils/rules/variant.ts';
-import { executionModeOf, executionModeForLanguage } from '../src/utils/rules/kind.ts';
-import { parentFilters, parentMatches, pickRequestScheme, pickStaticMock, pickTransform, ruleMatchesRequest, selectParent } from '../src/utils/rules/select.ts';
-import { applyRequestActions, isRestrictedRequestHeader, requestActionCounts, validateRequestActions, RequestActionError } from '../src/utils/rules/requestActions.ts';
-import { coveringMockOf, listParentCandidates, simulate } from '../src/utils/rules/simulate.ts';
+import { defaultInterface, defaultRequestScheme } from '@ajax-tools/rule-engine';
+import { dropLegacyRules, isCurrentRule, isRequestSchemeConfigured, isResponseSchemeConfigured, laneSummaryOf, requestSchemesOf, ruleHasActiveScheme } from '@ajax-tools/rule-engine';
+import { defaultVariant } from '@ajax-tools/rule-engine';
+import { executionModeOf, executionModeForLanguage } from '@ajax-tools/rule-engine';
+import { parentFilters, parentMatches, pickRequestScheme, pickStaticMock, pickTransform, ruleMatchesRequest, selectParent } from '@ajax-tools/rule-engine';
+import { applyRequestActions, isRestrictedRequestHeader, requestActionCounts, validateRequestActions, RequestActionError } from '@ajax-tools/rule-engine';
+import { coveringMockOf, listParentCandidates, simulate } from '@ajax-tools/rule-engine';
 import { diffRules, ensureRuleIdentities } from '../src/utils/storage/ruleMutations.ts';
 import { planRuleImport } from '../src/utils/rules/ruleImportPlan.ts';
 import { planResponseAddition } from '../src/utils/rules/responsePlan.ts';

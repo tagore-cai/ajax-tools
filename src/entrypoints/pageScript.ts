@@ -1,6 +1,6 @@
 /**
  * 注入到页面 MAIN world 的拦截引擎。
- * 底层使用 vendored 的 AjaxInterceptor（lib/ajaxInterceptor），
+ * 底层使用 vendored 的 AjaxInterceptor（@ajax-tools/interceptor-core），
  * 扩展特有的规则语义集中在一个拦截器里：
  *   请求阶段：全局顺序选父规则 → 选请求改写方案 → 选静态 Mock；
  *             Mock 命中直接短路，否则应用请求改写后发送；
@@ -21,17 +21,17 @@ import {
   type Interceptor,
   type MockConnectionController,
   type MockResponse,
-} from '../lib/ajaxInterceptor';
+} from '@ajax-tools/interceptor-core';
 import type { AjaxDataListObject, DefaultInterfaceObject, RequestScheme, RequestScriptActions, ResponseVariant } from '../types';
-import { base64ToBlob } from '../lib/ajaxInterceptor/utils/encoding';
+import { base64ToBlob } from '@ajax-tools/interceptor-core';
 import { captureConnectionId, captureInterceptor, captureStreamingSse, emit as emitCapture, startNetworkCapture, stopNetworkCapture } from '../lib/networkCapture';
-import { queryOf, type FilterSubject } from '../utils/rules/filter';
-import { pickRequestScheme, pickStaticMock, pickTransform, selectParent, type RuleMatchContext } from '../utils/rules/select';
-import { variantKindOf } from '../utils/rules/kind';
-import { binaryKeysOf } from '../utils/rules/variant';
-import { hasScriptActions, isCurrentRule } from '../utils/rules/lanes';
-import { applyRequestActions } from '../utils/rules/requestActions';
-import { parseStatusCode } from '../utils/rules/status';
+import { queryOf, type FilterSubject } from '@ajax-tools/rule-engine';
+import { pickRequestScheme, pickStaticMock, pickTransform, selectParent, type RuleMatchContext } from '@ajax-tools/rule-engine';
+import { variantKindOf } from '@ajax-tools/rule-engine';
+import { binaryKeysOf } from '@ajax-tools/rule-engine';
+import { hasScriptActions, isCurrentRule } from '@ajax-tools/rule-engine';
+import { applyRequestActions } from '@ajax-tools/rule-engine';
+import { parseStatusCode } from '@ajax-tools/rule-engine';
 
 interface FuncArgs {
   method?: string;

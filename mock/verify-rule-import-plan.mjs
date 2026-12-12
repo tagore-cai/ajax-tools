@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { planRuleImport, uniqueImportedRules } from '../src/utils/rules/ruleImportPlan.ts';
-import { defaultInterface } from '../src/utils/rules/constants.ts';
+import { defaultInterface } from '@ajax-tools/rule-engine';
 
 const rule = () => ({ ...defaultInterface(), key: 'rule', request: '/orders', responses: [{ id: 'fallback', name: '', open: true, conditions: [], responseText: 'original', language: 'json' }] });
 const group = (rules, pageUrlFilter = '') => ({ id: crypto.randomUUID(), summaryText: 'Group', headerClass: '', collapseActiveKeys: [], interfaceList: rules, pageUrlFilter });

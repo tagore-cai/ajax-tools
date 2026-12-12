@@ -15,7 +15,7 @@ import type {
 import { formatHeaders, parseUrlParams } from '../utils';
 import { isBinaryBody, toText } from '../utils/stream';
 import { readRequestBody } from '../utils/requestBody';
-import { acceptsEventStream, headerValue, isEventStreamMime } from '../../../utils/capture/classify';
+import { acceptsEventStream, headerValue, isEventStreamMime } from '../utils/classify';
 
 interface FetchInterceptorState {
   originalFetch: typeof fetch;
@@ -249,11 +249,15 @@ async function rebuildRequest(source: Request, url: string, init: RequestInit): 
 export class FetchInterceptor {
   private state: FetchInterceptorState | null = null;
 
-  constructor(
-    private chain: InterceptorChain,
-    /** 流式响应上报：引擎不缓冲这类响应，但要告诉宿主它存在（捕获面板靠它） */
-    private onStreamResponse?: (info: StreamResponseInfo) => void,
-  ) {}
+  private chain: InterceptorChain;
+
+  /** 流式响应上报：引擎不缓冲这类响应，但要告诉宿主它存在（捕获面板靠它） */
+  private onStreamResponse?: (info: StreamResponseInfo) => void;
+
+  constructor(chain: InterceptorChain, onStreamResponse?: (info: StreamResponseInfo) => void) {
+    this.chain = chain;
+    this.onStreamResponse = onStreamResponse;
+  }
 
   start(): void {
     if (this.state) return;

@@ -2,7 +2,7 @@ import { browser } from 'wxt/browser';
 import type { AjaxDataListObject } from '../../types';
 import { cloneRules, conflictingRulePatchPaths, diffRules, ensureRuleIdentities, RULE_PROTOCOL_VERSION, type RuleMutation, type RuleMutationResult, type RuleSnapshot } from './ruleMutations';
 import { getRuleOperation, listRuleOperations, type RuleOperationRecord } from './responseCache';
-import { dropLegacyRules } from '../rules/lanes';
+import { dropLegacyRules } from '@ajax-tools/rule-engine';
 import { t } from '../i18n';
 
 let baseline: RuleSnapshot | undefined;

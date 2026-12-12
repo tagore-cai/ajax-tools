@@ -10,7 +10,7 @@
  * - jq 风格取值路径：a.b、a.b[0].c、a[0].b、["a.b"]、可选的 $. 前缀。
  * - 字段缺失时：eq / contains / gt / lt / regex 不命中；neq / ncontains 命中。
  */
-import type { FilterField, FilterMode, FilterOp, RuleFilter } from '../../types';
+import type { FilterField, FilterMode, FilterOp, RuleFilter } from './types';
 import { strToRegExp, testRegExp } from './match';
 
 /** 规则级条件可用的全部字段 */

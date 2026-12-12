@@ -11,7 +11,7 @@
  * - 组页面正则与组级条件必须同时满足（正则与条件列表是「与」的关系）；
  * - 空规则 = 全站适用。
  */
-import type { AjaxDataListObject, FilterField, RuleFilter } from '../../types';
+import type { AjaxDataListObject, FilterField, RuleFilter } from './types';
 import { matchPageUrl } from './match';
 import { matchFilters, PAGE_FILTER_FIELDS as PAGE_FIELDS } from './filter';
 

@@ -7,11 +7,17 @@
  * 所有事件通过 window.postMessage 发给 content script，再经 background 转发 devtools 面板。
  */
 import type { CaptureEvent } from '../utils/capture/types';
-import type { AjaxRequest, AjaxResponse, Interceptor } from './ajaxInterceptor/types';
-import { parseSseEvents } from './ajaxInterceptor/utils/stream';
-import { bytesToBase64, encodeBody } from './ajaxInterceptor/utils/encoding';
-import { createSseParser } from './ajaxInterceptor/utils/sseParser';
-import { headerValue, isEventStreamMime } from '../utils/capture/classify';
+import {
+  bytesToBase64,
+  createSseParser,
+  encodeBody,
+  headerValue,
+  isEventStreamMime,
+  parseSseEvents,
+  type AjaxRequest,
+  type AjaxResponse,
+  type Interceptor,
+} from '@ajax-tools/interceptor-core';
 
 let enabled = false;
 let tabHost = '';

@@ -8,7 +8,7 @@
  * 顺序：先确定 URL / query 基础，再按操作行顺序处理 query，然后是请求头、method、请求体。
  * 任何一步失败都抛 RequestActionError，由调用方决定回滚（引擎）还是标红（编辑器）。
  */
-import type { BodyFieldOperation, RequestActions } from '../../types';
+import type { BodyFieldOperation, RequestActions } from './types';
 import { hasScriptActions } from './lanes';
 
 export interface EffectiveRequestInput {

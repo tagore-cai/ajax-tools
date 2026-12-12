@@ -10,7 +10,7 @@
     "build": "wxt build && sh scripts/copy-assets.sh .output/chrome-mv3",
     "build:firefox": "wxt build -b firefox && sh scripts/copy-assets.sh .output/firefox-mv3",
     "zip": "wxt zip",
-    "compile": "vue-tsc --noEmit",
+    "compile": "vue-tsc --noEmit && pnpm compile:packages",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "fmt:style": "prettier --write \"src/**/*.scss\"",
@@ -43,9 +43,12 @@
     "capture:ui": "node mock/capture-ui.mjs",
     "test:rewrite": "node --import ./mock/ts-loader.mjs mock/verify-request-rewrite.mjs",
     "test:rewrite-e2e": "node mock/verify-request-rewrite-e2e.mjs",
-    "test:rewrite-ui": "node mock/verify-request-rewrite-ui.mjs"
+    "test:rewrite-ui": "node mock/verify-request-rewrite-ui.mjs",
+    "compile:packages": "tsc -p packages/interceptor-core/tsconfig.json --noEmit && tsc -p packages/rule-engine/tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@ajax-tools/interceptor-core": "workspace:*",
+    "@ajax-tools/rule-engine": "workspace:*",
     "idb": "^8.0.4",
     "naive-ui": "^2.42.0",
     "vue": "^3.5.29"

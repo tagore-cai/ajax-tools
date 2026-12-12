@@ -12,7 +12,7 @@
  *
  * 这里是纯函数：页面引擎（pageScript）、样本推演（simulate）与测试共用，避免三处各写一套。
  */
-import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RequestScheme, ResponseVariant, RuleFilter } from '../../types';
+import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RequestScheme, ResponseVariant, RuleFilter } from './types';
 import { matchPageUrl, matchRuleUrl } from './match';
 import { matchFilters, type FilterSubject } from './filter';
 import { groupMatchesPage } from './groupScope';

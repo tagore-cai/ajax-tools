@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultInterface } from '../src/utils/rules/constants.ts';
+import { defaultInterface } from '@ajax-tools/rule-engine';
 import { planRuleCopy, sameRuleExecution } from '../src/utils/rules/ruleCopyPlan.ts';
 
 function variant(id, text, conditions = [], extra = {}) {

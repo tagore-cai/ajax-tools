@@ -5,7 +5,7 @@
  * 试算、规则行、捕获创建的目标列表共用，避免三处各摘一套、说法不一致。
  */
 import type { DefaultInterfaceObject, HeaderOperation, QueryOperation, RequestActions } from '../../types';
-import { hasScriptActions } from './lanes';
+import { hasScriptActions } from '@ajax-tools/rule-engine';
 
 export type SchemeLineKind = 'url' | 'method' | 'query' | 'header' | 'body' | 'script';
 

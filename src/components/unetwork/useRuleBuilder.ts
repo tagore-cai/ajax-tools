@@ -3,12 +3,12 @@ import type { CapturedExchangeSnapshot } from './capturedExchange';
 import { capturedRuleDraft } from '../../utils/rules/capturedRuleDraft';
 import { readRules, writeRules } from '../../utils/storage/ruleClient';
 import { putEntry, removeEntry, removeUnreferencedRuleResources } from '../../utils/storage/responseCache';
-import { binaryKeysOf } from '../../utils/rules/variant';
-import { base64ToBlob } from '../../lib/ajaxInterceptor/utils/encoding';
+import { binaryKeysOf } from '@ajax-tools/rule-engine';
+import { base64ToBlob } from '@ajax-tools/interceptor-core';
 import { t } from '../../utils/i18n';
 import { planCapturedAdd, type CapturedAddDestination, type CapturedAddItemResult } from '../../utils/rules/capturedAddPlan';
-import { createLanes } from '../../utils/rules/lanes';
-import { defaultInterface } from '../../utils/rules/constants';
+import { createLanes } from '@ajax-tools/rule-engine';
+import { defaultInterface } from '@ajax-tools/rule-engine';
 import { cloneRules } from '../../utils/storage/ruleMutations';
 
 export type PendingRule = CapturedExchangeSnapshot;

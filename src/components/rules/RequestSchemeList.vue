@@ -107,8 +107,8 @@ import type { DefaultInterfaceObject, RequestScheme } from '../../types';
 import AppIcon from '../ui/AppIcon.vue';
 import { t } from '../../utils/i18n';
 import { conditionLabel } from '../../utils/rules/conditionLabel';
-import { isRequestSchemeConfigured } from '../../utils/rules/lanes';
-import { coveringMockOf } from '../../utils/rules/simulate';
+import { isRequestSchemeConfigured } from '@ajax-tools/rule-engine';
+import { coveringMockOf } from '@ajax-tools/rule-engine';
 import { requestSchemeLines, type SchemeLine } from '../../utils/rules/requestSummary';
 
 /** 一个分区里的方案数上限：顺序即优先级，太多的方案没人能看清谁先生效 */

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readRequestBody } from '../src/lib/ajaxInterceptor/utils/requestBody.ts';
+import { readRequestBody } from '@ajax-tools/interceptor-core';
 
 test('Request body context is decoded without consuming the page request', async () => {
   const request = new Request('https://api.test/post', { method: 'POST', body: '{"name":"中文🙂"}' });

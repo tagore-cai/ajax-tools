@@ -191,7 +191,7 @@ import AppIcon from '../ui/AppIcon.vue';
 import RuleItem from '../rules/RuleItem.vue';
 import FilterListEditor from '../rules/FilterListEditor.vue';
 import { t } from '../../utils/i18n';
-import { isValidRegex } from '../../utils/rules/match';
+import { isValidRegex } from '@ajax-tools/rule-engine';
 
 /**
  * 一个分组卡片：组头（名称 / 计数 / 页面范围 / 组规则 / 开关 / 菜单）+ 规则列表 + 底部添加。

@@ -9,7 +9,7 @@
  * 引擎（select.ts）与界面（侧栏、编辑器）共用这一份判定，避免两边对
  * “空方案算不算配置”各有各的理解。
  */
-import type { AjaxDataListObject, DefaultInterfaceObject, RequestActions, RequestScheme, ResponseVariant, RuleLanes } from '../../types';
+import type { AjaxDataListObject, DefaultInterfaceObject, RequestActions, RequestScheme, ResponseVariant, RuleLanes } from './types';
 import { executionModeOf } from './kind';
 
 /** 新建两个分区：都启用、都没有方案 */

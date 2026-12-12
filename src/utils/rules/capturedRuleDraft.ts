@@ -1,6 +1,6 @@
 import type { DefaultInterfaceObject } from '../../types';
 import type { CapturedExchangeSnapshot } from '../../components/unetwork/capturedExchange';
-import { defaultInterface } from './constants';
+import { defaultInterface } from '@ajax-tools/rule-engine';
 import { capturedMatchFields } from './capturedIdentity';
 import { capturedLanguageOf } from './textKind';
 import { detectTextKind } from './textKind';

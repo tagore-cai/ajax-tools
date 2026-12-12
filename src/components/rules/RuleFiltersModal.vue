@@ -46,7 +46,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { DefaultInterfaceObject, FilterMode, RuleFilter } from '../../types';
-import { hasInvalidRegex } from '../../utils/rules/filter';
+import { hasInvalidRegex } from '@ajax-tools/rule-engine';
 import { t } from '../../utils/i18n';
 import FilterListEditor from './FilterListEditor.vue';
 import AppIcon from '../ui/AppIcon.vue';

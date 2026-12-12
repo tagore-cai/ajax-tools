@@ -3,7 +3,7 @@ import { readRules, writeRules } from './ruleClient';
 import { collectSettings, buildSettingsFile, parseSettingsFile, applySettings } from './settingsFile';
 import { listAllEntries, putEntry, removeEntry, type CacheEntry, type CacheEntryInput } from './responseCache';
 import { createZip, readZip, type ZipFileInput } from './zip';
-import { binaryKeysOf } from '../rules/variant';
+import { binaryKeysOf } from '@ajax-tools/rule-engine';
 
 /**
  * 备份包：一个 zip 里放 manifest.json + 各类数据文件，导出时按勾选项生成。

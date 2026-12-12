@@ -53,7 +53,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { AjaxDataListObject, DefaultInterfaceObject } from '../../types';
-import { normalizeRule } from '../../utils/rules/variant';
+import { normalizeRule } from '@ajax-tools/rule-engine';
 import { requestSchemeCountOf } from '../../utils/rules/requestSummary';
 import { planRuleCopy, type RuleCopyMode } from '../../utils/rules/ruleCopyPlan';
 

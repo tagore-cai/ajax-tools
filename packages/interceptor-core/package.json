@@ -1,0 +1,12 @@
+{
+  "name": "@ajax-tools/interceptor-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Framework-agnostic fetch / XHR / SSE / WebSocket interception core used by Ajax Interceptor Tools",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "files": ["src"]
+}

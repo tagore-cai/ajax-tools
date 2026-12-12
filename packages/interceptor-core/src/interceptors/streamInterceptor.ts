@@ -177,7 +177,11 @@ function createMockEventSource(url: string, mock: MockResponse, deps: StreamInte
 export class EventSourceInterceptor {
   private original: typeof EventSource | null = null;
 
-  constructor(private deps: StreamInterceptorDeps) {}
+  private deps: StreamInterceptorDeps;
+
+  constructor(deps: StreamInterceptorDeps) {
+    this.deps = deps;
+  }
 
   start(): void {
     if (this.original) return;
@@ -333,7 +337,11 @@ function createMockWebSocket(url: string, mock: MockResponse, deps: StreamInterc
 export class WebSocketInterceptor {
   private original: typeof WebSocket | null = null;
 
-  constructor(private deps: StreamInterceptorDeps) {}
+  private deps: StreamInterceptorDeps;
+
+  constructor(deps: StreamInterceptorDeps) {
+    this.deps = deps;
+  }
 
   start(): void {
     if (this.original) return;

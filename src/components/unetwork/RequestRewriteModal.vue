@@ -143,13 +143,13 @@ import RequestSchemeEditor, { type RequestSchemeValidation } from '../rules/Requ
 import type { CapturedExchangeSnapshot } from './capturedExchange';
 import { commitRequestScheme } from './useRuleBuilder';
 import { t, tf, type MessageKey } from '../../utils/i18n';
-import { HTTP_METHOD_MAP, defaultRequestScheme } from '../../utils/rules/constants';
+import { HTTP_METHOD_MAP, defaultRequestScheme } from '@ajax-tools/rule-engine';
 import { capturedConditionCandidates, type CapturedConditionCandidate } from '../../utils/rules/capturedConditions';
 import { capturedMatchFields, capturedIdentity } from '../../utils/rules/capturedIdentity';
 import { requestSchemeLines, requestSchemeCountOf } from '../../utils/rules/requestSummary';
-import { executionModeOf } from '../../utils/rules/kind';
-import { isResponseSchemeConfigured, responseSchemesOf } from '../../utils/rules/lanes';
-import { listParentCandidates, simulate, type ParentCandidate, type SampleRequest, type SimulationWarning } from '../../utils/rules/simulate';
+import { executionModeOf } from '@ajax-tools/rule-engine';
+import { isResponseSchemeConfigured, responseSchemesOf } from '@ajax-tools/rule-engine';
+import { listParentCandidates, simulate, type ParentCandidate, type SampleRequest, type SimulationWarning } from '@ajax-tools/rule-engine';
 
 const props = defineProps<{
   show: boolean;

@@ -66,7 +66,7 @@ import type { SseGroup } from './useCapture';
 import AppIcon from '../ui/AppIcon.vue';
 import SseConcatModal from './SseConcatModal.vue';
 import { t } from '../../utils/i18n';
-import { strToRegExp } from '../../utils/rules/match';
+import { strToRegExp } from '@ajax-tools/rule-engine';
 
 const props = defineProps<{
   groups: SseGroup[];

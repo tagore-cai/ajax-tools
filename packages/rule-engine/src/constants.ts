@@ -2,7 +2,7 @@
 import { createLanes } from './lanes';
 
 /** 新建一条空规则：两个分区都启用、都没有方案；不自动生成任何响应 */
-export const defaultInterface = (): import('../../types').DefaultInterfaceObject => ({
+export const defaultInterface = (): import('./types').DefaultInterfaceObject => ({
   key: '1',
   open: true,
   matchType: 'normal',
@@ -18,7 +18,7 @@ export const defaultInterface = (): import('../../types').DefaultInterfaceObject
 });
 
 /** 新建一个请求改写方案：无条件、启用、没有任何动作 */
-export const defaultRequestScheme = (): import('../../types').RequestScheme => ({
+export const defaultRequestScheme = (): import('./types').RequestScheme => ({
   id: '',
   enabled: true,
   name: '',
@@ -27,7 +27,7 @@ export const defaultRequestScheme = (): import('../../types').RequestScheme => (
   actions: {},
 });
 
-export const defaultAjaxDataList = (): import('../../types').AjaxDataListObject[] => [
+export const defaultAjaxDataList = (): import('./types').AjaxDataListObject[] => [
   {
     summaryText: 'Group Name (Editable)',
     collapseActiveKeys: ['1'],

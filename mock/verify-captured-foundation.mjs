@@ -5,9 +5,9 @@ import { mergeNetworkRows } from '../src/components/unetwork/networkRows.ts';
 import { capturedIdentity, capturedMatchFields, classifyCapturedTarget } from '../src/utils/rules/capturedIdentity.ts';
 import { capturedRuleDraft } from '../src/utils/rules/capturedRuleDraft.ts';
 import { capturedConditionCandidates, conditionFromCandidate } from '../src/utils/rules/capturedConditions.ts';
-import { matchRuleUrl } from '../src/utils/rules/match.ts';
-import { matchesFilter } from '../src/utils/rules/filter.ts';
-import { selectParent } from '../src/utils/rules/select.ts';
+import { matchRuleUrl } from '@ajax-tools/rule-engine';
+import { matchesFilter } from '@ajax-tools/rule-engine';
+import { selectParent } from '@ajax-tools/rule-engine';
 import { verifyParent } from '../src/utils/rules/responsePlan.ts';
 
 function record(overrides = {}) {

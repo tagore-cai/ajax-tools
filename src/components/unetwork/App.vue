@@ -131,7 +131,7 @@ import CapturedAddModal from './CapturedAddModal.vue';
 import type { HttpCapture, SseGroup, WsGroup } from './useCapture';
 import type { NetObservedRecord } from '../../utils/capture/types';
 import { getState, setState } from '../../utils/storage';
-import { isEventStreamMime, isSseNetworkRequest } from '../../utils/capture/classify';
+import { isEventStreamMime, isSseNetworkRequest } from '@ajax-tools/interceptor-core';
 import { nextIframeVisible } from '../../utils/ui/sidePanel';
 import RequestDrawer from './RequestDrawer.vue';
 import RequestRewriteModal from './RequestRewriteModal.vue';

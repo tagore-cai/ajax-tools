@@ -179,9 +179,9 @@ import FilterListEditor from '../rules/FilterListEditor.vue';
 import AppIcon from '../ui/AppIcon.vue';
 import type { BinaryMetaInfo, DefaultInterfaceObject, FilterField, FilterMode, RuleFilter, SchemeExecutionMode } from '../../types';
 import { textKindOf, formatTextByKind } from '../../utils/rules/textKind';
-import { executionModeForLanguage, ruleKindOf } from '../../utils/rules/kind';
-import { statusCodeState } from '../../utils/rules/status';
-import { FILTER_FIELDS, VARIANT_FILTER_FIELDS } from '../../utils/rules/filter';
+import { executionModeForLanguage, ruleKindOf } from '@ajax-tools/rule-engine';
+import { statusCodeState } from '@ajax-tools/rule-engine';
+import { FILTER_FIELDS, VARIANT_FILTER_FIELDS } from '@ajax-tools/rule-engine';
 import { JSON_RESPONSE_EXAMPLES, JS_RESPONSE_EXAMPLES, SSE_EXAMPLES, WS_EXAMPLES } from '../../utils/rules/examples';
 import { t } from '../../utils/i18n';
 

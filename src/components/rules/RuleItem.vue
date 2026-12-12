@@ -168,8 +168,8 @@
 <script setup lang="ts">
 import { computed, h } from 'vue';
 import type { DefaultInterfaceObject, RequestScheme, ResponseVariant, RuleFailureRecord, RuleLanes } from '../../types';
-import { normalizeRule } from '../../utils/rules/variant';
-import { laneSummaryOf, requestSchemesOf } from '../../utils/rules/lanes';
+import { normalizeRule } from '@ajax-tools/rule-engine';
+import { laneSummaryOf, requestSchemesOf } from '@ajax-tools/rule-engine';
 import { t, tf } from '../../utils/i18n';
 import AppIcon from '../ui/AppIcon.vue';
 

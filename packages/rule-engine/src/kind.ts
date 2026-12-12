@@ -5,7 +5,7 @@
  * 就会出现「面板显示 SSE、实际按 HTTP 拦截」「选了 json 却仍走流」这类漂移。
  * 现在所有地方都调 `ruleKindOf`，判定只有一处。
  */
-import type { DefaultInterfaceObject, ResponseVariant, SchemeExecutionMode } from '../../types';
+import type { DefaultInterfaceObject, ResponseVariant, SchemeExecutionMode } from './types';
 
 export type RuleKind = 'http' | 'sse' | 'ws' | 'binary';
 

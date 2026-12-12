@@ -1,6 +1,6 @@
 import type { AjaxDataListObject, DefaultInterfaceObject } from '../../types';
-import { defaultInterface } from './constants';
-import { defaultVariant } from './variant';
+import { defaultInterface } from '@ajax-tools/rule-engine';
+import { defaultVariant } from '@ajax-tools/rule-engine';
 
 /**
  * HAR（HTTP Archive）解析：把 Chrome DevTools「Save all as HAR with content」导出的文件

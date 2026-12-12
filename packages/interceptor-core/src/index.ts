@@ -19,6 +19,9 @@ export { parseUrlParams, formatHeaders } from './utils';
 export { parseSseEvents, parseWsFrames, looksLikeStreamText, toText, isBinaryBody } from './utils/stream';
 export type { SseEvent, WsFrame } from './utils/stream';
 export { bytesToBase64, base64ToBlob, encodeBody } from './utils/encoding';
+export { readRequestBody } from './utils/requestBody';
+export { createSseParser } from './utils/sseParser';
+export { headerValue, isEventStreamMime, acceptsEventStream, isSseNetworkRequest } from './utils/classify';
 
 export type {
   AjaxRequest,

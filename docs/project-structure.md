@@ -3,6 +3,18 @@
 > 配合 `docs/sidebar-network-redesign.md`（需求）与 `docs/sidebar-visual-interaction.md`（视觉）。
 > 本文只回答一个问题：**新代码该放哪，旧代码为什么这样分**。
 
+## 0. 工作区包
+
+仓库是 pnpm workspace，拦截内核与规则语义已经独立成包：
+
+```
+packages/interceptor-core/   fetch / XHR / SSE / WS 拦截、声明式 Mock 物化、协议工具（无 WXT/Vue/chrome 依赖）
+packages/rule-engine/        两分区模型、父规则选择、请求动作、样本推演（纯函数）
+src/                         扩展应用：WXT 入口、面板 UI、storage、捕获协议、宿主适配
+```
+
+两个包都以 TS 源码被消费（`exports` 指向 `src/index.ts`），由 Vite / vue-tsc / 测试加载器直接编译。扩展侧通过 `@ajax-tools/interceptor-core`、`@ajax-tools/rule-engine` 引用；独立发布前再补 ESM + d.ts 构建（MV3 禁止运行时加载远程代码，必须打进 bundle）。
+
 ## 1. 分层
 
 ```
@@ -14,7 +26,7 @@ src/
     main/             主面板：App + TopBar + GroupCard + useRuleDrag
     unetwork/         U-Network：App + CaptureToolbar + NetworkCharts + RequestDrawer + RequestRewriteModal +
                       useCapture + useRuleBuilder
-    rules/            规则领域组件：RuleItem / VariantList / RequestSchemeList / RequestSchemeEditor /
+    rules/            规则领域组件（规则模型由 @ajax-tools/rule-engine 提供）：RuleItem / VariantList / RequestSchemeList / RequestSchemeEditor /
                       RequestSchemeModal / FilterListEditor / RuleFiltersModal / StreamFrames / BinaryRuleEditor
     modals/           跨面板共用的弹窗：ModifyData / ImportJson / ImportHar / ExportBackup
     editor/           代码编辑器：CodeEditor（轻量高亮）+ MonacoEditor（完整 Monaco）
@@ -22,8 +34,8 @@ src/
     content/ dnr/     其余入口的页面组件
   utils/             纯逻辑（无 Vue 组件，可被测试直接 import）
     storage/          持久化：storage 门面 / IDB 缓存 / 导入导出 / 备份 / zip
-    rules/            规则领域纯函数：filter / match / kind / textKind / binaryKind / har / groupScope /
-                      lanes / select / requestActions / simulate / requestSummary / responsePlan / ruleFailures
+    rules/            应用侧规则逻辑：textKind / binaryKind / har / captured* / responsePlan / ruleCopyPlan /
+                      ruleImportPlan / requestSummary / ruleFailures（模型与选择在 packages/rule-engine）
     capture/          捕获链路：bus / types / netObserver / capabilities
     ui/               UI 支撑：skin / theme / toast / sidePanel / pictureInPicture
     i18n.ts           入口；文案在 i18n/en.ts 与 i18n/zh.ts

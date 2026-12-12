@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { defaultInterface } from '../src/utils/rules/constants.ts';
+import { defaultInterface } from '@ajax-tools/rule-engine';
 import { planResponseAddition, verifyConditions, conditionSignature } from '../src/utils/rules/responsePlan.ts';
 import { snapshotCapturedExchange } from '../src/components/unetwork/capturedExchange.ts';
 import { capturedRuleDraft } from '../src/utils/rules/capturedRuleDraft.ts';

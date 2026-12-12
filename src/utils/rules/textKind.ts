@@ -7,7 +7,7 @@
  */
 import type { DefaultInterfaceObject } from '../../types';
 import { prettyJsonIfValid } from './jsonText';
-import { ruleKindOf } from './kind';
+import { ruleKindOf } from '@ajax-tools/rule-engine';
 
 export type TextKind =
   | 'json'

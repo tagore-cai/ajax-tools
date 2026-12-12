@@ -1,13 +1,13 @@
 import type { RuleFailure } from '../types';
 import { StorageKey, normalizeAjaxDataList } from '../utils/storage';
 import { applyInverseRulePatches, conflictingRulePatchPaths, createRuleMutationQueue, ruleHistoryPatches, RULE_PROTOCOL_VERSION, type RuleMutation } from '../utils/storage/ruleMutations';
-import { binaryKeysOf } from '../utils/rules/variant';
-import { dropLegacyRules } from '../utils/rules/lanes';
+import { binaryKeysOf } from '@ajax-tools/rule-engine';
+import { dropLegacyRules } from '@ajax-tools/rule-engine';
 import { clearRuleFailures, mergeRuleFailures } from '../utils/rules/ruleFailures';
 import { finishRuleOperation, getRuleOperation, getEntry, invalidateRuleOperations, listRuleOperations, markRuleOperationUndone, prepareRuleOperation, releaseExpiredRuleResources, removeEntry, removeByRuleKey, pinnedRuleResourceKeys } from '../utils/storage/responseCache';
 import { setupCaptureBus } from '../utils/capture/bus';
 import { setupNetObserver } from '../utils/capture/netObserver';
-import { bytesToBase64 } from '../lib/ajaxInterceptor/utils/encoding';
+import { bytesToBase64 } from '@ajax-tools/interceptor-core';
 import { nextIframeVisible } from '../utils/ui/sidePanel';
 
 const PANEL_CONTEXT_KEY = 'ajaxToolsPanelContext';

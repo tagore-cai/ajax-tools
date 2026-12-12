@@ -1,6 +1,6 @@
 import type { AjaxDataListObject, DefaultInterfaceObject } from '../../types';
 import { cloneRules } from '../storage/ruleMutations';
-import { dropLegacyRules, isCurrentRule } from './lanes';
+import { dropLegacyRules, isCurrentRule } from '@ajax-tools/rule-engine';
 import { conditionSignature } from './responsePlan';
 import { sameRuleExecution } from './ruleCopyPlan';
 

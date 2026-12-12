@@ -1,7 +1,7 @@
 import type { AjaxDataListObject, DefaultInterfaceObject, RequestScheme, ResponseVariant } from '../../types';
 import { cloneRules } from '../storage/ruleMutations';
-import { normalizeRule } from './variant';
-import { requestSchemesOf } from './lanes';
+import { normalizeRule } from '@ajax-tools/rule-engine';
+import { requestSchemesOf } from '@ajax-tools/rule-engine';
 import { conditionSignature, responseSignature } from './responsePlan';
 
 export type RuleCopyMode = 'copy-rule' | 'copy-variant' | 'merge-responses';

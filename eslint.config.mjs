@@ -179,7 +179,7 @@ export default defineConfigWithVueTs(
   {
     // vendored 拦截引擎：保留其原有写法，不套本项目风格
     name: 'app/vendored-lib',
-    files: ['src/lib/**'],
+    files: ['src/lib/**', 'packages/interceptor-core/**'],
     rules: {
       '@typescript-eslint/no-this-alias': 'off',
       'no-prototype-builtins': 'off',

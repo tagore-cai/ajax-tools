@@ -42,7 +42,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import type { AjaxDataListObject, DefaultInterfaceObject } from '../../types';
-import { defaultAjaxDataList } from '../../utils/rules/constants';
+import { defaultAjaxDataList } from '@ajax-tools/rule-engine';
 import { exportJSON } from '../../utils/storage/exportJson';
 import { t, initLocale } from '../../utils/i18n';
 import { restoreBackup, type BackupSummary } from '../../utils/storage/backup';

@@ -8,15 +8,15 @@
  * 用法：node --import ./mock/ts-loader.mjs mock/verify-filters.mjs
  */
 
-import { parsePath, getByPath, normalizeBody, queryOf, headerOf, matchesFilter, matchFilters, splitFilters, hasInvalidRegex } from '../src/utils/rules/filter.ts';
-import { groupMatchesPage } from '../src/utils/rules/groupScope.ts';
+import { parsePath, getByPath, normalizeBody, queryOf, headerOf, matchesFilter, matchFilters, splitFilters, hasInvalidRegex } from '@ajax-tools/rule-engine';
+import { groupMatchesPage } from '@ajax-tools/rule-engine';
 import { detectTextKind, formatTextByKind, parseStreamFrames, textKindOf } from '../src/utils/rules/textKind.ts';
 import { binaryKindOf, formatBytes } from '../src/utils/rules/binaryKind.ts';
 import { nextIframeVisible } from '../src/utils/ui/sidePanel.ts';
-import { normalizeRule, binaryKeysOf } from '../src/utils/rules/variant.ts';
-import { parentFilters, parentMatches, pickStaticMock, pickTransform, selectParent } from '../src/utils/rules/select.ts';
-import { matchRuleUrl, matchPageUrl } from '../src/utils/rules/match.ts';
-import { isValidStatusCode, parseStatusCode, statusCodeState } from '../src/utils/rules/status.ts';
+import { normalizeRule, binaryKeysOf } from '@ajax-tools/rule-engine';
+import { parentFilters, parentMatches, pickStaticMock, pickTransform, selectParent } from '@ajax-tools/rule-engine';
+import { matchRuleUrl, matchPageUrl } from '@ajax-tools/rule-engine';
+import { isValidStatusCode, parseStatusCode, statusCodeState } from '@ajax-tools/rule-engine';
 
 let failed = 0;
 function check(label, ok, detail = '') {

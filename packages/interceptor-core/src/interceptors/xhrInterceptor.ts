@@ -15,7 +15,7 @@ import type {
 import { parseUrlParams } from '../utils';
 import { isBinaryBody, toText } from '../utils/stream';
 import { createSseParser } from '../utils/sseParser';
-import { isSseNetworkRequest } from '../../../utils/capture/classify';
+import { isSseNetworkRequest } from '../utils/classify';
 
 let sseXhrSequence = 0;
 
@@ -86,7 +86,13 @@ function applyBinaryResponse(wrapper: any, data: Blob | ArrayBuffer | ArrayBuffe
 export class XhrInterceptor {
   private state: XhrInterceptorState | null = null;
 
-  constructor(private chain: InterceptorChain, private onStreamEvent?: (event: StreamEvent) => void) {}
+  private chain: InterceptorChain;
+  private onStreamEvent?: (event: StreamEvent) => void;
+
+  constructor(chain: InterceptorChain, onStreamEvent?: (event: StreamEvent) => void) {
+    this.chain = chain;
+    this.onStreamEvent = onStreamEvent;
+  }
 
   start(): void {
     if (this.state) return;

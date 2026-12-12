@@ -55,7 +55,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { DefaultInterfaceObject, RequestScheme } from '../../types';
 import RequestSchemeEditor, { type RequestSchemeValidation } from './RequestSchemeEditor.vue';
 import { t, type MessageKey } from '../../utils/i18n';
-import { defaultInterface, defaultRequestScheme } from '../../utils/rules/constants';
+import { defaultInterface, defaultRequestScheme } from '@ajax-tools/rule-engine';
 import { cloneRules } from '../../utils/storage/ruleMutations';
 
 export interface RequestSchemeModalSave {

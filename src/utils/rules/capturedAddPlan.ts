@@ -4,7 +4,7 @@ import { cloneRules } from '../storage/ruleMutations';
 import { capturedRuleDraft } from './capturedRuleDraft';
 import { classifyCapturedTarget } from './capturedIdentity';
 import { planResponseAddition, verifyConditions, verifyParent, type ResponseResolution } from './responsePlan';
-import { hasInvalidRegex, VARIANT_FILTER_FIELDS } from './filter';
+import { hasInvalidRegex, VARIANT_FILTER_FIELDS } from '@ajax-tools/rule-engine';
 
 export interface CapturedAddChoice {
   captureId: string;

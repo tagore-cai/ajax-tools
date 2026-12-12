@@ -1,0 +1,12 @@
+{
+  "name": "@ajax-tools/rule-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Two-lane rule model, parent selection, request actions and capture simulation for Ajax Interceptor Tools",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "types": "./src/index.ts",
+  "files": ["src"]
+}

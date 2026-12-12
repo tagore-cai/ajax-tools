@@ -141,6 +141,7 @@
 134、回归 runner 增加单套件超时与进程组清理（`SUITE_TIMEOUT`，默认 10 分钟），修复套件卡死时全量回归永远跑不完、残留浏览器与 mock 服务的问题；`--pure` / `--browser` 与逗号分隔多套件过滤
 135、修复 SSE 保留上限回归测试：保留策略早已从“全局 500 条”改为“正文累计 32 MiB”，用例改为验证 530 个小事件不误裁、超限后旧连接与结束状态保留，并等待连接结束而不是固定 sleep
 136、修复回归脚本自身的环境适配：`PORT` 被覆盖后 `verify-layout` 仍按默认端口找标签页、`e2e` / `e2e-unetwork` 的 `BASE` 末尾斜杠拼出 `//` 直接 404、U-Network SSE 折叠断言命中了隐藏标签页里的同名节点；现在都按实际环境与可见节点断言
+137、拆分 pnpm workspace 两个包：`packages/interceptor-core`（fetch/XHR/SSE/WS 拦截与 Mock 物化，零 WXT/Vue/chrome 依赖，补齐 classify/requestBody/sseParser 导出）与 `packages/rule-engine`（两分区模型、父规则选择、请求动作、样本推演，纯函数）；扩展改为 workspace 依赖，测试加载器直接解析包内 TS。为兼容 Node 的 type-stripping，内核构造函数去掉参数属性（parameter property）。两个包各带 README 说明边界与发布前需补的 ESM/d.ts 构建
 
 ## 0.0.11
 1、新增 `mock/` 测试台：82 个用例 / 138 次断言，覆盖 fetch 与 XHR 的编码、二进制、状态码、请求改写、流式、异常链路，支持一键导入规则与 `pnpm test:e2e` 全量回归

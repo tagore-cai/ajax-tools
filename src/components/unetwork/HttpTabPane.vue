@@ -48,7 +48,7 @@ import AppIcon from '../ui/AppIcon.vue';
 import NetworkCharts from './NetworkCharts.vue';
 import { t } from '../../utils/i18n';
 import { captureReadiness, readinessDescription, readinessLabel, readinessNeedsAction } from './captureReadiness';
-import { strToRegExp } from '../../utils/rules/match';
+import { strToRegExp } from '@ajax-tools/rule-engine';
 
 type Row = NetworkRow;
 

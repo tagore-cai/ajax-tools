@@ -171,7 +171,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, computed, h } from 'vue';
 import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RequestScheme, RuleFailureRecord, RuleFilter, RuleLanes, UpdatePageMessage } from '../../types';
-import { defaultAjaxDataList, defaultInterface, COLOR_MAP } from '../../utils/rules/constants';
+import { defaultAjaxDataList, defaultInterface, COLOR_MAP } from '@ajax-tools/rule-engine';
 import { getState, setState, StorageKey, normalizeAjaxDataList } from '../../utils/storage';
 import { readRules, writeRules, cachedRuleSnapshot, RuleConflictError } from '../../utils/storage/ruleClient';
 import { applyRulePatches, cloneRules, diffRules, ensureRuleIdentities, type RuleSnapshot } from '../../utils/storage/ruleMutations';
@@ -188,10 +188,10 @@ import ExportBackupModal from '../modals/ExportBackupModal.vue';
 import RuleFiltersModal from '../rules/RuleFiltersModal.vue';
 import CopyToGroupModal from '../rules/CopyToGroupModal.vue';
 import RuleOperationHistory from '../rules/RuleOperationHistory.vue';
-import { groupMatchesPage } from '../../utils/rules/groupScope';
-import { normalizeRule, defaultVariant, newVariantId, binaryKeysOf } from '../../utils/rules/variant';
-import { createLanes, requestSchemesOf } from '../../utils/rules/lanes';
-import { executionModeOf } from '../../utils/rules/kind';
+import { groupMatchesPage } from '@ajax-tools/rule-engine';
+import { normalizeRule, defaultVariant, newVariantId, binaryKeysOf } from '@ajax-tools/rule-engine';
+import { createLanes, requestSchemesOf } from '@ajax-tools/rule-engine';
+import { executionModeOf } from '@ajax-tools/rule-engine';
 import { planRuleCopy, type RuleCopyMode } from '../../utils/rules/ruleCopyPlan';
 import { readRuleFailures, RULE_FAILURES_KEY } from '../../utils/rules/ruleFailures';
 import { planRuleImport, uniqueImportedRules } from '../../utils/rules/ruleImportPlan';

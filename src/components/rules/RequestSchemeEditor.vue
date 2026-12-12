@@ -281,12 +281,12 @@ import type { BodyFieldOperation, FilterMode, RequestActions, RequestBodyMode, R
 import AppIcon from '../ui/AppIcon.vue';
 import FilterListEditor from '../rules/FilterListEditor.vue';
 import { t, type MessageKey } from '../../utils/i18n';
-import { HTTP_METHOD_MAP } from '../../utils/rules/constants';
-import { VARIANT_FILTER_FIELDS } from '../../utils/rules/filter';
-import { applyRequestActions, isRestrictedRequestHeader, validateRequestActions, type EffectiveRequestInput, type RequestActionIssue, type RequestActionIssueCode, type RequestActionResult } from '../../utils/rules/requestActions';
-import { hasScriptActions } from '../../utils/rules/lanes';
+import { HTTP_METHOD_MAP } from '@ajax-tools/rule-engine';
+import { VARIANT_FILTER_FIELDS } from '@ajax-tools/rule-engine';
+import { applyRequestActions, isRestrictedRequestHeader, validateRequestActions, type EffectiveRequestInput, type RequestActionIssue, type RequestActionIssueCode, type RequestActionResult } from '@ajax-tools/rule-engine';
+import { hasScriptActions } from '@ajax-tools/rule-engine';
 import { displayHeaderValue, isSensitiveHeader, operationRowComplete } from '../../utils/rules/requestSummary';
-import type { SampleRequest } from '../../utils/rules/simulate';
+import type { SampleRequest } from '@ajax-tools/rule-engine';
 import { conditionFromCandidate, type CapturedConditionCandidate } from '../../utils/rules/capturedConditions';
 
 /** 方案条件只允许发送前可知的请求字段（没有 status） */
