@@ -1,5 +1,7 @@
 # 响应变体与页面范围（设计说明）
 
+> **历史文档（2026-12-12 注）**：请求改写 v1.1 已取消“兜底变体 / 自动把无条件行挪到最后”的语义，响应方案改为单一有序列表、顺序即优先级、无自动兜底。本文保留旧实现的推导过程供追溯；当前语义以 `docs/request-rewrite-prd.md` 与 `docs/request-rewrite-implementation.md` 为准。
+
 > 配合 `docs/sidebar-visual-interaction.md`（视觉）与 `docs/project-structure.md`（目录）。
 > 本文记录两处结构性改动的**为什么**，截图见 `docs/assets/sidebar-ui/`。
 

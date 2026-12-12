@@ -12,21 +12,24 @@ src/
     background.ts content.ts pageScript.ts   ← 无 UI 的注入脚本
   components/         UI（按「谁在用」分目录）
     main/             主面板：App + TopBar + GroupCard + useRuleDrag
-    unetwork/         U-Network：App + CaptureToolbar + NetworkCharts + RequestDrawer + useCapture + useRuleBuilder
-    rules/            规则领域组件：RuleItem / FilterListEditor / RuleFiltersModal / StreamFrames / BinaryRuleEditor
+    unetwork/         U-Network：App + CaptureToolbar + NetworkCharts + RequestDrawer + RequestRewriteModal +
+                      useCapture + useRuleBuilder
+    rules/            规则领域组件：RuleItem / VariantList / RequestSchemeList / RequestSchemeEditor /
+                      RequestSchemeModal / FilterListEditor / RuleFiltersModal / StreamFrames / BinaryRuleEditor
     modals/           跨面板共用的弹窗：ModifyData / ImportJson / ImportHar / ExportBackup
     editor/           代码编辑器：CodeEditor（轻量高亮）+ MonacoEditor（完整 Monaco）
     ui/               无业务语义的通用件：AppIcon / ToastHost / GroupPicker
     content/ dnr/     其余入口的页面组件
   utils/             纯逻辑（无 Vue 组件，可被测试直接 import）
     storage/          持久化：storage 门面 / IDB 缓存 / 导入导出 / 备份 / zip
-    rules/            规则领域纯函数：filter / match / kind / textKind / binaryKind / har / groupScope
+    rules/            规则领域纯函数：filter / match / kind / textKind / binaryKind / har / groupScope /
+                      lanes / select / requestActions / simulate / requestSummary / responsePlan / ruleFailures
     capture/          捕获链路：bus / types / netObserver / capabilities
     ui/               UI 支撑：skin / theme / toast / sidePanel / pictureInPicture
     i18n.ts           入口；文案在 i18n/en.ts 与 i18n/zh.ts
   styles/
     global.scss       入口（SCSS），只做 @use 汇总，新增分片要同步加一行
-    parts/01..15.scss 按域拆分的样式（tokens / main-panel / rules / binary / ...）
+    parts/01..16.scss 按域拆分的样式（tokens / main-panel / rules / binary / request-rewrite / ...）
   lib/ajaxInterceptor/  注入页面的拦截引擎（与扩展 UI 无关，保持独立）
 ```
 
@@ -78,7 +81,7 @@ src/
 
 ## 5. 验证
 
-拆分期间每完成一步就跑一次完整回归（`pnpm test:all`，10 套件串行约 155s），而不是最后一次性跑。原因：拆组件最容易出的错是**事件参数丢失**与**作用域失效**，这两种都只在真实渲染时暴露——本次就踩到两个：
+拆分期间每完成一步就跑一次完整回归（`pnpm test:all`，所有套件串行），而不是最后一次性跑。原因：拆组件最容易出的错是**事件参数丢失**与**作用域失效**，这两种都只在真实渲染时暴露——本次就踩到两个：
 
 1. `GroupCard` 里用了 `n-collapse` / `n-input` / `n-popover`，但忘了 import naive-ui 组件（`createApp().use(naive)` 只在 App 的作用域注册全局组件），整块渲染成未知元素 `<topbar>`。
 2. `RuleItem` 的 `open-editor` 事件不带参数，`GroupCard` 却按 `item` 转发，导致 `indexOf(undefined) === -1`，编辑器打不开。
@@ -93,4 +96,4 @@ src/
 | 超 800 行的文件 | 4 个 | 0 个 |
 | `components/` 顶层散落文件 | 9 个 | 0 个 |
 | `utils/` 顶层平铺文件 | 26 个 | 1 个（i18n 入口） |
-| 回归 | 10 套件通过 | 10 套件通过 |
+| 回归 | 10 套件通过 | 全量 runner（纯逻辑 + 浏览器）通过 |

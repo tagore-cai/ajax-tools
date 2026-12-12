@@ -109,20 +109,17 @@ return {
 };
 ```
 
-### Modify Request  
-In the Request panel, you can modify the request URL, method, headers, and payload.  
-<img width="500" src="https://p1-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/6ecb0b5fa7f240198940ae6274ffba93~tplv-k3u1fbpfcp-watermark.image?" />
-#### 1. Modify Request URL and Method
-In the example below, any matched `/auth/login` request path will be replaced with `/auth/login2`, and the request method will be changed to POST. You can open the DevTools and check the modified request in the Network panel.  
-<img width="500" src="https://p1-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/03960d6f0fb245a8b3c02357857f8322~tplv-k3u1fbpfcp-watermark.image?" />  
+### Modify Request
+Since v0.0.17 a rule has two lanes: **Request rewrite** and **Response handling**. Both live on the same matched rule, so one endpoint is configured once instead of creating parallel rules.
 
-#### 2. Modify Request Headers
-In the example below, the `Content-Type` header in the request will be replaced with `application/json`.
-<img width="500" src="https://p6-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/63750565f4b04d38b1f3bdb5b1b75bdd~tplv-k3u1fbpfcp-watermark.image?" />  
+- Request rewrite supports target URL (choose whether to keep the original query when the target URL carries one), method, query set/remove, header set/remove, JSON body field/whole-body/raw replacement, and an advanced script mode using the legacy semantics (full URL, header script, body script). Changing the method to GET/HEAD drops the body and its derived headers.
+- Response handling keeps one ordered scheme list. A scheme is either a **static Mock** (JSON / text / HTML / SSE / WebSocket / binary: the request is short-circuited and never sent) or a **JavaScript transform** (the real request is sent first, then the response is rewritten). The execution stage is decided by the content type only; there is no separate mode switch.
+- Schemes run in order (first enabled, matching scheme wins). There is no implicit fallback: an unconditional scheme is an explicit “match everything”.
+- Failures are isolated: a broken request rewrite rolls back to the original request, a broken transform passes the real response through, and the rule row plus U-Network capture show the failing phase and reason. The page itself never receives the exception.
+- The main panel rule row shows compact summaries (`request rewrite N/N`, `response Mock N · JS N`) even when collapsed. Expand it to edit schemes, reorder them, or inspect conditions.
+- From U-Network request details, **Add rule → Request rewrite** opens the same editor with the captured sample, a global candidate list (which existing rule would win), a read-only match scope when appending to an existing rule, and a pre-save branch preview. Saving never replays the request.
 
-#### 3. Modify Request Payload
-In the example below, `test: test123` will be added to the request payload. You can open the DevTools and check the modified request body in the Network panel.  
-<img width="500" src="https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/fd3322e0367b44b799c3a4ad745eb6e8~tplv-k3u1fbpfcp-watermark.image?" />  
+> Breaking change: rules saved by older versions have no `lanes` marker. They are treated as “no rule” and are not executed or migrated; the panel shows a one-time notice. Recreate the rules you still need under the two-lane model.
 
 ### Support blocking or modifying network requests using specified declarative rules through `chrome.declarativeNetRequest`
 <img width="500" src="./assets/DeclareNetRequestHtml.png" />  
