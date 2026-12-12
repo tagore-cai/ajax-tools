@@ -98,13 +98,18 @@ watch(
     if (expandedNames.value.some((id) => !currentIds.has(id))) {
       expandedNames.value = expandedNames.value.filter((id) => currentIds.has(id));
     }
-    for (const id of Object.keys(mockInput.value)) if (!currentIds.has(id)) delete mockInput.value[id];
-    for (const id of Object.keys(mockTip.value))
+    for (const id of Object.keys(mockInput.value)) {
+      if (!currentIds.has(id)) {
+        delete mockInput.value[id];
+      }
+    }
+    for (const id of Object.keys(mockTip.value)) {
       if (!currentIds.has(id)) {
         delete mockTip.value[id];
         clearTimeout(tipTimers.get(id));
         tipTimers.delete(id);
       }
+    }
   },
   { immediate: true },
 );

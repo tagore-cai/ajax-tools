@@ -307,14 +307,18 @@ function openFilters(item: DefaultInterfaceObject): void {
 }
 function onModalOpenFilters(ruleKey: string): void {
   const item = ruleKey ? findRuleByKey(ajaxDataList.value, ruleKey)?.item : undefined;
-  if (item) openFilters(item);
+  if (item) {
+    openFilters(item);
+  }
 }
 function onFiltersSave(payload: { filters: RuleFilter[]; mode: FilterMode; pageUrlFilter?: string }): void {
   const item = filtersRuleKey.value ? findRuleByKey(ajaxDataList.value, filtersRuleKey.value)?.item : undefined;
   if (!item) return;
   item.filters = payload.filters;
   item.filterMode = payload.mode;
-  if (payload.pageUrlFilter !== undefined) item.pageUrlFilter = payload.pageUrlFilter;
+  if (payload.pageUrlFilter !== undefined) {
+    item.pageUrlFilter = payload.pageUrlFilter;
+  }
   // 规则弹窗可能还开着：把新条件回灌，避免它保存时用打开时的旧快照覆盖
   modifyModalRef.value?.setFilters(payload.filters, payload.mode);
   void persist();
@@ -399,8 +403,9 @@ function openRuleCopy(groupId: string, ruleKey: string, variantId?: string, pref
     !ajaxDataList.value.some(
       (group) => group.id === groupId && group.interfaceList.some((rule) => rule.key === ruleKey),
     )
-  )
+  ) {
     return;
+  }
   copySourceGroupId.value = groupId;
   copySourceRuleKey.value = ruleKey;
   copySourceVariantId.value = variantId;
@@ -468,22 +473,24 @@ async function confirmRuleCopy(selection: {
       const oldVariants = new Map(
         (originalTargetRule?.responses ?? []).map((variant) => [variant.id, variant.binaryKey]),
       );
-      if (newRule && rule.binaryKey)
+      if (newRule && rule.binaryKey) {
         pairs.push({
           oldKey: rule.binaryKey,
           set: (key) => {
             rule.binaryKey = key;
           },
         });
+      }
       for (const variant of rule.responses ?? []) {
         const oldBinaryKey = oldVariants.get(variant.id);
-        if (variant.binaryKey && (newRule || variant.binaryKey !== oldBinaryKey))
+        if (variant.binaryKey && (newRule || variant.binaryKey !== oldBinaryKey)) {
           pairs.push({
             oldKey: variant.binaryKey,
             set: (key) => {
               variant.binaryKey = key;
             },
           });
+        }
       }
       for (const pair of pairs) pair.set(await newBinaryKey(pair.oldKey, rule.key));
     }
@@ -521,11 +528,12 @@ async function confirmRuleCopy(selection: {
       });
     } catch (error) {
       const current = await readRules().catch(() => undefined);
-      if (current)
+      if (current) {
         await removeUnreferencedRuleResources(
           [...resourceMap.values()],
           new Set(current.list.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf))),
         );
+      }
       throw error;
     }
     copyModalOpen.value = false;
@@ -573,7 +581,9 @@ onMounted(async () => {
   await initSkin();
   const state = await getState();
   // 只要 storage 里存在就用（包括用户主动清空的空数组），否则会错误回退到默认模板
-  if (state.ajaxDataList) ajaxDataList.value = state.ajaxDataList;
+  if (state.ajaxDataList) {
+    ajaxDataList.value = state.ajaxDataList;
+  }
   setBaseFromCached(state.ajaxDataList);
   const requestedTabId = Number(new URLSearchParams(location.search).get('tabId'));
   panelContextTabId = Number.isInteger(requestedTabId) && requestedTabId > 0 ? requestedTabId : null;
@@ -584,7 +594,9 @@ onMounted(async () => {
       tabId: panelContextTabId,
     })) as { pageUrl?: string } | undefined;
     pageUrl.value = context?.pageUrl ?? '';
-  } else pageUrl.value = '';
+  } else {
+    pageUrl.value = '';
+  }
   showUnmatched.value = state.ajaxToolsShowUnmatchedGroups === true;
   // 迁移旧数据：getState 已把顶层 {"0":...} 和嵌套的 collapseActiveKeys:{} 归一化，
   // 这里对比原始值做一次写回洗白（setState 内部会 JSON 序列化，避免再次写坏）。
@@ -619,12 +631,15 @@ onMounted(async () => {
   // storage 变化实时同步：其他 main 标签页 / U-Network 面板改规则时，本页跟着更新
   browser.storage.onChanged.addListener((changes, namespace) => {
     if (namespace !== 'local') return;
-    if (changes[StorageKey.ajaxToolsSwitchOn])
+    if (changes[StorageKey.ajaxToolsSwitchOn]) {
       ajaxToolsSwitchOn.value = changes[StorageKey.ajaxToolsSwitchOn].newValue !== false;
-    if (changes[StorageKey.ajaxToolsSwitchOnNot200])
+    }
+    if (changes[StorageKey.ajaxToolsSwitchOnNot200]) {
       ajaxToolsSwitchOnNot200.value = changes[StorageKey.ajaxToolsSwitchOnNot200].newValue !== false;
-    if (changes[StorageKey.ajaxToolsTopLevelOnly])
+    }
+    if (changes[StorageKey.ajaxToolsTopLevelOnly]) {
       ajaxToolsTopLevelOnly.value = changes[StorageKey.ajaxToolsTopLevelOnly].newValue !== false;
+    }
     if (changes[StorageKey.ajaxToolsShowUnmatchedGroups]) {
       showUnmatched.value = changes[StorageKey.ajaxToolsShowUnmatchedGroups].newValue === true;
     }
@@ -679,8 +694,11 @@ function onGroupDelete(index: number) {
 function onGroupMove(index: number, placement: 'top' | 'bottom') {
   const list = ajaxDataList.value.slice();
   const [item] = list.splice(index, 1);
-  if (placement === 'top') list.unshift(item);
-  else list.push(item);
+  if (placement === 'top') {
+    list.unshift(item);
+  } else {
+    list.push(item);
+  }
   ajaxDataList.value = list;
   persist();
 }
@@ -708,7 +726,9 @@ function onInterfaceListSave(p: ModifyDataModalOnSave) {
 
   // 一次性写入并只持久化一次，避免多次 storage 写入互相竞争导致保存丢失
   // 必须先按旧 request 判断，再写新值：赋值之后 syncSourceUrl 里的相等判断永远成立
-  if (p.request !== undefined) syncSourceUrl(item, p.request);
+  if (p.request !== undefined) {
+    syncSourceUrl(item, p.request);
+  }
   item.request = p.request;
   item.matchType = p.matchType;
   item.matchMethod = p.matchMethod;
@@ -751,9 +771,14 @@ function onImported(data: AjaxDataListObject[]) {
   ajaxDataList.value = list;
   persist();
   // 旧结构的规则不解释、不迁移：明确告诉用户忽略了多少条
-  if (dropped > 0) showToast(`${dropped} ${t('legacyRulesIgnored')}`, 'info', 6000);
-  if (added === 0) showToast(t('allDuplicated'), 'info');
-  else showToast(`${t('importDone')} · ${added}`, 'success');
+  if (dropped > 0) {
+    showToast(`${dropped} ${t('legacyRulesIgnored')}`, 'info', 6000);
+  }
+  if (added === 0) {
+    showToast(t('allDuplicated'), 'info');
+  } else {
+    showToast(`${t('importDone')} · ${added}`, 'success');
+  }
 }
 /** 导入 / 批量添加的目标分组：已有分组追加，或按名称新建（groupIndex = -1） */
 function onImportedInto(payload: {
@@ -783,7 +808,9 @@ function onImportedInto(payload: {
     ajaxDataList.value.push(group);
   }
   const { rules: fresh, dropped } = uniqueImportedRules(group.interfaceList ?? [], payload.rules);
-  if (dropped > 0) showToast(`${dropped} ${t('legacyRulesIgnored')}`, 'info', 6000);
+  if (dropped > 0) {
+    showToast(`${dropped} ${t('legacyRulesIgnored')}`, 'info', 6000);
+  }
   if (!fresh.length) {
     showToast(t('allDuplicated'), 'info');
     return;
@@ -795,15 +822,25 @@ function onImportedInto(payload: {
   showToast(`${t('importDone')} · ${fresh.length}`, 'success');
 }
 function runMenu(key: string) {
-  if (key === 'import' || key === 'importSettings') importModalRef.value?.open();
-  else if (key === 'importHar') harModalRef.value?.open();
-  else if (key === 'exportBackup') backupModalRef.value?.open();
-  else if (key === 'operationHistory') operationHistoryRef.value?.open();
-  else if (key === 'exportSettings') void onExportSettings();
-  else if (key === 'collapseAllGroups') setAllGroupsCollapsed(true);
-  else if (key === 'expandAllGroups') setAllGroupsCollapsed(false);
-  else if (key === 'dnr') window.open(assetUrl('dnr.html'), '_blank');
-  else if (key === 'newtab') window.open(assetUrl('main.html'), '_blank');
+  if (key === 'import' || key === 'importSettings') {
+    importModalRef.value?.open();
+  } else if (key === 'importHar') {
+    harModalRef.value?.open();
+  } else if (key === 'exportBackup') {
+    backupModalRef.value?.open();
+  } else if (key === 'operationHistory') {
+    operationHistoryRef.value?.open();
+  } else if (key === 'exportSettings') {
+    void onExportSettings();
+  } else if (key === 'collapseAllGroups') {
+    setAllGroupsCollapsed(true);
+  } else if (key === 'expandAllGroups') {
+    setAllGroupsCollapsed(false);
+  } else if (key === 'dnr') {
+    window.open(assetUrl('dnr.html'), '_blank');
+  } else if (key === 'newtab') {
+    window.open(assetUrl('main.html'), '_blank');
+  }
 }
 async function onExportSettings(): Promise<void> {
   const settings = await collectSettings();
@@ -841,7 +878,9 @@ async function refreshFromStorage(): Promise<void> {
   ajaxToolsSwitchOn.value = state.ajaxToolsSwitchOn;
   ajaxToolsSwitchOnNot200.value = state.ajaxToolsSwitchOnNot200;
   ajaxToolsTopLevelOnly.value = state.ajaxToolsTopLevelOnly;
-  if (state.ajaxDataList) ajaxDataList.value = state.ajaxDataList;
+  if (state.ajaxDataList) {
+    ajaxDataList.value = state.ajaxDataList;
+  }
   setBaseFromCached(state.ajaxDataList ?? ajaxDataList.value);
   await initSkin();
 }
@@ -856,7 +895,9 @@ function isGroupCollapsed(group: AjaxDataListObject): boolean {
   return group.collapsed === true;
 }
 function setAllGroupsCollapsed(collapsed: boolean): void {
-  if (hasSearch.value) searchText.value = '';
+  if (hasSearch.value) {
+    searchText.value = '';
+  }
   for (const group of ajaxDataList.value) group.collapsed = collapsed;
   void persist();
 }

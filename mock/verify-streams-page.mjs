@@ -141,4 +141,6 @@ try {
 
 const failed = checks.filter((item) => !item.ok);
 console.log(`\n${failed.length ? `${failed.length} 项失败` : '全部通过'}（${checks.length} 项）`);
-if (failed.length) process.exitCode = 1;
+if (failed.length) {
+  process.exitCode = 1;
+}

@@ -122,10 +122,18 @@ export function upgradeRule(rule) {
 
   /* ---------- 请求侧：旧版四个请求改写字段 → 进阶脚本模式 ---------- */
   const script = {};
-  if (String(replacementUrl ?? '').trim()) script.url = replacementUrl;
-  if (String(replacementMethod ?? '').trim()) script.method = replacementMethod;
-  if (String(headers ?? '').trim() && !looksLikeHeaderLines(headers)) script.headers = headers;
-  if (String(requestPayloadText ?? '').trim()) script.body = requestPayloadText;
+  if (String(replacementUrl ?? '').trim()) {
+    script.url = replacementUrl;
+  }
+  if (String(replacementMethod ?? '').trim()) {
+    script.method = replacementMethod;
+  }
+  if (String(headers ?? '').trim() && !looksLikeHeaderLines(headers)) {
+    script.headers = headers;
+  }
+  if (String(requestPayloadText ?? '').trim()) {
+    script.body = requestPayloadText;
+  }
   const requestSchemes = Object.keys(script).length
     ? [{ id: `${rule.key}-request`, enabled: true, conditions: [], conditionMode: 'all', actions: { script } }]
     : [];
@@ -151,16 +159,28 @@ export function upgradeRule(rule) {
     } else if (responseText || bodyMode === 'replace') {
       Object.assign(fallback, { responseText, language, ...(bodyMode ? { bodyMode } : {}) });
     }
-    if (replacementStatusCode) fallback.statusCode = String(replacementStatusCode);
-    if (streamKind) fallback.streamKind = streamKind;
-    if (sseKeepOpen !== undefined) fallback.sseKeepOpen = sseKeepOpen;
+    if (replacementStatusCode) {
+      fallback.statusCode = String(replacementStatusCode);
+    }
+    if (streamKind) {
+      fallback.streamKind = streamKind;
+    }
+    if (sseKeepOpen !== undefined) {
+      fallback.sseKeepOpen = sseKeepOpen;
+    }
     if (binaryKey) {
       fallback.binaryKey = binaryKey;
-      if (binaryMeta) fallback.binaryMeta = binaryMeta;
+      if (binaryMeta) {
+        fallback.binaryMeta = binaryMeta;
+      }
     }
     // 老数据里被写成「响应头行」的 rule.headers → 方案的 responseHeaders
-    if (looksLikeHeaderLines(headers)) fallback.responseHeaders = headers;
-    if (hasContent(fallback)) variants = [upgradeVariant({ ...fallback, id: `${rule.key}-response` }, 0, rule.key)];
+    if (looksLikeHeaderLines(headers)) {
+      fallback.responseHeaders = headers;
+    }
+    if (hasContent(fallback)) {
+      variants = [upgradeVariant({ ...fallback, id: `${rule.key}-response` }, 0, rule.key)];
+    }
   }
 
   return {

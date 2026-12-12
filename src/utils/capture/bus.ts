@@ -66,7 +66,9 @@ function bindMetaSource(): void {
   browser.storage.onChanged.addListener((changes, namespace) => {
     if (namespace !== 'local') return;
     const change = changes[StorageKey.unetworkMetaSource];
-    if (change) metaSource = change.newValue === 'capture' ? 'capture' : 'auto';
+    if (change) {
+      metaSource = change.newValue === 'capture' ? 'capture' : 'auto';
+    }
   });
 }
 
@@ -146,12 +148,16 @@ export function setupCaptureBus(): void {
     let tabId: number | undefined;
     try {
       const parsed = Number(new URL(port.sender?.url ?? '').searchParams.get('tabId'));
-      if (Number.isFinite(parsed) && parsed > 0) tabId = parsed;
+      if (Number.isFinite(parsed) && parsed > 0) {
+        tabId = parsed;
+      }
     } catch {
       /* noop */
     }
     if (tabId === undefined) return;
-    if (!panelPorts.has(tabId)) panelPorts.set(tabId, new Set());
+    if (!panelPorts.has(tabId)) {
+      panelPorts.set(tabId, new Set());
+    }
     const set = panelPorts.get(tabId)!;
     set.add(port);
     // 面板连上 → 按当前录制意愿决定是否开启捕获

@@ -33,8 +33,9 @@ export async function readRules(): Promise<RuleSnapshot> {
     version: RULE_PROTOCOL_VERSION,
     action: 'read',
   })) as { snapshot?: RuleSnapshot; error?: string } | undefined;
-  if (!response?.snapshot || !Array.isArray(response.snapshot.list))
+  if (!response?.snapshot || !Array.isArray(response.snapshot.list)) {
     throw new Error(response?.error ?? 'rule-protocol-unavailable');
+  }
   baseline = cloneRules(response.snapshot);
   return cloneRules(response.snapshot);
 }
@@ -64,8 +65,11 @@ export async function writeRules(
     }
     if (!value || typeof value !== 'object') return;
     for (const [key, item] of Object.entries(value)) {
-      if (key === 'binaryKey' && typeof item === 'string') resourceKeys.add(item);
-      else collectResources(item);
+      if (key === 'binaryKey' && typeof item === 'string') {
+        resourceKeys.add(item);
+      } else {
+        collectResources(item);
+      }
     }
   };
   collectResources(journalPatches);
@@ -110,8 +114,9 @@ export async function undoRuleOperation(operationId: string): Promise<RuleSnapsh
   const operation = await getRuleOperation(operationId);
   if (!operation) throw new Error('operation-not-found');
   if (operation.status === 'undone') return readRules();
-  if (operation.status !== 'committed' || operation.expiresAt <= Date.now() || !operation.patches.length)
+  if (operation.status !== 'committed' || operation.expiresAt <= Date.now() || !operation.patches.length) {
     throw new Error('operation-not-undoable');
+  }
   const current = await readRules();
   const mutation: RuleMutation = {
     version: RULE_PROTOCOL_VERSION,

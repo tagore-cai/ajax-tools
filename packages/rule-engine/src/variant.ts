@@ -44,9 +44,13 @@ export function normalizeRule<T extends Partial<DefaultInterfaceObject>>(
   rule: T,
 ): T & { responses: ResponseVariant[] } {
   const attached = rule as T & { responses: ResponseVariant[] };
-  if (!Array.isArray(attached.responses)) attached.responses = [];
+  if (!Array.isArray(attached.responses)) {
+    attached.responses = [];
+  }
   for (const variant of attached.responses) {
-    if (!Array.isArray(variant.conditions)) variant.conditions = [];
+    if (!Array.isArray(variant.conditions)) {
+      variant.conditions = [];
+    }
   }
   return attached;
 }
@@ -67,8 +71,12 @@ export function hasVariantContent(variant: Partial<ResponseVariant> | undefined 
 export function binaryKeysOf(rule: Partial<DefaultInterfaceObject>): string[] {
   const keys = new Set<string>();
   for (const variant of rule.responses ?? []) {
-    if (variant.binaryKey) keys.add(variant.binaryKey);
+    if (variant.binaryKey) {
+      keys.add(variant.binaryKey);
+    }
   }
-  if (rule.binaryKey) keys.add(rule.binaryKey);
+  if (rule.binaryKey) {
+    keys.add(rule.binaryKey);
+  }
   return [...keys];
 }

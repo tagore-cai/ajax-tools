@@ -175,14 +175,16 @@ export function useCapture() {
     if (pendingNet.length) {
       for (const record of pendingNet) netRecords.value.push(record);
       pendingNet.length = 0;
-      if (netRecords.value.length > NET_RECORD_LIMIT)
+      if (netRecords.value.length > NET_RECORD_LIMIT) {
         netRecords.value.splice(0, netRecords.value.length - NET_RECORD_LIMIT);
+      }
     }
     if (pendingHttp.length) {
       for (const capture of pendingHttp) httpCaptures.value.push(capture);
       pendingHttp.length = 0;
-      if (httpCaptures.value.length > HTTP_ROW_LIMIT)
+      if (httpCaptures.value.length > HTTP_ROW_LIMIT) {
         httpCaptures.value.splice(0, httpCaptures.value.length - HTTP_ROW_LIMIT);
+      }
     }
   }
 
@@ -239,8 +241,9 @@ export function useCapture() {
         message: e.message ?? '',
         timestamp: e.timestamp,
       });
-      if (ruleFailures.value.length > RULE_FAILURE_LIMIT)
+      if (ruleFailures.value.length > RULE_FAILURE_LIMIT) {
         ruleFailures.value.splice(0, ruleFailures.value.length - RULE_FAILURE_LIMIT);
+      }
       return;
     }
     if (e.kind === 'ws' || e.kind === 'ws-state') {
@@ -283,11 +286,19 @@ export function useCapture() {
         timestamp: e.timestamp,
         mock: e.mock === true,
       });
-      if (e.mock) group.mock = true;
-      if (e.url !== group.url) group.uniformUrl = false;
-      if (e.direction === 'send') group.sent += 1;
-      else if (e.direction === 'recv') group.received += 1;
-      else if (e.direction === 'close') group.closed = true;
+      if (e.mock) {
+        group.mock = true;
+      }
+      if (e.url !== group.url) {
+        group.uniformUrl = false;
+      }
+      if (e.direction === 'send') {
+        group.sent += 1;
+      } else if (e.direction === 'recv') {
+        group.received += 1;
+      } else if (e.direction === 'close') {
+        group.closed = true;
+      }
       // 按字节数裁剪：从最早的连接开始丢最旧的帧
       while (wsBytes > WS_BYTE_LIMIT) {
         const target = wsGroups.value.find((g) => g.frames.length > 0);
@@ -325,10 +336,13 @@ export function useCapture() {
         refreshDuplicates();
       }
       group.lastAt = e.timestamp;
-      if (e.sseState) group.state = e.sseState;
-      else {
+      if (e.sseState) {
+        group.state = e.sseState;
+      } else {
         group.totalEvents += 1;
-        if (!group.state || group.state === 'connecting') group.state = 'open';
+        if (!group.state || group.state === 'connecting') {
+          group.state = 'open';
+        }
         const body = e.body ?? '';
         sseBytes += body.length;
         group.events.push({
@@ -395,9 +409,13 @@ export function useCapture() {
         connected.value = false;
         port = null;
         clearTimeout(reconnectTimer);
-        if (!disposed) reconnectTimer = setTimeout(connect, 500);
+        if (!disposed) {
+          reconnectTimer = setTimeout(connect, 500);
+        }
       });
-      if (captureWanted !== undefined) nextPort.postMessage({ type: 'ajaxTools_capture_toggle', on: captureWanted });
+      if (captureWanted !== undefined) {
+        nextPort.postMessage({ type: 'ajaxTools_capture_toggle', on: captureWanted });
+      }
       connected.value = true;
     } catch {
       const failedPort = port;

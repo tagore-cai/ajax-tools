@@ -710,7 +710,9 @@ watch(
     script,
   ],
   () => {
-    if (!loading) emit('change');
+    if (!loading) {
+      emit('change');
+    }
   },
   { deep: true, flush: 'sync' },
 );
@@ -733,7 +735,9 @@ function toggleSuggestion(candidate: CapturedConditionCandidate): void {
     return;
   }
   const condition = conditionFromCandidate(candidate);
-  if (condition) conditions.value = [...conditions.value, { ...condition, id: crypto.randomUUID() }];
+  if (condition) {
+    conditions.value = [...conditions.value, { ...condition, id: crypto.randomUUID() }];
+  }
 }
 
 const suggestionIssueText = computed(() => {
@@ -785,8 +789,9 @@ function configuredCount(rows: NameRow[] | FieldRow[]): number {
 
 function switchScriptMode(next: boolean): void {
   // 明确告知替代关系：结构化动作在脚本模式下不会写入方案
-  if (next && !scriptMode.value && hasRequestActions(buildActions()) && !window.confirm(t('rwSwitchToScriptConfirm')))
+  if (next && !scriptMode.value && hasRequestActions(buildActions()) && !window.confirm(t('rwSwitchToScriptConfirm'))) {
     return;
+  }
   scriptMode.value = next;
 }
 
@@ -808,17 +813,25 @@ function buildActions(): RequestActions {
   const actions: RequestActions = {};
   if (useUrl.value && url.value.trim()) {
     actions.url = url.value.trim();
-    if (querySource.value) actions.querySource = querySource.value;
+    if (querySource.value) {
+      actions.querySource = querySource.value;
+    }
   }
-  if (useMethod.value && method.value) actions.method = method.value;
+  if (useMethod.value && method.value) {
+    actions.method = method.value;
+  }
   const query = queryRows.value
     .filter((row) => operationRowComplete(row))
     .map((row) => ({ op: row.op, name: row.name.trim(), value: row.value }));
-  if (useQuery.value && query.length) actions.query = query;
+  if (useQuery.value && query.length) {
+    actions.query = query;
+  }
   const headers = headerRows.value
     .filter((row) => operationRowComplete(row))
     .map((row) => ({ op: row.op, name: row.name.trim(), value: row.value }));
-  if (useHeaders.value && headers.length) actions.headers = headers;
+  if (useHeaders.value && headers.length) {
+    actions.headers = headers;
+  }
   if (bodyMode.value !== 'keep' && bodyConfigured.value) {
     actions.body =
       bodyMode.value === 'fields'
@@ -852,18 +865,27 @@ function currentScheme(): RequestScheme {
 function incompleteRows(): Array<{ section: string; index: number }> {
   const result: Array<{ section: string; index: number }> = [];
   if (scriptMode.value) return result;
-  if (useQuery.value)
+  if (useQuery.value) {
     queryRows.value.forEach((row, index) => {
-      if (!operationRowComplete(row)) result.push({ section: 'query', index });
+      if (!operationRowComplete(row)) {
+        result.push({ section: 'query', index });
+      }
     });
-  if (useHeaders.value)
+  }
+  if (useHeaders.value) {
     headerRows.value.forEach((row, index) => {
-      if (!operationRowComplete(row)) result.push({ section: 'header', index });
+      if (!operationRowComplete(row)) {
+        result.push({ section: 'header', index });
+      }
     });
-  if (bodyMode.value === 'fields')
+  }
+  if (bodyMode.value === 'fields') {
     fieldRows.value.forEach((row, index) => {
-      if (!operationRowComplete(row)) result.push({ section: 'body', index });
+      if (!operationRowComplete(row)) {
+        result.push({ section: 'body', index });
+      }
     });
+  }
   return result;
 }
 

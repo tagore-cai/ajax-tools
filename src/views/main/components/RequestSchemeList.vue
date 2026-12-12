@@ -199,7 +199,9 @@ function toggleLane(value: boolean): void {
 /** 当前规则里的请求方案数组；外部数据可能缺字段，读时补齐 */
 function schemesOf(rule: DefaultInterfaceObject): RequestScheme[] {
   rule.lanes = rule.lanes ?? createLanes();
-  if (!Array.isArray(rule.lanes.request.schemes)) rule.lanes.request.schemes = [];
+  if (!Array.isArray(rule.lanes.request.schemes)) {
+    rule.lanes.request.schemes = [];
+  }
   return rule.lanes.request.schemes;
 }
 
@@ -228,7 +230,9 @@ function onMenuSelect(key: string, scheme: RequestScheme): void {
     props.mutate(props.item, (rule) => {
       const schemes = schemesOf(rule);
       const index = schemes.findIndex((entry) => entry.id === scheme.id);
-      if (index >= 0) schemes.splice(index, 1);
+      if (index >= 0) {
+        schemes.splice(index, 1);
+      }
     });
     return;
   }
@@ -247,7 +251,9 @@ function onField(scheme: RequestScheme, key: keyof RequestScheme, value: unknown
   if (props.readonly) return;
   props.mutate(props.item, (rule) => {
     const target = schemesOf(rule).find((entry) => entry.id === scheme.id);
-    if (target) Object.assign(target, { [key]: value } as Partial<RequestScheme>);
+    if (target) {
+      Object.assign(target, { [key]: value } as Partial<RequestScheme>);
+    }
   });
 }
 </script>

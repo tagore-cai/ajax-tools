@@ -316,7 +316,9 @@ function describeRule(rule: DefaultInterfaceObject): string {
     `${t('mockBadge')} ${mocks}`,
     `${t('transformBadge')} ${transforms}`,
   ];
-  if (rule.open === false) parts.push(t('ruleDisabledLabel'));
+  if (rule.open === false) {
+    parts.push(t('ruleDisabledLabel'));
+  }
   return parts.join(' · ');
 }
 
@@ -395,8 +397,9 @@ const branch = computed(() => simulation.value.branch);
 const branchText = computed(() => {
   const result = simulation.value;
   if (result.winner && result.winner !== result.parent) return t('rwWarnParentShadowed');
-  if (!result.parent || result.warnings.includes('parent-disabled') || result.warnings.includes('parent-inactive'))
+  if (!result.parent || result.warnings.includes('parent-disabled') || result.warnings.includes('parent-inactive')) {
     return t('rwBranchInactive');
+  }
   if (result.branch === 'mock') return t('rwBranchMock');
   if (result.branch === 'rewrite') return t('rwBranchRewrite');
   return t('rwBranchReal');
@@ -466,8 +469,9 @@ function onGroupChange(value: GroupTarget): void {
 watch(
   () => props.groups,
   (groups) => {
-    if (props.show && !groupTouched && groups.length && groupTarget.value.target < 0)
+    if (props.show && !groupTouched && groups.length && groupTarget.value.target < 0) {
       groupTarget.value = firstGroupTarget();
+    }
   },
   { flush: 'sync' },
 );
@@ -475,7 +479,9 @@ watch(
 watch(
   () => [props.show, props.snapshot] as const,
   ([show]) => {
-    if (show) reset();
+    if (show) {
+      reset();
+    }
   },
   { immediate: true, flush: 'sync' },
 );

@@ -173,10 +173,15 @@ function textLikeness(values: string[]): number {
   let punct = 0;
   let letters = 0;
   for (const char of sample) {
-    if (CJK.test(char)) cjk += 1;
-    else if (/\s/.test(char)) space += 1;
-    else if (CJK_PUNCT.test(char) || ASCII_PUNCT.test(char)) punct += 1;
-    else if (/[a-zA-Z]/.test(char)) letters += 1;
+    if (CJK.test(char)) {
+      cjk += 1;
+    } else if (/\s/.test(char)) {
+      space += 1;
+    } else if (CJK_PUNCT.test(char) || ASCII_PUNCT.test(char)) {
+      punct += 1;
+    } else if (/[a-zA-Z]/.test(char)) {
+      letters += 1;
+    }
   }
 
   const total = sample.length;
@@ -186,10 +191,18 @@ function textLikeness(values: string[]): number {
   const runRatio = runs.reduce((sum, run) => sum + run.length, 0) / total;
 
   let score = proseRatio * 1.6;
-  if (cjk > 0) score += 0.4;
-  if (space > 0) score += 0.2;
-  if (punct > 0) score += 0.15;
-  if (letters > 0 && space === 0 && cjk === 0) score -= 0.25;
+  if (cjk > 0) {
+    score += 0.4;
+  }
+  if (space > 0) {
+    score += 0.2;
+  }
+  if (punct > 0) {
+    score += 0.15;
+  }
+  if (letters > 0 && space === 0 && cjk === 0) {
+    score -= 0.25;
+  }
   score -= runRatio * 0.9;
   return Math.max(0, Math.min(1, score));
 }
@@ -243,7 +256,9 @@ function scoreLeaf(
 
   // 流式正文必然逐帧变化（增量）或逐帧变长（累积），两者都意味着 distinct > 1。
   // 多帧取值完全相同 → 这是配置/元信息字段，结构性否决（不是启发式猜测）。
-  if (meaningful.length >= 2 && distinct.size === 1) evidence *= 0.2;
+  if (meaningful.length >= 2 && distinct.size === 1) {
+    evidence *= 0.2;
+  }
 
   // —— 字段名只做最后平局决胜：证据差 <0.001 时才起作用 ——
   const last = pathSegments(path).pop() ?? '';
@@ -280,13 +295,19 @@ function align(
 
   let best: Leaf | undefined;
   const consider = (leaf: Leaf | undefined): void => {
-    if (leaf && (!best || leaf.score > best.score)) best = leaf;
+    if (leaf && (!best || leaf.score > best.score)) {
+      best = leaf;
+    }
   };
 
   if (present.every(isRecord)) {
     const keys: string[] = [];
     for (const node of present) {
-      for (const key of Object.keys(node)) if (!keys.includes(key)) keys.push(key);
+      for (const key of Object.keys(node)) {
+        if (!keys.includes(key)) {
+          keys.push(key);
+        }
+      }
     }
     for (const key of keys) {
       consider(

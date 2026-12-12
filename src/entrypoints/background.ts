@@ -111,8 +111,9 @@ export default defineBackground(() => {
     const origin = !extensionSender && sender.frameId === 0 && sender.url ? new URL(sender.url).origin : undefined;
     return serializePanelContext(async () => {
       if (request.action === 'get') return panelContext(tabId, origin);
-      if (request.action !== 'set' || sender.tab?.id === undefined || sender.frameId !== 0)
+      if (request.action !== 'set' || sender.tab?.id === undefined || sender.frameId !== 0) {
         return { error: 'panel-sender' };
+      }
       const contexts = await readPanelContexts();
       const previous = contexts[String(tabId)];
       const width = finiteNumber(request.width);
@@ -153,15 +154,17 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message: unknown, sender) => {
     const request = message as { type?: string; action?: string; baseRevision?: number; rules?: unknown[] };
     if (request.type !== 'ajaxTools_dnr') return undefined;
-    if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('/')))
+    if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('/'))) {
       return Promise.resolve({ error: 'dnr-sender' });
+    }
     return serializeDnr(async () => {
       const stored = await browser.storage.local.get(DNR_REVISION_KEY);
       const revision = Number(stored[DNR_REVISION_KEY]) || 0;
       const rules = await browser.declarativeNetRequest.getDynamicRules();
       if (request.action === 'read') return { rules, revision };
-      if (request.action !== 'save' || !Array.isArray(request.rules) || !Number.isInteger(request.baseRevision))
+      if (request.action !== 'save' || !Array.isArray(request.rules) || !Number.isInteger(request.baseRevision)) {
         return { error: 'dnr-protocol' };
+      }
       if (request.baseRevision !== revision) return { conflict: true, rules, revision };
       await browser.declarativeNetRequest.updateDynamicRules({
         removeRuleIds: rules.map((rule) => rule.id),
@@ -239,14 +242,20 @@ export default defineBackground(() => {
           await removeByRuleKey(rule.key, sharedKeys).catch(() => undefined);
         }
       }
-      for (const key of oldKeys) if (!newKeys.has(key)) await removeEntry(key).catch(() => undefined);
+      for (const key of oldKeys) {
+        if (!newKeys.has(key)) {
+          await removeEntry(key).catch(() => undefined);
+        }
+      }
     },
     {
       recover: async (state) => {
         const history = await listRuleOperations();
         for (const operation of history) {
           if (state.operations.some((entry) => entry.id === `undo:${operation.id}`)) {
-            if (operation.status !== 'undone') await markRuleOperationUndone(operation.id);
+            if (operation.status !== 'undone') {
+              await markRuleOperationUndone(operation.id);
+            }
             continue;
           }
           if (operation.status === 'prepared' && state.operations.some((entry) => entry.id === operation.id)) {
@@ -270,15 +279,22 @@ export default defineBackground(() => {
           }
           if (!value || typeof value !== 'object') return;
           for (const [field, item] of Object.entries(value)) {
-            if (field === 'binaryKey' && typeof item === 'string') resources.add(item);
-            else collect(item);
+            if (field === 'binaryKey' && typeof item === 'string') {
+              resources.add(item);
+            } else {
+              collect(item);
+            }
           }
         };
         collect(patches);
         for (const patch of patches) {
           if (patch.path.at(-1) !== 'binaryKey') continue;
-          if (patch.before.exists && typeof patch.before.value === 'string') resources.add(patch.before.value);
-          if (patch.after.exists && typeof patch.after.value === 'string') resources.add(patch.after.value);
+          if (patch.before.exists && typeof patch.before.value === 'string') {
+            resources.add(patch.before.value);
+          }
+          if (patch.after.exists && typeof patch.after.value === 'string') {
+            resources.add(patch.after.value);
+          }
         }
         const operation = await prepareRuleOperation({
           id: mutation.operationId,
@@ -287,30 +303,40 @@ export default defineBackground(() => {
           resourceKeys: [...resources],
           patches,
         });
-        if (operation.status === 'not-undoable' && !mutation.history.allowWithoutUndo)
+        if (operation.status === 'not-undoable' && !mutation.history.allowWithoutUndo) {
           throw new Error('history-budget');
+        }
       },
       complete: async (mutation, state) => {
         // 规则被保存过：之前的失败现场不再对应现在的配置
         await clearRuleFailures().catch(() => undefined);
-        if (mutation.replacement) await invalidateRuleOperations();
+        if (mutation.replacement) {
+          await invalidateRuleOperations();
+        }
         if (mutation.undo) {
           const operation = await getRuleOperation(mutation.undo.id);
           if (!operation) return;
           await markRuleOperationUndone(operation.id);
           const referenced = new Set(state.list.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf)));
           for (const key of await pinnedRuleResourceKeys()) referenced.add(key);
-          for (const key of operation.resourceKeys)
-            if (!referenced.has(key)) await removeEntry(key).catch(() => undefined);
+          for (const key of operation.resourceKeys) {
+            if (!referenced.has(key)) {
+              await removeEntry(key).catch(() => undefined);
+            }
+          }
           return;
         }
         if (mutation.history) {
           const entry = state.operations.find((item) => item.id === mutation.operationId);
-          if (entry) await finishRuleOperation(mutation.operationId, { revision: entry.revision });
+          if (entry) {
+            await finishRuleOperation(mutation.operationId, { revision: entry.revision });
+          }
         }
       },
       fail: async (mutation) => {
-        if (mutation.history) await finishRuleOperation(mutation.operationId, { conflictPaths: ['storage'] });
+        if (mutation.history) {
+          await finishRuleOperation(mutation.operationId, { conflictPaths: ['storage'] });
+        }
       },
       undo: async (mutation, state) => {
         if (!mutation.undo) return undefined;
@@ -320,8 +346,9 @@ export default defineBackground(() => {
           operation.status !== 'committed' ||
           operation.expiresAt <= Date.now() ||
           !operation.patches.length
-        )
+        ) {
           return undefined;
+        }
         const list = applyInverseRulePatches(state.list, operation.patches);
         if (!list) {
           await finishRuleOperation(operation.id, {
@@ -337,9 +364,10 @@ export default defineBackground(() => {
   browser.runtime.onMessage.addListener((message: unknown, sender) => {
     const request = message as { type?: string; action?: string; version?: number; mutation?: RuleMutation };
     if (request.type !== 'ajaxTools_rules') return undefined;
-    if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('/')))
+    if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('/'))) {
       return Promise.resolve({ error: 'rule-sender' });
-    if (request.action === 'read' && request.version === RULE_PROTOCOL_VERSION)
+    }
+    if (request.action === 'read' && request.version === RULE_PROTOCOL_VERSION) {
       return ruleQueue
         .read()
         .then((snapshot) => ({ snapshot }))
@@ -347,6 +375,7 @@ export default defineBackground(() => {
           console.error('[Ajax Tools] rule read failed', error);
           return { error: 'rule-storage' };
         });
+    }
     if (request.action === 'mutate' && request.mutation) return ruleQueue.mutate(request.mutation);
     return Promise.resolve({ error: 'rule-protocol' });
   });
@@ -354,8 +383,9 @@ export default defineBackground(() => {
   // 规则执行失败（pageScript → content 节流转发）：只接收本扩展 content script 的消息
   browser.runtime.onMessage.addListener((message: unknown, sender) => {
     const msg = message as { type?: string; failures?: unknown };
-    if (msg?.type !== 'ajaxTools_rule_failures' || sender.id !== browser.runtime.id || sender.tab?.id === undefined)
+    if (msg?.type !== 'ajaxTools_rule_failures' || sender.id !== browser.runtime.id || sender.tab?.id === undefined) {
       return undefined;
+    }
     if (!Array.isArray(msg.failures)) return undefined;
     return mergeRuleFailures(msg.failures as RuleFailure[]).catch(() => undefined);
   });
@@ -432,6 +462,8 @@ export default defineBackground(() => {
   browser.storage.onChanged.addListener((changes, namespace) => {
     if (namespace !== 'local') return;
     const change = changes[StorageKey.ajaxToolsSwitchOn];
-    if (change) setSwitchIcon(change.newValue as boolean);
+    if (change) {
+      setSwitchIcon(change.newValue as boolean);
+    }
   });
 });

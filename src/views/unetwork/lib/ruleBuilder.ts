@@ -37,8 +37,9 @@ export async function commitCapturedDestinations(
       if (!destination.groupId) continue;
       const expected = expectedGroups.find((group) => group.id === destination.groupId);
       const current = base.list.find((group) => group.id === destination.groupId);
-      if (!expected || !current || JSON.stringify(expected) !== JSON.stringify(current))
+      if (!expected || !current || JSON.stringify(expected) !== JSON.stringify(current)) {
         throw new Error('stale-target');
+      }
     }
     const plan = planCapturedAdd(
       base.list,
@@ -59,11 +60,12 @@ export async function commitCapturedDestinations(
     return plan.items;
   } finally {
     const current = await readRules().catch(() => undefined);
-    if (current)
+    if (current) {
       await removeUnreferencedRuleResources(
         resourceKeys,
         new Set(current.list.flatMap((group) => group.interfaceList.flatMap(binaryKeysOf))),
       );
+    }
   }
 }
 

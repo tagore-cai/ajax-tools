@@ -158,7 +158,9 @@ function onTemplateSelect(key: string): void {
 
 function onConfirmVisible(show: boolean): void {
   confirmOpen.value = show;
-  if (!show) pendingExample.value = null;
+  if (!show) {
+    pendingExample.value = null;
+  }
 }
 
 function applyPendingExample(): void {
@@ -190,7 +192,9 @@ function highlightJson(text: string): string {
     out += escapeHtml(text.slice(last, at));
     if (m[1]) {
       out += span(m[2] ? 'at-code-key' : 'at-code-str', m[1]);
-      if (m[2]) out += escapeHtml(m[2]);
+      if (m[2]) {
+        out += escapeHtml(m[2]);
+      }
     } else if (m[3]) {
       out += span('at-code-lit', m[3]);
     } else if (m[4]) {
@@ -209,10 +213,15 @@ function highlightJs(text: string): string {
   for (const m of text.matchAll(JS_TOKEN)) {
     const at = m.index ?? 0;
     out += escapeHtml(text.slice(last, at));
-    if (m[1]) out += span('at-code-com', m[1]);
-    else if (m[2]) out += span('at-code-str', m[2]);
-    else if (m[3]) out += span('at-code-lit', m[3]);
-    else if (m[4]) out += span('at-code-num', m[4]);
+    if (m[1]) {
+      out += span('at-code-com', m[1]);
+    } else if (m[2]) {
+      out += span('at-code-str', m[2]);
+    } else if (m[3]) {
+      out += span('at-code-lit', m[3]);
+    } else if (m[4]) {
+      out += span('at-code-num', m[4]);
+    }
     last = at + m[0].length;
   }
   return out + escapeHtml(text.slice(last));
@@ -224,8 +233,9 @@ function highlightMarkup(text: string): string {
   for (const m of text.matchAll(HTML_TOKEN)) {
     const at = m.index ?? 0;
     out += escapeHtml(text.slice(last, at));
-    if (m[1]) out += span('at-code-com', m[1]);
-    else {
+    if (m[1]) {
+      out += span('at-code-com', m[1]);
+    } else {
       out += span('at-code-punc', m[2] ?? '');
       out += span('at-code-key', m[3] ?? '');
       const attrs = (m[4] ?? '').replace(
@@ -319,7 +329,9 @@ function syncScroll(): void {
     hlRef.value.scrollTop = ta.scrollTop;
     hlRef.value.scrollLeft = ta.scrollLeft;
   }
-  if (gutterRef.value) gutterRef.value.scrollTop = ta.scrollTop;
+  if (gutterRef.value) {
+    gutterRef.value.scrollTop = ta.scrollTop;
+  }
 }
 
 function setCaret(pos: number): void {

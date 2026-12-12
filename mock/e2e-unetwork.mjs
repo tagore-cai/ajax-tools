@@ -213,7 +213,9 @@ async function runScenario(page, scenario) {
           const messages = [];
           const es = new EventSource(full);
           es.onmessage = (e) => messages.push(e.data);
-          if (transport === 'eventsource-named') es.addEventListener('tick', (e) => messages.push(`tick:${e.data}`));
+          if (transport === 'eventsource-named') {
+            es.addEventListener('tick', (e) => messages.push(`tick:${e.data}`));
+          }
           es.onerror = () => {};
           // 重复 close 的异常无需处理
           setTimeout(() => {
@@ -344,9 +346,13 @@ async function feedRecords(panel, records) {
         window.__RETRY_CONTENT_CALLS = 0;
         record.getContent = (callback) => {
           window.__RETRY_CONTENT_CALLS += 1;
-          if (window.__RETRY_CONTENT_CALLS > 2) callback(item.retryBody, item.encoding);
+          if (window.__RETRY_CONTENT_CALLS > 2) {
+            callback(item.retryBody, item.encoding);
+          }
         };
-      } else if (typeof item.body === 'string') record.getContent = (callback) => callback(item.body, item.encoding);
+      } else if (typeof item.body === 'string') {
+        record.getContent = (callback) => callback(item.body, item.encoding);
+      }
       listeners.forEach((fn) => fn(record));
     }
     return { listeners: listeners.length, fed: list.length };
@@ -525,11 +531,15 @@ async function main() {
     const hitSse = groups.length > 0;
     let verdict;
     if (scenario.expect === 'sse') {
-      if (hitSse && hitHttp) verdict = { state: 'fail', detail: 'SSE 混进了 HTTP 表格（重复）' };
-      else if (!hitSse && hitHttp) verdict = { state: 'fail', detail: 'SSE 被当成 HTTP（混入）' };
-      else if (!hitSse) verdict = { state: 'fail', detail: 'SSE 丢失：两个表格都没有' };
-      else if (events === 0) verdict = { state: 'fail', detail: 'SSE 分组是空的（帧没抓到）' };
-      else if (scenario.repeat && groups.length !== scenario.repeat) {
+      if (hitSse && hitHttp) {
+        verdict = { state: 'fail', detail: 'SSE 混进了 HTTP 表格（重复）' };
+      } else if (!hitSse && hitHttp) {
+        verdict = { state: 'fail', detail: 'SSE 被当成 HTTP（混入）' };
+      } else if (!hitSse) {
+        verdict = { state: 'fail', detail: 'SSE 丢失：两个表格都没有' };
+      } else if (events === 0) {
+        verdict = { state: 'fail', detail: 'SSE 分组是空的（帧没抓到）' };
+      } else if (scenario.repeat && groups.length !== scenario.repeat) {
         verdict = {
           state: 'fail',
           detail: `同一 URL 连了 ${scenario.repeat} 次，却只有 ${groups.length} 个分组（被合并）`,
@@ -546,18 +556,22 @@ async function main() {
       }
     } else {
       const occurrences = http.filter((text) => text.includes(url)).length;
-      if (occurrences > 1) verdict = { state: 'fail', detail: `同一请求出现 ${occurrences} 行（两源未合并）` };
-      else if (hitSse) verdict = { state: 'fail', detail: 'HTTP 请求只出现在 SSE 分组' };
-      else if (!hitHttp) verdict = { state: 'fail', detail: 'HTTP 请求丢失' };
-      else if (scenario.noDevtools && avgMs <= 0)
+      if (occurrences > 1) {
+        verdict = { state: 'fail', detail: `同一请求出现 ${occurrences} 行（两源未合并）` };
+      } else if (hitSse) {
+        verdict = { state: 'fail', detail: 'HTTP 请求只出现在 SSE 分组' };
+      } else if (!hitHttp) {
+        verdict = { state: 'fail', detail: 'HTTP 请求丢失' };
+      } else if (scenario.noDevtools && avgMs <= 0) {
         verdict = { state: 'fail', detail: '行出现了但没有耗时（webRequest 元数据没到）' };
-      else
+      } else {
         verdict = {
           state: 'pass',
           detail: scenario.noDevtools
             ? `仅靠捕获 + webRequest 出行（均耗时 ${avgMs}ms）`
             : '只在 HTTP 表格（多源已合并为 1 行）',
         };
+      }
     }
     rows.push({ ...scenario, url, hitHttp, hitSse, groups: groups.length, events, bytes: result.bytes, verdict });
   }
@@ -648,7 +662,9 @@ async function main() {
     const mark = row.verdict.state === 'pass' ? '✓' : '✗';
     const flags = `${row.hitHttp ? 'HTTP' : '----'} ${row.hitSse ? 'SSE' : '---'}`;
     console.log(`${color}${mark}${C.reset} ${row.id.padEnd(16)} ${C.dim}${flags}${C.reset}  ${row.title}`);
-    if (row.verdict.state !== 'pass') console.log(`   ${color}↳ ${row.verdict.detail}${C.reset}`);
+    if (row.verdict.state !== 'pass') {
+      console.log(`   ${color}↳ ${row.verdict.detail}${C.reset}`);
+    }
   }
 
   // 3) 侧栏按钮：在 U-Network 里直接打开被检查页右侧的规则面板
@@ -781,7 +797,9 @@ async function main() {
       }))
     : { disabled: true, text: '', dialogs: [] };
   if (pickerReady) {
-    if (!captureConfirmState.disabled) await captureConfirm.click();
+    if (!captureConfirmState.disabled) {
+      await captureConfirm.click();
+    }
   }
   await panel.waitForTimeout(300);
   const txAfterCopy = await waitTx(appPage, (v) => v === 0);
@@ -886,7 +904,9 @@ async function main() {
     alerts: [...document.querySelectorAll('.n-alert')].map((alert) => alert.textContent?.trim()),
     dialogs: [...document.querySelectorAll('.n-modal')].map((modal) => modal.textContent?.trim().slice(0, 160)),
   }));
-  if (!batchConfirmState.disabled) await batchConfirm.click();
+  if (!batchConfirmState.disabled) {
+    await batchConfirm.click();
+  }
   await panel.waitForTimeout(800);
   const afterBatch = await totalRules();
   settingsChecks.push({
@@ -920,7 +940,9 @@ async function main() {
   await unavailableRow.locator('.n-base-selection').last().click();
   await panel.locator('.n-base-select-option', { hasText: /跳过此记录|Skip this record/ }).click();
   const unavailableDisabledAfterSkip = await unavailableConfirm.isDisabled();
-  if (!unavailableDisabledAfterSkip) await unavailableConfirm.click();
+  if (!unavailableDisabledAfterSkip) {
+    await unavailableConfirm.click();
+  }
   await panel.waitForTimeout(400);
   settingsChecks.push({
     id: 'capture-missing-response',
@@ -1000,8 +1022,12 @@ async function main() {
   console.log(
     `\n${C.bold}汇总：${bad.length + badSettings.length + badRegressionChecks.length ? C.red + (bad.length + badSettings.length + badRegressionChecks.length) + ' 个问题' : C.green + '全部检查通过'}${C.reset}`,
   );
-  if (stubError) console.log(`${C.yellow}stub 错误：${stubError}${C.reset}`);
-  if (!fed.listeners) console.log(`${C.yellow}警告：devtools.network 未被面板接管，HTTP 表格不可信${C.reset}`);
+  if (stubError) {
+    console.log(`${C.yellow}stub 错误：${stubError}${C.reset}`);
+  }
+  if (!fed.listeners) {
+    console.log(`${C.yellow}警告：devtools.network 未被面板接管，HTTP 表格不可信${C.reset}`);
+  }
 
   const reportPath = path.join(ROOT, 'mock/report-unetwork.json');
   fs.writeFileSync(

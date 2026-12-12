@@ -46,30 +46,41 @@ export function requestSchemeLines(actions: RequestActions | undefined): SchemeL
     return [{ kind: 'script', target: parts.join(' / ') }];
   }
   const lines: SchemeLine[] = [];
-  if (nonEmpty(actions.url)) lines.push({ kind: 'url', target: actions.url!.trim() });
-  if (nonEmpty(actions.method)) lines.push({ kind: 'method', target: actions.method!.trim().toUpperCase() });
-  for (const row of actions.query ?? [])
-    if (row.name?.trim()) lines.push({ kind: 'query', op: row.op, target: row.name.trim(), value: row.value ?? '' });
-  for (const row of actions.headers ?? [])
-    if (row.name?.trim())
+  if (nonEmpty(actions.url)) {
+    lines.push({ kind: 'url', target: actions.url!.trim() });
+  }
+  if (nonEmpty(actions.method)) {
+    lines.push({ kind: 'method', target: actions.method!.trim().toUpperCase() });
+  }
+  for (const row of actions.query ?? []) {
+    if (row.name?.trim()) {
+      lines.push({ kind: 'query', op: row.op, target: row.name.trim(), value: row.value ?? '' });
+    }
+  }
+  for (const row of actions.headers ?? []) {
+    if (row.name?.trim()) {
       lines.push({
         kind: 'header',
         op: row.op,
         target: row.name.trim(),
         value: row.op === 'set' ? displayHeaderValue(row.name, row.value) : '',
       });
+    }
+  }
   const body = actions.body;
-  if (body?.mode === 'replace' || body?.mode === 'raw')
+  if (body?.mode === 'replace' || body?.mode === 'raw') {
     lines.push({ kind: 'body', op: 'set', target: body.mode === 'raw' ? 'raw' : 'json' });
-  else if (body?.mode === 'fields') {
-    for (const row of body.fields ?? [])
-      if (row.path?.trim())
+  } else if (body?.mode === 'fields') {
+    for (const row of body.fields ?? []) {
+      if (row.path?.trim()) {
         lines.push({
           kind: 'body',
           op: row.op,
           target: row.path.trim(),
           value: row.op === 'set' ? (row.value ?? '') : '',
         });
+      }
+    }
   }
   return lines;
 }

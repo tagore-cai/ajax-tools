@@ -32,8 +32,12 @@ export function ensureVariants(rule: DefaultInterfaceObject): ResponseVariant[] 
 
 /** 两个分区：外部导入的规则可能缺字段，读时补上空分区 */
 export function ensureLanes(rule: DefaultInterfaceObject): RuleLanes {
-  if (!rule.lanes || !rule.lanes.request || !rule.lanes.response) rule.lanes = createLanes();
-  if (!Array.isArray(rule.lanes.request.schemes)) rule.lanes.request.schemes = [];
+  if (!rule.lanes || !rule.lanes.request || !rule.lanes.response) {
+    rule.lanes = createLanes();
+  }
+  if (!Array.isArray(rule.lanes.request.schemes)) {
+    rule.lanes.request.schemes = [];
+  }
   return rule.lanes;
 }
 
@@ -45,7 +49,9 @@ export function applyRequestSchemeSave(rule: DefaultInterfaceObject, payload: Re
     return;
   }
   const index = schemes.findIndex((scheme) => scheme.id === payload.scheme.id);
-  if (index >= 0) schemes[index] = { ...payload.scheme, id: payload.scheme.id };
+  if (index >= 0) {
+    schemes[index] = { ...payload.scheme, id: payload.scheme.id };
+  }
 }
 
 /** 响应方案编辑器保存：新建追加，编辑只写方案自身字段，规则级字段一概不碰 */
@@ -85,8 +91,11 @@ export function applyVariantSave(rule: DefaultInterfaceObject, payload: VariantE
   variant.binaryMeta = payload.binaryMeta;
   // 执行方式由内容形态决定；正文留空时 bodyMode 区分“占位”与“明确返回空响应”
   variant.executionMode = payload.executionMode;
-  if (payload.bodyMode) variant.bodyMode = payload.bodyMode;
-  else delete variant.bodyMode;
+  if (payload.bodyMode) {
+    variant.bodyMode = payload.bodyMode;
+  } else {
+    delete variant.bodyMode;
+  }
 }
 
 /** 请求方案编辑器需要的方案列表（含未配置项） */

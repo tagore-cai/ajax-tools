@@ -44,7 +44,7 @@ function sseUrl(transport) {
   const url = new URL('/api/sse', location.origin);
   url.searchParams.set('keep', '1');
   url.searchParams.set('case', `${RUN_ID}-${transport}`);
-  if (transport === 'xhr') url.pathname = '/api/sse/no-mime';
+  if (transport === 'xhr') { url.pathname = '/api/sse/no-mime'; }
   return url.href;
 }
 
@@ -56,7 +56,7 @@ function makeSseDecoder(emit) {
 
   const dispatchLine = (line) => {
     if (line === '') {
-      if (hasData) emit(eventName || 'message', data.join('\n'));
+      if (hasData) { emit(eventName || 'message', data.join('\n')); }
       data = [];
       eventName = '';
       hasData = false;
@@ -69,7 +69,7 @@ function makeSseDecoder(emit) {
     if (field === 'data') {
       data.push(value);
       hasData = true;
-    } else if (field === 'event') eventName = value;
+    } else if (field === 'event') { eventName = value; }
   };
 
   return {
@@ -82,7 +82,7 @@ function makeSseDecoder(emit) {
         if (code !== 10 && code !== 13) { index += 1; continue; }
         if (code === 13 && index === pending.length - 1) break;
         dispatchLine(pending.slice(start, index));
-        if (code === 13 && pending.charCodeAt(index + 1) === 10) index += 1;
+        if (code === 13 && pending.charCodeAt(index + 1) === 10) { index += 1; }
         index += 1;
         start = index;
       }
@@ -124,7 +124,7 @@ function startFetch() {
         parse.push(decoder.decode(value, { stream: true }));
       }
       parse.push(decoder.decode());
-      if (!controller.signal.aborted) setStatus('fetch', '服务端已结束');
+      if (!controller.signal.aborted) { setStatus('fetch', '服务端已结束'); }
     } finally {
       reader.releaseLock();
     }
@@ -161,7 +161,7 @@ function startXhr() {
     if (xhr.status && xhr.status >= 400) {
       setStatus('xhr', `HTTP ${xhr.status}`, 'error');
       addEvent('xhr', 'error', `HTTP ${xhr.status}`);
-    } else if (xhr.status && xhr.status < 400) setStatus('xhr', '服务端已结束');
+    } else if (xhr.status && xhr.status < 400) { setStatus('xhr', '服务端已结束'); }
   };
   xhr.send();
   return {
@@ -186,12 +186,12 @@ function startWebSocket() {
   };
   socket.onclose = (event) => {
     sendButton.disabled = true;
-    if ($('#toggle-websocket').checked) $('#toggle-websocket').checked = false;
+    if ($('#toggle-websocket').checked) { $('#toggle-websocket').checked = false; }
     active.delete('websocket');
     setStatus('websocket', `已关闭 (${event.code})`);
   };
   return {
-    send(message) { if (socket.readyState === WebSocket.OPEN) socket.send(message); },
+    send(message) { if (socket.readyState === WebSocket.OPEN) { socket.send(message); } },
     stop() { socket.close(1000, 'user disconnect'); setStatus('websocket', '已断开'); },
   };
 }
@@ -239,7 +239,7 @@ $('#send-ws').addEventListener('click', () => {
 });
 
 $('#ws-message').addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') $('#send-ws').click();
+  if (event.key === 'Enter') { $('#send-ws').click(); }
 });
 
 window.addEventListener('pagehide', () => {

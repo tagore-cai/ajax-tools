@@ -101,7 +101,9 @@ const statusBuckets = computed(() => {
   props.records.forEach((r) => {
     const s = statusOf(r);
     const idx = s >= 500 ? 3 : s >= 400 ? 2 : s >= 300 ? 1 : s >= 200 ? 0 : -1;
-    if (idx >= 0) buckets[idx]!.count += 1;
+    if (idx >= 0) {
+      buckets[idx]!.count += 1;
+    }
   });
   const max = Math.max(1, ...buckets.map((b) => b.count));
   return buckets.map((b) => ({ ...b, pct: Math.round((b.count / max) * 100) }));

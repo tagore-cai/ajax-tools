@@ -25,7 +25,9 @@ const BASE = 'http://127.0.0.1:' + PORT;
 
 let failed = 0;
 function check(label, ok, detail = '') {
-  if (!ok) failed += 1;
+  if (!ok) {
+    failed += 1;
+  }
   console.log((ok ? '✔' : '✘') + ' ' + label + (detail ? '：' + detail : ''));
 }
 const eq = (label, actual, expected) =>

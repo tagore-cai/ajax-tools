@@ -66,8 +66,11 @@ export function isValidRegex(src: string): boolean {
   if (!src.trim()) return true;
   try {
     const parts = src.trim().match(/^\/(.*?)\/([gimsuy]*)$/);
-    if (parts) new RegExp(parts[1]!, parts[2]);
-    else new RegExp(src.trim());
+    if (parts) {
+      new RegExp(parts[1]!, parts[2]);
+    } else {
+      new RegExp(src.trim());
+    }
     return true;
   } catch {
     return false;

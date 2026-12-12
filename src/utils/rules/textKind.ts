@@ -156,7 +156,9 @@ export function formatSse(text: string): string {
     const data = dataLines.map((line) => line.replace(/^data:\s?/, '')).join('\n');
     const pretty = tryPrettyJson(data);
     const out: string[] = [];
-    if (eventLine) out.push(eventLine.replace(/^event:\s?/, 'event: ').trimEnd());
+    if (eventLine) {
+      out.push(eventLine.replace(/^event:\s?/, 'event: ').trimEnd());
+    }
     out.push(...others);
     if (dataLines.length) {
       for (const line of (pretty ?? data).split('\n')) out.push('data: ' + line);

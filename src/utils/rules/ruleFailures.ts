@@ -24,7 +24,9 @@ export async function readRuleFailures(): Promise<Record<string, RuleFailureReco
   const now = Date.now();
   const result: Record<string, RuleFailureRecord> = {};
   for (const [key, record] of Object.entries(failureRecords(stored[RULE_FAILURES_KEY]))) {
-    if (record && typeof record.at === 'number' && now - record.at < FAILURE_TTL) result[key] = record;
+    if (record && typeof record.at === 'number' && now - record.at < FAILURE_TTL) {
+      result[key] = record;
+    }
   }
   return result;
 }

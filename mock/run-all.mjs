@@ -85,9 +85,15 @@ const names = filter
   .map((name) => name.trim())
   .filter(Boolean);
 let suites = SUITES;
-if (only === '--pure') suites = suites.filter((suite) => suite.pure);
-if (only === '--browser') suites = suites.filter((suite) => !suite.pure);
-if (names.length) suites = suites.filter((suite) => names.some((name) => suite.name.includes(name)));
+if (only === '--pure') {
+  suites = suites.filter((suite) => suite.pure);
+}
+if (only === '--browser') {
+  suites = suites.filter((suite) => !suite.pure);
+}
+if (names.length) {
+  suites = suites.filter((suite) => names.some((name) => suite.name.includes(name)));
+}
 if (!suites.length) {
   console.error('没有匹配的套件：' + (filter || only));
   process.exit(1);
@@ -162,7 +168,9 @@ for (const suite of suites) {
   const ok = result.code === 0;
   results.push({ ...result, ok, ms });
   console.log((ok ? '✔' : '✘') + ' ' + ms + 's  ' + (result.summary.join(' | ') || '(无摘要)'));
-  if (!ok) for (const line of result.tail) console.log('    ' + line);
+  if (!ok) {
+    for (const line of result.tail) console.log('    ' + line);
+  }
 }
 
 const failed = results.filter((r) => !r.ok);

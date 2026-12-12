@@ -434,8 +434,9 @@ function conditionFields(variant: ResponseVariant): FilterField[] {
 function bodySummary(variant: ResponseVariant): string {
   const kind = kindOf(variant);
   if (!isConfigured(variant)) return t('unconfiguredScheme');
-  if (kind === 'binary')
+  if (kind === 'binary') {
     return variant.binaryMeta?.name ? `${variant.binaryMeta.name} · ${variant.binaryMeta.size} B` : t('typeBinary');
+  }
   if (variant.bodyMode === 'passthrough') return t('bodySummaryPassthrough');
   const text = variant.responseText ?? '';
   if (!text.trim()) return [variant.statusCode?.trim(), t('bodySummaryEmptyExplicit')].filter(Boolean).join(' · ');
@@ -562,14 +563,19 @@ function onTypeChange(variant: ResponseVariant, next: TextKind): void {
     executionMode: nextKind === 'javascript' ? 'transform' : 'mock',
   };
   const stream = streamKindOfTextKind(next);
-  if (stream) patch.streamKind = stream;
-  else patch.streamKind = undefined;
+  if (stream) {
+    patch.streamKind = stream;
+  } else {
+    patch.streamKind = undefined;
+  }
   // 从二进制切走时清掉文件引用；调用方负责判断 IDB 记录是否还有别处引用
   if (next !== 'binary') {
     patch.binaryKey = undefined;
     patch.binaryMeta = undefined;
   }
-  if (next === 'sse' && variant.sseKeepOpen === undefined) patch.sseKeepOpen = false;
+  if (next === 'sse' && variant.sseKeepOpen === undefined) {
+    patch.sseKeepOpen = false;
+  }
   // 静态内容在发请求前判定，拿不到真实 status：status 条件只留在 JS 转换里
   if (patch.executionMode === 'mock' && variant.conditions.some((condition) => condition.field === 'status')) {
     patch.conditions = variant.conditions.filter((condition) => condition.field !== 'status');
@@ -577,13 +583,19 @@ function onTypeChange(variant: ResponseVariant, next: TextKind): void {
   }
   // 流类型的 content-type 是协议的一部分，没填过就补上默认值，省得每次手打
   if (!variant.responseHeaders) {
-    if (next === 'sse') patch.responseHeaders = 'content-type: text/event-stream';
-    else if (next === 'websocket') patch.responseHeaders = '';
-    else if (next === 'json') patch.responseHeaders = 'content-type: application/json';
+    if (next === 'sse') {
+      patch.responseHeaders = 'content-type: text/event-stream';
+    } else if (next === 'websocket') {
+      patch.responseHeaders = '';
+    } else if (next === 'json') {
+      patch.responseHeaders = 'content-type: application/json';
+    }
   }
   props.mutate(props.item, (rule) => {
     const target = variantsOf(rule).find((entry) => entry.id === variant.id);
-    if (target) Object.assign(target, patch);
+    if (target) {
+      Object.assign(target, patch);
+    }
   });
 }
 
@@ -615,8 +627,11 @@ function measureCondSpace(variantId: string, event?: MouseEvent): void {
   const spaceBelow = Math.max(0, viewportHeight - rect.bottom - edgeGap);
   const spaceAbove = Math.max(0, rect.top - edgeGap);
   const useBottom = spaceBelow >= 240 || spaceBelow >= spaceAbove;
-  if (useBottom) condPlacement.value = useRight ? 'bottom-start' : 'bottom-end';
-  else condPlacement.value = useRight ? 'top-start' : 'top-end';
+  if (useBottom) {
+    condPlacement.value = useRight ? 'bottom-start' : 'bottom-end';
+  } else {
+    condPlacement.value = useRight ? 'top-start' : 'top-end';
+  }
   const available = useRight ? spaceRight : spaceLeft;
   condWidth.value = Math.max(1, Math.min(preferredWidth, available));
 }
@@ -638,7 +653,9 @@ function patchVariant(variant: ResponseVariant, patch: Partial<ResponseVariant>)
   if (props.readonly) return;
   props.mutate(props.item, (rule) => {
     const target = variantsOf(rule).find((entry) => entry.id === variant.id);
-    if (target) Object.assign(target, patch);
+    if (target) {
+      Object.assign(target, patch);
+    }
   });
 }
 
@@ -656,7 +673,9 @@ function onHeadersInput(variant: ResponseVariant, event: Event): void {
 function onField(variant: ResponseVariant, key: keyof ResponseVariant, value: unknown): void {
   const patch = { [key]: value } as Partial<ResponseVariant>;
   // 正文一旦有内容就是“替换响应体”；清空后回到占位，除非用户明确要空响应（全屏编辑器里勾选）
-  if (key === 'responseText') patch.bodyMode = typeof value === 'string' && value.length ? 'replace' : undefined;
+  if (key === 'responseText') {
+    patch.bodyMode = typeof value === 'string' && value.length ? 'replace' : undefined;
+  }
   patchVariant(variant, patch);
 }
 

@@ -26,11 +26,13 @@ function mayAssociate(left: NetworkRow, right: NetworkRow, windowMs: number): bo
   if (
     left.request.url !== right.request.url ||
     left.request.method.toUpperCase() !== right.request.method.toUpperCase()
-  )
+  ) {
     return false;
+  }
   if (!Number.isFinite(left.at) || !Number.isFinite(right.at) || Math.abs(left.at - right.at) > windowMs) return false;
-  if (left.response.status && right.response.status && Number(left.response.status) !== Number(right.response.status))
+  if (left.response.status && right.response.status && Number(left.response.status) !== Number(right.response.status)) {
     return false;
+  }
   const leftBody = left.request.postData?.text;
   const rightBody = right.request.postData?.text;
   return leftBody === undefined || rightBody === undefined || leftBody === rightBody;
@@ -58,8 +60,11 @@ function associate(
     if (!accept(row)) continue;
     const key = bucketKey(row);
     const bucket = buckets.get(key);
-    if (bucket) bucket.push(row);
-    else buckets.set(key, [row]);
+    if (bucket) {
+      bucket.push(row);
+    } else {
+      buckets.set(key, [row]);
+    }
   }
 
   const candidates = incoming.map((source) =>
@@ -77,7 +82,9 @@ function associate(
     if (targets.length) {
       for (const candidate of targets) candidate.bodyAssociation = 'ambiguous';
       rows.push({ ...source, bodyAssociation: 'ambiguous' });
-    } else rows.push(source);
+    } else {
+      rows.push(source);
+    }
   });
 }
 
@@ -105,8 +112,12 @@ export function mergeNetworkRows(
         target.request.postData = source.request.postData;
         target.requestBodyAvailability = source.requestBodyAvailability;
       }
-      if (!target.response.status) target.response.status = source.response.status;
-      if (!target.response.headers.length) target.response.headers = source.response.headers;
+      if (!target.response.status) {
+        target.response.status = source.response.status;
+      }
+      if (!target.response.headers.length) {
+        target.response.headers = source.response.headers;
+      }
     },
   );
   associate(
@@ -122,7 +133,9 @@ export function mergeNetworkRows(
         target.responseBodySource = 'capture';
         target.bodyAssociation = 'unique';
       }
-      if (target._resourceType === 'fetch/xhr') target._resourceType = source._resourceType;
+      if (target._resourceType === 'fetch/xhr') {
+        target._resourceType = source._resourceType;
+      }
     },
   );
   return rows.sort((left, right) => left.at - right.at).map((row, index) => ({ ...row, index: index + 1 }));

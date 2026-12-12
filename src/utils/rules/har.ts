@@ -125,15 +125,23 @@ export function parseHar(input: unknown): HarParseResult {
     item.responseText = text;
     item.size = text.length;
 
-    if (!url) item.skipReason = 'unsupported';
-    else if (method === 'OPTIONS' || method === 'CONNECT') item.skipReason = 'unsupported';
-    else if (!text) item.skipReason = 'noBody';
-    else if (BINARY_MIME.test(mimeType)) item.skipReason = 'binary';
-    else if (status >= 300 && status < 400) item.skipReason = 'redirect';
-    else {
+    if (!url) {
+      item.skipReason = 'unsupported';
+    } else if (method === 'OPTIONS' || method === 'CONNECT') {
+      item.skipReason = 'unsupported';
+    } else if (!text) {
+      item.skipReason = 'noBody';
+    } else if (BINARY_MIME.test(mimeType)) {
+      item.skipReason = 'binary';
+    } else if (status >= 300 && status < 400) {
+      item.skipReason = 'redirect';
+    } else {
       const sig = `${method} ${path}`;
-      if (seen.has(sig)) item.skipReason = 'duplicate';
-      else seen.add(sig);
+      if (seen.has(sig)) {
+        item.skipReason = 'duplicate';
+      } else {
+        seen.add(sig);
+      }
     }
     return item;
   });

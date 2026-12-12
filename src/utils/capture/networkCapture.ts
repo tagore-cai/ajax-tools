@@ -81,7 +81,9 @@ export function captureStreamingSse(response: Response, url: string, identifiedB
   const connectionId = `sse-fetch-${++sseStreamSeq}`;
   const session = captureSession;
   const emitSse = (partial: Partial<CaptureEvent>) => {
-    if (session === captureSession) emit({ kind: 'sse', url, connectionId, ...partial });
+    if (session === captureSession) {
+      emit({ kind: 'sse', url, connectionId, ...partial });
+    }
   };
   emitSse({ sseState: 'open' });
 
@@ -157,7 +159,9 @@ export const captureInterceptor: Interceptor = {
     } as const;
     const session = captureSession;
     const send = (encoded: { body?: string; isBase64?: boolean }) => {
-      if (session === captureSession) emit({ ...metadata, ...encoded });
+      if (session === captureSession) {
+        emit({ ...metadata, ...encoded });
+      }
     };
     const original = response.originalResponse;
     const binaryMime =
@@ -193,7 +197,9 @@ export const captureInterceptor: Interceptor = {
         .arrayBuffer()
         .then((data) => send({ body: bytesToBase64(data), isBase64: true }))
         .catch(() => send({}));
-    } else send(encodeBody(raw));
+    } else {
+      send(encodeBody(raw));
+    }
     return response;
   },
 };

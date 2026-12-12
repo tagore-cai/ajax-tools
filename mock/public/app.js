@@ -79,7 +79,7 @@ function caseHeaders(item) {
   const headers = { ...(item.headers ?? {}) };
   const hasContentType = Object.keys(headers).some((key) => key.toLowerCase() === 'content-type');
   { /* 对象 body 默认按 JSON 发；FormData / Blob 交给浏览器自己算边界 */ }
-  if (item.body && typeof item.body === 'object' && !hasContentType) headers['content-type'] = 'application/json';
+  if (item.body && typeof item.body === 'object' && !hasContentType) { headers['content-type'] = 'application/json'; }
   return headers;
 }
 
@@ -175,8 +175,8 @@ async function runFetch(item) {
   const headers = caseHeaders(item);
   const body = buildBody(item);
   const init = { method, headers };
-  if (body !== undefined && !['GET', 'HEAD'].includes(method)) init.body = body;
-  if (item.mode === 'no-cors') init.mode = 'no-cors';
+  if (body !== undefined && !['GET', 'HEAD'].includes(method)) { init.body = body; }
+  if (item.mode === 'no-cors') { init.mode = 'no-cors'; }
 
   let controller;
   if (item.mode === 'abort') {
@@ -222,7 +222,7 @@ function readXhrHeaders(xhr) {
   const raw = xhr.getAllResponseHeaders?.() ?? '';
   raw.trim().split(/[\r\n]+/).filter(Boolean).forEach((line) => {
     const index = line.indexOf(':');
-    if (index > 0) headers[line.slice(0, index).trim().toLowerCase()] = line.slice(index + 1).trim();
+    if (index > 0) { headers[line.slice(0, index).trim().toLowerCase()] = line.slice(index + 1).trim(); }
   });
   return headers;
 }
@@ -325,8 +325,8 @@ async function runXhr(item) {
   const async = item.xhr?.async !== false;
 
   const xhr = new XMLHttpRequest();
-  if (item.xhr?.responseType) xhr.responseType = item.xhr.responseType;
-  if (item.xhr?.timeout) xhr.timeout = item.xhr.timeout;
+  if (item.xhr?.responseType) { xhr.responseType = item.xhr.responseType; }
+  if (item.xhr?.timeout) { xhr.timeout = item.xhr.timeout; }
 
   await new Promise((resolve) => {
     let settled = false;
@@ -376,7 +376,7 @@ async function runXhr(item) {
       return;
     }
 
-    if (item.mode === 'abort') setTimeout(() => xhr.abort(), 80);
+    if (item.mode === 'abort') { setTimeout(() => xhr.abort(), 80); }
 
     // 同步 XHR 不会触发 load 事件回调队列，send 返回后直接收尾
     if (!async) {
@@ -426,7 +426,7 @@ function runEventSource(item) {
     const sample = () => readyStates.push(source.readyState);
     for (const at of [600, 1200, 2000, 2600]) {
       const wait = at - (performance.now() - started);
-      if (wait > 0) await sleep(wait);
+      if (wait > 0) { await sleep(wait); }
       sample();
     }
     try { source.close(); } catch { /* ignore */ }
@@ -471,7 +471,7 @@ function runWebSocket(item) {
 
     for (const at of [400, 900, 1500]) {
       const wait = at - (performance.now() - started);
-      if (wait > 0) await sleep(wait);
+      if (wait > 0) { await sleep(wait); }
       readyStates.push(socket.readyState);
     }
     try { socket.close(); } catch { /* ignore */ }
@@ -516,7 +516,7 @@ async function execute(item, transport) {
   renderResult(item.id, transport);
 
   const button = nodes.get(item.id)?.card.querySelector(`.act[data-t="${transport}"]`);
-  if (button) button.disabled = true;
+  if (button) { button.disabled = true; }
 
   let result;
   try {
@@ -536,7 +536,7 @@ async function execute(item, transport) {
   entry.result = result;
   entry.verdict = verdict;
   entry.at = Date.now();
-  if (button) button.disabled = false;
+  if (button) { button.disabled = false; }
   renderResult(item.id, transport);
   renderStats();
   return { item, transport, result, verdict };
@@ -564,14 +564,14 @@ function ruleSummary(item) {
   if (!item.rule) return '无规则 · 只验证真实链路';
   const parts = [`匹配 <code>${escapeHtml(item.rule.request)}</code>`];
   const script = item.rule.lanes?.request?.schemes?.[0]?.actions?.script ?? {};
-  if (script.url) parts.push(`改 URL → <code>${escapeHtml(script.url)}</code>`);
-  if (script.method) parts.push(`改方法 → <code>${escapeHtml(script.method)}</code>`);
-  if (script.body) parts.push('改请求体 / URL');
-  if (script.headers) parts.push('改请求头');
+  if (script.url) { parts.push(`改 URL → <code>${escapeHtml(script.url)}</code>`); }
+  if (script.method) { parts.push(`改方法 → <code>${escapeHtml(script.method)}</code>`); }
+  if (script.body) { parts.push('改请求体 / URL'); }
+  if (script.headers) { parts.push('改请求头'); }
   const scheme = item.rule.responses?.[0] ?? {};
-  if (scheme.streamKind) parts.push(`声明式 mock（${scheme.streamKind.toUpperCase()}）`);
-  if (scheme.executionMode === 'transform') parts.push('JS 转换真实响应');
-  if (scheme.statusCode && scheme.statusCode !== '200') parts.push(`状态码 → ${scheme.statusCode}`);
+  if (scheme.streamKind) { parts.push(`声明式 mock（${scheme.streamKind.toUpperCase()}）`); }
+  if (scheme.executionMode === 'transform') { parts.push('JS 转换真实响应'); }
+  if (scheme.statusCode && scheme.statusCode !== '200') { parts.push(`状态码 → ${scheme.statusCode}`); }
   return parts.join(' · ');
 }
 
@@ -669,7 +669,7 @@ function renderStats() {
   }
   for (const [key, value] of Object.entries(counts)) {
     const el = document.querySelector(`.num[data-state="${key}"]`);
-    if (el) el.textContent = String(value);
+    if (el) { el.textContent = String(value); }
   }
 }
 

@@ -145,9 +145,11 @@ export async function prepareRuleOperation(
   let resourceBytes = 0;
   for (const key of resources) {
     const entry = await db.get('entries', key);
-    if (entry?.type === 'blob' && 'blob' in entry) resourceBytes += entry.blob.size;
-    else if (entry?.type === 'text' && 'body' in entry)
+    if (entry?.type === 'blob' && 'blob' in entry) {
+      resourceBytes += entry.blob.size;
+    } else if (entry?.type === 'text' && 'body' in entry) {
       resourceBytes += new TextEncoder().encode(entry.body).byteLength;
+    }
   }
   const undoable = existingBytes + patchBytes + resourceBytes <= RULE_OPERATION_BUDGET_BYTES;
   const record: RuleOperationRecord = {
@@ -177,14 +179,15 @@ export async function finishRuleOperation(
   const db = await getDb();
   const record = await db.get('operations', id);
   if (!record) return;
-  if ('revision' in result && record.status === 'prepared')
+  if ('revision' in result && record.status === 'prepared') {
     await db.put('operations', { ...record, status: 'committed', revision: result.revision });
-  else if ('conflictPaths' in result)
+  } else if ('conflictPaths' in result) {
     await db.put('operations', {
       ...record,
       status: record.status === 'prepared' ? 'not-undoable' : record.status,
       conflictPaths: result.conflictPaths,
     });
+  }
 }
 
 export async function listRuleOperations(): Promise<RuleOperationRecord[]> {
@@ -198,7 +201,9 @@ export async function listRuleOperations(): Promise<RuleOperationRecord[]> {
       const expired = { ...record, status: 'expired' as const, patches: [] };
       await tx.store.put(expired);
       visible.push(expired);
-    } else visible.push(record);
+    } else {
+      visible.push(record);
+    }
   }
   await tx.done;
   return visible.sort(
@@ -222,15 +227,18 @@ export async function pinnedRuleResourceKeys(): Promise<Set<string>> {
 export async function markRuleOperationUndone(id: string): Promise<void> {
   const db = await getDb();
   const record = await db.get('operations', id);
-  if (record) await db.put('operations', { ...record, status: 'undone' });
+  if (record) {
+    await db.put('operations', { ...record, status: 'undone' });
+  }
 }
 
 export async function invalidateRuleOperations(): Promise<void> {
   const db = await getDb();
   const tx = db.transaction('operations', 'readwrite');
   for (const record of await tx.store.getAll()) {
-    if (record.status === 'committed' || record.status === 'prepared')
+    if (record.status === 'committed' || record.status === 'prepared') {
       await tx.store.put({ ...record, status: 'not-undoable', patches: [], conflictPaths: ['rules-replaced'] });
+    }
   }
   await tx.done;
 }
@@ -241,7 +249,9 @@ export async function removeUnreferencedRuleResources(
 ): Promise<void> {
   const pinned = await pinnedRuleResourceKeys();
   for (const key of new Set(keys)) {
-    if (!referencedKeys.has(key) && !pinned.has(key)) await removeEntry(key).catch(() => undefined);
+    if (!referencedKeys.has(key) && !pinned.has(key)) {
+      await removeEntry(key).catch(() => undefined);
+    }
   }
 }
 

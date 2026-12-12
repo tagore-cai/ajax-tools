@@ -119,7 +119,9 @@ const ajaxInterceptor = AjaxInterceptor.create({
   },
   // fetch 的流式 SSE 不经过改写链，必须单独挂回去，否则捕获面板里看不到这类请求
   onStreamResponse: (info) => {
-    if (info.isSse) captureStreamingSse(info.response, info.url, true);
+    if (info.isSse) {
+      captureStreamingSse(info.response, info.url, true);
+    }
   },
 });
 
@@ -192,7 +194,9 @@ function peekBlob(key: string): Blob | null {
 function pruneBlobCache(keep?: Set<string>): void {
   const now = Date.now();
   for (const [key, entry] of blobCache) {
-    if (now - entry.at > BLOB_TTL || (keep && !keep.has(key))) blobCache.delete(key);
+    if (now - entry.at > BLOB_TTL || (keep && !keep.has(key))) {
+      blobCache.delete(key);
+    }
   }
 }
 
@@ -219,7 +223,9 @@ function ensureBlob(key: string): void {
   blobInflight.add(key);
   void getBlob(key).then((blob) => {
     blobInflight.delete(key);
-    if (blob) blobCache.set(key, { blob, at: Date.now() });
+    if (blob) {
+      blobCache.set(key, { blob, at: Date.now() });
+    }
   });
 }
 
@@ -315,7 +321,9 @@ function parseHeaderText(text: string | undefined): Record<string, string> | nul
     if (index <= 0) continue;
     const key = line.slice(0, index).trim();
     const value = line.slice(index + 1).trim();
-    if (key) out[key] = value;
+    if (key) {
+      out[key] = value;
+    }
   }
   return Object.keys(out).length ? out : null;
 }
@@ -329,10 +337,13 @@ function normalizeHeaders(headers: unknown): Record<string, string> {
   if (!headers) return out;
   if (Array.isArray(headers)) {
     for (const entry of headers) {
-      if (Array.isArray(entry)) out[String(entry[0]).toLowerCase()] = String(entry[1] ?? '');
-      else if (entry && typeof entry === 'object') {
+      if (Array.isArray(entry)) {
+        out[String(entry[0]).toLowerCase()] = String(entry[1] ?? '');
+      } else if (entry && typeof entry === 'object') {
         const name = (entry as { name?: string }).name;
-        if (name) out[name.toLowerCase()] = String((entry as { value?: unknown }).value ?? '');
+        if (name) {
+          out[name.toLowerCase()] = String((entry as { value?: unknown }).value ?? '');
+        }
       }
     }
     return out;
@@ -419,7 +430,9 @@ function buildMockResponse(variant: ResponseVariant, request: AjaxRequest): Mock
     const blob = variant.binaryKey ? peekBlob(variant.binaryKey) : null;
     if (!blob) {
       // 缓存未就绪（刚加规则 / 已过期）：本次放行真实请求，后台补缓存，下次命中
-      if (variant.binaryKey) ensureBlob(variant.binaryKey);
+      if (variant.binaryKey) {
+        ensureBlob(variant.binaryKey);
+      }
       return undefined;
     }
     return {
@@ -548,14 +561,18 @@ function applyRequestScheme(request: AjaxRequest, context: RuleContext, plan: Ru
     if (actions?.script && hasScriptActions(actions)) {
       // 脚本只接触独立副本：FormData / 对象正文可被原地修改，浅快照无法回滚。
       if (actions.script.body && context.bodyUnavailable) throw new Error('request-body-unavailable');
-      if (actions.script.body || actions.script.headers) request.body = cloneScriptBody(request.body);
+      if (actions.script.body || actions.script.headers) {
+        request.body = cloneScriptBody(request.body);
+      }
       applyScriptActions(request, actions.script);
       const cleaned = applyRequestActions(
         { url: request.url, method: request.method, headers: normalizeHeaders(request.headers), body: request.body },
         {},
       );
       request.headers = cleaned.headers;
-      if (cleaned.bodyRemoved) request.body = null;
+      if (cleaned.bodyRemoved) {
+        request.body = null;
+      }
     } else {
       const result = applyRequestActions(
         {
@@ -567,11 +584,17 @@ function applyRequestScheme(request: AjaxRequest, context: RuleContext, plan: Ru
         },
         actions,
       );
-      if (result.url !== request.url) request.url = result.url;
-      if (result.method !== String(request.method ?? '').toUpperCase()) request.method = result.method;
+      if (result.url !== request.url) {
+        request.url = result.url;
+      }
+      if (result.method !== String(request.method ?? '').toUpperCase()) {
+        request.method = result.method;
+      }
       request.headers = result.headers;
       // 用 null 而不是 undefined 表示“明确不带请求体”（GET / HEAD）：undefined 会让引擎沿用原 body
-      if (result.body !== request.body) request.body = result.body === undefined ? null : result.body;
+      if (result.body !== request.body) {
+        request.body = result.body === undefined ? null : result.body;
+      }
     }
   } catch (error) {
     Object.assign(request, snapshot);
@@ -593,8 +616,12 @@ function cloneScriptBody(body: unknown): unknown {
 
 /** 高级脚本模式：沿用旧版请求改写语义（完整 URL 替换、请求头 JSON 或脚本、请求体脚本） */
 function applyScriptActions(request: AjaxRequest, script: RequestScriptActions): void {
-  if (script.url) request.url = script.url;
-  if (script.method) request.method = script.method;
+  if (script.url) {
+    request.url = script.url;
+  }
+  if (script.method) {
+    request.method = script.method;
+  }
   if (script.headers) {
     const override = runScriptOrJson(script.headers, {
       method: request.method,
@@ -604,15 +631,17 @@ function applyScriptActions(request: AjaxRequest, script: RequestScriptActions):
       },
     });
     // 脚本必须返回一个“头名 → 值”的对象；返回别的一律按失败处理，不能把源码拆成请求头发出去
-    if (!override || typeof override !== 'object' || Array.isArray(override))
+    if (!override || typeof override !== 'object' || Array.isArray(override)) {
       throw new Error('request-headers-script-invalid');
+    }
     const normalized = normalizeHeaders(override);
     if (
       Object.keys(normalized).some(
         (name) => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || /[\r\n]/.test(normalized[name]!),
       )
-    )
+    ) {
       throw new Error('request-headers-script-invalid');
+    }
     request.headers = { ...normalizeHeaders(request.headers), ...normalized };
   }
   if (script.body) {
@@ -623,7 +652,9 @@ function applyScriptActions(request: AjaxRequest, script: RequestScriptActions):
         requestUrl: request.url,
         queryStringParameters: parseUrlParams(request.url),
       });
-      if (typeof newUrl === 'string') request.url = newUrl;
+      if (typeof newUrl === 'string') {
+        request.url = newUrl;
+      }
     } else {
       request.body = runScript(script.body, request.body);
     }
@@ -692,7 +723,9 @@ const rulesInterceptor: Interceptor = {
         }
       }
       // 4. 应用请求改写（没有命中方案就是原请求）
-      if (plan.requestScheme) applyRequestScheme(request, context, plan, plan.requestScheme);
+      if (plan.requestScheme) {
+        applyRequestScheme(request, context, plan, plan.requestScheme);
+      }
     } catch (error) {
       // 选择阶段不应该失败；真失败了就当没有规则命中，原请求放行
       console.error('[Ajax Tools] rule selection error:', error, request.url, request.method);
@@ -809,7 +842,9 @@ function applyHook(): void {
   // 否则关掉拦截后录制会一起失效（U-Network 中表现为“点了录制却抓不到”）。
   const captureOn = state.ajaxToolsCaptureOn === true;
   if (state.ajaxToolsSwitchOn || captureOn) {
-    if (!ajaxInterceptor.isStarted()) ajaxInterceptor.start();
+    if (!ajaxInterceptor.isStarted()) {
+      ajaxInterceptor.start();
+    }
   } else if (ajaxInterceptor.isStarted()) {
     ajaxInterceptor.stop();
   }
@@ -824,8 +859,11 @@ function onPageMessage(event: MessageEvent): void {
     }
     if (data.key === 'ajaxToolsCaptureOn') {
       const on = data.value === true;
-      if (on) startNetworkCapture(location.hostname);
-      else stopNetworkCapture();
+      if (on) {
+        startNetworkCapture(location.hostname);
+      } else {
+        stopNetworkCapture();
+      }
       // 捕获开关也可能独立于拦截开关切换：同步引擎启停
       applyHook();
     }

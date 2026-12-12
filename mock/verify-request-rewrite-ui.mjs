@@ -43,7 +43,9 @@ let profile;
 function record(label, error) {
   results.push({ label, ok: !error });
   console.log(`${error ? 'FAIL' : 'PASS'} ${label}`);
-  if (error) console.error(String(error.stack ?? error));
+  if (error) {
+    console.error(String(error.stack ?? error));
+  }
 }
 
 /** 单项断言失败也保留后续检查；交互前置失败则由场景边界捕获。 */
@@ -187,7 +189,9 @@ async function scenario(title, run) {
     pages.push(page);
     page.on('pageerror', (error) => pageErrors.push({ scenario: title, url: page.url(), message: error.message }));
     await page.setViewportSize({ width, height });
-    if (stub) await page.addInitScript(installDevtoolsStub);
+    if (stub) {
+      await page.addInitScript(installDevtoolsStub);
+    }
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     return page;
   };
@@ -262,7 +266,9 @@ function installDevtoolsStub() {
         },
         removeListener(listener) {
           const index = window.__UI_NETWORK_LISTENERS__.indexOf(listener);
-          if (index >= 0) window.__UI_NETWORK_LISTENERS__.splice(index, 1);
+          if (index >= 0) {
+            window.__UI_NETWORK_LISTENERS__.splice(index, 1);
+          }
         },
       },
     },
@@ -303,8 +309,9 @@ const responseMenu = (page, id, label) =>
 async function expandRule(page, key) {
   const row = ruleRow(page, key);
   await row.waitFor();
-  if (!(await row.locator('[data-lane="request"]').isVisible()))
+  if (!(await row.locator('[data-lane="request"]').isVisible())) {
     await row.locator('.at-rule-header .at-rule-method').click();
+  }
   await row.locator('[data-lane="request"]').waitFor();
 }
 async function openRequest(page, key, id) {
@@ -319,13 +326,19 @@ async function openRequest(page, key, id) {
 }
 async function addOperation(modal, section, key, value, page, op = 'set') {
   const toggle = modal.locator(`[data-rw-toggle="${section}"]`);
-  if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
+  if ((await toggle.getAttribute('aria-checked')) !== 'true') {
+    await toggle.click();
+  }
   const index = await modal.locator(`[data-rw-row^="${section}-"]`).count();
   await modal.locator(`[data-rw-add="${section}"]`).click();
   const row = operationRow(modal, section, index);
-  if (op === 'remove') await selectOption(page, row.locator('.at-rw-row-op'), '移除');
+  if (op === 'remove') {
+    await selectOption(page, row.locator('.at-rw-row-op'), '移除');
+  }
   await row.locator('.at-rw-row-key input').fill(key);
-  if (op === 'set') await row.locator('.at-rw-row-value input').fill(value);
+  if (op === 'set') {
+    await row.locator('.at-rw-row-value input').fill(value);
+  }
   return row;
 }
 async function saveRequest(page, key, accept) {
@@ -494,7 +507,9 @@ async function runSuite() {
         async () => {
           const texts = await main.locator('.at-toast').allTextContents();
           const frame = sideFrame();
-          if (frame) texts.push(...(await frame.locator('.at-toast').allTextContents()));
+          if (frame) {
+            texts.push(...(await frame.locator('.at-toast').allTextContents()));
+          }
           return texts;
         },
         [],
@@ -540,8 +555,9 @@ async function runSuite() {
           section,
         );
       }
-      for (const section of ['url', 'method'])
+      for (const section of ['url', 'method']) {
         assert.match(await modal.locator(`[data-rw-section="${section}"]`).innerText(), /保持原样/);
+      }
       assert.equal(await modal.locator('[data-rw-row]').count(), 0);
     });
     await modal.locator('[data-rw-save]').click();
@@ -556,8 +572,9 @@ async function runSuite() {
     await modal.locator('[data-rw-save]').click();
     await verify('G3 空 Query/Header 行不计数，保存阻止并聚焦第一处空行', async () => {
       assert.match(await modal.locator('[data-rw-error]').innerText(), /空的操作行/);
-      for (const section of ['query', 'header'])
+      for (const section of ['query', 'header']) {
         assert.match(await modal.locator(`[data-rw-count="${section}"]`).innerText(), /^0\s/);
+      }
       assert.equal(
         await main.evaluate(() => document.activeElement?.closest('[data-rw-row]')?.getAttribute('data-rw-row')),
         'query-0',
@@ -691,9 +708,13 @@ async function runSuite() {
       await modal.locator('[data-rw-input="name"] input').fill('不应保存的草稿');
       await modal.locator('[data-rw-toggle="method"]').click();
       const trigger = async () => {
-        if (close === '取消') await modal.getByRole('button', { name: '取消', exact: true }).click();
-        else if (close === 'Escape') await main.keyboard.press('Escape');
-        else await modal.locator('.n-card-header__close').click();
+        if (close === '取消') {
+          await modal.getByRole('button', { name: '取消', exact: true }).click();
+        } else if (close === 'Escape') {
+          await main.keyboard.press('Escape');
+        } else {
+          await modal.locator('.n-card-header__close').click();
+        }
       };
       await trigger();
       await verify(`G5 ${close} 弹出放弃确认，且草稿尚未写库`, async () => {
@@ -755,7 +776,9 @@ async function runSuite() {
     let escaped = false;
     for (let index = 0; index < indexes.length + 2; index += 1) {
       await main.keyboard.press('Tab');
-      if (!(await modal.evaluate((node) => node.contains(document.activeElement)))) escaped = true;
+      if (!(await modal.evaluate((node) => node.contains(document.activeElement)))) {
+        escaped = true;
+      }
     }
     await verify('G6 连续 Tab 不落到背景规则或浏览器文档', () => assert.equal(escaped, false));
     await cancelRequest(main);
@@ -1445,8 +1468,9 @@ async function runSuite() {
     );
     await verify('I9/I10 只追加请求方案，父范围和全部响应不变，无兜底/新父规则', async () => {
       assert.equal((await storedRules(worker))[0].interfaceList.length, 1);
-      for (const field of ['request', 'matchType', 'matchMethod', 'filters', 'filterMode', 'pageUrlFilter'])
+      for (const field of ['request', 'matchType', 'matchMethod', 'filters', 'filterMode', 'pageUrlFilter']) {
         assert.deepEqual(after[field], before[field], field);
+      }
       assert.deepEqual(after.responses, before.responses);
       assert.deepEqual(after.lanes.request.schemes[0].conditions, []);
       assert.deepEqual(after.lanes.request.schemes[0].actions, { query: [{ op: 'set', name: 'ui', value: 'append' }] });
@@ -1587,8 +1611,9 @@ try {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   context.on('request', (request) => {
     const url = new URL(request.url());
-    if (url.origin === origin && url.pathname.startsWith('/api/'))
+    if (url.origin === origin && url.pathname.startsWith('/api/')) {
       apiAttempts.push({ method: request.method(), url: request.url() });
+    }
   });
   worker =
     context.serviceWorkers().find((entry) => entry.url().startsWith('chrome-extension://')) ??

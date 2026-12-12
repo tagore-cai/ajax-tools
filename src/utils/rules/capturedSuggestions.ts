@@ -79,9 +79,11 @@ export function capturedSuggestions(snapshots: CapturedExchangeSnapshot[]): Capt
   for (let left = 0; left < common.length; left += 1) {
     for (let right = left + 1; right < common.length; right += 1) {
       proposals.push(evaluate([common[left]!, common[right]!]));
-      if (common.length <= 10)
-        for (let third = right + 1; third < common.length; third += 1)
+      if (common.length <= 10) {
+        for (let third = right + 1; third < common.length; third += 1) {
           proposals.push(evaluate([common[left]!, common[right]!, common[third]!]));
+        }
+      }
     }
   }
   return proposals
@@ -116,8 +118,11 @@ export function capturedFieldTemplate(
       (entry) => entry.id === field && entry.op && !entry.sensitive && !entry.volatile,
     );
     const condition = candidate ? conditionFromCandidate(candidate) : undefined;
-    if (condition) conditions.push({ ...condition, id: crypto.randomUUID() });
-    else missing.push(field);
+    if (condition) {
+      conditions.push({ ...condition, id: crypto.randomUUID() });
+    } else {
+      missing.push(field);
+    }
   }
   return { conditions, missing };
 }

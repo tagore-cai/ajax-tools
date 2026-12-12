@@ -3,6 +3,7 @@ import pluginVue from 'eslint-plugin-vue';
 import { defineConfigWithVueTs, vueTsConfigs } from '@vue/eslint-config-typescript';
 import prettierPlugin from 'eslint-plugin-prettier';
 import prettierConfig from 'eslint-config-prettier';
+import localRules from './scripts/eslint-local-rules.mjs';
 import globals from 'globals';
 
 /**
@@ -159,6 +160,20 @@ export default defineConfigWithVueTs(
     rules: {
       '@typescript-eslint/no-this-alias': 'off',
       'no-prototype-builtins': 'off',
+    },
+  },
+
+  {
+    name: 'app/control-flow',
+    files: ['**/*.{js,mjs,cjs,ts,mts,cts,vue}'],
+    // vendored 内核保持原样
+    ignores: ['packages/interceptor-core/**'],
+    plugins: { local: localRules },
+    rules: {
+      // 单行 return/throw/break/continue 允许不加大括号；一旦 body 换行（例如行太长），必须补大括号
+      curly: ['error', 'multi-line'],
+      // 单行 if/else 只放简单控制流；赋值、调用等必须用块或改成三元表达式（规则自带修复）
+      'local/require-braces-for-non-simple-if': 'error',
     },
   },
 

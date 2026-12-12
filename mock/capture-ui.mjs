@@ -130,7 +130,9 @@ async function launch() {
 
 async function extensionId(context) {
   let worker = context.serviceWorkers()[0];
-  if (!worker) worker = await context.waitForEvent('serviceworker', { timeout: 8000 });
+  if (!worker) {
+    worker = await context.waitForEvent('serviceworker', { timeout: 8000 });
+  }
   return new URL(worker.url()).host;
 }
 
@@ -267,7 +269,9 @@ async function captureUnetworkData(context, url) {
   console.log('saved unetwork-data');
   await page.evaluate(async () => {
     const host = document.querySelector('.un-name-cell');
-    if (host) host.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    if (host) {
+      host.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
   });
   await page.waitForTimeout(700);
   await page.screenshot({ path: path.join(OUT_DIR, 'unetwork-drawer.png') });
@@ -303,10 +307,14 @@ async function main() {
     await target.setViewportSize({ width, height });
     await target.goto(url);
     await target.waitForTimeout(700);
-    if (before) await before(target);
+    if (before) {
+      await before(target);
+    }
     await target.waitForTimeout(250);
     await target.screenshot({ path: path.join(OUT_DIR, name + '.png'), fullPage });
-    if (after) await after(target);
+    if (after) {
+      await after(target);
+    }
     console.log('saved', name);
   }
 

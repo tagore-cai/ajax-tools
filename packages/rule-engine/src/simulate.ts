@@ -142,9 +142,11 @@ function applyDraft(groups: AjaxDataListObject[], draft: SchemeDraft, sample: Sa
       const rule = group.interfaceList.find((entry) => entry.key === draft.target);
       if (!rule) continue;
       rule.lanes = rule.lanes ?? { request: { enabled: true, schemes: [] }, response: { enabled: true } };
-      if (draft.kind === 'request')
+      if (draft.kind === 'request') {
         rule.lanes.request.schemes = [...(rule.lanes.request.schemes ?? []), scheme as RequestScheme];
-      else rule.responses = [...(rule.responses ?? []), scheme as ResponseVariant];
+      } else {
+        rule.responses = [...(rule.responses ?? []), scheme as ResponseVariant];
+      }
       return rule.key;
     }
     return '';
@@ -218,29 +220,41 @@ export function simulate(input: SimulationInput): Simulation {
     simulation.winner = winner;
     simulation.warnings.push('parent-shadowed');
   }
-  if (target.rule.open === false) simulation.warnings.push('parent-disabled');
-  else if (winner !== target && !ruleHasActiveScheme(target.rule)) simulation.warnings.push('parent-inactive');
-  if (!simulation.requestLane) simulation.warnings.push('request-lane-off');
+  if (target.rule.open === false) {
+    simulation.warnings.push('parent-disabled');
+  } else if (winner !== target && !ruleHasActiveScheme(target.rule)) {
+    simulation.warnings.push('parent-inactive');
+  }
+  if (!simulation.requestLane) {
+    simulation.warnings.push('request-lane-off');
+  }
   if (winner !== target) return simulation;
 
   const { rule } = winner;
   const request = pickRequestScheme(rule, subject);
   const mock = pickStaticMock(rule, subject, sample.transport);
-  if (request) simulation.request = request;
+  if (request) {
+    simulation.request = request;
+  }
   if (mock) {
     simulation.mock = mock;
     simulation.branch = 'mock';
-    if (request) simulation.warnings.push('mock-shadows-request');
+    if (request) {
+      simulation.warnings.push('mock-shadows-request');
+    }
   } else {
     simulation.branch = request ? 'rewrite' : 'real';
     if (input.statusAssume !== undefined) {
       simulation.transformPending = false;
       const transform = pickTransform(rule, subject, input.statusAssume);
-      if (transform) simulation.transform = transform;
+      if (transform) {
+        simulation.transform = transform;
+      }
     }
     if (request) {
-      if (hasScriptActions(request.actions)) simulation.changesUnknown = true;
-      else {
+      if (hasScriptActions(request.actions)) {
+        simulation.changesUnknown = true;
+      } else {
         try {
           simulation.changes = applyRequestActions(
             {

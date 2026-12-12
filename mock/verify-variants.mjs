@@ -65,7 +65,9 @@ const page = await ctx.newPage();
 const pageErrors = [];
 page.on('pageerror', (error) => pageErrors.push(String(error.message).slice(0, 200)));
 page.on('console', (message) => {
-  if (message.type() === 'error') pageErrors.push(message.text().slice(0, 200));
+  if (message.type() === 'error') {
+    pageErrors.push(message.text().slice(0, 200));
+  }
 });
 await page.setViewportSize({ width: 1180, height: 1000 });
 
@@ -193,7 +195,9 @@ await page.waitForTimeout(300);
 // naive-ui 下拉是虚拟滚动：当前值是 BIN 时 JSON 被滚出可视区，先滚回顶部
 await page.evaluate(() => {
   const list = document.querySelector('.n-virtual-list');
-  if (list) list.scrollTop = 0;
+  if (list) {
+    list.scrollTop = 0;
+  }
 });
 await page.waitForTimeout(300);
 await page
@@ -442,7 +446,9 @@ const copyPreview = await page
 const copyWarnings = await page.locator('.at-copy-warning').allInnerTexts();
 const copyConfirm = page.locator('.n-modal .n-card__footer button').last();
 const copyConfirmEnabled = await copyConfirm.isEnabled();
-if (copyConfirmEnabled) await copyConfirm.click();
+if (copyConfirmEnabled) {
+  await copyConfirm.click();
+}
 await page.waitForTimeout(700);
 const copiedGroups = await readGroups();
 const sourceRuleAfterCopy = copiedGroups[0].interfaceList.find((item) => item.key === sourceRuleBeforeCopy.key);
@@ -478,7 +484,9 @@ await page.locator('.n-base-select-option', { hasText: '完整复制目标' }).c
 await page.waitForTimeout(350);
 const fullCopyConfirm = page.locator('.n-modal .n-card__footer button').last();
 const fullCopyEnabled = await fullCopyConfirm.isEnabled();
-if (fullCopyEnabled) await fullCopyConfirm.click();
+if (fullCopyEnabled) {
+  await fullCopyConfirm.click();
+}
 await page.waitForTimeout(650);
 const fullCopied = await readGroups();
 const fullTarget = fullCopied[2].interfaceList[0];

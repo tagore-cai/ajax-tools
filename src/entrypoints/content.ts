@@ -534,8 +534,11 @@ export default defineContentScript({
               }
             })();
           };
-          if (iframe.contentDocument?.readyState === 'complete') run();
-          else iframe.addEventListener('load', run);
+          if (iframe.contentDocument?.readyState === 'complete') {
+            run();
+          } else {
+            iframe.addEventListener('load', run);
+          }
         }
       }
     });
@@ -640,7 +643,9 @@ export default defineContentScript({
           resizeHandle.removeEventListener('pointermove', onMove);
           resizeHandle.removeEventListener('pointerup', finish);
           resizeHandle.removeEventListener('pointercancel', finish);
-          if (resizeHandle.hasPointerCapture(event.pointerId)) resizeHandle.releasePointerCapture(event.pointerId);
+          if (resizeHandle.hasPointerCapture(event.pointerId)) {
+            resizeHandle.releasePointerCapture(event.pointerId);
+          }
           container.classList.remove('is-resizing');
           layout.width = normalizeWidth(layout.width);
           applyPanelGeometry(container, layout);
@@ -743,7 +748,9 @@ export default defineContentScript({
       // 视口变化：宽度与迷你位置都必须收回可见区
       let viewportTimer: number | null = null;
       window.addEventListener('resize', () => {
-        if (viewportTimer !== null) window.clearTimeout(viewportTimer);
+        if (viewportTimer !== null) {
+          window.clearTimeout(viewportTimer);
+        }
         viewportTimer = window.setTimeout(() => {
           viewportTimer = null;
           const previous = { width: layout.width, miniX: layout.miniX, miniY: layout.miniY };
@@ -854,7 +861,9 @@ export default defineContentScript({
     browser.storage.onChanged.addListener((changes, namespace) => {
       if (namespace !== 'local') return;
       for (const key of PAGE_SYNC_KEYS) {
-        if (changes[key]) postToPageScript(key, changes[key].newValue);
+        if (changes[key]) {
+          postToPageScript(key, changes[key].newValue);
+        }
       }
     });
   },

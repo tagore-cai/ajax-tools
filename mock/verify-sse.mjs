@@ -51,8 +51,9 @@ function startServer() {
       const parts = ['event: tick\r', '\ndata:  leading \r', '\ndata: 中文🙂\r', '\n\r', '\nevent: error\ndata:\n\n'];
       let index = 0;
       const timer = setInterval(() => {
-        if (index < parts.length) res.write(parts[index++]);
-        else {
+        if (index < parts.length) {
+          res.write(parts[index++]);
+        } else {
           clearInterval(timer);
           res.end();
         }
@@ -223,8 +224,9 @@ check('主动关闭 EventSource 显示已结束', (await groupState('/api/idle')
 await page.evaluate(async () => {
   window.__captured = [];
   window.addEventListener('message', (event) => {
-    if (event.data?.type === 'ajaxTools_capture' && event.data.url.includes('/api/fragment'))
+    if (event.data?.type === 'ajaxTools_capture' && event.data.url.includes('/api/fragment')) {
       window.__captured.push(event.data);
+    }
   });
   window.__fragmentText = await fetch('/api/fragment').then((response) => response.text());
 });
@@ -491,4 +493,6 @@ console.log(
     results.length +
     ' 项）',
 );
-if (failed.length) process.exitCode = 1;
+if (failed.length) {
+  process.exitCode = 1;
+}

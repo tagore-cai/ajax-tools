@@ -96,13 +96,15 @@ export function ruleHasActiveScheme(rule: Partial<DefaultInterfaceObject> | unde
   if (
     lanes.request.enabled &&
     requestSchemesOf(rule).some((scheme) => scheme.enabled !== false && isRequestSchemeConfigured(scheme))
-  )
+  ) {
     return true;
+  }
   if (
     lanes.response.enabled &&
     responseSchemesOf(rule).some((variant) => variant.open !== false && isResponseSchemeConfigured(variant))
-  )
+  ) {
     return true;
+  }
   return false;
 }
 

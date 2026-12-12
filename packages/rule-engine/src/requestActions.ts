@@ -83,7 +83,9 @@ const UNSAFE_BODY_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 
 function removeBodyHeaders(headers: Record<string, string>): void {
   for (const name of Object.keys(headers)) {
-    if (BODY_HEADERS.includes(name.toLowerCase())) delete headers[name];
+    if (BODY_HEADERS.includes(name.toLowerCase())) {
+      delete headers[name];
+    }
   }
 }
 
@@ -134,24 +136,28 @@ function pathSegments(path: string | undefined): string[] | null {
     .split('.')
     .map((segment) => segment.trim())
     .filter(Boolean);
-  if (!segments.length || segments.some((segment) => /[[\]"']/.test(segment) || UNSAFE_BODY_KEYS.has(segment)))
+  if (!segments.length || segments.some((segment) => /[[\]"']/.test(segment) || UNSAFE_BODY_KEYS.has(segment))) {
     return null;
+  }
   return segments;
 }
 
 /** 把原请求体读成可修改的 JSON 对象（深拷贝）。没有请求体按空对象处理；不是 JSON 对象则报错 */
 function parseJsonObject(body: unknown): Record<string, unknown> {
   let source: unknown = body;
-  if (!hasBody(source)) source = {};
-  if (typeof ArrayBuffer !== 'undefined' && source instanceof ArrayBuffer)
+  if (!hasBody(source)) {
+    source = {};
+  }
+  if (typeof ArrayBuffer !== 'undefined' && source instanceof ArrayBuffer) {
     source = new TextDecoder().decode(new Uint8Array(source));
-  else if (ArrayBuffer.isView(source)) {
+  } else if (ArrayBuffer.isView(source)) {
     const view = source as ArrayBufferView;
     source = new TextDecoder().decode(new Uint8Array(view.buffer, view.byteOffset, view.byteLength));
   }
   if (typeof source === 'string') {
-    if (!source.trim()) source = {};
-    else {
+    if (!source.trim()) {
+      source = {};
+    } else {
       try {
         source = JSON.parse(source);
       } catch {
@@ -175,14 +181,19 @@ function applyBodyField(
   for (const segment of segments.slice(0, -1)) {
     const child = node[segment];
     // 中间一层是标量（字符串 / 数字）：没法在它下面挂字段，属于路径错误而不是静默覆盖
-    if (Object.hasOwn(node, segment) && child !== undefined && child !== null && !isPlainObject(child))
+    if (Object.hasOwn(node, segment) && child !== undefined && child !== null && !isPlainObject(child)) {
       throw new RequestActionError('body-path', index);
-    if (!Object.hasOwn(node, segment) || !isPlainObject(child)) node[segment] = {};
+    }
+    if (!Object.hasOwn(node, segment) || !isPlainObject(child)) {
+      node[segment] = {};
+    }
     node = node[segment] as Record<string, unknown>;
   }
   const last = segments.at(-1)!;
   if (operation.op === 'remove') {
-    if (Object.hasOwn(node, last)) changes.push({ type: 'body', op: 'remove', key: segments.join('.') });
+    if (Object.hasOwn(node, last)) {
+      changes.push({ type: 'body', op: 'remove', key: segments.join('.') });
+    }
     delete node[last];
     return;
   }
@@ -238,10 +249,11 @@ export function applyRequestActions(
     base = target.base;
     hash = target.hash;
     urlTouched = true;
-    if (actions.querySource === 'target')
+    if (actions.querySource === 'target') {
       pairs = actions.queryBase?.length
         ? actions.queryBase.map((pair) => [pair[0], pair[1]] as [string, string])
         : target.pairs;
+    }
     // 目标 URL 里还带着 query 却没说明怎么处理：不能暗中丢参数，按失败处理
     else if (target.pairs.length && actions.querySource !== 'original') throw new RequestActionError('url-has-query');
     result.changes.push({ type: 'url', before: original?.base ?? input.url, after: base });
@@ -266,7 +278,9 @@ export function applyRequestActions(
     result.changes.push({ type: 'query', op: 'set', key: operation.name, before: removed, after: [value] });
     urlTouched = true;
   }
-  if (urlTouched) result.url = `${base}${pairs.length ? `?${serializePairs(pairs)}` : ''}${hash}`;
+  if (urlTouched) {
+    result.url = `${base}${pairs.length ? `?${serializePairs(pairs)}` : ''}${hash}`;
+  }
 
   // 3. 请求头
   for (const operation of actions.headers ?? []) {
@@ -278,10 +292,16 @@ export function applyRequestActions(
     const key = name.toLowerCase();
     // 同名不同大小写的旧值一并清掉，设置才是真正的“覆盖”
     for (const existing of Object.keys(result.headers)) {
-      if (existing.toLowerCase() === key) delete result.headers[existing];
+      if (existing.toLowerCase() === key) {
+        delete result.headers[existing];
+      }
     }
-    if (isRestrictedRequestHeader(name)) result.restrictedHeaders.push(name);
-    if (operation.op === 'set') result.headers[key] = value;
+    if (isRestrictedRequestHeader(name)) {
+      result.restrictedHeaders.push(name);
+    }
+    if (operation.op === 'set') {
+      result.headers[key] = value;
+    }
     result.changes.push(
       operation.op === 'set' ? { type: 'header', op: 'set', key, after: value } : { type: 'header', op: 'remove', key },
     );
@@ -290,7 +310,9 @@ export function applyRequestActions(
   // 4. Method
   if (actions.method?.trim()) {
     const next = actions.method.trim().toUpperCase();
-    if (next !== result.method) result.changes.push({ type: 'method', before: result.method, after: next });
+    if (next !== result.method) {
+      result.changes.push({ type: 'method', before: result.method, after: next });
+    }
     result.method = next;
   }
 
@@ -331,20 +353,27 @@ export function validateRequestActions(
   if (!actions || hasScriptActions(actions)) return issues;
   if (actions.url?.trim()) {
     const target = parseUrlParts(actions.url.trim(), true);
-    if (!target) issues.push({ code: 'url-invalid' });
-    else if (target.pairs.length && !actions.querySource) issues.push({ code: 'url-has-query' });
+    if (!target) {
+      issues.push({ code: 'url-invalid' });
+    } else if (target.pairs.length && !actions.querySource) {
+      issues.push({ code: 'url-has-query' });
+    }
   }
   (actions.headers ?? []).forEach((operation, index) => {
     const name = String(operation.name ?? '').trim();
     if (!name) return;
-    if (!HEADER_NAME.test(name)) issues.push({ code: 'header-name', index });
-    else if (HEADER_VALUE_INVALID.test(String(operation.value ?? ''))) issues.push({ code: 'header-value', index });
+    if (!HEADER_NAME.test(name)) {
+      issues.push({ code: 'header-name', index });
+    } else if (HEADER_VALUE_INVALID.test(String(operation.value ?? ''))) {
+      issues.push({ code: 'header-value', index });
+    }
   });
   const body = actions.body;
   if (body?.mode === 'fields') {
     (body.fields ?? []).forEach((operation, index) => {
-      if (!pathSegments(operation.path)) issues.push({ code: 'body-path', index });
-      else if (operation.op !== 'remove') {
+      if (!pathSegments(operation.path)) {
+        issues.push({ code: 'body-path', index });
+      } else if (operation.op !== 'remove') {
         try {
           JSON.parse(String(operation.value ?? ''));
         } catch {
@@ -364,8 +393,9 @@ export function validateRequestActions(
     try {
       applyRequestActions(sample, actions);
     } catch (error) {
-      if (error instanceof RequestActionError)
+      if (error instanceof RequestActionError) {
         issues.push(error.index === undefined ? { code: error.code } : { code: error.code, index: error.index });
+      }
     }
   }
   return issues;

@@ -47,16 +47,19 @@ export function capturedConditionCandidates(
       return;
     }
     let op: CapturedConditionCandidate['op'];
-    if (!pathKnown) reason = 'unsupported-path';
-    else if (
+    if (!pathKnown) {
+      reason = 'unsupported-path';
+    } else if (
       !reason &&
       (typeof value === 'number' || typeof value === 'boolean' || (typeof value === 'string' && value !== ''))
-    )
+    ) {
       op = 'eq';
-    else if (!reason && field === 'query' && value === '') {
+    } else if (!reason && field === 'query' && value === '') {
       op = 'exists';
       reason = 'empty-existence-only';
-    } else if (!reason) reason = 'unsupported-value';
+    } else if (!reason) {
+      reason = 'unsupported-value';
+    }
     const candidate: CapturedConditionCandidate = {
       id: `${field}:${key}`,
       field,

@@ -105,14 +105,17 @@ export function useRulePersistence(list: Ref<AjaxDataListObject[]>) {
           ruleSaveError.value = t('ruleSaveManualConflict');
           return;
         }
-        if (JSON.stringify(merged) !== JSON.stringify(list.value)) list.value = merged;
+        if (JSON.stringify(merged) !== JSON.stringify(list.value)) {
+          list.value = merged;
+        }
       })
       .catch((error: unknown) => {
-        if (error instanceof RuleConflictError)
+        if (error instanceof RuleConflictError) {
           console.warn(
             '[rule-mutation-conflict] ' +
               JSON.stringify({ conflicts: error.conflicts, base: viewBase.revision, remote: error.snapshot.revision }),
           );
+        }
         ruleSaveError.value = t(error instanceof RuleConflictError ? 'ruleSaveManualConflict' : 'ruleSaveFailed');
       })
       .finally(() => {
@@ -125,19 +128,25 @@ export function useRulePersistence(list: Ref<AjaxDataListObject[]>) {
             persistPromise = null;
             localPersistCount = Math.max(0, localPersistCount - 1);
             finish?.(Promise.resolve());
-          } else flushPersist();
+          } else {
+            flushPersist();
+          }
         }
       });
     // 没有等待者也要把失败咽掉，否则是一条 unhandled rejection
-    if (settle) settle(write);
-    else
+    if (settle) {
+      settle(write);
+    } else {
       void write.catch(() => {
         /* storage 自己会上报 */
       });
+    }
   }
 
   function onVisibilityChange(): void {
-    if (document.visibilityState === 'hidden') flushPersist();
+    if (document.visibilityState === 'hidden') {
+      flushPersist();
+    }
   }
 
   onMounted(() => {

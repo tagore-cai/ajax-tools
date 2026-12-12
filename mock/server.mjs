@@ -41,7 +41,9 @@ function logRequest(req, url, bodyLength) {
     contentType: req.headers['content-type'] ?? '',
     customHeader: req.headers['x-mock-header'] ?? '',
   });
-  if (requestLog.length > MAX_LOG) requestLog.shift();
+  if (requestLog.length > MAX_LOG) {
+    requestLog.shift();
+  }
 }
 
 /* ------------------------------------------------------------------ 响应工具 */
@@ -95,8 +97,11 @@ function readBody(req) {
 function parseForm(raw) {
   const out = {};
   for (const [key, value] of new URLSearchParams(raw)) {
-    if (key in out) out[key] = [].concat(out[key], value);
-    else out[key] = value;
+    if (key in out) {
+      out[key] = [].concat(out[key], value);
+    } else {
+      out[key] = value;
+    }
   }
   return out;
 }
@@ -319,7 +324,9 @@ function streamSse(req, res, url, variant) {
     id += 1;
     if (config.named) {
       // 自定义事件名 + 一条「只有注释」的 keepalive 帧：最容易在分组/过滤里被丢掉
-      if (id === 1) res.write(': keepalive\n\n');
+      if (id === 1) {
+        res.write(': keepalive\n\n');
+      }
       const name = id === 2 ? 'tick' : 'message';
       res.write(`id: ${id}\nevent: ${name}\ndata: ${JSON.stringify({ id, variant, text: `第 ${id} 条` })}\n\n`);
       return;
@@ -643,8 +650,11 @@ function safeJoin(base, urlPath) {
 const server = http.createServer((req, res) => {
   handle(req, res).catch((error) => {
     console.error('[mock] handler error:', error);
-    if (!res.headersSent) text(res, `mock server error: ${error?.message ?? error}`, 'text/plain; charset=utf-8', 500);
-    else res.end();
+    if (!res.headersSent) {
+      text(res, `mock server error: ${error?.message ?? error}`, 'text/plain; charset=utf-8', 500);
+    } else {
+      res.end();
+    }
   });
 });
 

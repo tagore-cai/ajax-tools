@@ -401,8 +401,9 @@ return { total: 500, list };`,
       const body = result.body ?? '';
       if (body.includes('中文测试')) return pass(`${result.transport} 按 charset 正确解码`);
       // fetch 的 Response.text() 只能按 UTF-8 解码，非法字节会变成 U+FFFD，这是平台行为
-      if (result.transport === 'fetch' && body.includes('\uFFFD'))
+      if (result.transport === 'fetch' && body.includes('\uFFFD')) {
         return pass('fetch 按 UTF-8 解码（平台行为，非拦截器问题）');
+      }
       return fail(`解码结果异常：${JSON.stringify(body)}`);
     },
   },
@@ -932,8 +933,9 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     verify: (result) => {
       if (readMockMarker(result) !== 'rewrite-args-original') return miss('未命中规则');
       if (result.parsed?.gotMethod !== 'GET') return fail(`method 入参错误：${result.parsed?.gotMethod}`);
-      if (!Array.isArray(result.parsed?.gotKeys) || !result.parsed.gotKeys.includes('code'))
+      if (!Array.isArray(result.parsed?.gotKeys) || !result.parsed.gotKeys.includes('code')) {
         return fail('originalResponse 未传入');
+      }
       if (result.parsed?.hadQuery !== true) return fail('payload.queryStringParameters 为空');
       return pass('arguments 透传正确');
     },
@@ -954,8 +956,9 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
       if (result.status !== 200) return fail(`status=${result.status}`);
       if (!String(result.url ?? '').includes('/api/json/simple')) return fail(`url 丢失：${result.url}`);
       if (result.extra?.type !== 'basic') return fail(`type=${result.extra?.type}`);
-      if (!String(result.headers?.['content-type'] ?? '').includes('json'))
+      if (!String(result.headers?.['content-type'] ?? '').includes('json')) {
         return fail(`content-type=${result.headers?.['content-type']}`);
+      }
       return pass('Response 属性完整');
     },
   },
@@ -1175,8 +1178,9 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     }),
     verify: (result) => {
       if (result.error) return fail(`请求失败：${result.error}`);
-      if (!result.extra?.isArrayBuffer)
+      if (!result.extra?.isArrayBuffer) {
         return fail('response 不是 ArrayBuffer（responseType=arraybuffer 应返回 ArrayBuffer）');
+      }
       if (readMockMarker(result) !== 'xhr-response-type-arraybuffer') return fail('ArrayBuffer 里仍是未改写的原始内容');
       return pass('responseType=arraybuffer 正常');
     },
@@ -1216,8 +1220,9 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
       const second = result.extra?.second ?? {};
       if (!String(first.text ?? '').includes('xhr-reuse-instance')) return fail('第一次请求未命中规则');
       if (String(second.text ?? '').includes('__mock')) return fail('第二次请求残留了第一次的改写结果');
-      if (safeParse(String(second.text))?.method !== 'GET')
+      if (safeParse(String(second.text))?.method !== 'GET') {
         return fail(`第二次响应异常：${String(second.text).slice(0, 60)}`);
+      }
       return pass('两次请求互不污染');
     },
   },
@@ -1371,8 +1376,9 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
       const states = result.extra?.readyStates ?? [];
       if (openCount !== 1) return fail(`建连 ${openCount} 次（长连接应只建 1 次，出现重连说明被断开了）`);
       if (errorCount > 0) return fail(`出现 ${errorCount} 次 error（长连接不应断流）`);
-      if (!states.length || states.some((s) => s !== 1))
+      if (!states.length || states.some((s) => s !== 1)) {
         return fail(`readyState 采样 ${JSON.stringify(states)}（应全程 1=OPEN）`);
+      }
       return pass(`2 条帧 + 连接持续 OPEN（采样 ${JSON.stringify(states)}，未重连）`);
     },
   },
@@ -1450,10 +1456,12 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
       // 连接生命周期：真实 WS 应一次建连、期间保持 OPEN、页面 close 后落到 CLOSED
       const states = result.extra?.readyStates ?? [];
       if ((result.extra?.openCount ?? 0) !== 1) return fail(`建连 ${result.extra?.openCount} 次（应 1 次）`);
-      if (!states.length || states.some((v) => v !== 1))
+      if (!states.length || states.some((v) => v !== 1)) {
         return fail(`readyState 采样 ${JSON.stringify(states)}（应全程 1=OPEN）`);
-      if (result.extra?.finalReadyState !== 3)
+      }
+      if (result.extra?.finalReadyState !== 3) {
         return fail(`主动 close 后 readyState=${result.extra?.finalReadyState}（应 3=CLOSED）`);
+      }
       return pass(`WS 收到 ${messages.length} 帧 · 连接 OPEN→CLOSED（采样 ${JSON.stringify(states)}）`);
     },
   },
@@ -1483,10 +1491,12 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
       if (result.extra?.networkHit !== false) return fail('声明式 mock 却建立了真实连接');
       // mock WS 的语义是「连接保持到页面主动 close」，这里连状态一起断言
       const states = result.extra?.readyStates ?? [];
-      if (!states.length || states.some((v) => v !== 1))
+      if (!states.length || states.some((v) => v !== 1)) {
         return fail(`mock 连接 readyState 采样 ${JSON.stringify(states)}（应保持 1=OPEN）`);
-      if (result.extra?.finalReadyState !== 3)
+      }
+      if (result.extra?.finalReadyState !== 3) {
         return fail(`页面 close 后 readyState=${result.extra?.finalReadyState}（应 3=CLOSED）`);
+      }
       return pass(`WS mock 帧与回帧正常 · 连接保持 OPEN 至页面 close`);
     },
   },

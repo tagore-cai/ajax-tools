@@ -136,7 +136,9 @@ export async function getState(keys?: (keyof StoredState)[]): Promise<StoredStat
   const wanted = keys ?? (Object.keys(DEFAULTS) as (keyof StoredState)[]);
   // 传数组而非空格拼接字符串：Chrome storage.get 官方签名接受 key 数组，兼容性最好
   const result = (await browser.storage.local.get(wanted)) as Partial<StoredState>;
-  if (wanted.includes('ajaxDataList')) result.ajaxDataList = (await readRules()).list;
+  if (wanted.includes('ajaxDataList')) {
+    result.ajaxDataList = (await readRules()).list;
+  }
   const state = { ...DEFAULTS } as StoredState;
   for (const key of wanted) {
     const v = result[key];
@@ -164,5 +166,7 @@ export async function setState(patch: Partial<StoredState>): Promise<void> {
     await writeRules(plain.ajaxDataList);
     delete plain.ajaxDataList;
   }
-  if (Object.keys(plain).length) await browser.storage.local.set(plain);
+  if (Object.keys(plain).length) {
+    await browser.storage.local.set(plain);
+  }
 }

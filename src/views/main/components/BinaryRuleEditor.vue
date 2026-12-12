@@ -167,7 +167,9 @@ watch(
 watch(
   () => props.item.binaryMeta,
   (meta) => {
-    if (meta && !blobInfo.value) blobInfo.value = meta;
+    if (meta && !blobInfo.value) {
+      blobInfo.value = meta;
+    }
   },
 );
 onBeforeUnmount(revoke);
@@ -202,16 +204,22 @@ function onPick(event: Event): void {
   const input = event.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = '';
-  if (file) void store(file);
+  if (file) {
+    void store(file);
+  }
 }
 function onDrop(event: DragEvent): void {
   dragover.value = false;
   if (props.readonly) return;
   const file = event.dataTransfer?.files?.[0];
-  if (file) void store(file);
+  if (file) {
+    void store(file);
+  }
 }
 function openPicker(): void {
-  if (!props.readonly) inputRef.value?.click();
+  if (!props.readonly) {
+    inputRef.value?.click();
+  }
 }
 function clear(): void {
   if (props.readonly) return;

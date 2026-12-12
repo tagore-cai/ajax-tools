@@ -46,5 +46,7 @@ export async function broadcastPageStateFromStorage(target: Window = window): Pr
   );
   const reply = (await browser.runtime.sendMessage({ type: 'ajaxTools_capture_query' })) as
     { on?: boolean } | undefined;
-  if (captureRevisions.get(target) === revision) postToPageScript('ajaxToolsCaptureOn', reply?.on === true, target);
+  if (captureRevisions.get(target) === revision) {
+    postToPageScript('ajaxToolsCaptureOn', reply?.on === true, target);
+  }
 }

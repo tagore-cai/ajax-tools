@@ -27,7 +27,9 @@ const BIN_BYTES = [3, 1, 4, 1, 5, 9];
 
 let failed = 0;
 function check(label, ok, detail = '') {
-  if (!ok) failed += 1;
+  if (!ok) {
+    failed += 1;
+  }
   console.log(`${ok ? '✔' : '✘'} ${label}${detail ? `：${detail}` : ''}`);
 }
 function section(title) {
@@ -229,11 +231,17 @@ try {
           const request = new XMLHttpRequest();
           request.open(init.method ?? 'GET', url);
           for (const [name, value] of Object.entries(init.headers ?? {})) request.setRequestHeader(name, value);
-          if (init.responseType) request.responseType = init.responseType;
+          if (init.responseType) {
+            request.responseType = init.responseType;
+          }
           request.onload = () => {
             let response = request.response;
-            if (init.responseType === 'arraybuffer') response = [...new Uint8Array(response)];
-            if (init.responseType === 'blob') response = { size: response.size, type: response.type };
+            if (init.responseType === 'arraybuffer') {
+              response = [...new Uint8Array(response)];
+            }
+            if (init.responseType === 'blob') {
+              response = { size: response.size, type: response.type };
+            }
             resolve({
               status: request.status,
               response,
@@ -648,7 +656,9 @@ try {
           : null;
       }, '/api/bin?case=c14')
       .catch(() => null);
-    if (!binBody) await page.waitForTimeout(500);
+    if (!binBody) {
+      await page.waitForTimeout(500);
+    }
   }
   await clearLog();
   const c14Bin = await page.evaluate(async (url) => {

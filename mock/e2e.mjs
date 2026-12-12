@@ -167,8 +167,12 @@ async function main() {
   await page.waitForTimeout(500);
 
   let selected = CASES;
-  if (onlyGroup) selected = selected.filter((item) => item.group === onlyGroup);
-  if (onlyIds?.length) selected = selected.filter((item) => onlyIds.includes(item.id));
+  if (onlyGroup) {
+    selected = selected.filter((item) => item.group === onlyGroup);
+  }
+  if (onlyIds?.length) {
+    selected = selected.filter((item) => onlyIds.includes(item.id));
+  }
   if (!selected.length) throw new Error('没有匹配的用例，检查 --group / --only');
 
   console.log(`${C.bold}开始执行 ${selected.length} 个用例${C.reset}\n`);
@@ -254,7 +258,9 @@ async function main() {
 
   await context.close();
   fs.rmSync(userDataDir, { recursive: true, force: true });
-  if (spawned && child) child.kill();
+  if (spawned && child) {
+    child.kill();
+  }
 
   process.exitCode = problems.length ? 1 : 0;
 }

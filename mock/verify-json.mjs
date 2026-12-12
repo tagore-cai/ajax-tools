@@ -28,7 +28,9 @@ const PORT = Number(process.env.PORT || 5197);
 
 let failed = 0;
 function check(label, ok, detail = '') {
-  if (!ok) failed++;
+  if (!ok) {
+    failed++;
+  }
   console.log(`${ok ? '✔' : '✘'} ${label}${detail ? `：${detail}` : ''}`);
 }
 const eq = (label, actual, expected) =>

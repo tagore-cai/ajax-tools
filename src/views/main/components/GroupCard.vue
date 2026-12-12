@@ -313,10 +313,15 @@ function moveRule(key: string, placement: 'up' | 'down' | 'top' | 'bottom'): voi
     const list = group.interfaceList.slice();
     const [item] = list.splice(index, 1);
     if (!item) return;
-    if (placement === 'up') list.splice(Math.max(0, index - 1), 0, item);
-    else if (placement === 'down') list.splice(Math.min(list.length, index + 1), 0, item);
-    else if (placement === 'top') list.unshift(item);
-    else list.push(item);
+    if (placement === 'up') {
+      list.splice(Math.max(0, index - 1), 0, item);
+    } else if (placement === 'down') {
+      list.splice(Math.min(list.length, index + 1), 0, item);
+    } else if (placement === 'top') {
+      list.unshift(item);
+    } else {
+      list.push(item);
+    }
     group.interfaceList = list;
   });
 }
@@ -352,6 +357,8 @@ function onMenuSelect(key: string): void {
     props.moveGroup(key);
     return;
   }
-  if (key === 'delete') props.removeGroup();
+  if (key === 'delete') {
+    props.removeGroup();
+  }
 }
 </script>

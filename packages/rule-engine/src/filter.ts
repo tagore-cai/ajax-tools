@@ -148,8 +148,11 @@ export function normalizeBody(body: unknown): unknown {
   if (typeof FormData !== 'undefined' && body instanceof FormData) {
     const out: Record<string, unknown> = {};
     body.forEach((value, key) => {
-      if (!(key in out)) out[key] = value;
-      else out[key] = Array.isArray(out[key]) ? [...(out[key] as unknown[]), value] : [out[key], value];
+      if (!(key in out)) {
+        out[key] = value;
+      } else {
+        out[key] = Array.isArray(out[key]) ? [...(out[key] as unknown[]), value] : [out[key], value];
+      }
     });
     return out;
   }
@@ -369,8 +372,11 @@ export function splitFilters(filters: RuleFilter[] | undefined): {
   const request: RuleFilter[] = [];
   const response: RuleFilter[] = [];
   for (const filter of filters ?? []) {
-    if (filter.field === 'status') response.push(filter);
-    else request.push(filter);
+    if (filter.field === 'status') {
+      response.push(filter);
+    } else {
+      request.push(filter);
+    }
   }
   return { request, response };
 }
@@ -382,8 +388,11 @@ export function hasInvalidRegex(filters: RuleFilter[] | undefined): boolean {
     try {
       const src = String(filter.value ?? '').trim();
       const parts = src.match(/^\/(.*?)\/([gimsuy]*)$/);
-      if (parts) new RegExp(parts[1]!, parts[2]);
-      else new RegExp(src);
+      if (parts) {
+        new RegExp(parts[1]!, parts[2]);
+      } else {
+        new RegExp(src);
+      }
     } catch {
       return true;
     }

@@ -113,7 +113,9 @@ function openModal(payload: { rule: DefaultInterfaceObject; scheme?: RequestSche
 }
 
 function restoreFocus(): void {
-  if (opener && document.contains(opener)) opener.focus();
+  if (opener && document.contains(opener)) {
+    opener.focus();
+  }
   opener = null;
 }
 

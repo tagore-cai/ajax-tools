@@ -28,7 +28,9 @@ const VAR_BIN_KEY = 'bin-variant-only';
 
 let failed = 0;
 function check(label, ok, detail = '') {
-  if (!ok) failed++;
+  if (!ok) {
+    failed++;
+  }
   console.log(`${ok ? '✔' : '✘'} ${label}${detail ? `：${detail}` : ''}`);
 }
 
@@ -334,7 +336,7 @@ try {
         const req = indexedDB.open(dbName);
         req.onsuccess = () => resolve(req.result);
       });
-      for (const [key, ruleKey, bytes] of keys)
+      for (const [key, ruleKey, bytes] of keys) {
         await new Promise((resolve, reject) => {
           const tx = db.transaction('entries', 'readwrite');
           const now = Date.now();
@@ -353,6 +355,7 @@ try {
           tx.oncomplete = () => resolve(null);
           tx.onerror = () => reject(tx.error);
         });
+      }
       db.close();
     },
     [

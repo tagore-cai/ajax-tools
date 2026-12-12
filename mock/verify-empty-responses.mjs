@@ -152,9 +152,11 @@ try {
           `XHR type ${scenario.id}/${responseType}`,
         );
         assert.deepEqual(actual.body, scenario.expected, `XHR bytes ${scenario.id}/${responseType}`);
-      } else if (!scenario.expected.length)
+      } else if (!scenario.expected.length) {
         assert.equal(actual.body, responseType === 'json' ? null : '', `XHR empty ${scenario.id}/${responseType}`);
-      else if (responseType === 'text' && scenario.id === 'whitespace') assert.equal(actual.body, ' \n');
+      } else if (responseType === 'text' && scenario.id === 'whitespace') {
+        assert.equal(actual.body, ' \n');
+      }
     }
     console.log(`✔ XHR ${scenario.id}: text, Blob, ArrayBuffer and JSON`);
   }
@@ -174,8 +176,9 @@ try {
         event.data?.type === 'ajaxTools_capture' &&
         event.data.kind === 'http' &&
         event.data.url.includes('/api/capture-binary-')
-      )
+      ) {
         window.__binaryCaptures.push(event.data);
+      }
     });
     await fetch('/api/capture-binary-fetch').then((response) => response.arrayBuffer());
     for (const type of ['blob', 'arraybuffer']) {

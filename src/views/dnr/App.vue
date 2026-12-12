@@ -163,8 +163,12 @@ const statusClass = computed(() => {
 });
 
 function clearTimers(): void {
-  if (changeTimer) clearTimeout(changeTimer);
-  if (autoSaveTimer) clearTimeout(autoSaveTimer);
+  if (changeTimer) {
+    clearTimeout(changeTimer);
+  }
+  if (autoSaveTimer) {
+    clearTimeout(autoSaveTimer);
+  }
   changeTimer = null;
   autoSaveTimer = null;
 }
@@ -205,7 +209,9 @@ function updateRules(rulesStr: string, version = draftVersion): Promise<void> {
 }
 
 async function performUpdateRules(rulesStr: string, version: number): Promise<void> {
-  if (version === draftVersion) saveState.value = 'saving';
+  if (version === draftVersion) {
+    saveState.value = 'saving';
+  }
   try {
     const rules = JSON.parse(rulesStr);
     if (!Array.isArray(rules)) throw new Error(t('invalidRules'));

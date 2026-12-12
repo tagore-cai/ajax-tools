@@ -134,7 +134,9 @@ export function useRuleDrag(
       targetGroup.collapsed = false;
       targetGroup.collapseActiveKeys = [...new Set([...targetGroup.collapseActiveKeys, clone.key])];
     } else if (drag.groupIndex === toGroup) {
-      if (sourceIndex < insertIndex) insertIndex -= 1;
+      if (sourceIndex < insertIndex) {
+        insertIndex -= 1;
+      }
       if (insertIndex === sourceIndex) return;
       sourceGroup.interfaceList.splice(sourceIndex, 1);
       sourceGroup.interfaceList.splice(insertIndex, 0, sourceItem);

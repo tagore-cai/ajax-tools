@@ -109,8 +109,9 @@ const filteredRows = computed(() =>
       props.filterReadiness &&
       !['usable', 'problems'].includes(props.filterReadiness) &&
       props.filterReadiness !== readiness
-    )
+    ) {
       return false;
+    }
     if (props.filterStatus && props.filterStatus !== statusClass(row.response.status)) return false;
     if (!props.filterType) return true;
     const type = (row._resourceType || '').toLowerCase();

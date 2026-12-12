@@ -193,6 +193,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  if (onStorageChanged) browser.storage.onChanged.removeListener(onStorageChanged);
+  if (onStorageChanged) {
+    browser.storage.onChanged.removeListener(onStorageChanged);
+  }
 });
 </script>

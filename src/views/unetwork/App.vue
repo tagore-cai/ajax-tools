@@ -237,7 +237,9 @@ function flushPending(): void {
     // 用 Set 判存活：逐个 body 做 some() 会退化成 O(n²)。
     const alive = new Set(devtoolsRows.value.map((entry) => entry.key));
     for (const [key, body] of pendingBodies) {
-      if (alive.has(key)) prefetchedBodies.set(key, body);
+      if (alive.has(key)) {
+        prefetchedBodies.set(key, body);
+      }
     }
     pendingBodies.clear();
   }
@@ -358,8 +360,9 @@ const captureRows = computed<Row[]>(() =>
 function netToRow(record: NetObservedRecord): Row | null {
   const responseHeaders = record.responseHeaders ?? [];
   // webRequest 把 EventSource 也报告为 xmlhttprequest；优先看响应 MIME，缺失时看请求 Accept。
-  if (isSseNetworkRequest({ resourceType: record.type, requestHeaders: record.requestHeaders, responseHeaders }))
+  if (isSseNetworkRequest({ resourceType: record.type, requestHeaders: record.requestHeaders, responseHeaders })) {
     return null;
+  }
   // 失败且没有状态码的请求：devtools 也不列，避免表格里出现 status 0 的行
   if (record.error && !record.status) return null;
 
@@ -413,8 +416,9 @@ function onRequestFinished(raw: unknown) {
       requestHeaders: request.request.headers,
       responseHeaders: request.response?.headers,
     })
-  )
+  ) {
     return;
+  }
   if (!['fetch', 'xhr'].includes(request._resourceType || '')) return;
   // SSE 的拦截/事件内容全由 pageScript 负责；devtools 这里只做显示归类：
   // 靠响应头识别 SSE 请求，不塞进 HTTP 列表（避免和 SSE tab 重复），不尝试拿 body
@@ -450,18 +454,29 @@ const devtoolsNetwork = browser.devtools?.network as unknown as
 const webRequestActive = computed(() => capabilities.value.webRequest && metaSource.value !== 'capture');
 const dataSources = computed<string[]>(() => {
   const list: string[] = [];
-  if (devtoolsNetwork) list.push(t('capDevtools'));
-  if (webRequestActive.value) list.push(t('capWebRequest'));
-  if (capabilities.value.capture) list.push(t('capCapture'));
+  if (devtoolsNetwork) {
+    list.push(t('capDevtools'));
+  }
+  if (webRequestActive.value) {
+    list.push(t('capWebRequest'));
+  }
+  if (capabilities.value.capture) {
+    list.push(t('capCapture'));
+  }
   return list;
 });
 const sourceLabel = computed(() => dataSources.value.join(' + ') || t('capNone'));
 /** 缺了哪些源，以及缺了会少什么 */
 const missingSources = computed<string[]>(() => {
   const list: string[] = [];
-  if (!capabilities.value.webRequest) list.push(t('capMissingWebRequest'));
-  else if (metaSource.value === 'capture') list.push(t('capDisabledBySetting'));
-  if (!capabilities.value.capture) list.push(t('capMissingCapture'));
+  if (!capabilities.value.webRequest) {
+    list.push(t('capMissingWebRequest'));
+  } else if (metaSource.value === 'capture') {
+    list.push(t('capDisabledBySetting'));
+  }
+  if (!capabilities.value.capture) {
+    list.push(t('capMissingCapture'));
+  }
   return list;
 });
 const sourceTip = computed(() => [`${t('dataSource')}: ${sourceLabel.value}`, ...missingSources.value].join('\n'));
@@ -482,8 +497,11 @@ function detachListener() {
 watch(captureState, (on) => {
   if (on === undefined) return;
   recording.value = on;
-  if (on) attachListener();
-  else detachListener();
+  if (on) {
+    attachListener();
+  } else {
+    detachListener();
+  }
 });
 
 onMounted(() => {
@@ -509,8 +527,9 @@ onMounted(() => {
   // 多个面板同时开着时保持一致
   browser.storage.onChanged.addListener((changes, namespace) => {
     if (namespace !== 'local') return;
-    if (changes.unetworkMetaSource)
+    if (changes.unetworkMetaSource) {
       metaSource.value = changes.unetworkMetaSource.newValue === 'capture' ? 'capture' : 'auto';
+    }
     if (changes.unetworkMergeWindow) {
       const value = changes.unetworkMergeWindow.newValue;
       mergeWindow.value = typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 1500;
@@ -526,7 +545,9 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   detachListener();
-  if (sidePanelTimer) clearTimeout(sidePanelTimer);
+  if (sidePanelTimer) {
+    clearTimeout(sidePanelTimer);
+  }
   if (flushTimer !== undefined) {
     clearTimeout(flushTimer);
     flushTimer = undefined;
@@ -546,17 +567,23 @@ const domainOptions = computed(() => {
   const set = new Set<string>();
   uNetwork.value.forEach((v) => {
     const h = hostOf(v.request.url);
-    if (h) set.add(h);
+    if (h) {
+      set.add(h);
+    }
   });
   // WS 按连接取域名即可：组内所有帧 URL 相同，无需遍历帧
   wsGroups.value.forEach((g) => {
     const h = hostOf(g.url);
-    if (h) set.add(h);
+    if (h) {
+      set.add(h);
+    }
   });
   // SSE 按连接取域名即可：组内所有事件 URL 相同，无需遍历事件
   sseGroups.value.forEach((g) => {
     const h = hostOf(g.url);
-    if (h) set.add(h);
+    if (h) {
+      set.add(h);
+    }
   });
   return [...set].sort().map((h) => ({ label: h, value: h }));
 });
@@ -579,8 +606,11 @@ function openDrawer(record: NetworkRecord) {
 }
 function toggleRecording() {
   recording.value = !recording.value;
-  if (recording.value) attachListener();
-  else detachListener();
+  if (recording.value) {
+    attachListener();
+  } else {
+    detachListener();
+  }
   // HTTP 与 SSE/WS 捕获一起暂停/继续（SSE/WS 经 port → background → content → pageScript）
   setCapture(recording.value);
   void setState({ ajaxToolsCaptureOn: recording.value });
@@ -671,9 +701,11 @@ async function retryCaptureBody(captureId: string): Promise<void> {
   retryingCaptureId.value = captureId;
   try {
     const snapshot = await snapshotCapturedExchange(row, { captureId });
-    if (batchOpen.value)
+    if (batchOpen.value) {
       batchSnapshots.value = batchSnapshots.value.map((entry) => (entry.captureId === captureId ? snapshot : entry));
-    else if (pendingRule.value?.captureId === captureId) pendingRule.value = snapshot;
+    } else if (pendingRule.value?.captureId === captureId) {
+      pendingRule.value = snapshot;
+    }
   } catch (error) {
     reportAddError(error);
   } finally {
@@ -792,7 +824,9 @@ const sidePanelTip = ref('');
 let sidePanelTimer: ReturnType<typeof setTimeout> | null = null;
 function setSidePanelTip(text: string): void {
   sidePanelTip.value = text;
-  if (sidePanelTimer) clearTimeout(sidePanelTimer);
+  if (sidePanelTimer) {
+    clearTimeout(sidePanelTimer);
+  }
   sidePanelTimer = setTimeout(() => {
     sidePanelTip.value = '';
   }, 2500);
@@ -821,18 +855,24 @@ function inspectedTabId(): number | null {
 async function applySidePanel(visible: boolean, withTip: boolean): Promise<void> {
   const tabId = inspectedTabId();
   if (tabId === null) {
-    if (withTip) setSidePanelTip(t('sidePanelNoTab'));
+    if (withTip) {
+      setSidePanelTip(t('sidePanelNoTab'));
+    }
     return;
   }
   try {
     await browser.tabs.sendMessage(tabId, { type: 'iframeToggle', iframeVisible: visible });
   } catch {
-    if (withTip) setSidePanelTip(t('sidePanelFailed'));
+    if (withTip) {
+      setSidePanelTip(t('sidePanelFailed'));
+    }
     return;
   }
   // 落库与提示分开：storage 写失败不该把「已经打开成功」报成失败
   sidePanelVisible.value = visible;
-  if (withTip) setSidePanelTip(visible ? t('sidePanelOpened') : t('sidePanelClosed'));
+  if (withTip) {
+    setSidePanelTip(visible ? t('sidePanelOpened') : t('sidePanelClosed'));
+  }
 }
 </script>
 

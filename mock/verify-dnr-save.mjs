@@ -22,7 +22,9 @@ const rule = (id) => ({
 
 let failed = 0;
 function check(label, ok, detail = '') {
-  if (!ok) failed++;
+  if (!ok) {
+    failed++;
+  }
   console.log(`${ok ? '✔' : '✘'} ${label}${detail ? `：${detail}` : ''}`);
 }
 

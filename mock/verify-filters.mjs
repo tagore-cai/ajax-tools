@@ -30,7 +30,9 @@ import { isValidStatusCode, parseStatusCode, statusCodeState } from '@ajax-tools
 
 let failed = 0;
 function check(label, ok, detail = '') {
-  if (!ok) failed += 1;
+  if (!ok) {
+    failed += 1;
+  }
   console.log((ok ? '✔' : '✘') + ' ' + label + (detail ? '：' + detail : ''));
 }
 const eq = (label, actual, expected) =>

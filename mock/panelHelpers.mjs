@@ -24,8 +24,9 @@ export async function seedRules(worker, groups, settings = {}, senderPage) {
       replacement: list,
     };
     const result = await chrome.runtime.sendMessage({ type: 'ajaxTools_rules', action: 'mutate', mutation });
-    if (!['applied', 'committed'].includes(result?.status))
+    if (!['applied', 'committed'].includes(result?.status)) {
       throw new Error('rule-seed-failed:' + JSON.stringify(result));
+    }
   }, upgradeGroups(groups));
 }
 
@@ -38,7 +39,9 @@ export async function expandVariantBodies(page, scope = page) {
   const count = await toggles.count();
   for (let index = 0; index < count; index += 1) {
     const toggle = toggles.nth(index);
-    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+      await toggle.click();
+    }
     await page.waitForTimeout(120);
   }
 }

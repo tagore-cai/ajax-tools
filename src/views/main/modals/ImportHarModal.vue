@@ -170,7 +170,9 @@ async function onFileChange(event: Event): Promise<void> {
     entries.value = result.entries;
     // 默认可导入的全选，用户再取消不要的
     selected.value = new Set(result.entries.filter((e) => !e.skipReason).map((e) => e.id));
-    if (result.importable === 0) warnMsg.value = t('harNoEntries');
+    if (result.importable === 0) {
+      warnMsg.value = t('harNoEntries');
+    }
   } catch {
     warnMsg.value = t('harParseFailed');
     entries.value = [];
@@ -181,8 +183,11 @@ async function onFileChange(event: Event): Promise<void> {
 function toggle(row: HarEntryPreview): void {
   if (row.skipReason) return;
   const next = new Set(selected.value);
-  if (next.has(row.id)) next.delete(row.id);
-  else next.add(row.id);
+  if (next.has(row.id)) {
+    next.delete(row.id);
+  } else {
+    next.add(row.id);
+  }
   selected.value = next;
 }
 

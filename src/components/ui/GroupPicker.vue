@@ -52,7 +52,9 @@ const emit = defineEmits<{
 
 const options = computed(() => {
   const list: { label: string; value: string | number }[] = [];
-  if (props.allowKeepFile) list.push({ label: t('keepFileGroups'), value: -2 });
+  if (props.allowKeepFile) {
+    list.push({ label: t('keepFileGroups'), value: -2 });
+  }
   props.groups.forEach((group, index) => {
     list.push({ label: group.summaryText || '#' + (index + 1), value: group.id ?? index });
   });
@@ -66,7 +68,9 @@ watch(
   () => {
     if (props.modelValue.target < 0 || props.modelValue.groupId) return;
     const groupId = props.groups[props.modelValue.target]?.id;
-    if (groupId) emit('update:modelValue', { ...props.modelValue, groupId });
+    if (groupId) {
+      emit('update:modelValue', { ...props.modelValue, groupId });
+    }
   },
   { immediate: true },
 );

@@ -107,7 +107,9 @@ export function planCapturedAdd(
       }));
       const response = draft.responses[0]!;
       response.conditionMode = choice.conditionMode ?? 'all';
-      if (choice.resolution === 'disabled') response.open = false;
+      if (choice.resolution === 'disabled') {
+        response.open = false;
+      }
       const exact = group.interfaceList.filter(
         (rule) => classifyCapturedTarget(rule, snapshot.request, snapshot.request.url) === 'exact',
       );
@@ -152,16 +154,24 @@ export function planCapturedAdd(
         result.action = plan.action;
         result.ruleKey = target.key;
         result.variantId = plan.variantId;
-        if (!plan.issues.length && plan.action !== 'duplicate' && plan.action !== 'skipped')
+        if (!plan.issues.length && plan.action !== 'duplicate' && plan.action !== 'skipped') {
           group.interfaceList[group.interfaceList.findIndex((rule) => rule.key === target.key)] = plan.rule;
+        }
       } else {
         const parent = verifyParent(group, draft, snapshot);
         const conditions = verifyConditions(response.conditions, response.conditionMode, snapshot);
-        if (response.open !== false && parent === 'reject') result.issues.push('parent-rejects');
-        if (response.open !== false && parent === 'unknown' && !choice.acknowledgeUnknown)
+        if (response.open !== false && parent === 'reject') {
+          result.issues.push('parent-rejects');
+        }
+        if (response.open !== false && parent === 'unknown' && !choice.acknowledgeUnknown) {
           result.issues.push('parent-unknown');
-        if (conditions === 'reject') result.issues.push('condition-rejects');
-        if (conditions === 'unknown' && !choice.acknowledgeUnknown) result.issues.push('condition-unknown');
+        }
+        if (conditions === 'reject') {
+          result.issues.push('condition-rejects');
+        }
+        if (conditions === 'unknown' && !choice.acknowledgeUnknown) {
+          result.issues.push('condition-unknown');
+        }
         if (result.issues.length) continue;
         // 不自动补兜底：条件方案没命中就放行真实响应，由用户自己决定要不要加“匹配全部”的方案
         group.interfaceList.push(draft);

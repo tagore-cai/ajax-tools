@@ -19,8 +19,9 @@ captureInterceptor.response(
 );
 captureInterceptor.response(response('xhr', { response: new Blob([bytes]) }, 'blob'));
 captureInterceptor.response(response('xhr', { response: bytes.buffer }, 'arraybuffer'));
-for (let attempt = 0; attempt < 100 && events.length < 3; attempt += 1)
+for (let attempt = 0; attempt < 100 && events.length < 3; attempt += 1) {
   await new Promise((resolve) => setTimeout(resolve, 5));
+}
 assert.equal(events.length, 3);
 for (const event of events) {
   assert.equal(event.isBase64, true);

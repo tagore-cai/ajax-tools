@@ -21,7 +21,9 @@ function dismiss(id: number): void {
 export function showToast(text: string, kind: ToastKind = 'info', duration = 2800): number {
   const id = ++seq;
   const duplicate = toasts.value.find((t) => t.text === text);
-  if (duplicate) dismiss(duplicate.id);
+  if (duplicate) {
+    dismiss(duplicate.id);
+  }
   toasts.value = [...toasts.value, { id, text, kind }];
   window.setTimeout(() => dismiss(id), duration);
   return id;

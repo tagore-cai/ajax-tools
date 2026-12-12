@@ -219,8 +219,11 @@ function isInvalidRegex(row: RuleFilter): boolean {
   try {
     const src = String(row.value ?? '').trim();
     const parts = src.match(/^\/(.*?)\/([gimsuy]*)$/);
-    if (parts) new RegExp(parts[1]!, parts[2]);
-    else new RegExp(src);
+    if (parts) {
+      new RegExp(parts[1]!, parts[2]);
+    } else {
+      new RegExp(src);
+    }
     return false;
   } catch {
     return true;
@@ -240,11 +243,19 @@ function onFieldChange(index: number, field: FilterField): void {
   const row = rows[index];
   if (!row) return;
   row.field = field;
-  if (!needsKey(field)) row.key = '';
+  if (!needsKey(field)) {
+    row.key = '';
+  }
   row.op = FILTER_OPS[field][0]!;
-  if (field === 'method' && !/^[A-Z]+$/.test(row.value)) row.value = 'GET';
-  if (field === 'protocol' && !row.value) row.value = 'http';
-  if (field === 'status' && !row.value) row.value = '200';
+  if (field === 'method' && !/^[A-Z]+$/.test(row.value)) {
+    row.value = 'GET';
+  }
+  if (field === 'protocol' && !row.value) {
+    row.value = 'http';
+  }
+  if (field === 'status' && !row.value) {
+    row.value = '200';
+  }
   emit('update:modelValue', rows);
 }
 

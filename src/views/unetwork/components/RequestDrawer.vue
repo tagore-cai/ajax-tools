@@ -164,7 +164,9 @@ async function loadResponse(record: NetworkRecord | null): Promise<void> {
 watch(
   () => [props.show, props.record] as const,
   ([open]) => {
-    if (open) loadResponse(props.record);
+    if (open) {
+      loadResponse(props.record);
+    }
   },
   { immediate: true },
 );
@@ -184,7 +186,10 @@ function requestId(): string {
 }
 function onAddSelect(key: string): void {
   if (!props.record) return;
-  if (key === 'request') emit('addRequestRewrite', props.record);
-  else emit('addInterceptor', props.record);
+  if (key === 'request') {
+    emit('addRequestRewrite', props.record);
+  } else {
+    emit('addInterceptor', props.record);
+  }
 }
 </script>

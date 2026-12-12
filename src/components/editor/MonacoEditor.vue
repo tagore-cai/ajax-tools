@@ -171,7 +171,9 @@ function layoutEditor() {
 }
 let windowResizeTimer: ReturnType<typeof setTimeout> | null = null;
 function onWindowResize() {
-  if (windowResizeTimer) clearTimeout(windowResizeTimer);
+  if (windowResizeTimer) {
+    clearTimeout(windowResizeTimer);
+  }
   windowResizeTimer = setTimeout(layoutEditor, 150);
 }
 
@@ -213,7 +215,9 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  if (windowResizeTimer) clearTimeout(windowResizeTimer);
+  if (windowResizeTimer) {
+    clearTimeout(windowResizeTimer);
+  }
   window.removeEventListener('resize', onWindowResize);
   changeHandler?.dispose();
   editor.value?.dispose();
@@ -228,7 +232,9 @@ watch(
     // 延迟到宏任务更新 Monaco：避免在 Vue 响应式更新中嵌套 Monaco 变更导致死锁
     setTimeout(() => {
       const model = editor.value?.getModel();
-      if (model && model.getValue() !== text) model.setValue(text);
+      if (model && model.getValue() !== text) {
+        model.setValue(text);
+      }
     }, 0);
   },
 );
@@ -239,7 +245,9 @@ watch(
     if (lang && lang !== currentLang.value) {
       currentLang.value = lang;
       const model = editor.value?.getModel();
-      if (model) monaco.editor.setModelLanguage(model, monacoLang(lang));
+      if (model) {
+        monaco.editor.setModelLanguage(model, monacoLang(lang));
+      }
     }
   },
 );
@@ -254,11 +262,15 @@ function formatDocument() {
 function changeLanguage(lang: string) {
   currentLang.value = lang;
   const model = editor.value?.getModel();
-  if (model) monaco.editor.setModelLanguage(model, monacoLang(lang));
+  if (model) {
+    monaco.editor.setModelLanguage(model, monacoLang(lang));
+  }
   emit('update:language', lang);
 }
 function applyExample(eg: ExampleItem) {
-  if (eg.egType) changeLanguage(eg.egType);
+  if (eg.egType) {
+    changeLanguage(eg.egType);
+  }
   editor.value?.getModel()?.setValue(eg.egText);
 }
 function requestExample(eg: ExampleItem) {
@@ -272,7 +284,9 @@ function requestExample(eg: ExampleItem) {
 }
 function onConfirmVisible(show: boolean) {
   confirmOpen.value = show;
-  if (!show) pendingExample.value = null;
+  if (!show) {
+    pendingExample.value = null;
+  }
 }
 function applyPendingExample() {
   if (!pendingExample.value) return;

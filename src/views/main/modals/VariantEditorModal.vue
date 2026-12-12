@@ -341,7 +341,9 @@ const metaSummary = computed(() => {
   const parts = [
     conditions.value.length ? `${t('variantConditions')} ${conditions.value.length}` : t('noConditionsShort'),
   ];
-  if (responseHeaders.value.trim()) parts.push(t('headersConfigured'));
+  if (responseHeaders.value.trim()) {
+    parts.push(t('headersConfigured'));
+  }
   parts.push(statusCode.value.trim() ? `${t('statusCode')} ${statusCode.value}` : t('statusDefault'));
   return parts.join(' · ');
 });
@@ -482,7 +484,9 @@ function onFormat(): void {
       streamKind: streamKind.value,
     }),
   );
-  if (pretty !== responseText.value) responseText.value = pretty;
+  if (pretty !== responseText.value) {
+    responseText.value = pretty;
+  }
 }
 
 function onLanguageChange(language: string): void {

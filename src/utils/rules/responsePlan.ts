@@ -36,7 +36,7 @@ export interface ResponsePlan {
 
 function stableValue(value: unknown): string {
   if (Array.isArray(value)) return '[' + value.map(stableValue).join(',') + ']';
-  if (value && typeof value === 'object')
+  if (value && typeof value === 'object') {
     return (
       '{' +
       Object.entries(value)
@@ -45,6 +45,7 @@ function stableValue(value: unknown): string {
         .join(',') +
       '}'
     );
+  }
   return JSON.stringify(value) ?? 'null';
 }
 
@@ -94,8 +95,9 @@ export function verifyConditions(
   const subject = capturedSubject(snapshot);
   const states = conditions.map((condition): Verification => {
     if (condition.field === 'status') return 'unknown';
-    if (condition.field === 'body' && ['unavailable', 'truncated'].includes(snapshot.request.body.availability))
+    if (condition.field === 'body' && ['unavailable', 'truncated'].includes(snapshot.request.body.availability)) {
       return 'unknown';
+    }
     if (condition.field === 'header' && snapshot.request.headers === undefined) return 'unknown';
     if (condition.field === 'method' && !snapshot.request.method) return 'unknown';
     return matchesFilter(condition, subject) ? 'pass' : 'reject';
@@ -120,8 +122,9 @@ export function verifyParent(
 ): Verification {
   if (!snapshot) return 'unknown';
   if (snapshot.pageUrl) {
-    if (!groupMatchesPage(group, snapshot.pageUrl) || !matchPageUrl(rule.pageUrlFilter, snapshot.pageUrl))
+    if (!groupMatchesPage(group, snapshot.pageUrl) || !matchPageUrl(rule.pageUrlFilter, snapshot.pageUrl)) {
       return 'reject';
+    }
   } else if (group.pageUrlFilter || group.filter?.length || rule.pageUrlFilter) return 'unknown';
   const conditions = verifyConditions(rule.filters, rule.filterMode, snapshot);
   if (conditions !== 'pass') return conditions;
@@ -130,8 +133,9 @@ export function verifyParent(
   if (
     requestLane?.enabled &&
     requestSchemesOf(rule).some((scheme) => scheme.enabled !== false && isRequestSchemeConfigured(scheme))
-  )
+  ) {
     return 'unknown';
+  }
   return 'pass';
 }
 
@@ -159,16 +163,27 @@ export function planResponseAddition(input: {
   if (
     hasInvalidRegex(draft.conditions) ||
     draft.conditions.some((condition) => !VARIANT_FILTER_FIELDS.includes(condition.field))
-  )
+  ) {
     result.issues.push('invalid-condition');
-  if (input.resolution === 'disabled') draft.open = false;
+  }
+  if (input.resolution === 'disabled') {
+    draft.open = false;
+  }
   if (draft.open) {
-    if (parent === 'reject') result.issues.push('parent-rejects');
-    if (parent === 'unknown' && !input.acknowledgeUnknown) result.issues.push('parent-unknown');
+    if (parent === 'reject') {
+      result.issues.push('parent-rejects');
+    }
+    if (parent === 'unknown' && !input.acknowledgeUnknown) {
+      result.issues.push('parent-unknown');
+    }
     if (input.snapshot) {
       const matches = verifyConditions(draft.conditions, draft.conditionMode, input.snapshot);
-      if (matches === 'reject') result.issues.push('condition-rejects');
-      if (matches === 'unknown' && !input.acknowledgeUnknown) result.issues.push('condition-unknown');
+      if (matches === 'reject') {
+        result.issues.push('condition-rejects');
+      }
+      if (matches === 'unknown' && !input.acknowledgeUnknown) {
+        result.issues.push('condition-unknown');
+      }
     }
   }
   if (result.issues.length) return result;

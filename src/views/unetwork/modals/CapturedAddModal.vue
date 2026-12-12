@@ -275,8 +275,8 @@ watch(
   { immediate: true },
 );
 function initializeDrafts(ids: string[]): void {
-  for (const id of ids)
-    if (!drafts.value[id])
+  for (const id of ids) {
+    if (!drafts.value[id]) {
       drafts.value[id] = props.snapshots.map((snapshot) => ({
         captureId: snapshot.captureId,
         conditions: [],
@@ -284,6 +284,8 @@ function initializeDrafts(ids: string[]): void {
         resolution: 'append',
         targetRuleKey: '',
       }));
+    }
+  }
 }
 watch(destinationIds, initializeDrafts, { immediate: true, flush: 'sync' });
 
@@ -301,13 +303,15 @@ function hasCondition(choice: CapturedAddChoice, candidate: CapturedConditionCan
 }
 
 function toggleCondition(choice: CapturedAddChoice, candidate: CapturedConditionCandidate): void {
-  if (hasCondition(choice, candidate))
+  if (hasCondition(choice, candidate)) {
     choice.conditions = choice.conditions.filter(
       (condition) => condition.field !== candidate.field || condition.key !== candidate.key,
     );
-  else {
+  } else {
     const condition = conditionFromCandidate(candidate);
-    if (condition) choice.conditions.push({ ...condition, id: crypto.randomUUID() });
+    if (condition) {
+      choice.conditions.push({ ...condition, id: crypto.randomUUID() });
+    }
   }
 }
 
@@ -318,13 +322,14 @@ function applyTemplate(fields: string[]): void {
   for (const destination of destinations.value) {
     destination.choices.forEach((choice, index) => {
       const template = capturedFieldTemplate(props.snapshots[index]!, fields);
-      for (const condition of template.conditions)
+      for (const condition of template.conditions) {
         if (
           !choice.conditions.some((existing) => existing.field === condition.field && existing.key === condition.key)
         ) {
           choice.conditions.push(condition);
           templateAdded.value[condition.id!] = cloneRules(condition);
         }
+      }
     });
   }
 }
@@ -332,8 +337,8 @@ function applyTemplate(fields: string[]): void {
 function undoTemplate(): void {
   if (!templateBackup.value) return;
   let preserved = false;
-  for (const choices of Object.values(drafts.value))
-    for (const choice of choices)
+  for (const choices of Object.values(drafts.value)) {
+    for (const choice of choices) {
       choice.conditions = choice.conditions.filter((condition) => {
         const added = condition.id ? templateAdded.value[condition.id] : undefined;
         if (!added) return true;
@@ -341,6 +346,8 @@ function undoTemplate(): void {
         preserved = true;
         return true;
       });
+    }
+  }
   templateNotice.value = preserved ? t('captureTemplateUndoPreserved') : '';
   templateBackup.value = null;
   templateAdded.value = {};
@@ -380,7 +387,9 @@ function skipProblems(): void {
       preview.value.list.find((group) => !props.groups.some((existing) => existing.id === group.id))?.id ??
       'new-group';
     destination.choices.forEach((choice) => {
-      if (problemIds.has(`${groupId}:${choice.captureId}`)) choice.resolution = 'skip';
+      if (problemIds.has(`${groupId}:${choice.captureId}`)) {
+        choice.resolution = 'skip';
+      }
     });
   }
 }
@@ -397,15 +406,18 @@ function issueLabel(issue: string): string {
   if (issue === 'body-truncated') return t('captureStateTruncated') + ' · ' + t('captureTruncatedDescription');
   if (issue === 'unsupported-encoding') return t('captureStateEncoding') + ' · ' + t('captureEncodingDescription');
   if (issue === 'unsupported-http-stream') return t('captureStateStream') + ' · ' + t('captureStreamDescription');
-  if (issue === 'informational-status')
+  if (issue === 'informational-status') {
     return t('captureStateInformational') + ' · ' + t('captureInformationalDescription');
+  }
   if (issue === 'stale-target') return t('captureTargetChanged');
   if (issue === 'same-conditions') return t('captureIssueSameConditions');
-  if (issue === 'ambiguous-rule' || issue === 'missing-target' || issue === 'possible-rule')
+  if (issue === 'ambiguous-rule' || issue === 'missing-target' || issue === 'possible-rule') {
     return t('captureIssueChooseRule');
+  }
   if (issue === 'parent-unknown' || issue === 'condition-unknown') return t('captureIssueUnknown');
-  if (issue === 'parent-rejects' || issue === 'condition-rejects' || issue === 'shadowed-sample')
+  if (issue === 'parent-rejects' || issue === 'condition-rejects' || issue === 'shadowed-sample') {
     return t('captureIssueRejected');
+  }
   return t('captureIssueInvalid');
 }
 

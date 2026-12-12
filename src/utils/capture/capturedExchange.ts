@@ -37,22 +37,26 @@ function mimeOf(headers: NetworkRecord['response']['headers']): string {
 
 function responseBody(text: unknown, encoding?: string): CapturedBody {
   if (typeof text !== 'string') return { availability: 'unavailable', isBase64: false, issue: 'missing' };
-  if (encoding && encoding !== 'base64')
+  if (encoding && encoding !== 'base64') {
     return { availability: 'unavailable', isBase64: false, issue: 'unsupported-encoding' };
+  }
   return { availability: text.length ? 'available' : 'empty', text, isBase64: encoding === 'base64' };
 }
 
 export function readCapturedResponse(record: NetworkRecord, timeoutMs = 3000): Promise<CapturedBody> {
-  if (record.responseBodyAvailability === 'truncated')
+  if (record.responseBodyAvailability === 'truncated') {
     return Promise.resolve({ availability: 'truncated', isBase64: false, issue: 'truncated' });
-  if (typeof record.cachedContent === 'string' && record.responseBodyAvailability !== 'unavailable')
+  }
+  if (typeof record.cachedContent === 'string' && record.responseBodyAvailability !== 'unavailable') {
     return Promise.resolve(responseBody(record.cachedContent, record.cachedEncoding));
-  if (!record.getContent)
+  }
+  if (!record.getContent) {
     return Promise.resolve({
       availability: 'unavailable',
       isBase64: false,
       issue: record.bodyAssociation === 'ambiguous' ? 'ambiguous' : 'missing',
     });
+  }
   return new Promise((resolve) => {
     let settled = false;
     const finish = (body: CapturedBody): void => {
@@ -76,15 +80,17 @@ export function readCapturedResponse(record: NetworkRecord, timeoutMs = 3000): P
 function requestBody(record: NetworkRecord): CapturedBody {
   const data = record.request.postData;
   const availability = record.requestBodyAvailability;
-  if (availability === 'unavailable' || availability === 'truncated')
+  if (availability === 'unavailable' || availability === 'truncated') {
     return { availability, mime: data?.mimeType, isBase64: false };
-  if (typeof data?.text === 'string')
+  }
+  if (typeof data?.text === 'string') {
     return {
       availability: data.text.length ? 'available' : 'empty',
       text: data.text,
       mime: data.mimeType,
       isBase64: false,
     };
+  }
   if (data?.params && data.mimeType?.split(';')[0]?.trim().toLowerCase() === 'application/x-www-form-urlencoded') {
     const text = new URLSearchParams(data.params.map((param) => [param.name, param.value])).toString();
     return { availability: text.length ? 'available' : 'empty', text, mime: data.mimeType, isBase64: false };

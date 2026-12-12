@@ -18,7 +18,9 @@ const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 let failed = 0;
 const check = (label, ok, detail = '') => {
-  if (!ok) failed += 1;
+  if (!ok) {
+    failed += 1;
+  }
   console.log((ok ? '✔' : '✘') + ' ' + label + (detail ? '：' + detail : ''));
 };
 

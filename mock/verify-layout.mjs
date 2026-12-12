@@ -37,12 +37,16 @@ const TOL = 4;
 let failed = 0;
 function check(label, actual, expected, tol = TOL) {
   const ok = Math.abs(actual - expected) <= tol;
-  if (!ok) failed++;
+  if (!ok) {
+    failed++;
+  }
   console.log(`${ok ? '✔' : '✘'} ${label}: ${actual}（期望 ${expected}±${tol}）`);
 }
 function equal(label, actual, expected) {
   const ok = actual === expected;
-  if (!ok) failed++;
+  if (!ok) {
+    failed++;
+  }
   console.log(`${ok ? '✔' : '✘'} ${label}: ${actual}（期望 ${expected}）`);
 }
 
@@ -155,7 +159,9 @@ try {
   const after = await measureDnr(tab);
   const moved = after.contentTop !== m.contentTop;
   console.log(`${moved ? '✔' : '✘'} 滚轮能滚内容（lines-content.top ${m.contentTop} → ${after.contentTop}）`);
-  if (!moved) failed++;
+  if (!moved) {
+    failed++;
+  }
   equal('滚动后头部 top 不变', after.header.top, m.header.top, 0);
   equal('滚动后文档无溢出', after.docOver, 0);
   await tab.close();
@@ -255,7 +261,9 @@ try {
   equal('nav 贴顶', navStart.nav.top, 0, 0);
   equal('nav 底边 = 内容区顶边', navStart.nav.h, navStart.body.top, 1);
   console.log(`${navStart.scrollable > 200 ? '✔' : '✘'} mock 内容可滚（${navStart.scrollable}px）`);
-  if (navStart.scrollable <= 200) failed++;
+  if (navStart.scrollable <= 200) {
+    failed++;
+  }
 
   await main.evaluate(() => {
     const el = document.querySelector('.ajax-tools-iframe-body');

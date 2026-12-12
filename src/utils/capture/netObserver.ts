@@ -81,7 +81,9 @@ function toPairs(headers: HeaderLike[] | undefined): HeaderPair[] | undefined {
   if (!headers?.length) return undefined;
   const pairs: HeaderPair[] = [];
   for (const header of headers) {
-    if (typeof header.value === 'string') pairs.push([header.name.toLowerCase(), header.value]);
+    if (typeof header.value === 'string') {
+      pairs.push([header.name.toLowerCase(), header.value]);
+    }
   }
   return pairs.length ? pairs : undefined;
 }
@@ -104,7 +106,11 @@ function bodyToText(body: RequestBodyLike | undefined): string | undefined {
   }
   if (body.raw?.length) {
     const chunks: Uint8Array[] = [];
-    for (const part of body.raw) if (part.bytes) chunks.push(new Uint8Array(part.bytes));
+    for (const part of body.raw) {
+      if (part.bytes) {
+        chunks.push(new Uint8Array(part.bytes));
+      }
+    }
     if (!chunks.length) return undefined;
     const total = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
     const merged = new Uint8Array(total);
@@ -126,7 +132,9 @@ function prune(): void {
   if (pending.size <= MAX_PENDING) return;
   const now = Date.now();
   for (const [id, record] of pending) {
-    if (now - record.createdAt > STALE_MS) pending.delete(id);
+    if (now - record.createdAt > STALE_MS) {
+      pending.delete(id);
+    }
   }
   let overflow = pending.size - MAX_PENDING;
   if (overflow <= 0) return;

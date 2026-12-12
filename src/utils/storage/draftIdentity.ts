@@ -7,8 +7,9 @@ export function stampDraftIdentities(list: AjaxDataListObject[]): void {
   normalized.forEach((group, groupIndex) => {
     const draft = list[groupIndex]!;
     draft.id = group.id;
-    if (JSON.stringify(draft.collapseActiveKeys) !== JSON.stringify(group.collapseActiveKeys))
+    if (JSON.stringify(draft.collapseActiveKeys) !== JSON.stringify(group.collapseActiveKeys)) {
       draft.collapseActiveKeys = group.collapseActiveKeys;
+    }
     group.interfaceList.forEach((rule, ruleIndex) => {
       draft.interfaceList[ruleIndex]!.key = rule.key;
       rule.responses?.forEach((variant, variantIndex) => {
@@ -26,7 +27,9 @@ export function stampDraftIdentities(list: AjaxDataListObject[]): void {
         draftScheme.id = scheme.id;
         scheme.conditions?.forEach((filter, filterIndex) => {
           const draftCondition = draftScheme.conditions?.[filterIndex];
-          if (draftCondition) draftCondition.id = filter.id;
+          if (draftCondition) {
+            draftCondition.id = filter.id;
+          }
         });
       });
       rule.filters?.forEach((filter, filterIndex) => {

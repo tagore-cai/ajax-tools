@@ -30,7 +30,9 @@ function readOpenTag(source, start) {
   for (; i < source.length; i += 1) {
     const ch = source[i];
     if (quote) {
-      if (ch === quote) quote = null;
+      if (ch === quote) {
+        quote = null;
+      }
     } else if (ch === '"' || ch === "'") {
       quote = ch;
     } else if (ch === '>') {
@@ -72,8 +74,11 @@ function parseSfc(source) {
         const closeAt = findBlockClose(source, open.tag, open.end);
         if (closeAt === -1) throw new Error('缺少独占一行的 ' + closeTag);
         const between = source.slice(lastEnd, i);
-        if (blocks.length === 0) preamble = between;
-        else blocks[blocks.length - 1].trailing = between;
+        if (blocks.length === 0) {
+          preamble = between;
+        } else {
+          blocks[blocks.length - 1].trailing = between;
+        }
         blocks.push({ tag: open.tag, text: source.slice(i, closeAt + closeTag.length), trailing: '' });
         i = closeAt + closeTag.length;
         lastEnd = i;
@@ -92,16 +97,23 @@ function renderSfc(parsed) {
   const grouped = { template: [], script: [], style: [] };
   const others = [];
   for (const block of parsed.blocks) {
-    if (grouped[block.tag]) grouped[block.tag].push(block);
-    else others.push(block);
+    if (grouped[block.tag]) {
+      grouped[block.tag].push(block);
+    } else {
+      others.push(block);
+    }
   }
   const ordered = grouped.template.concat(grouped.script, grouped.style, others);
   const pieces = ordered.map((block) => (block.text + (block.trailing || '')).replace(/\s+$/, ''));
   const chunks = [];
-  if (parsed.preamble.trim()) chunks.push(parsed.preamble.replace(/\s+$/, ''));
+  if (parsed.preamble.trim()) {
+    chunks.push(parsed.preamble.replace(/\s+$/, ''));
+  }
   chunks.push(...pieces);
   // 最后一个块之后的注释/内容原样保留在文件末尾
-  if (parsed.epilogue.trim()) chunks.push(parsed.epilogue.trim());
+  if (parsed.epilogue.trim()) {
+    chunks.push(parsed.epilogue.trim());
+  }
   return chunks.join('\n\n') + '\n';
 }
 

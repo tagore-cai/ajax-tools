@@ -259,8 +259,11 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
     }
     if (!value || typeof value !== 'object') return keys;
     for (const [field, item] of Object.entries(value)) {
-      if (field === 'binaryKey' && typeof item === 'string' && item.length > 0) keys.add(item);
-      else collectBinaryKeys(item, keys);
+      if (field === 'binaryKey' && typeof item === 'string' && item.length > 0) {
+        keys.add(item);
+      } else {
+        collectBinaryKeys(item, keys);
+      }
     }
     return keys;
   };
@@ -271,8 +274,9 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
   const conflictingTextKeys = preparedAssets
     .filter(({ input, asset }) => input.type === 'text' && activeBinaryKeys.has(asset.key))
     .map(({ asset }) => asset.key);
-  if (conflictingTextKeys.length)
+  if (conflictingTextKeys.length) {
     throw new Error(`备份文本资源与当前活动规则的二进制引用冲突：${[...new Set(conflictingTextKeys)].join(', ')}`);
+  }
 
   const binaryAssets = preparedAssets.filter(({ input }) => input.type === 'blob');
   if (binaryAssets.length && !restoredRules) throw new Error('备份二进制资源需要同时恢复规则');
@@ -302,7 +306,9 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
       for (const [field, item] of Object.entries(value)) {
         if (field === 'binaryKey' && typeof item === 'string' && stagedBinaryKeys.has(item)) {
           (value as Record<string, unknown>)[field] = stagedBinaryKeys.get(item)!;
-        } else remapBinaryKeys(item);
+        } else {
+          remapBinaryKeys(item);
+        }
       }
     };
     remapBinaryKeys(restoredRules);
@@ -326,7 +332,9 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
       settingsAttempted = true;
       await applySettings(restoredSettings);
     }
-    if (restoredRules) committedRules = await writeRules(restoredRules, { base, replace: true });
+    if (restoredRules) {
+      committedRules = await writeRules(restoredRules, { base, replace: true });
+    }
   } catch (error) {
     const rollbackErrors: unknown[] = [];
     for (const key of writtenKeys.reverse()) {
@@ -334,9 +342,14 @@ export async function restoreBackup(blob: Blob): Promise<BackupSummary> {
         const previous = previousEntries.get(key);
         if (previous) {
           const { createdAt: _createdAt, lastAccessed: _lastAccessed, persisted: _persisted, ...entry } = previous;
-          if (entry.type === 'blob') await putEntry(entry);
-          else await putEntry(entry);
-        } else await removeEntry(key);
+          if (entry.type === 'blob') {
+            await putEntry(entry);
+          } else {
+            await putEntry(entry);
+          }
+        } else {
+          await removeEntry(key);
+        }
       } catch (rollbackError) {
         rollbackErrors.push(rollbackError);
       }

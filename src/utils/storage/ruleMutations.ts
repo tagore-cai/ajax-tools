@@ -60,8 +60,9 @@ function sameValue(left: unknown, right: unknown): boolean {
     const result: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value).sort(([left], [right]) => left.localeCompare(right))) {
       // 空的条件 / 方案数组与“没有这个字段”等价：新增占位行前的空数组不该产生补丁
-      if (['conditions', 'filters', 'filter', 'schemes'].includes(key) && Array.isArray(item) && item.length === 0)
+      if (['conditions', 'filters', 'filter', 'schemes'].includes(key) && Array.isArray(item) && item.length === 0) {
         continue;
+      }
       if (key === 'id' && 'field' in value && 'op' in value && 'value' in value) continue;
       result[key] = canonicalize(item);
     }
@@ -98,18 +99,22 @@ export function diffRules(before: AjaxDataListObject[], after: AjaxDataListObjec
         const rightMap = new Map(right.map((value) => [(value as Record<string, string>)[field]!, value]));
         for (const [id, value] of leftMap) {
           const target = [...path, { field, value: id }];
-          if (!rightMap.has(id))
+          if (!rightMap.has(id)) {
             patches.push({ kind: 'value', path: target, before: { exists: true, value }, after: { exists: false } });
-          else visit(value, rightMap.get(id), target);
+          } else {
+            visit(value, rightMap.get(id), target);
+          }
         }
-        for (const [id, value] of rightMap)
-          if (!leftMap.has(id))
+        for (const [id, value] of rightMap) {
+          if (!leftMap.has(id)) {
             patches.push({
               kind: 'value',
               path: [...path, { field, value: id }],
               before: { exists: false },
               after: { exists: true, value },
             });
+          }
+        }
         const existingOrder = left
           .filter((value) => rightMap.has((value as Record<string, string>)[field]!))
           .map((value) => (value as Record<string, string>)[field]!);
@@ -120,33 +125,34 @@ export function diffRules(before: AjaxDataListObject[], after: AjaxDataListObjec
           .filter((value) => !leftMap.has((value as Record<string, string>)[field]!))
           .map((value) => (value as Record<string, string>)[field]!);
         const finalOrder = right.map((value) => (value as Record<string, string>)[field]!);
-        if (!sameValue(existingOrder, nextOrder) || !sameValue([...existingOrder, ...createdOrder], finalOrder))
+        if (!sameValue(existingOrder, nextOrder) || !sameValue([...existingOrder, ...createdOrder], finalOrder)) {
           patches.push({
             kind: 'order',
             path,
             before: { exists: true, value: left.map((value) => (value as Record<string, string>)[field]!) },
             after: { exists: true, value: { field, ids: finalOrder } },
           });
+        }
         return;
       }
     }
     if (objectValue(left) && objectValue(right)) {
       for (const field of new Set([...Object.keys(left), ...Object.keys(right)])) {
-        if (!(field in right))
+        if (!(field in right)) {
           patches.push({
             kind: 'value',
             path: [...path, field],
             before: { exists: true, value: left[field] },
             after: { exists: false },
           });
-        else if (!(field in left))
+        } else if (!(field in left)) {
           patches.push({
             kind: 'value',
             path: [...path, field],
             before: { exists: false },
             after: { exists: true, value: right[field] },
           });
-        else
+        } else {
           visit(
             left[field],
             right[field],
@@ -161,6 +167,7 @@ export function diffRules(before: AjaxDataListObject[], after: AjaxDataListObjec
                 ? 'id'
                 : undefined,
           );
+        }
       }
       return;
     }
@@ -194,16 +201,18 @@ export function applyRulePatches(
       if (patch.kind === 'order') {
         const values = resolvePath(next, patch.path);
         const originalValues = resolvePath(current, patch.path);
-        if (!Array.isArray(values) || !Array.isArray(originalValues) || !patch.before.exists || !patch.after.exists)
+        if (!Array.isArray(values) || !Array.isArray(originalValues) || !patch.before.exists || !patch.after.exists) {
           return undefined;
+        }
         const { field, ids } = patch.after.value as { field: 'id' | 'key'; ids: string[] };
         if (
           !sameValue(
             originalValues.map((value) => value[field]),
             patch.before.value,
           )
-        )
+        ) {
           return undefined;
+        }
         const positions = new Map(ids.map((id, index) => [id, index]));
         if (values.some((value) => !positions.has(value[field]))) return undefined;
         values.sort((left, right) => positions.get(left[field])! - positions.get(right[field])!);
@@ -224,13 +233,21 @@ export function applyRulePatches(
       }
       if (!sameValue(actual, patch.before)) return undefined;
       if (typeof token === 'string') {
-        if (patch.after.exists) (parent as Record<string, unknown>)[token] = cloneRules(patch.after.value);
-        else delete (parent as Record<string, unknown>)[token];
+        if (patch.after.exists) {
+          (parent as Record<string, unknown>)[token] = cloneRules(patch.after.value);
+        } else {
+          delete (parent as Record<string, unknown>)[token];
+        }
       } else if (Array.isArray(parent)) {
         if (patch.after.exists) {
-          if (index < 0) parent.push(cloneRules(patch.after.value));
-          else parent[index] = cloneRules(patch.after.value);
-        } else parent.splice(index, 1);
+          if (index < 0) {
+            parent.push(cloneRules(patch.after.value));
+          } else {
+            parent[index] = cloneRules(patch.after.value);
+          }
+        } else {
+          parent.splice(index, 1);
+        }
       }
     }
     return next;
@@ -297,8 +314,9 @@ export function applyInverseRulePatches(
           values.map((value) => value[field]).filter((id) => committed.has(id)),
           ids,
         )
-      )
+      ) {
         return undefined;
+      }
     }
   } catch {
     return undefined;
@@ -321,7 +339,9 @@ export function applyInverseRulePatches(
       const originals = new Set(originalOrder);
       let originalIndex = 0;
       for (let index = 0; index < values.length; index += 1) {
-        if (originals.has(values[index][field])) values[index] = restored[originalIndex++];
+        if (originals.has(values[index][field])) {
+          values[index] = restored[originalIndex++];
+        }
       }
     }
     for (const group of next) {
@@ -355,8 +375,9 @@ export function conflictingRulePatchPaths(current: AjaxDataListObject[], patches
             values.map((value) => value[(afterValue as { field: 'id' | 'key' }).field]),
             beforeValue,
           )
-        )
+        ) {
           paths.push(JSON.stringify(patch.path));
+        }
         continue;
       }
       const token = patch.path.at(-1);
@@ -395,7 +416,9 @@ export function conflictingRulePatchPaths(current: AjaxDataListObject[], patches
               : [];
           paths.push(JSON.stringify({ path: patch.path, changedFields }));
         }
-      } else paths.push(JSON.stringify(patch.path));
+      } else {
+        paths.push(JSON.stringify(patch.path));
+      }
     } catch {
       paths.push(JSON.stringify(patch.path));
     }
@@ -414,29 +437,41 @@ export function ensureRuleIdentities(
   const filterIds = new Set<string>();
   const ensureFilters = (filters: Array<{ id: string }> | undefined): void => {
     for (const filter of filters ?? []) {
-      if (!filter.id || filterIds.has(filter.id)) filter.id = makeId();
+      if (!filter.id || filterIds.has(filter.id)) {
+        filter.id = makeId();
+      }
       filterIds.add(filter.id);
     }
   };
   for (const group of groups) {
-    if (!group.id || groupIds.has(group.id)) group.id = makeId();
+    if (!group.id || groupIds.has(group.id)) {
+      group.id = makeId();
+    }
     groupIds.add(group.id);
     const expanded = new Set(group.collapseActiveKeys);
     group.collapseActiveKeys = [];
     ensureFilters(group.filter);
     for (const rule of group.interfaceList) {
       const wasExpanded = expanded.has(rule.key);
-      if (!rule.key || ruleKeys.has(rule.key)) rule.key = makeId();
+      if (!rule.key || ruleKeys.has(rule.key)) {
+        rule.key = makeId();
+      }
       ruleKeys.add(rule.key);
-      if (wasExpanded) group.collapseActiveKeys.push(rule.key);
+      if (wasExpanded) {
+        group.collapseActiveKeys.push(rule.key);
+      }
       for (const variant of rule.responses ?? []) {
-        if (!variant.id || variantIds.has(variant.id)) variant.id = makeId();
+        if (!variant.id || variantIds.has(variant.id)) {
+          variant.id = makeId();
+        }
         variantIds.add(variant.id);
         ensureFilters(variant.conditions);
       }
       // 请求改写方案与响应方案共用同一张 id 表：补丁路径靠 id 定位，任何两个方案都不能撞号
       for (const scheme of Array.isArray(rule.lanes?.request?.schemes) ? rule.lanes.request.schemes : []) {
-        if (!scheme.id || variantIds.has(scheme.id)) scheme.id = makeId();
+        if (!scheme.id || variantIds.has(scheme.id)) {
+          scheme.id = makeId();
+        }
         variantIds.add(scheme.id);
         ensureFilters(scheme.conditions);
       }
@@ -473,10 +508,12 @@ export function createRuleMutationQueue(
     read: () => serialize(load),
     mutate: (mutation: RuleMutation): Promise<RuleMutationResult> =>
       serialize(async () => {
-        if (mutation.version !== RULE_PROTOCOL_VERSION)
+        if (mutation.version !== RULE_PROTOCOL_VERSION) {
           return { status: 'failed', code: 'protocol', operationId: mutation.operationId };
-        if (!mutation.operationId || !Array.isArray(mutation.patches))
+        }
+        if (!mutation.operationId || !Array.isArray(mutation.patches)) {
           return { status: 'failed', code: 'invalid', operationId: mutation.operationId };
+        }
         try {
           const state = await load();
           if (state.operations.some((entry) => entry.id === mutation.operationId)) {
@@ -491,8 +528,9 @@ export function createRuleMutationQueue(
                 : undefined
               : applyRulePatches(state.list, mutation.patches);
           if (!list) return { status: 'conflict', snapshot: state, operationId: mutation.operationId };
-          if (!mutation.patches.length && mutation.replacement === undefined && !mutation.undo)
+          if (!mutation.patches.length && mutation.replacement === undefined && !mutation.undo) {
             return { status: 'committed', snapshot: state, operationId: mutation.operationId };
+          }
           const revision = state.revision + 1;
           const committed = {
             list: ensureRuleIdentities(list),
@@ -504,7 +542,9 @@ export function createRuleMutationQueue(
           await history?.complete(mutation, committed).catch(() => undefined);
           return { status: 'committed', snapshot: committed, operationId: mutation.operationId };
         } catch (error) {
-          if (mutation.history) await history?.fail(mutation).catch(() => undefined);
+          if (mutation.history) {
+            await history?.fail(mutation).catch(() => undefined);
+          }
           return {
             status: 'failed',
             code: error instanceof Error && error.message === 'history-budget' ? 'history-budget' : 'storage',

@@ -16,8 +16,9 @@ export function capturedIdentity(url: string, method?: string, family: CaptureFa
   const allowed = family === 'ws' ? ['ws:', 'wss:'] : ['http:', 'https:'];
   if (!allowed.includes(parsed.protocol) || parsed.username || parsed.password) throw new Error('invalid-capture-url');
   const normalizedMethod = method?.trim().toUpperCase();
-  if (normalizedMethod && !/^[!#$%&'*+.^_`|~\dA-Z-]+$/.test(normalizedMethod))
+  if (normalizedMethod && !/^[!#$%&'*+.^_`|~\dA-Z-]+$/.test(normalizedMethod)) {
     throw new Error('invalid-capture-method');
+  }
   if (family === 'http' && !normalizedMethod) throw new Error('missing-capture-method');
   return { family, origin: parsed.origin, pathname: parsed.pathname, method: normalizedMethod };
 }

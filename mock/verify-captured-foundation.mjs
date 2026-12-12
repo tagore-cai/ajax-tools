@@ -208,16 +208,18 @@ test('strict patterns isolate origin, path, port, trailing slash and special reg
   const identity = capturedIdentity('https://api.example.com:8443/a+b.(c)/%2F?id=1', 'post');
   const fields = capturedMatchFields(identity);
   assert.equal(fields.matchMethod, 'POST');
-  for (const suffix of ['', '?id=2', '?page=1&id=2#hash', '#hash'])
+  for (const suffix of ['', '?id=2', '?page=1&id=2#hash', '#hash']) {
     assert(matchRuleUrl(fields, 'https://api.example.com:8443/a+b.(c)/%2F' + suffix));
+  }
   for (const url of [
     'https://api.example.com/a+b.(c)/%2F',
     'https://other.example.com:8443/a+b.(c)/%2F',
     'http://api.example.com:8443/a+b.(c)/%2F',
     'https://api.example.com:8443/a+b.(c)/%2F/child',
     'https://api.example.com:8443/a+b.(c)/%2F/',
-  ])
+  ]) {
     assert(!matchRuleUrl(fields, url));
+  }
 });
 
 test('invalid URLs, schemes, credentials and missing HTTP method cannot create broad rules', () => {
@@ -227,8 +229,9 @@ test('invalid URLs, schemes, credentials and missing HTTP method cannot create b
     'file:///tmp/test',
     'https://user@api.test/orders',
     'wss://api.test/orders',
-  ])
+  ]) {
     assert.throws(() => capturedIdentity(url, 'GET'));
+  }
   assert.throws(() => capturedIdentity('https://api.test/orders'));
   assert.throws(() => capturedIdentity('https://api.test/orders', 'GET\nX-Header: invalid'));
   assert.equal(capturedIdentity('wss://api.test/stream', undefined, 'ws').family, 'ws');
@@ -441,13 +444,14 @@ test('JSON scalar paths and arrays round-trip through actual matching engine', a
   });
   const snapshot = await snapshotCapturedExchange(source);
   const candidates = capturedConditionCandidates(snapshot).candidates.filter((candidate) => candidate.field === 'body');
-  for (const candidate of candidates.filter((item) => item.op))
+  for (const candidate of candidates.filter((item) => item.op)) {
     assert(
       matchesFilter(conditionFromCandidate(candidate), {
         url: snapshot.request.url,
         body: source.request.postData.text,
       }),
     );
+  }
   assert.equal(candidates.filter((candidate) => candidate.op).length, 3);
   assert.equal(candidates.filter((candidate) => candidate.reason === 'unsupported-value').length, 2);
   assert.equal(candidates.filter((candidate) => candidate.reason === 'unsupported-path').length, 2);

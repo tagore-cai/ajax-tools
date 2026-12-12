@@ -92,21 +92,29 @@ export function parseSettingsFile(raw: unknown): ParsedSettings {
   const ignored: string[] = [];
   for (const [key, value] of Object.entries(source)) {
     if (BOOLEAN_KEYS.includes(key as (typeof BOOLEAN_KEYS)[number])) {
-      if (typeof value === 'boolean') (settings as Record<string, unknown>)[key] = value;
-      else ignored.push(key);
+      if (typeof value === 'boolean') {
+        (settings as Record<string, unknown>)[key] = value;
+      } else {
+        ignored.push(key);
+      }
       continue;
     }
     if (key in ENUM_KEYS) {
       const allowed = ENUM_KEYS[key as keyof typeof ENUM_KEYS] as readonly string[];
-      if (typeof value === 'string' && allowed.includes(value)) (settings as Record<string, unknown>)[key] = value;
-      else ignored.push(key);
+      if (typeof value === 'string' && allowed.includes(value)) {
+        (settings as Record<string, unknown>)[key] = value;
+      } else {
+        ignored.push(key);
+      }
       continue;
     }
     if (key === 'unetworkMergeWindow') {
       // 合并时间窗限制在 0.2s~30s：文件可能被手改成离谱的值，夹一下避免面板表现异常
-      if (typeof value === 'number' && Number.isFinite(value))
+      if (typeof value === 'number' && Number.isFinite(value)) {
         settings.unetworkMergeWindow = Math.min(30000, Math.max(200, Math.round(value)));
-      else ignored.push(key);
+      } else {
+        ignored.push(key);
+      }
       continue;
     }
     ignored.push(key);
@@ -117,8 +125,12 @@ export function parseSettingsFile(raw: unknown): ParsedSettings {
 /** 写入：storage 键走 setState，语言单独存（它有自己的 storage key） */
 export async function applySettings(settings: Partial<ExportableSettings>): Promise<void> {
   const { locale, ...rest } = settings;
-  if (Object.keys(rest).length) await setState(rest as Partial<StoredState>);
-  if (locale) await browser.storage.local.set({ [STORAGE_KEY_LOCALE]: locale });
+  if (Object.keys(rest).length) {
+    await setState(rest as Partial<StoredState>);
+  }
+  if (locale) {
+    await browser.storage.local.set({ [STORAGE_KEY_LOCALE]: locale });
+  }
 }
 
 export { StorageKey };

@@ -294,7 +294,9 @@ function onPathCommit(event: Event): void {
   if (next === pathText.value) return;
   props.mutate(props.item, (rule) => {
     // 匹配 URL 改了，捕获时的完整 URL 就不再代表这条规则，行头不该继续显示旧路径
-    if (rule.request !== next) delete rule.sourceUrl;
+    if (rule.request !== next) {
+      delete rule.sourceUrl;
+    }
     rule.request = next;
   });
 }
@@ -335,11 +337,17 @@ const menuItems = computed(() => {
 });
 
 function onSelect(key: string): void {
-  if (key === 'edit') emit('open-editor');
-  else if (key === 'duplicate') emit('duplicate');
-  else if (key === 'copy-to-group') emit('copy-to-group');
-  else if (key === 'delete') emit('delete');
-  else emit('move', key as 'up' | 'down' | 'top' | 'bottom');
+  if (key === 'edit') {
+    emit('open-editor');
+  } else if (key === 'duplicate') {
+    emit('duplicate');
+  } else if (key === 'copy-to-group') {
+    emit('copy-to-group');
+  } else if (key === 'delete') {
+    emit('delete');
+  } else {
+    emit('move', key as 'up' | 'down' | 'top' | 'bottom');
+  }
 }
 
 /** 筛选入口：只读时不弹窗（弹窗本身也按只读渲染，但没必要给一次空白交互） */
@@ -363,8 +371,9 @@ function positionOf(event: DragEvent): 'before' | 'after' {
 function onDragOver(event: DragEvent): void {
   if (props.readOnly) return;
   event.preventDefault();
-  if (event.dataTransfer)
+  if (event.dataTransfer) {
     event.dataTransfer.dropEffect = event.altKey || event.metaKey || event.ctrlKey ? 'copy' : 'move';
+  }
   emit('drag-over', positionOf(event));
 }
 
