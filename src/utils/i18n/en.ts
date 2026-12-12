@@ -662,7 +662,7 @@ export const en = {
   outcomeRolledBack: 'rolled back to the original',
   outcomeSkipped: 'skipped this scheme',
   failureCount: 'times',
-  addRequestScheme: 'Add request scheme',
+  addRequestScheme: 'Add request',
   addResponseScheme: 'Add response',
   schemeNamePlaceholder: 'Scheme name (optional)',
   schemeNoActions: 'No actions configured · does not match',

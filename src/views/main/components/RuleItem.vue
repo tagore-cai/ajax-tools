@@ -61,17 +61,57 @@
           筛选入口：规则的「什么时候管」全在这里。必须 @click.stop——
           它在 n-collapse 的 header 里，不阻止冒泡就会顺带折叠/展开整行。
         -->
-        <button
-          type="button"
-          class="at-filter-chip"
-          :class="{ 'is-on': filterCount > 0 }"
-          :title="filterTip"
-          :aria-label="filterTip"
-          @click.stop="onOpenFilters"
+        <n-popover
+          trigger="click"
+          placement="bottom-start"
+          :style="{ width: `${filterPopoverWidth}px`, boxSizing: 'border-box' }"
+          :show-arrow="false"
+          :disabled="readOnly"
+          content-class="at-rule-filter-popover"
         >
-          <AppIcon name="filter" :size="11" />
-          <span v-if="filterCount">{{ filterCount }}</span>
-        </button>
+          <template #trigger>
+            <button
+              type="button"
+              class="at-filter-chip"
+              :class="{ 'is-on': filterCount > 0 }"
+              :title="filterTip"
+              :aria-label="filterTip"
+              @click.stop="measureFilterPopover"
+            >
+              <AppIcon name="filter" :size="11" />
+              <span v-if="filterCount">{{ filterCount }}</span>
+            </button>
+          </template>
+          <div class="at-scope-panel at-rule-filter-panel">
+            <div class="at-scope-head">
+              <AppIcon name="filter" :size="14" />
+              <strong>{{ t('whenActive') }}</strong>
+            </div>
+            <p class="at-scope-hint">{{ t('gateHint') }}</p>
+            <FilterListEditor
+              :model-value="item.filters ?? []"
+              :mode="item.filterMode ?? 'all'"
+              :readonly="readOnly"
+              compact
+              :page-scope="false"
+              @update:model-value="onFilterRows"
+              @update:mode="onFilterMode"
+            />
+            <details class="at-scope-advanced" :open="!!item.pageUrlFilter">
+              <summary>{{ t('pageScopeAdvanced') }}</summary>
+              <p class="at-scope-hint">{{ t('pageScopeAdvancedHint') }}</p>
+              <n-input
+                size="small"
+                :value="item.pageUrlFilter ?? ''"
+                :placeholder="t('pageFilterPlaceholder')"
+                :status="pageFilterInvalid ? 'error' : undefined"
+                :disabled="readOnly"
+                @update:value="onPageScope"
+              />
+              <p v-if="pageFilterInvalid" class="at-scope-error">{{ t('scopeInvalid') }}</p>
+            </details>
+          </div>
+        </n-popover>
         <!--
           两个分区的摘要常驻行头：折叠着也能一眼看出这条规则“改不改请求、返不返回 Mock”。
           分区停用要明确标字；规则停用 / 最近执行失败也给文字，不只靠颜色。
@@ -99,9 +139,6 @@
             <AppIcon name="alert" :size="11" />
             <span>{{ t('ruleFailed') }}</span>
           </span>
-          <span v-else-if="item.open === false" class="at-rule-state is-off" data-rule-disabled>{{
-            t('ruleDisabledLabel')
-          }}</span>
         </span>
       </div>
     </template>
@@ -148,13 +185,21 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h } from 'vue';
-import type { DefaultInterfaceObject, RequestScheme, ResponseVariant, RuleFailureRecord } from '../../../types';
+import { computed, h, ref } from 'vue';
+import type {
+  DefaultInterfaceObject,
+  FilterMode,
+  RequestScheme,
+  ResponseVariant,
+  RuleFailureRecord,
+  RuleFilter,
+} from '../../../types';
 import type { RuleMutator } from '../lib/ruleMutation';
-import { normalizeRule } from '@ajax-tools/rule-engine';
+import { isValidRegex, normalizeRule } from '@ajax-tools/rule-engine';
 import { laneSummaryOf, requestSchemesOf } from '@ajax-tools/rule-engine';
 import { t, tf } from '../../../utils/i18n';
 import AppIcon from '../../../components/ui/AppIcon.vue';
+import FilterListEditor from '../../../components/rules/FilterListEditor.vue';
 
 import RequestSchemeList from './RequestSchemeList.vue';
 import VariantList from './VariantList.vue';
@@ -231,7 +276,6 @@ const responseSummaryTitle = computed(() => {
   if (!response.laneEnabled) return `${t('laneResponse')} · ${t('laneOffNote')}`;
   return tf('ruleResponseSummary', { a: response.mocks, b: response.transforms });
 });
-
 /** 执行失败提示的完整说明：哪个阶段、怎么处理的、为什么 */
 const failureTitle = computed(() => {
   const failure = props.failure;
@@ -245,6 +289,35 @@ const failureTitle = computed(() => {
 /** 行头筛选入口：条数 = 「什么时候管」的条件数（0 时只留图标，不给噪音） */
 const filterCount = computed(() => props.item.filters?.length ?? 0);
 const filterTip = computed(() => t('filtersEntryTip') + ' · ' + t('filterCountTip') + ' ' + filterCount.value);
+/** 窄屏时按触发器右侧可用空间收宽度，避免 popover 往左溢出被裁 */
+const filterPopoverWidth = ref(360);
+function measureFilterPopover(event: MouseEvent): void {
+  const right = (event.currentTarget as HTMLElement).getBoundingClientRect().right;
+  filterPopoverWidth.value = Math.max(260, Math.min(360, Math.round(right - 12)));
+}
+const pageFilterInvalid = computed(() => {
+  const value = props.item.pageUrlFilter?.trim();
+  return !!value && !isValidRegex(value);
+});
+
+function onFilterRows(rows: RuleFilter[]): void {
+  if (props.readOnly) return;
+  props.mutate(props.item, (rule) => {
+    rule.filters = rows;
+  });
+}
+function onFilterMode(mode: FilterMode): void {
+  if (props.readOnly) return;
+  props.mutate(props.item, (rule) => {
+    rule.filterMode = mode;
+  });
+}
+function onPageScope(value: string): void {
+  if (props.readOnly) return;
+  props.mutate(props.item, (rule) => {
+    rule.pageUrlFilter = value;
+  });
+}
 
 const method = computed(() => props.item.matchMethod || '*');
 const methodClass = computed(() => ('method-' + (props.item.matchMethod || 'any')).toLowerCase());
@@ -348,12 +421,6 @@ function onSelect(key: string): void {
   } else {
     emit('move', key as 'up' | 'down' | 'top' | 'bottom');
   }
-}
-
-/** 筛选入口：只读时不弹窗（弹窗本身也按只读渲染，但没必要给一次空白交互） */
-function onOpenFilters(): void {
-  if (props.readOnly) return;
-  emit('open-filters');
 }
 
 function onDragStart(event: DragEvent): void {

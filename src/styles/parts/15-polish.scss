@@ -58,21 +58,6 @@
   background: var(--at-surface);
 }
 
-/* 4) 拖拽落点：拖拽中把「添加规则」按钮淡出，避免和 dropzone 抢注意力 */
-.at-group-dropzone {
-  animation: at-dropzone-in 0.14s ease-out;
-}
-@keyframes at-dropzone-in {
-  from {
-    opacity: 0;
-    transform: translateY(-2px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 /* 5) 规则展开区：给编辑器一点内缩，和行头左对齐更整齐 */
 .at-rule-body {
   padding: 2px 0 2px 20px;
@@ -91,11 +76,4 @@
 .at-empty-search .at-empty-icon {
   background: var(--at-surface-3);
   color: var(--at-muted);
-}
-
-/* 8) 减少动效：落点动画也一起关掉 */
-@media (prefers-reduced-motion: reduce) {
-  .at-group-dropzone {
-    animation: none;
-  }
 }

@@ -6,6 +6,9 @@
       @dragover.prevent="emit('drag-over-group')"
       @drop.prevent="emit('drop-on-group', $event)"
     >
+      <span v-if="!readOnly" class="at-group-drag" data-testid="group-drag-handle">
+        <AppIcon name="grip" :size="12" />
+      </span>
       <button
         type="button"
         class="at-group-toggle"
@@ -43,7 +46,12 @@
         {{ t('unmatchedBadge') }}
       </span>
 
-      <n-popover trigger="click" placement="bottom-end" :show-arrow="false" style="width: 360px">
+      <n-popover
+        trigger="click"
+        placement="bottom-end"
+        :show-arrow="false"
+        :style="{ width: `${scopePopoverWidth}px`, boxSizing: 'border-box' }"
+      >
         <template #trigger>
           <button
             type="button"
@@ -51,6 +59,7 @@
             :class="{ 'is-on': !!pageFilter || filterCount > 0, 'is-invalid': pageFilterInvalid }"
             :title="pageFilter || t('pageFilterTip')"
             :aria-label="t('pageScope')"
+            @click="measureScopePopover"
           >
             <AppIcon name="filter" :size="13" />
             <span v-if="filterCount" class="at-scope-label">{{ filterCount }}</span>
@@ -106,6 +115,10 @@
           <AppIcon name="more" />
         </button>
       </n-dropdown>
+      <span v-if="dropHint" class="at-group-drop-hint">
+        <AppIcon name="arrow-down" :size="12" />
+        <span>{{ t('dropToGroup') }}</span>
+      </span>
     </div>
 
     <div v-if="!collapsedState || searching" class="at-group-content">
@@ -141,16 +154,10 @@
       </n-collapse>
 
       <div
-        v-if="draggingKey"
-        class="at-group-dropzone"
+        class="ajax-tools-iframe-body-footer"
         @dragover.prevent.stop="emit('drag-over-group')"
         @drop.prevent.stop="emit('drop-on-group', $event)"
       >
-        <AppIcon name="arrow-down" :size="12" />
-        <span>{{ t('dropToGroup') }}</span>
-      </div>
-
-      <div class="ajax-tools-iframe-body-footer">
         <button v-if="!readOnly" type="button" class="ajax-tools-add-rule" @click="addRule">
           <AppIcon name="plus" :size="14" />
           <span>{{ t('addInterface') }}</span>
@@ -165,7 +172,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h } from 'vue';
+import { computed, h, ref } from 'vue';
 import type {
   AjaxDataListObject,
   DefaultInterfaceObject,
@@ -220,6 +227,8 @@ const props = defineProps<{
   dropIndicator: (index: number) => 'before' | 'after' | null;
   /** 最近一次执行失败的规则（按规则 key） */
   ruleFailures?: Record<string, RuleFailureRecord>;
+  /** 正在拖规则，且本组不是源组：组头显示「拖到此处加入本组」 */
+  dropHint?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -240,6 +249,12 @@ const emit = defineEmits<{
 }>();
 
 const total = computed(() => props.group.interfaceList?.length ?? 0);
+/** 窄屏时按触发器右侧可用空间收宽度，避免 popover 往左溢出被裁 */
+const scopePopoverWidth = ref(360);
+function measureScopePopover(event: MouseEvent): void {
+  const right = (event.currentTarget as HTMLElement).getBoundingClientRect().right;
+  scopePopoverWidth.value = Math.max(260, Math.min(360, Math.round(right - 12)));
+}
 const pageFilter = computed(() => props.group.pageUrlFilter ?? '');
 const pageFilterInvalid = computed(() => !!pageFilter.value && !isValidRegex(pageFilter.value));
 const filterCount = computed(() => props.group.filter?.length ?? 0);

@@ -29,6 +29,15 @@
         <AppIcon :name="mini ? 'zoom-in' : 'zoom-out'" :size="15" />
       </button>
       <button
+        type="button"
+        class="abar-icon abar-secondary"
+        :title="anchor === 'right' ? t('dockLeft') : t('dockRight')"
+        :aria-label="anchor === 'right' ? t('dockLeft') : t('dockRight')"
+        @click="onDock"
+      >
+        <AppIcon :name="anchor === 'right' ? 'panel-left' : 'panel-right'" :size="15" />
+      </button>
+      <button
         v-if="pipSupported"
         type="button"
         class="abar-icon abar-secondary"
@@ -103,9 +112,12 @@ import AppIcon from '../../components/ui/AppIcon.vue';
 import { initLocale, t } from '../../utils/i18n';
 import { supportsDocumentPip } from '../../utils/ui/pictureInPicture';
 
+type PanelAnchor = 'left' | 'right';
+
 const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'zoom', small: boolean): void;
+  (e: 'dock', anchor: PanelAnchor): void;
   (e: 'pip'): void;
   (e: 'theme', mode: ThemeMode): void;
   (e: 'discussions'): void;
@@ -119,13 +131,17 @@ const props = withDefaults(
   defineProps<{
     /** 仅用于刷新后恢复初始迷你态；之后由顶栏自己维护 */
     initialMini?: boolean;
+    /** 宿主面板当前贴左还是贴右 */
+    initialAnchor?: PanelAnchor;
   }>(),
   {
     initialMini: false,
+    initialAnchor: 'right',
   },
 );
 /** 迷你态：只有 180px 宽，隐藏次要动作，避免按钮被挤出容器 */
 const mini = ref(props.initialMini);
+const anchor = ref<PanelAnchor>(props.initialAnchor);
 const mode = ref<ThemeMode>('light');
 const pipNew = ref(true);
 /** 没有 Document PiP 的浏览器（Firefox / Safari）不显示这个入口，避免点了没反应 */
@@ -142,6 +158,10 @@ function toggleInterception(): void {
 function onZoom(): void {
   mini.value = !mini.value;
   emit('zoom', mini.value);
+}
+function onDock(): void {
+  anchor.value = anchor.value === 'right' ? 'left' : 'right';
+  emit('dock', anchor.value);
 }
 function onTheme(): void {
   mode.value = mode.value === 'dark' ? 'light' : 'dark';
@@ -163,8 +183,19 @@ function onCodeNet(): void {
   emit('codenet');
 }
 
+let anchorObserver: MutationObserver | null = null;
 onMounted(() => {
   void initLocale();
+  // 迷你条拖到另一侧再展开时，宿主只改 container class；按钮图标要跟着回正
+  const container = document.querySelector('.ajax-interceptor-container');
+  if (container) {
+    const sync = () => {
+      anchor.value = container.classList.contains('is-left-anchor') ? 'left' : 'right';
+    };
+    sync();
+    anchorObserver = new MutationObserver(sync);
+    anchorObserver.observe(container, { attributes: true, attributeFilter: ['class'] });
+  }
   browser.storage.local
     .get(['ajaxToolsSkin', 'ajaxToolsPipBtnNewHideFlag', 'ajaxToolsCodeNetBtnNewHideFlag', 'ajaxToolsSwitchOn'])
     .then((raw) => {
@@ -196,5 +227,6 @@ onBeforeUnmount(() => {
   if (onStorageChanged) {
     browser.storage.onChanged.removeListener(onStorageChanged);
   }
+  anchorObserver?.disconnect();
 });
 </script>

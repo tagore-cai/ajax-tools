@@ -433,6 +433,43 @@ html[data-at-skin='dark'] .ajax-tools-color-purple {
   --group-color: #8a55e0;
 }
 
+.at-group-drag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 24px;
+  color: var(--at-muted);
+  opacity: 0;
+  cursor: grab;
+  transition: opacity 0.15s;
+}
+.ajax-tools-group:hover .at-group-drag,
+.at-group-drag:focus-visible {
+  opacity: 1;
+}
+.at-group-drag:active {
+  cursor: grabbing;
+}
+.at-group-list {
+  min-width: 0;
+}
+.at-group-drop-hint {
+  position: absolute;
+  inset: 3px 8px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px dashed var(--at-accent);
+  border-radius: 8px;
+  background: var(--at-accent-soft);
+  color: var(--at-accent-on-soft);
+  font-size: 11px;
+  pointer-events: none;
+}
 .at-group-toggle {
   display: inline-flex;
   align-items: center;
@@ -724,6 +761,14 @@ html[data-at-skin='dark'] .ajax-tools-color-purple {
 }
 .ajax-tools-iframe-body .n-collapse-item .n-collapse-item__content-inner {
   padding: 2px 10px 12px;
+}
+/* 规则列表：master 同样的 16px 上间距太松，压到 6px；内容区左边距也收紧，
+   让 lane 的折叠箭头贴近卡片边缘，而不是飘在中间。 */
+.ajax-tools-iframe-body .n-collapse-item.at-rule-item {
+  margin-top: 6px;
+}
+.ajax-tools-iframe-body .at-rule-item .n-collapse-item__content-inner {
+  padding-left: 4px;
 }
 
 .ajax-tools-rule-header {

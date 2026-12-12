@@ -899,6 +899,12 @@ async function runSuite() {
       await toggle.focus();
       await main.keyboard.press('Space');
       await waitRule('lanes', (entry) => entry?.lanes[lane].enabled === false, '空格没有关闭分区');
+      // 关闭分区会默认折叠：先展开，才看得到停用说明和方案编辑入口
+      const laneCollapse = row.locator(`[data-lane-collapse="${lane}"]`);
+      if ((await laneCollapse.getAttribute('aria-expanded')) === 'false') {
+        await laneCollapse.click();
+        await main.waitForTimeout(200);
+      }
       await verify(`${lane === 'request' ? 'F2' : 'F3'} 关闭分区显示已停用，方案仍可编辑且计数保留`, async () => {
         assert.match(await row.locator(`[data-lane-chip="${lane}"]`).innerText(), /已停用/);
         assert.equal(await row.locator(`[data-lane="${lane}"] .at-lane-off-note`).isVisible(), true);
@@ -965,8 +971,9 @@ async function runSuite() {
     const overall = row.locator('.at-rule-actions').getByRole('switch');
     await overall.click();
     await waitRule('lanes', (entry) => entry?.open === false, '规则总开关未保存');
-    await verify('F4 规则总开关关闭显示文字且两个分区配置不变', async () => {
-      assert.match(await row.locator('[data-rule-disabled]').innerText(), /规则已停用/);
+    await verify('F4 规则总开关关闭后开关状态与两个分区配置一致', async () => {
+      assert.equal(await row.evaluate((node) => node.classList.contains('is-disabled')), true);
+      assert.equal(await overall.getAttribute('aria-checked'), 'false');
       const saved = await readRule('lanes');
       assert.deepEqual(saved.lanes.request.schemes, configured.lanes.request.schemes);
       assert.deepEqual(saved.responses, configured.responses);

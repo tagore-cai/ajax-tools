@@ -8,6 +8,11 @@
   min-width: 0;
   margin-bottom: 10px;
 }
+/* 标题不能换行：窄弹窗下把剩余宽度让给路径 ellipsis，而不是把「什么时候管」竖着排 */
+.at-filters-modal .at-filters-head > span {
+  flex: none;
+  white-space: nowrap;
+}
 .at-filters-path {
   flex: 1 1 auto;
   min-width: 0;

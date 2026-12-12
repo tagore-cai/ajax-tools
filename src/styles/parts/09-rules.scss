@@ -366,21 +366,6 @@
   font-size: 10px;
 }
 
-/* --- 拖到分组末尾的落点区 --- */
-.at-group-dropzone {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin: 6px 0;
-  padding: 8px;
-  border: 1px dashed var(--at-accent);
-  border-radius: 7px;
-  background: var(--at-accent-soft);
-  color: var(--at-accent);
-  font-size: 11px;
-}
-
 /* --- 未匹配分组：虚线 + 降饱和 + 只读徽标 --- */
 .ajax-tools-group.is-unmatched {
   border-style: dashed;

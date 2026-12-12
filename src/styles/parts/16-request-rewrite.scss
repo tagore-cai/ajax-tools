@@ -73,20 +73,51 @@
   flex-direction: column;
   gap: 10px;
 }
+.at-scheme-drag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 12px;
+  color: var(--at-muted);
+  opacity: 0;
+  cursor: grab;
+}
+.at-variant:hover .at-scheme-drag,
+.at-scheme-drag:focus-visible {
+  opacity: 1;
+}
+.at-scheme-drag:active {
+  cursor: grabbing;
+}
+.at-lane-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.at-drag-ghost {
+  opacity: 0.35;
+}
+
 .at-lane {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  padding: 7px 8px 8px;
-  border: 1px solid var(--at-border);
-  border-radius: 8px;
-  background: var(--at-surface-2);
 }
-/* 分区停用：文字降档 + 左侧灰条，不用整体 opacity（会把 4.5:1 压到不达标） */
-.at-lane.is-off {
-  box-shadow: inset 3px 0 0 var(--at-border-strong);
-  background: var(--at-surface-3);
+.at-lane + .at-lane {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--at-border);
+}
+/* 分区停用不再单独画灰条：那根条会浮在内容区里、离卡片边缘很远。
+   停用语义由 item 自己的左侧灰条 + 分区标题置灰承担，只灰一次。 */
+.at-lane.is-off .at-lane-title {
+  color: var(--at-text-2);
+}
+/* 收起态只留标题、数量与开关，提示文案让位给更重要的控件 */
+.at-lane.is-collapsed .at-lane-hint {
+  display: none;
 }
 .at-lane-head {
   display: flex;
@@ -94,6 +125,52 @@
   gap: 6px;
   min-width: 0;
   min-height: 22px;
+  /* 折叠箭头放进左侧留白，不占正文行的起始位置 */
+  margin-left: -16px;
+}
+.at-lane-collapse {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--at-muted);
+  cursor: pointer;
+}
+.at-lane-collapse:hover {
+  color: var(--at-accent-on-soft);
+  background: var(--at-accent-soft);
+}
+.at-lane-collapse:focus-visible {
+  outline: none;
+  box-shadow: var(--at-ring);
+}
+/* 分区折叠：始终渲染内容，用 grid 行高做过渡，首次展开也有动画 */
+.at-lane-body-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 0.1s ease,
+    opacity 0.1s ease;
+}
+.at-lane-body-wrap.is-collapsed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.at-lane-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+}
+.at-lane.is-collapsed {
+  gap: 0;
 }
 .at-lane-title {
   display: inline-flex;
@@ -227,7 +304,9 @@
   cursor: pointer;
 }
 .at-scheme-toggle {
-  border-color: var(--at-border-strong);
+  width: 22px;
+  padding: 0;
+  justify-content: center;
 }
 .at-scheme-open:hover,
 .at-scheme-toggle:hover {

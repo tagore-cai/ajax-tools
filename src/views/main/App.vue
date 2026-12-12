@@ -78,54 +78,65 @@
           </n-button>
         </PanelEmptyState>
 
-        <GroupCard
-          v-for="view in visibleGroups"
-          :key="view.index"
-          v-show="groupHasMatches(view.group)"
-          :group="view.group"
-          :index="view.index"
-          :read-only="false"
-          :unmatched="!view.matched"
-          :collapsed="isGroupCollapsed(view.group)"
-          :searching="hasSearch"
-          :visible="groupHasMatches(view.group)"
-          :expanded-names="expandedOf(view.group)"
-          :dragging-key="dragState?.groupIndex === view.index ? (dragState?.key ?? null) : null"
-          :enabled-count="enabledCountOf(view.group)"
-          :matched-count="matchedCountOf(view.group)"
-          :mutate-group="applyGroupChange"
-          :mutate-rule="applyRuleChange"
-          :duplicate-rule="(key: string) => duplicateRule(view.index, key)"
-          :remove-group="() => onGroupDelete(view.index)"
-          :move-group="(placement: 'top' | 'bottom') => onGroupMove(view.index, placement)"
-          :rule-visible="matchesSearch"
-          :rule-failures="ruleFailures"
-          :drop-indicator="(i: number) => dropIndicatorFor(view.index, i)"
-          @drag-over-group="onGroupDragOver(view.index)"
-          @drop-on-group="(event: DragEvent) => onGroupDrop(view.index, event)"
-          @rule-edit="
-            (item: DefaultInterfaceObject) => openEdit(view.index, view.group.interfaceList.indexOf(item), item)
-          "
-          @rule-filters="openFilters"
-          @rule-copy-to-group="(item: DefaultInterfaceObject) => openRuleCopy(view.group.id!, item.key)"
-          @rule-add-request-scheme="onRequestSchemeAdd"
-          @rule-open-request-scheme-editor="openRequestSchemeEditor"
-          @rule-add-variant="onVariantAdd"
-          @rule-copy-variant-to-group="
-            (item: DefaultInterfaceObject, id: string) => openRuleCopy(view.group.id!, item.key, id)
-          "
-          @rule-open-variant-editor="
-            (item: DefaultInterfaceObject, id: string) => openVariantEditor(view.index, item, id)
-          "
-          @rule-drag-start="
-            (item: DefaultInterfaceObject, event: DragEvent) => onRuleDragStart(view.index, item, event)
-          "
-          @rule-drag-over="(i: number, position: 'before' | 'after') => onRuleDragOver(view.index, i, position)"
-          @rule-drop="
-            (i: number, position: 'before' | 'after', copy: boolean) => onRuleDrop(view.index, i, position, copy)
-          "
-          @rule-drag-end="resetDrag"
-        />
+        <VueDraggable
+          v-model="ajaxDataList"
+          class="at-group-list"
+          handle=".at-group-drag"
+          :animation="120"
+          :disabled="groupDragDisabled"
+          ghost-class="at-drag-ghost"
+          @end="persist"
+        >
+          <GroupCard
+            v-for="view in visibleGroups"
+            :key="view.group.id ?? view.group.summaryText"
+            v-show="groupHasMatches(view.group)"
+            :group="view.group"
+            :index="view.index"
+            :read-only="false"
+            :unmatched="!view.matched"
+            :collapsed="isGroupCollapsed(view.group)"
+            :searching="hasSearch"
+            :visible="groupHasMatches(view.group)"
+            :expanded-names="expandedOf(view.group)"
+            :dragging-key="dragState?.groupIndex === view.index ? (dragState?.key ?? null) : null"
+            :enabled-count="enabledCountOf(view.group)"
+            :matched-count="matchedCountOf(view.group)"
+            :mutate-group="applyGroupChange"
+            :mutate-rule="applyRuleChange"
+            :duplicate-rule="(key: string) => duplicateRule(view.index, key)"
+            :remove-group="() => onGroupDelete(view.index)"
+            :move-group="(placement: 'top' | 'bottom') => onGroupMove(view.index, placement)"
+            :rule-visible="matchesSearch"
+            :rule-failures="ruleFailures"
+            :drop-indicator="(i: number) => dropIndicatorFor(view.index, i)"
+            :drop-hint="!!dragState && dragState.groupIndex !== view.index"
+            @drag-over-group="onGroupDragOver(view.index)"
+            @drop-on-group="(event: DragEvent) => onGroupDrop(view.index, event)"
+            @rule-edit="
+              (item: DefaultInterfaceObject) => openEdit(view.index, view.group.interfaceList.indexOf(item), item)
+            "
+            @rule-filters="openFilters"
+            @rule-copy-to-group="(item: DefaultInterfaceObject) => openRuleCopy(view.group.id!, item.key)"
+            @rule-add-request-scheme="onRequestSchemeAdd"
+            @rule-open-request-scheme-editor="openRequestSchemeEditor"
+            @rule-add-variant="onVariantAdd"
+            @rule-copy-variant-to-group="
+              (item: DefaultInterfaceObject, id: string) => openRuleCopy(view.group.id!, item.key, id)
+            "
+            @rule-open-variant-editor="
+              (item: DefaultInterfaceObject, id: string) => openVariantEditor(view.index, item, id)
+            "
+            @rule-drag-start="
+              (item: DefaultInterfaceObject, event: DragEvent) => onRuleDragStart(view.index, item, event)
+            "
+            @rule-drag-over="(i: number, position: 'before' | 'after') => onRuleDragOver(view.index, i, position)"
+            @rule-drop="
+              (i: number, position: 'before' | 'after', copy: boolean) => onRuleDrop(view.index, i, position, copy)
+            "
+            @rule-drag-end="resetDrag"
+          />
+        </VueDraggable>
       </main>
 
       <RuleFiltersModal
@@ -208,6 +219,7 @@ import { usePanelShortcuts } from './composables/usePanelShortcuts';
 import { notifyLegacyRulesOnce } from '../../utils/ui/legacyNotice';
 import GroupCard from './components/GroupCard.vue';
 import { useRuleDrag } from './composables/useRuleDrag';
+import { VueDraggable } from 'vue-draggable-plus';
 import ToastHost from './components/ToastHost.vue';
 import { showToast } from '../../utils/ui/toast';
 import { themeOverrides } from '../../utils/ui/theme';
@@ -575,6 +587,8 @@ const {
   matchedCountOf,
   expandedOf,
 } = useRuleSearch(ajaxDataList);
+/** 搜索/未匹配过滤时可见分组少于全量，拖动会重排错位，直接禁用。 */
+const groupDragDisabled = computed(() => hasSearch.value || visibleGroups.value.length !== ajaxDataList.value.length);
 
 onMounted(async () => {
   await initLocale();

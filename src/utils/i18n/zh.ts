@@ -637,7 +637,7 @@ export const zh = {
   outcomeRolledBack: '已回退为原始请求 / 响应',
   outcomeSkipped: '已跳过该方案',
   failureCount: '次',
-  addRequestScheme: '添加请求改写方案',
+  addRequestScheme: '添加请求',
   addResponseScheme: '添加响应',
   schemeNamePlaceholder: '方案名称（可选）',
   schemeNoActions: '未配置动作 · 不参与匹配',

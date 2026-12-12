@@ -1,6 +1,22 @@
 <template>
-  <section class="at-lane at-lane-response" :class="{ 'is-off': !laneEnabled }" data-lane="response">
+  <section
+    class="at-lane at-lane-response"
+    :class="{ 'is-off': !laneEnabled, 'is-collapsed': collapsed }"
+    data-lane="response"
+  >
     <header class="at-lane-head">
+      <button
+        v-if="variants.length"
+        type="button"
+        class="at-lane-collapse"
+        data-lane-collapse="response"
+        :aria-expanded="!collapsed"
+        :aria-label="collapsed ? t('showBody') : t('hideBody')"
+        :title="collapsed ? t('showBody') : t('hideBody')"
+        @click="collapsed = !collapsed"
+      >
+        <AppIcon :name="collapsed ? 'chevron-right' : 'chevron-down'" :size="12" />
+      </button>
       <div class="at-lane-title">
         <AppIcon name="layers" :size="12" />
         <span>{{ t('laneResponse') }}</span>
@@ -30,246 +46,275 @@
         <span>{{ t('addResponseScheme') }}</span>
       </button>
     </header>
-    <p v-if="!laneEnabled" class="at-lane-off-note">{{ t('laneOffNote') }}</p>
+    <div class="at-lane-body-wrap" :class="{ 'is-collapsed': collapsed }" :aria-hidden="collapsed">
+      <div class="at-lane-body">
+        <p v-if="!laneEnabled" class="at-lane-off-note">{{ t('laneOffNote') }}</p>
 
-    <!-- 分阶段展示：静态 Mock 在发请求前判定，JS 转换在真实响应后判定；同阶段内 = 列表顺序 -->
-    <template v-for="stage in STAGES" :key="stage">
-      <div v-if="rowsOf(stage).length" class="at-stage-head" :data-stage="stage">
-        <span class="at-stage-title" :class="'stage-' + stage">{{
-          stage === 'mock' ? t('stageMock') : t('stageTransform')
-        }}</span>
-        <span class="at-stage-hint">{{ stage === 'mock' ? t('stageMockHint') : t('stageTransformHint') }}</span>
-        <span class="at-rule-spacer"></span>
-        <span class="at-stage-order">{{ t('stageFirstMatch') }}</span>
-      </div>
+        <!-- 分阶段展示：静态 Mock 在发请求前判定，JS 转换在真实响应后判定；同阶段内 = 列表顺序 -->
+        <template v-for="stage in STAGES" :key="stage">
+          <div v-if="stageLists[stage].length" class="at-stage-head" :data-stage="stage">
+            <span class="at-stage-title" :class="'stage-' + stage">{{
+              stage === 'mock' ? t('stageMock') : t('stageTransform')
+            }}</span>
+            <span class="at-stage-hint">{{ stage === 'mock' ? t('stageMockHint') : t('stageTransformHint') }}</span>
+            <span class="at-rule-spacer"></span>
+            <span class="at-stage-order">{{ t('stageFirstMatch') }}</span>
+          </div>
 
-      <div
-        v-for="{ variant, index } in rowsOf(stage)"
-        :key="variant.id"
-        class="at-variant"
-        :class="{ 'is-off': variant.open === false, 'is-placeholder': !isConfigured(variant) }"
-        :data-variant-id="variant.id"
-      >
-        <div class="at-variant-head">
-          <span class="at-variant-index">{{ index + 1 }}</span>
-          <input
-            class="at-variant-name"
-            :value="variant.name ?? ''"
-            :placeholder="t('variantNamePlaceholder')"
+          <VueDraggable
+            v-if="stageLists[stage].length"
+            v-model="stageLists[stage]"
+            class="at-lane-list"
+            handle=".at-scheme-drag"
+            :animation="120"
             :disabled="readonly"
-            spellcheck="false"
-            @input="onField(variant, 'name', ($event.target as HTMLInputElement).value)"
-          />
-          <span class="at-rule-spacer"></span>
-          <!-- 类型下拉常驻：二进制变体也能切回 JSON，这是「切不回去」bug 的根治点 -->
-          <n-select
-            size="tiny"
-            class="at-variant-type"
-            :value="kindOf(variant)"
-            :options="typeOptions"
-            :disabled="readonly"
-            :data-variant-type="variant.id"
-            @update:value="(next: TextKind) => onTypeChange(variant, next)"
-          />
-          <span
-            class="at-stage-chip"
-            :class="'stage-' + stageOf(variant)"
-            :title="stageOf(variant) === 'mock' ? t('stageMockHint') : t('stageTransformHint')"
+            ghost-class="at-drag-ghost"
+            @end="persistOrder"
           >
-            {{ stageOf(variant) === 'mock' ? t('mockBadge') : t('transformBadge') }}
-          </span>
-          <button
-            type="button"
-            class="at-scheme-toggle"
-            :aria-expanded="!!expanded[variant.id]"
-            :aria-label="expanded[variant.id] ? t('hideBody') : t('showBody')"
-            :data-variant-body-toggle="variant.id"
-            @click="expanded[variant.id] = !expanded[variant.id]"
-          >
-            <AppIcon :name="expanded[variant.id] ? 'chevron-up' : 'chevron-down'" :size="12" />
-            <span>{{ expanded[variant.id] ? t('hideBody') : t('showBody') }}</span>
-          </button>
-          <button
-            v-if="!readonly"
-            type="button"
-            class="ajax-tools-textarea-edit"
-            :title="t('variantEditTip')"
-            :aria-label="t('variantEditTip')"
-            @click="emit('open-variant-editor', variant.id)"
-          >
-            <AppIcon name="pencil" :size="12" />
-          </button>
-          <n-switch
-            size="small"
-            :value="variant.open !== false"
-            :disabled="readonly"
-            :title="t('enableVariant')"
-            @update:value="(v: boolean) => onField(variant, 'open', v)"
-          />
-          <n-dropdown
-            v-if="!readonly"
-            trigger="click"
-            :options="menuOptions()"
-            @select="(key: string) => onMenuSelect(key, variant)"
-          >
-            <button type="button" class="at-icon-btn" :title="t('more')" :aria-label="t('more')">
-              <AppIcon name="more" />
-            </button>
-          </n-dropdown>
-        </div>
-
-        <div class="at-variant-conds">
-          <template v-if="variant.conditions.length">
-            <span v-for="row in variant.conditions" :key="row.id" class="at-cond-chip">{{ conditionLabel(row) }}</span>
-            <span v-if="variant.conditions.length > 1" class="at-cond-mode">
-              {{ variant.conditionMode === 'any' ? t('condModeAny') : t('condModeAll') }}
-            </span>
-          </template>
-          <!-- 无条件且已配置 = 匹配父规则范围内的所有请求（用户显式添加，不是系统兜底） -->
-          <span v-else-if="isConfigured(variant)" class="at-match-all-chip" :title="t('variantCondEmpty2')">{{
-            t('schemeMatchAll')
-          }}</span>
-          <span v-else class="at-cond-static">{{ t('unconfiguredScheme') }}</span>
-          <n-popover
-            v-if="!readonly"
-            :show="!!openCond[variant.id]"
-            @update:show="(v: boolean) => setConditionsOpen(variant, v)"
-            trigger="click"
-            :placement="condPlacement"
-            :show-arrow="false"
-            :width="condWidth"
-            :flip="false"
-            content-class="at-cond-popover"
-            style="padding: 0"
-            :data-cond-version="condVersion(variant)"
-          >
-            <template #trigger>
-              <button
-                type="button"
-                class="at-cond-edit"
-                :class="{ 'is-open': !!openCond[variant.id] }"
-                :title="t('editConditions')"
-                :aria-expanded="!!openCond[variant.id]"
-                :aria-label="t('editConditions')"
-                @click="measureCondSpace(variant.id, $event)"
-              >
-                <AppIcon name="filter" :size="11" />
-                <span>{{ variant.conditions.length ? t('editConditions') : t('addCondition') }}</span>
-              </button>
-            </template>
-
-            <div class="at-cond-panel">
-              <div class="at-cond-panel-head">
-                <span class="at-cond-panel-title">{{ t('variantConditions') }}</span>
+            <div
+              v-for="(variant, index) in stageLists[stage]"
+              :key="variant.id"
+              class="at-variant"
+              :class="{ 'is-off': variant.open === false, 'is-placeholder': !isConfigured(variant) }"
+              :data-variant-id="variant.id"
+            >
+              <div class="at-variant-head">
+                <span v-if="!readonly" class="at-scheme-drag" :title="t('dragHandle')" :aria-label="t('dragHandle')">
+                  <AppIcon name="grip" :size="12" />
+                </span>
+                <span class="at-variant-index">{{ index + 1 }}</span>
+                <input
+                  class="at-variant-name"
+                  :value="variant.name ?? ''"
+                  :placeholder="t('variantNamePlaceholder')"
+                  :disabled="readonly"
+                  spellcheck="false"
+                  @input="onField(variant, 'name', ($event.target as HTMLInputElement).value)"
+                />
                 <span class="at-rule-spacer"></span>
-                <button type="button" class="at-link-btn" @click="closeConditions(variant)">{{ t('collapse') }}</button>
+                <!-- 类型下拉常驻：二进制变体也能切回 JSON，这是「切不回去」bug 的根治点 -->
+                <n-select
+                  size="tiny"
+                  class="at-variant-type"
+                  :value="kindOf(variant)"
+                  :options="typeOptions"
+                  :disabled="readonly"
+                  :data-variant-type="variant.id"
+                  @update:value="(next: TextKind) => onTypeChange(variant, next)"
+                />
+                <span
+                  class="at-stage-chip"
+                  :class="'stage-' + stageOf(variant)"
+                  :title="stageOf(variant) === 'mock' ? t('stageMockHint') : t('stageTransformHint')"
+                >
+                  {{ stageOf(variant) === 'mock' ? t('mockBadge') : t('transformBadge') }}
+                </span>
+                <button
+                  type="button"
+                  class="at-scheme-toggle"
+                  :aria-expanded="!!expanded[variant.id]"
+                  :aria-label="expanded[variant.id] ? t('hideBody') : t('showBody')"
+                  :title="expanded[variant.id] ? t('hideBody') : t('showBody')"
+                  :data-variant-body-toggle="variant.id"
+                  @click="expanded[variant.id] = !expanded[variant.id]"
+                >
+                  <AppIcon :name="expanded[variant.id] ? 'chevron-up' : 'chevron-down'" :size="12" />
+                </button>
+                <button
+                  v-if="!readonly"
+                  type="button"
+                  class="ajax-tools-textarea-edit"
+                  :title="t('variantEditTip')"
+                  :aria-label="t('variantEditTip')"
+                  @click="emit('open-variant-editor', variant.id)"
+                >
+                  <AppIcon name="pencil" :size="12" />
+                </button>
+                <n-switch
+                  size="small"
+                  :value="variant.open !== false"
+                  :disabled="readonly"
+                  :title="t('enableVariant')"
+                  @update:value="(v: boolean) => onField(variant, 'open', v)"
+                />
+                <n-dropdown
+                  v-if="!readonly"
+                  trigger="click"
+                  :options="menuOptions()"
+                  @select="(key: string) => onMenuSelect(key, variant)"
+                >
+                  <button type="button" class="at-icon-btn" :title="t('more')" :aria-label="t('more')">
+                    <AppIcon name="more" />
+                  </button>
+                </n-dropdown>
               </div>
-              <p class="at-cond-panel-hint">{{ t('variantConditionsHint2') }}</p>
-              <p v-if="stageOf(variant) === 'mock'" class="at-cond-panel-hint">{{ t('statusFieldJsOnly') }}</p>
-              <FilterListEditor
-                :model-value="variant.conditions"
-                :mode="variant.conditionMode ?? 'all'"
-                :fields="conditionFields(variant)"
-                :empty-text="t('variantCondEmpty2')"
-                compact
-                :readonly="readonly"
-                @update:model-value="(rows: RuleFilter[]) => onConditions(variant, rows)"
-                @update:mode="(mode: FilterMode) => onConditionMode(variant, mode)"
-              />
-            </div>
-          </n-popover>
-        </div>
 
-        <!-- 一行内容摘要：展开才出现正文编辑区 -->
-        <div class="at-scheme-summary" :title="bodySummary(variant)" data-variant-summary>
-          {{ bodySummary(variant) }}
-        </div>
+              <div class="at-variant-conds">
+                <template v-if="variant.conditions.length">
+                  <span v-for="row in variant.conditions" :key="row.id" class="at-cond-chip">{{
+                    conditionLabel(row)
+                  }}</span>
+                  <span v-if="variant.conditions.length > 1" class="at-cond-mode">
+                    {{ variant.conditionMode === 'any' ? t('condModeAny') : t('condModeAll') }}
+                  </span>
+                </template>
+                <!-- 无条件且已配置 = 匹配父规则范围内的所有请求（用户显式添加，不是系统兜底） -->
+                <span v-else-if="isConfigured(variant)" class="at-match-all-chip" :title="t('variantCondEmpty2')">{{
+                  t('schemeMatchAll')
+                }}</span>
+                <span v-else class="at-cond-static">{{ t('unconfiguredScheme') }}</span>
+                <n-popover
+                  v-if="!readonly"
+                  :show="!!openCond[variant.id]"
+                  @update:show="(v: boolean) => setConditionsOpen(variant, v)"
+                  trigger="click"
+                  :placement="condPlacement"
+                  :show-arrow="false"
+                  :width="condWidth"
+                  :flip="false"
+                  content-class="at-cond-popover"
+                  style="padding: 0"
+                  :data-cond-version="condVersion(variant)"
+                >
+                  <template #trigger>
+                    <button
+                      type="button"
+                      class="at-cond-edit"
+                      :class="{ 'is-open': !!openCond[variant.id] }"
+                      :title="t('editConditions')"
+                      :aria-expanded="!!openCond[variant.id]"
+                      :aria-label="t('editConditions')"
+                      @click="measureCondSpace(variant.id, $event)"
+                    >
+                      <AppIcon name="filter" :size="11" />
+                      <span>{{ variant.conditions.length ? t('editConditions') : t('addCondition') }}</span>
+                    </button>
+                  </template>
 
-        <!--
+                  <div class="at-cond-panel">
+                    <div class="at-cond-panel-head">
+                      <span class="at-cond-panel-title">{{ t('variantConditions') }}</span>
+                      <span class="at-rule-spacer"></span>
+                      <button type="button" class="at-link-btn" @click="closeConditions(variant)">
+                        {{ t('collapse') }}
+                      </button>
+                    </div>
+                    <p class="at-cond-panel-hint">{{ t('variantConditionsHint2') }}</p>
+                    <p v-if="stageOf(variant) === 'mock'" class="at-cond-panel-hint">{{ t('statusFieldJsOnly') }}</p>
+                    <FilterListEditor
+                      :model-value="variant.conditions"
+                      :mode="variant.conditionMode ?? 'all'"
+                      :fields="conditionFields(variant)"
+                      :empty-text="t('variantCondEmpty2')"
+                      compact
+                      :readonly="readonly"
+                      @update:model-value="(rows: RuleFilter[]) => onConditions(variant, rows)"
+                      @update:mode="(mode: FilterMode) => onConditionMode(variant, mode)"
+                    />
+                  </div>
+                </n-popover>
+              </div>
+
+              <!-- 收起时给一行内容摘要；展开后让位给正文编辑区，不再重复预览 -->
+              <div
+                v-if="!expanded[variant.id]"
+                class="at-scheme-summary"
+                :title="bodySummary(variant)"
+                data-variant-summary
+              >
+                {{ bodySummary(variant) }}
+              </div>
+
+              <!--
           被同阶段更靠前的“匹配全部 / 同条件”方案挡住：这一行永远不会命中。
           不是配置错误，但结果和「白配」一样，所以要说出来并给一个出口（加条件）。
         -->
-        <div v-if="isShadowed(variant)" class="at-variant-warn" data-variant-shadowed>
-          <AppIcon name="alert" :size="11" />
-          <span>{{ t('schemeShadowed') }}</span>
-          <span class="at-rule-spacer"></span>
-          <button v-if="!readonly" type="button" class="at-link-btn" @click="openConditions(variant)">
-            {{ t('addCondition') }}
-          </button>
-        </div>
+              <div v-if="isShadowed(variant)" class="at-variant-warn" data-variant-shadowed>
+                <AppIcon name="alert" :size="11" />
+                <span>{{ t('schemeShadowed') }}</span>
+                <span class="at-rule-spacer"></span>
+                <button v-if="!readonly" type="button" class="at-link-btn" @click="openConditions(variant)">
+                  {{ t('addCondition') }}
+                </button>
+              </div>
 
-        <div v-if="expanded[variant.id]" class="at-variant-body" :data-variant-body="variant.id">
-          <BinaryRuleEditor
-            v-if="kindOf(variant) === 'binary'"
-            :item="{ ...item, binaryKey: variant.binaryKey, binaryMeta: variant.binaryMeta } as DefaultInterfaceObject"
-            :readonly="readonly"
-            @update="(payload) => onBinaryUpdate(variant, payload)"
-            @clear="onBinaryClear(variant)"
-          />
-          <template v-else>
-            <CodeEditor
-              :model-value="variant.responseText"
-              :language="editorLanguageOf(variant)"
-              :height="132"
-              :readonly="readonly"
-              :placeholder="t('responsePlaceholder')"
-              :formatable="formatableOf(variant)"
-              :format-label="kindOf(variant) === 'json' ? t('formatJson') : t('formatStream')"
-              :examples="examplesOf(variant)"
-              :expandable="!readonly"
-              @update:model-value="(value: string) => onField(variant, 'responseText', value)"
-              @format="onFormatVariant(variant)"
-              @expand="emit('open-variant-editor', variant.id)"
-            />
-          </template>
+              <div v-if="expanded[variant.id]" class="at-variant-body" :data-variant-body="variant.id">
+                <BinaryRuleEditor
+                  v-if="kindOf(variant) === 'binary'"
+                  :item="
+                    { ...item, binaryKey: variant.binaryKey, binaryMeta: variant.binaryMeta } as DefaultInterfaceObject
+                  "
+                  :readonly="readonly"
+                  @update="(payload) => onBinaryUpdate(variant, payload)"
+                  @clear="onBinaryClear(variant)"
+                />
+                <template v-else>
+                  <CodeEditor
+                    :model-value="variant.responseText"
+                    :language="editorLanguageOf(variant)"
+                    :height="132"
+                    :readonly="readonly"
+                    :placeholder="t('responsePlaceholder')"
+                    :formatable="formatableOf(variant)"
+                    :format-label="kindOf(variant) === 'json' ? t('formatJson') : t('formatStream')"
+                    :examples="examplesOf(variant)"
+                    :expandable="!readonly"
+                    @update:model-value="(value: string) => onField(variant, 'responseText', value)"
+                    @format="onFormatVariant(variant)"
+                    @expand="emit('open-variant-editor', variant.id)"
+                  />
+                </template>
 
-          <div class="at-variant-foot">
-            <div class="at-variant-headers-wrap">
-              <span class="at-variant-foot-label">{{ t('responseHeaders') }}</span>
-              <textarea
-                class="at-variant-headers"
-                :value="variant.responseHeaders ?? ''"
-                placeholder="content-type: application/json&#10;cache-control: no-store"
-                :disabled="readonly"
-                spellcheck="false"
-                rows="1"
-                @input="onHeadersInput(variant, $event)"
-              ></textarea>
+                <div class="at-variant-foot">
+                  <div class="at-variant-headers-wrap">
+                    <span class="at-variant-foot-label">{{ t('responseHeaders') }}</span>
+                    <textarea
+                      class="at-variant-headers"
+                      :value="variant.responseHeaders ?? ''"
+                      placeholder="content-type: application/json&#10;cache-control: no-store"
+                      :disabled="readonly"
+                      spellcheck="false"
+                      rows="1"
+                      @input="onHeadersInput(variant, $event)"
+                    ></textarea>
+                  </div>
+                  <div class="at-variant-status-wrap">
+                    <span class="at-variant-foot-label">{{ t('statusCode') }}</span>
+                    <input
+                      class="at-variant-status"
+                      :class="{ 'is-invalid': statusState(variant) === 'invalid' }"
+                      :value="variant.statusCode ?? ''"
+                      placeholder="200"
+                      inputmode="numeric"
+                      maxlength="3"
+                      :title="statusTip(variant)"
+                      :disabled="readonly"
+                      spellcheck="false"
+                      @input="onField(variant, 'statusCode', ($event.target as HTMLInputElement).value)"
+                    />
+                  </div>
+                  <!-- SSE：发完是否保持长连接，只有流式响应才有意义 -->
+                  <div v-if="kindOf(variant) === 'sse'" class="at-variant-sse-keep">
+                    <span class="at-variant-foot-label">{{ t('sseKeepOpen') }}</span>
+                    <n-switch
+                      size="small"
+                      :value="variant.sseKeepOpen === true"
+                      :disabled="readonly"
+                      :title="t('sseKeepOpenHint')"
+                      @update:value="(v: boolean) => onField(variant, 'sseKeepOpen', v)"
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="at-variant-status-wrap">
-              <span class="at-variant-foot-label">{{ t('statusCode') }}</span>
-              <input
-                class="at-variant-status"
-                :class="{ 'is-invalid': statusState(variant) === 'invalid' }"
-                :value="variant.statusCode ?? ''"
-                placeholder="200"
-                inputmode="numeric"
-                maxlength="3"
-                :title="statusTip(variant)"
-                :disabled="readonly"
-                spellcheck="false"
-                @input="onField(variant, 'statusCode', ($event.target as HTMLInputElement).value)"
-              />
-            </div>
-            <!-- SSE：发完是否保持长连接，只有流式响应才有意义 -->
-            <div v-if="kindOf(variant) === 'sse'" class="at-variant-sse-keep">
-              <span class="at-variant-foot-label">{{ t('sseKeepOpen') }}</span>
-              <n-switch
-                size="small"
-                :value="variant.sseKeepOpen === true"
-                :disabled="readonly"
-                :title="t('sseKeepOpenHint')"
-                @update:value="(v: boolean) => onField(variant, 'sseKeepOpen', v)"
-              />
-            </div>
-          </div>
-        </div>
+          </VueDraggable>
+        </template>
+        <!-- 方案可以删到空：空分区仍然存在，明确说明它不参与拦截，并保留添加入口 -->
+        <p v-if="!variants.length" class="at-lane-empty" data-lane-empty="response">
+          {{ t('stageNone') }} · {{ t('laneEmptyResponse') }}
+        </p>
       </div>
-    </template>
-    <!-- 方案可以删到空：空分区仍然存在，明确说明它不参与拦截，并保留添加入口 -->
-    <p v-if="!variants.length" class="at-lane-empty" data-lane-empty="response">
-      {{ t('stageNone') }} · {{ t('laneEmptyResponse') }}
-    </p>
+    </div>
   </section>
 </template>
 
@@ -288,7 +333,7 @@
  *      first-match，所以“上移 / 下移”只在同阶段内交换位置。
  *   4. 行默认只露出名称、条件与一行内容摘要；正文编辑区按需展开。
  */
-import { computed, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
 import type {
   DefaultInterfaceObject,
@@ -319,6 +364,7 @@ import {
 import { isResponseSchemeConfigured } from '@ajax-tools/rule-engine';
 import { executionModeOf, newVariantId, normalizeRule } from '@ajax-tools/rule-engine';
 import { conditionLabel } from '../../../utils/rules/conditionLabel';
+import { VueDraggable } from 'vue-draggable-plus';
 import { conditionSignature } from '../../../utils/rules/responsePlan';
 
 const props = defineProps<{
@@ -351,6 +397,37 @@ const openCond = ref<Record<string, boolean>>({});
 /** 正文编辑区的展开状态：默认收起，只露出摘要 */
 const expanded = ref<Record<string, boolean>>({});
 
+/** 分区折叠：禁用分区默认收起，启用分区默认展开；用户手动切过就保留本次选择。 */
+const collapsed = ref(!props.laneEnabled);
+watch(
+  () => props.laneEnabled,
+  (enabled) => {
+    collapsed.value = !enabled;
+  },
+);
+
+/** 两个阶段各自一个 VueDraggable：跨阶段没有共享容器，天然不能互拖。 */
+const stageLists = reactive<Record<SchemeExecutionMode, ResponseVariant[]>>({ mock: [], transform: [] });
+// 深度同步：菜单排序、类型切换、阶段变化都要反映到本地副本
+watch(
+  () => props.variants,
+  () => {
+    stageLists.mock = props.variants.filter((variant) => executionModeOf(variant) === 'mock');
+    stageLists.transform = props.variants.filter((variant) => executionModeOf(variant) === 'transform');
+  },
+  { immediate: true, deep: true },
+);
+
+function persistOrder(): void {
+  const before = props.variants.map((variant) => variant.id).join('|');
+  const after = [...stageLists.mock, ...stageLists.transform].map((variant) => variant.id).join('|');
+  if (before === after) return;
+  props.mutate(props.item, (rule) => {
+    const list = variantsOf(rule);
+    list.splice(0, list.length, ...stageLists.mock, ...stageLists.transform);
+  });
+}
+
 const TYPE_LABEL: Record<TextKind, MessageKey> = {
   json: 'typeJson',
   javascript: 'typeJs',
@@ -379,10 +456,6 @@ const typeOptions = computed(() => TYPE_OPTIONS.map((value) => ({ label: t(TYPE_
 
 function stageOf(variant: ResponseVariant): SchemeExecutionMode {
   return executionModeOf(variant);
-}
-
-function rowsOf(stage: SchemeExecutionMode): Array<{ variant: ResponseVariant; index: number }> {
-  return props.variants.map((variant, index) => ({ variant, index })).filter((row) => stageOf(row.variant) === stage);
 }
 
 const laneCount = computed(() => {
