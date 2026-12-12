@@ -40,7 +40,7 @@ interface AjaxResponse<Data = unknown, Meta = unknown> {
   url: string; status: number; statusText: string;
   headers: Record<string, string>; data: Data;
   originalResponse: XMLHttpRequest | Response;
-  meta?: Meta & AjaxResponseMeta<Meta>; // request / bodyReplaced 由内核读写
+  meta?: Meta & AjaxResponseMeta; // request / bodyReplaced 由内核读写
 }
 
 type MockData = string | Blob | ArrayBuffer | ArrayBufferView;

@@ -115,7 +115,7 @@
           :value="item.open !== false"
           :disabled="readOnly"
           :title="t('enableRule')"
-          @update:value="(value: boolean) => emit('update-field', 'open', value)"
+          @update:value="(value: boolean) => setRuleOpen(value)"
         />
         <n-dropdown
           v-if="!readOnly"
@@ -136,30 +136,19 @@
         :schemes="requestSchemes"
         :lane-enabled="item.lanes?.request.enabled !== false"
         :readonly="readOnly"
-        @toggle-lane="(v: boolean) => emit('toggle-lane', 'request', v)"
-        @add="emit('add-request-scheme', item)"
-        @edit="(id: string) => emit('open-request-scheme-editor', item, id)"
-        @remove="(id: string) => emit('remove-request-scheme', item, id)"
-        @duplicate="(id: string) => emit('duplicate-request-scheme', item, id)"
-        @move="(id: string, placement: 'up' | 'down') => emit('move-request-scheme', item, id, placement)"
-        @update="(id: string, patch) => emit('update-request-scheme', item, id, patch)"
+        :mutate="mutate"
+        @add="emit('add-request-scheme')"
+        @edit="(id: string) => emit('open-request-scheme-editor', id)"
       />
       <VariantList
         :item="item"
         :variants="variants"
         :lane-enabled="item.lanes?.response.enabled !== false"
         :readonly="readOnly"
+        :mutate="mutate"
         @add="emit('add-variant')"
-        @remove="(id: string) => emit('remove-variant', id)"
-        @duplicate="(id: string) => emit('duplicate-variant', id)"
         @copy-to-group="(id: string) => emit('copy-variant-to-group', id)"
-        @move="(id: string, placement: 'up' | 'down') => emit('move-variant', id, placement)"
-        @update-variant="(id: string, patch) => emit('update-variant', id, patch)"
-        @update-binary="(id: string, payload) => emit('update-variant-binary', id, payload)"
-        @clear-binary="(id: string) => emit('clear-variant-binary', id)"
-        @format="(id: string) => emit('format-variant', id)"
-        @open-variant-editor="(id: string) => emit('open-variant-editor', item, id)"
-        @toggle-lane="(v: boolean) => emit('toggle-lane', 'response', v)"
+        @open-variant-editor="(id: string) => emit('open-variant-editor', id)"
       />
     </div>
   </n-collapse-item>
@@ -167,7 +156,8 @@
 
 <script setup lang="ts">
 import { computed, h } from 'vue';
-import type { DefaultInterfaceObject, RequestScheme, ResponseVariant, RuleFailureRecord, RuleLanes } from '../../types';
+import type { DefaultInterfaceObject, RequestScheme, ResponseVariant, RuleFailureRecord } from '../../types';
+import type { RuleMutator } from './ruleMutation';
 import { normalizeRule } from '@ajax-tools/rule-engine';
 import { laneSummaryOf, requestSchemesOf } from '@ajax-tools/rule-engine';
 import { t, tf } from '../../utils/i18n';
@@ -193,17 +183,13 @@ const props = withDefaults(defineProps<{
   dropIndicator?: 'before' | 'after' | null;
   /** 最近一次执行失败（storage.session 汇总，规则保存后清除） */
   failure?: RuleFailureRecord;
+  /** 修改这条规则：由 App 按 key 定位并持久化 */
+  mutate: RuleMutator;
 }>(), { readOnly: false, dragging: false, dropIndicator: null, visible: true, failure: undefined });
 
 const emit = defineEmits<{
-  (e: 'update-field', key: string, value: string | boolean): void;
-  (e: 'toggle-lane', lane: keyof RuleLanes, value: boolean): void;
-  (e: 'add-request-scheme', item: DefaultInterfaceObject): void;
-  (e: 'remove-request-scheme', item: DefaultInterfaceObject, id: string): void;
-  (e: 'duplicate-request-scheme', item: DefaultInterfaceObject, id: string): void;
-  (e: 'move-request-scheme', item: DefaultInterfaceObject, id: string, placement: 'up' | 'down'): void;
-  (e: 'update-request-scheme', item: DefaultInterfaceObject, id: string, patch: Partial<RequestScheme>): void;
-  (e: 'open-request-scheme-editor', item: DefaultInterfaceObject, id: string): void;
+  (e: 'add-request-scheme'): void;
+  (e: 'open-request-scheme-editor', id: string): void;
   (e: 'open-editor'): void;
   (e: 'open-filters'): void;
   (e: 'delete'): void;
@@ -211,15 +197,8 @@ const emit = defineEmits<{
   (e: 'copy-to-group'): void;
   (e: 'move', placement: 'up' | 'down' | 'top' | 'bottom'): void;
   (e: 'add-variant'): void;
-  (e: 'remove-variant', id: string): void;
-  (e: 'duplicate-variant', id: string): void;
   (e: 'copy-variant-to-group', id: string): void;
-  (e: 'move-variant', id: string, placement: 'up' | 'down'): void;
-  (e: 'update-variant', id: string, patch: Partial<ResponseVariant>): void;
-  (e: 'update-variant-binary', id: string, payload: { binaryKey: string; binaryMeta: { name: string; size: number; mime: string } }): void;
-  (e: 'clear-variant-binary', id: string): void;
-  (e: 'format-variant', id: string): void;
-  (e: 'open-variant-editor', item: DefaultInterfaceObject, id: string): void;
+  (e: 'open-variant-editor', id: string): void;
   (e: 'drag-start', event: DragEvent): void;
   (e: 'drag-over', position: 'before' | 'after'): void;
   (e: 'drop', position: 'before' | 'after', copy: boolean): void;
@@ -302,10 +281,19 @@ const pathText = computed(() => {
 });
 
 /** 输入框失焦/回车提交；提交的是用户在框里看到的那个值（可能是路径，也可能是完整 URL） */
+function setRuleOpen(value: boolean): void {
+  if (props.readOnly) return;
+  props.mutate(props.item, (rule) => { rule.open = value; });
+}
+
 function onPathCommit(event: Event): void {
   const next = (event.target as HTMLInputElement).value.trim();
   if (next === pathText.value) return;
-  emit('update-field', 'request', next);
+  props.mutate(props.item, (rule) => {
+    // 匹配 URL 改了，捕获时的完整 URL 就不再代表这条规则，行头不该继续显示旧路径
+    if (rule.request !== next) delete rule.sourceUrl;
+    rule.request = next;
+  });
 }
 function onPathEscape(event: KeyboardEvent): void {
   const input = event.target as HTMLInputElement;
@@ -315,9 +303,11 @@ function onPathEscape(event: KeyboardEvent): void {
 function onAliasCommit(event: Event): void {
   const next = (event.target as HTMLInputElement).value.trim();
   if (next === alias.value) return;
-  emit('update-field', 'alias', next);
-  // 别名同步旧字段，保证导出/旧版本导入仍可读
-  emit('update-field', 'requestDes', next);
+  props.mutate(props.item, (rule) => {
+    rule.alias = next;
+    // 别名同步旧字段，保证导出/旧版本导入仍可读
+    rule.requestDes = next;
+  });
 }
 function onAliasEscape(event: KeyboardEvent): void {
   const input = event.target as HTMLInputElement;

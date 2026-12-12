@@ -61,7 +61,7 @@ export interface AjaxRequest<Body = unknown, Meta = unknown> {
  * 响应阶段内核会读写的固定字段：宿主自己的 Meta 与它取交集。
  * `request` 让响应拦截器拿回触发本次响应的请求；`bodyReplaced` 告诉传输层需要重建响应体。
  */
-export interface AjaxResponseMeta<Meta = unknown> {
+export interface AjaxResponseMeta {
   request?: AjaxRequest;
   bodyReplaced?: boolean;
   [key: string]: unknown;
@@ -76,7 +76,7 @@ export interface AjaxResponse<Data = unknown, Meta = unknown> {
   data: Data;
   originalResponse: XMLHttpRequest | Response;
   /** 宿主透传的上下文（与请求阶段同一份 Meta 约定）+ 内核固定字段 */
-  meta?: Meta & AjaxResponseMeta<Meta>;
+  meta?: Meta & AjaxResponseMeta;
 }
 
 export interface RequestInterceptorFunction<Body = unknown, Meta = unknown> {

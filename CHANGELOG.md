@@ -141,7 +141,9 @@
 134、回归 runner 增加单套件超时与进程组清理（`SUITE_TIMEOUT`，默认 10 分钟），修复套件卡死时全量回归永远跑不完、残留浏览器与 mock 服务的问题；`--pure` / `--browser` 与逗号分隔多套件过滤
 135、修复 SSE 保留上限回归测试：保留策略早已从“全局 500 条”改为“正文累计 32 MiB”，用例改为验证 530 个小事件不误裁、超限后旧连接与结束状态保留，并等待连接结束而不是固定 sleep
 136、修复回归脚本自身的环境适配：`PORT` 被覆盖后 `verify-layout` 仍按默认端口找标签页、`e2e` / `e2e-unetwork` 的 `BASE` 末尾斜杠拼出 `//` 直接 404、U-Network SSE 折叠断言命中了隐藏标签页里的同名节点；现在都按实际环境与可见节点断言
+137、拆分 pnpm workspace 两个包：`packages/interceptor-core`（fetch/XHR/SSE/WS 拦截与 Mock 物化，零 WXT/Vue/chrome 依赖，补齐 classify/requestBody/sseParser 导出）与 `packages/rule-engine`（两分区模型、父规则选择、请求动作、样本推演，纯函数）；扩展改为 workspace 依赖，测试加载器直接解析包内 TS。为兼容 Node 的 type-stripping，内核构造函数去掉参数属性（parameter property）。两个包各带 README 说明边界与发布前需补的 ESM/d.ts 构建
 138、收紧两个包的公开 API：`AjaxRequest<Body, Meta>` / `AjaxResponse<Data, Meta>` 泛型化（宿主给 body 与 meta 上类型），`MockResponse.data` 收窄为 `MockData`（文本 / Blob / ArrayBuffer / 视图，不再接受任意对象），响应 meta 明确内核固定字段 `request` / `bodyReplaced`；`Interceptor` 与 `addInterceptor` 支持泛型；规则模型增加 `Rule` / `RuleGroup` / `ResponseScheme` / `RequestRewriteScheme` / `RuleCondition` 稳定别名，入口改为显式导出。新增 `packages/*/test/api.types.ts` 类型契约与 `mock/verify-package-api.mjs` 运行期导出检查。
+139、拆分 main/App.vue（1295 → 702 行）：分组 / 规则 / 方案的就地编辑与菜单下沉到 GroupCard、RuleItem、RequestSchemeList、VariantList（统一 mutate 契约，子组件只表达“改成什么”，App 负责按 key 定位并持久化）；编辑器字段映射移入 ModifyDataModal / VariantEditorModal / RequestSchemeModal 的 openForRule；持久化、搜索、失败订阅、快捷键抽成 composable；新增 PanelBanners / PanelEmptyState；utils 增加 search / draftIdentity / ruleEdits / legacyNotice / keyboard。ESLint 警告清零：XHR 拦截器去掉全部 any，公开类型补齐泛型。
 137、拆分 pnpm workspace 两个包：`packages/interceptor-core`（fetch/XHR/SSE/WS 拦截与 Mock 物化，零 WXT/Vue/chrome 依赖，补齐 classify/requestBody/sseParser 导出）与 `packages/rule-engine`（两分区模型、父规则选择、请求动作、样本推演，纯函数）；扩展改为 workspace 依赖，测试加载器直接解析包内 TS。为兼容 Node 的 type-stripping，内核构造函数去掉参数属性（parameter property）。两个包各带 README 说明边界与发布前需补的 ESM/d.ts 构建
 
 ## 0.0.11

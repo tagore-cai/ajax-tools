@@ -179,7 +179,7 @@ import FilterListEditor from '../rules/FilterListEditor.vue';
 import AppIcon from '../ui/AppIcon.vue';
 import type { BinaryMetaInfo, DefaultInterfaceObject, FilterField, FilterMode, RuleFilter, SchemeExecutionMode } from '../../types';
 import { textKindOf, formatTextByKind } from '../../utils/rules/textKind';
-import { executionModeForLanguage, ruleKindOf } from '@ajax-tools/rule-engine';
+import { executionModeForLanguage, normalizeRule, ruleKindOf } from '@ajax-tools/rule-engine';
 import { statusCodeState } from '@ajax-tools/rule-engine';
 import { FILTER_FIELDS, VARIANT_FILTER_FIELDS } from '@ajax-tools/rule-engine';
 import { JSON_RESPONSE_EXAMPLES, JS_RESPONSE_EXAMPLES, SSE_EXAMPLES, WS_EXAMPLES } from '../../utils/rules/examples';
@@ -356,6 +356,30 @@ function relayoutEditor(): void {
   });
 }
 
+/** 从规则 + 方案 id 打开：字段映射留在编辑器里，调用方只传领域对象 */
+function openForRule(rule: DefaultInterfaceObject, variantId: string): void {
+  const variant = normalizeRule(rule).responses.find((item) => item.id === variantId);
+  if (!variant) return;
+  openModal({
+    ruleKey: rule.key,
+    variantId,
+    name: variant.name ?? '',
+    request: rule.request,
+    matchMethod: rule.matchMethod,
+    responseText: variant.responseText ?? '',
+    responseLanguage: variant.language ?? 'json',
+    responseHeaders: variant.responseHeaders ?? '',
+    statusCode: variant.statusCode ?? '',
+    bodyMode: variant.bodyMode,
+    binaryKey: variant.binaryKey,
+    binaryMeta: variant.binaryMeta,
+    streamKind: variant.streamKind,
+    sseKeepOpen: variant.sseKeepOpen ?? false,
+    conditions: variant.conditions ?? [],
+    conditionMode: variant.conditionMode ?? 'all',
+  });
+}
+
 function openModal(props: OpenProps): void {
   ruleKey.value = props.ruleKey;
   variantId.value = props.variantId ?? '';
@@ -492,5 +516,5 @@ function onSave(): void {
   visible.value = false;
 }
 
-defineExpose({ openModal });
+defineExpose({ openModal, openForRule });
 </script>

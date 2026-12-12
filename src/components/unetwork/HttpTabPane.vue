@@ -112,7 +112,7 @@ const columns = computed<DataTableColumns<Row>>(() => [
   { type: 'selection', fixed: 'left' },
   { title: '#', key: 'index', width: 56, align: 'center', fixed: 'left' },
   {
-    title: t('colName'), key: 'name', minWidth: 280, ellipsis: true,
+    title: t('colName'), key: 'name', minWidth: 120, ellipsis: true,
     fixed: 'left',
     render: (row) => h('span', {
       class: 'un-name-cell',

@@ -127,11 +127,11 @@ const mockWsBridge = {
 /* ---------------- 工具函数（带缓存，避免每次请求重复编译） ---------------- */
 
 /** 缓存函数编译结果：规则文本在两次 storage 更新之间不变，重复 new Function 是纯浪费 */
-const fnCache = new Map<string, (args: any) => unknown>();
-function compileFn(code: string): (args: any) => unknown {
+const fnCache = new Map<string, (args: unknown) => unknown>();
+function compileFn(code: string): (args: unknown) => unknown {
   let fn = fnCache.get(code);
   if (!fn) {
-    fn = new Function('args', code) as (args: any) => unknown;
+    fn = new Function('args', code) as (args: unknown) => unknown;
     fnCache.set(code, fn);
   }
   return fn;

@@ -15,7 +15,7 @@
         :title="t('laneResponse') + ' · ' + (laneEnabled ? t('laneEnabled') : t('laneDisabled'))"
         :aria-label="t('laneResponse')"
         data-lane-toggle="response"
-        @update:value="(v: boolean) => emit('toggle-lane', v)"
+        @update:value="(v: boolean) => toggleLane(v)"
       />
       <button v-if="!readonly" type="button" class="at-lane-add" data-lane-add="response" :title="t('addResponseScheme')" :aria-label="t('addResponseScheme')" @click="emit('add')">
         <AppIcon name="plus" :size="12" />
@@ -180,8 +180,8 @@
             v-if="kindOf(variant) === 'binary'"
             :item="{ ...item, binaryKey: variant.binaryKey, binaryMeta: variant.binaryMeta } as DefaultInterfaceObject"
             :readonly="readonly"
-            @update="(payload) => emit('update-binary', variant.id, payload)"
-            @clear="emit('clear-binary', variant.id)"
+            @update="(payload) => onBinaryUpdate(variant, payload)"
+            @clear="onBinaryClear(variant)"
           />
           <template v-else>
             <CodeEditor
@@ -195,7 +195,7 @@
               :examples="examplesOf(variant)"
               :expandable="!readonly"
               @update:model-value="(value: string) => onField(variant, 'responseText', value)"
-              @format="emit('format', variant.id)"
+              @format="onFormatVariant(variant)"
               @expand="emit('open-variant-editor', variant.id)"
             />
           </template>
@@ -266,6 +266,7 @@
 import { computed, ref } from 'vue';
 import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
 import type { DefaultInterfaceObject, FilterField, FilterMode, ResponseVariant, RuleFilter, SchemeExecutionMode } from '../../types';
+import type { RuleMutator } from './ruleMutation';
 import AppIcon from '../ui/AppIcon.vue';
 import FilterListEditor from './FilterListEditor.vue';
 import CodeEditor, { type EditorLanguage } from '../editor/CodeEditor.vue';
@@ -275,9 +276,9 @@ import { showToast } from '../../utils/ui/toast';
 import { JSON_RESPONSE_EXAMPLES, JS_RESPONSE_EXAMPLES, SSE_EXAMPLES, WS_EXAMPLES } from '../../utils/rules/examples';
 import { FILTER_FIELDS, VARIANT_FILTER_FIELDS } from '@ajax-tools/rule-engine';
 import { statusCodeState } from '@ajax-tools/rule-engine';
-import { textKindOf, languageOfTextKind, streamKindOfTextKind, isFormattableKind, type TextKind } from '../../utils/rules/textKind';
+import { textKindOf, formatTextByKind, languageOfTextKind, streamKindOfTextKind, isFormattableKind, type TextKind } from '../../utils/rules/textKind';
 import { isResponseSchemeConfigured } from '@ajax-tools/rule-engine';
-import { executionModeOf } from '@ajax-tools/rule-engine';
+import { executionModeOf, newVariantId, normalizeRule } from '@ajax-tools/rule-engine';
 import { conditionLabel } from '../../utils/rules/conditionLabel';
 import { conditionSignature } from '../../utils/rules/responsePlan';
 
@@ -286,19 +287,13 @@ const props = defineProps<{
   variants: ResponseVariant[];
   laneEnabled: boolean;
   readonly?: boolean;
+  /** 修改规则 / 方案：由 App 按 key 定位并持久化，组件不直接碰 storage */
+  mutate: RuleMutator;
 }>();
 
 const emit = defineEmits<{
-  (e: 'toggle-lane', value: boolean): void;
   (e: 'add'): void;
-  (e: 'remove', id: string): void;
-  (e: 'duplicate', id: string): void;
   (e: 'copy-to-group', id: string): void;
-  (e: 'move', id: string, placement: 'up' | 'down'): void;
-  (e: 'update-variant', id: string, patch: Partial<ResponseVariant>): void;
-  (e: 'update-binary', id: string, payload: { binaryKey: string; binaryMeta: { name: string; size: number; mime: string } }): void;
-  (e: 'clear-binary', id: string): void;
-  (e: 'format', id: string): void;
   (e: 'open-variant-editor', id: string): void;
 }>();
 
@@ -392,11 +387,46 @@ function menuOptions(): Array<DropdownOption | DropdownDividerOption> {
     { label: t('deleteVariant'), key: 'remove' },
   ];
 }
+/** 当前规则的响应方案数组：外部数据可能缺字段，读时补齐 */
+function variantsOf(rule: DefaultInterfaceObject): ResponseVariant[] {
+  return normalizeRule(rule).responses;
+}
+
+function toggleLane(value: boolean): void {
+  if (props.readonly) return;
+  props.mutate(props.item, (rule) => {
+    rule.lanes = rule.lanes ?? { request: { enabled: true, schemes: [] }, response: { enabled: true } };
+    rule.lanes.response.enabled = value;
+  });
+}
+
 function onMenuSelect(key: string, variant: ResponseVariant): void {
-  if (key === 'duplicate') emit('duplicate', variant.id);
-  else if (key === 'copy-to-group') emit('copy-to-group', variant.id);
-  else if (key === 'remove') emit('remove', variant.id);
-  else if (key === 'up' || key === 'down') emit('move', variant.id, key);
+  if (key === 'copy-to-group') { emit('copy-to-group', variant.id); return; }
+  props.mutate(props.item, (rule) => {
+    const list = variantsOf(rule);
+    const index = list.findIndex((entry) => entry.id === variant.id);
+    if (index < 0) return;
+    if (key === 'remove') { list.splice(index, 1); return; }
+    if (key === 'duplicate') {
+      const source = list[index]!;
+      const clone: ResponseVariant = {
+        ...JSON.parse(JSON.stringify(source)),
+        id: newVariantId(),
+        conditions: (source.conditions ?? []).map((condition) => ({ ...condition, id: crypto.randomUUID() })),
+        name: (source.name ? source.name + ' ' : '') + t('ruleCopied'),
+      };
+      list.splice(index + 1, 0, clone);
+      return;
+    }
+    if (key === 'up' || key === 'down') {
+      const stage = executionModeOf(list[index]!);
+      const sameStage = (entry: ResponseVariant): boolean => executionModeOf(entry) === stage;
+      let sibling = key === 'up' ? index - 1 : index + 1;
+      while (sibling >= 0 && sibling < list.length && !sameStage(list[sibling]!)) sibling += key === 'up' ? -1 : 1;
+      if (sibling < 0 || sibling >= list.length) return;
+      [list[index], list[sibling]] = [list[sibling]!, list[index]!];
+    }
+  });
 }
 
 function kindOf(variant: ResponseVariant): TextKind {
@@ -460,7 +490,10 @@ function onTypeChange(variant: ResponseVariant, next: TextKind): void {
     else if (next === 'websocket') patch.responseHeaders = '';
     else if (next === 'json') patch.responseHeaders = 'content-type: application/json';
   }
-  emit('update-variant', variant.id, patch);
+  props.mutate(props.item, (rule) => {
+    const target = variantsOf(rule).find((entry) => entry.id === variant.id);
+    if (target) Object.assign(target, patch);
+  });
 }
 
 /**
@@ -512,26 +545,42 @@ function closeConditions(variant: ResponseVariant): void {
   openCond.value = { ...openCond.value, [variant.id]: false };
 }
 
-function onConditions(variant: ResponseVariant, rows: RuleFilter[]): void {
+function patchVariant(variant: ResponseVariant, patch: Partial<ResponseVariant>): void {
   if (props.readonly) return;
-  emit('update-variant', variant.id, { conditions: rows });
+  props.mutate(props.item, (rule) => {
+    const target = variantsOf(rule).find((entry) => entry.id === variant.id);
+    if (target) Object.assign(target, patch);
+  });
+}
+
+function onConditions(variant: ResponseVariant, rows: RuleFilter[]): void {
+  patchVariant(variant, { conditions: rows });
 }
 function onConditionMode(variant: ResponseVariant, mode: FilterMode): void {
-  if (props.readonly) return;
-  emit('update-variant', variant.id, { conditionMode: mode });
+  patchVariant(variant, { conditionMode: mode });
 }
 /** 响应头输入：内容交给 CSS field-sizing 自动撑高，这里只同步数据 */
 function onHeadersInput(variant: ResponseVariant, event: Event): void {
-  const el = event.target as HTMLTextAreaElement;
-  if (props.readonly) return;
-  emit('update-variant', variant.id, { responseHeaders: el.value });
+  patchVariant(variant, { responseHeaders: (event.target as HTMLTextAreaElement).value });
 }
 
 function onField(variant: ResponseVariant, key: keyof ResponseVariant, value: unknown): void {
-  if (props.readonly) return;
   const patch = { [key]: value } as Partial<ResponseVariant>;
   // 正文一旦有内容就是“替换响应体”；清空后回到占位，除非用户明确要空响应（全屏编辑器里勾选）
   if (key === 'responseText') patch.bodyMode = typeof value === 'string' && value.length ? 'replace' : undefined;
-  emit('update-variant', variant.id, patch);
+  patchVariant(variant, patch);
+}
+
+function onBinaryUpdate(variant: ResponseVariant, payload: { binaryKey: string; binaryMeta: { name: string; size: number; mime: string } }): void {
+  patchVariant(variant, { binaryKey: payload.binaryKey, binaryMeta: payload.binaryMeta, language: 'binary' });
+}
+function onBinaryClear(variant: ResponseVariant): void {
+  patchVariant(variant, { binaryKey: undefined, binaryMeta: undefined, ...(variant.language === 'binary' ? { language: 'json' } : {}) });
+}
+function onFormatVariant(variant: ResponseVariant): void {
+  if (props.readonly) return;
+  const pretty = formatTextByKind(variant.responseText, kindOf(variant));
+  if (pretty === variant.responseText) return;
+  patchVariant(variant, { responseText: pretty, bodyMode: 'replace' });
 }
 </script>

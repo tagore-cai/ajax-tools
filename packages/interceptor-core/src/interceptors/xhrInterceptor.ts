@@ -29,12 +29,27 @@ const RESPONSE_ATTRS = ['status', 'statusText', 'response', 'responseText', 'rea
 /** 这些状态码按规范不允许有 body */
 const NULL_BODY_STATUS = [204, 205, 304];
 
+/** 被 patch 的 XHR：改写值以 __ 前缀挂在实例上，再镜像到真实 XHR */
+interface PatchedXhr extends XMLHttpRequest {
+  __status?: number;
+  __statusText?: string;
+  __response?: unknown;
+  __responseText?: string;
+  __readyState?: number;
+  __responseURL?: string;
+  __headers?: Record<string, string>;
+  __onreadystatechange?: ((this: XMLHttpRequest, ev: Event) => unknown) | null;
+  __realXhr?: XMLHttpRequest;
+  __ctx?: XhrContext;
+  [key: string]: unknown;
+}
+
 /** 单个 XHR 实例的运行期上下文 */
 interface XhrContext {
   method: string;
   url: string;
   async: boolean;
-  openArgs: any[];
+  openArgs: unknown[];
   headers: Record<string, string>;
   processed: AjaxRequest | null;
   originalRequest: AjaxRequest | null;
@@ -60,7 +75,7 @@ function parseHeaders(raw: string): Record<string, string> {
 }
 
 /** 把二进制数据按 XHR 的 responseType 落到 __response；文本模式下没有合法表示，置空 */
-function applyBinaryResponse(wrapper: any, data: Blob | ArrayBuffer | ArrayBufferView, responseType: XMLHttpRequestResponseType): void {
+function applyBinaryResponse(wrapper: PatchedXhr, data: Blob | ArrayBuffer | ArrayBufferView, responseType: XMLHttpRequestResponseType): void {
   if (responseType === 'blob') {
     wrapper.__response = data instanceof Blob
       ? data
@@ -101,7 +116,7 @@ export class XhrInterceptor {
     const { chain } = this;
     this.state = { originalXHR: Original };
 
-    function PatchedXHR(this: any) {
+    function PatchedXHR(this: PatchedXhr) {
       const real = new Original();
       const wrapper = this;
       const ctx: XhrContext = {
@@ -159,15 +174,15 @@ export class XhrInterceptor {
       for (const attr in real) {
         if (attr === 'onreadystatechange') {
           // 用户设置的 onreadystatechange 存在 wrapper 上；真正的监听器挂在 real 上。
-          real.onreadystatechange = (...args: any[]) => {
-            if ((real as any).readyState === (real as any).DONE) {
+          real.onreadystatechange = () => {
+            if (real.readyState === 4) {
               try { self.applyResponseToXhr(wrapper, real, ctx); } catch (error) {
                 console.error('[ajaxInterceptor] XHR 响应处理失败:', error);
                 chain.error?.(error);
               }
             }
             const handler = wrapper.__onreadystatechange;
-            if (typeof handler === 'function') handler.apply(wrapper, args);
+            if (typeof handler === 'function') handler.call(wrapper, new Event('readystatechange'));
           };
           define('onreadystatechange', {
             get: () => wrapper.__onreadystatechange,
@@ -178,7 +193,7 @@ export class XhrInterceptor {
 
         if (attr === 'open') {
           define('open', {
-            value: (...args: any[]) => {
+            value: (...args: unknown[]) => {
               if (ctx.mockTimer) { clearTimeout(ctx.mockTimer); ctx.mockTimer = null; }
               try { ctx.mockAbort?.(); } catch { /* mock 派发失败不影响新请求 */ }
               ctx.method = String(args[0] || 'GET');
@@ -218,7 +233,7 @@ export class XhrInterceptor {
               };
               ctx.originalRequest = originalRequest;
               ctx.processed = originalRequest;
-              return (real.open as any).apply(real, args);
+              return (real.open as unknown as (...params: unknown[]) => void).apply(real, args);
             },
             writable: true,
           });
@@ -227,7 +242,7 @@ export class XhrInterceptor {
 
         if (attr === 'setRequestHeader') {
           define('setRequestHeader', {
-            value: (...args: any[]) => {
+            value: (...args: unknown[]) => {
               // 真正的请求头在 send 阶段统一写入，以支持拦截器的覆盖
               const name = String(args[0]).toLowerCase();
               const value = String(args[1]);
@@ -240,7 +255,7 @@ export class XhrInterceptor {
 
         if (attr === 'send') {
           define('send', {
-            value: (...args: any[]) => {
+            value: (...args: unknown[]) => {
               const original = ctx.originalRequest;
               const method = String(original?.method ?? ctx.method).toUpperCase();
               const hasBodyMethod = !['GET', 'HEAD'].includes(method);
@@ -274,7 +289,7 @@ export class XhrInterceptor {
 
               // 先 reopen（open 会清空请求头），再写 header，否则改 URL 时请求头会全部丢失
               if (final && (final.url !== ctx.url || final.method !== ctx.method)) {
-                (real.open as any).apply(real, [final.method || method, final.url || ctx.url, ...ctx.openArgs.slice(2)]);
+                (real.open as unknown as (...params: unknown[]) => void).apply(real, [final.method || method, final.url || ctx.url, ...ctx.openArgs.slice(2)]);
                 ctx.method = final.method || method;
                 ctx.url = final.url || ctx.url;
               }
@@ -286,11 +301,11 @@ export class XhrInterceptor {
                 ...(final?.headers ?? ctx.headers),
               };
               Object.keys(finalHeaders).forEach((key) => {
-                (real.setRequestHeader as any).call(real, key, finalHeaders[key]);
+                (real.setRequestHeader as unknown as (this: XMLHttpRequest, name: string, value: string) => void).call(real, key, finalHeaders[key]);
               });
 
               if (finalBody !== undefined) args[0] = finalBody;
-              return (real.send as any).apply(real, args);
+              return (real.send as unknown as (...params: unknown[]) => void).apply(real, args);
             },
             writable: true,
           });
@@ -306,7 +321,7 @@ export class XhrInterceptor {
               const abortMock = ctx.mockAbort;
               ctx.mockAbort = null;
               if (abortMock) { try { abortMock(); } catch { /* 派发失败不影响 abort */ } }
-              const result = (real.abort as any).call(real);
+              const result = real.abort();
               // 真实 abort 后 status 归零，镜像同步，避免保留上一次的改写值
               wrapper.__status = 0;
               wrapper.__statusText = '';
@@ -324,7 +339,7 @@ export class XhrInterceptor {
           define('getResponseHeader', {
             value: (name: string) => {
               const headers = wrapper.__headers as Record<string, string> | undefined;
-              if (!headers) return (real as any).getResponseHeader(name);
+              if (!headers) return real.getResponseHeader(name);
               const lower = String(name).toLowerCase();
               for (const [key, value] of Object.entries(headers)) {
                 if (key.toLowerCase() === lower) return value;
@@ -339,7 +354,7 @@ export class XhrInterceptor {
           define('getAllResponseHeaders', {
             value: () => {
               const headers = wrapper.__headers as Record<string, string> | undefined;
-              if (!headers) return (real as any).getAllResponseHeaders();
+              if (!headers) return real.getAllResponseHeaders();
               return Object.entries(headers).map(([k, v]) => k + ': ' + v).join('\r\n');
             },
             writable: true,
@@ -347,30 +362,31 @@ export class XhrInterceptor {
           continue;
         }
 
-        if (typeof (real as any)[attr] === 'function') {
-          define(attr, { value: (...a: any[]) => (real as any)[attr].apply(real, a), writable: true });
+        const realRecord = real as unknown as Record<string, unknown>;
+        if (typeof realRecord[attr] === 'function') {
+          define(attr, { value: (...a: unknown[]) => (realRecord[attr] as (...params: unknown[]) => unknown).apply(real, a), writable: true });
         } else if (['responseText', 'response', 'status', 'statusText', 'readyState', 'responseURL'].includes(attr)) {
           define(attr, {
-            get: () => wrapper[`__${attr}`] !== undefined ? wrapper[`__${attr}`] : (real as any)[attr],
-            set: (v: any) => { wrapper[`__${attr}`] = v; },
+            get: () => wrapper[`__${attr}`] !== undefined ? wrapper[`__${attr}`] : (real as unknown as Record<string, unknown>)[attr],
+            set: (v: unknown) => { wrapper[`__${attr}`] = v; },
           });
         } else {
           define(attr, {
-            get: () => (real as any)[attr],
-            set: (v: any) => { (real as any)[attr] = v; },
+            get: () => (real as unknown as Record<string, unknown>)[attr],
+            set: (v: unknown) => { (real as unknown as Record<string, unknown>)[attr] = v; },
           });
         }
       }
 
-      (wrapper as any).__realXhr = real;
-      (wrapper as any).__ctx = ctx;
+      wrapper.__realXhr = real;
+      wrapper.__ctx = ctx;
     }
 
     // 保留静态常量（DONE / HEADERS_RECEIVED 等）
     for (const key in Original) {
-      try { (PatchedXHR as any)[key] = (Original as any)[key]; } catch { /* 只读常量跳过 */ }
+      try { (PatchedXHR as unknown as Record<string, unknown>)[key] = (Original as unknown as Record<string, unknown>)[key]; } catch { /* 只读常量跳过 */ }
     }
-    (window as any).XMLHttpRequest = PatchedXHR;
+    (window as unknown as { XMLHttpRequest: typeof XMLHttpRequest }).XMLHttpRequest = PatchedXHR as unknown as typeof XMLHttpRequest;
   }
 
   /**
@@ -378,7 +394,7 @@ export class XhrInterceptor {
    * （loadstart → readystatechange 2/3 → progress → readystatechange 4 → load → loadend）。
    * keepOpen=true 时停在 LOADING，模拟 SSE 长连接未结束。
    */
-  private serveMockXhr(wrapper: any, real: XMLHttpRequest, ctx: XhrContext, mock: MockResponse): void {
+  private serveMockXhr(wrapper: PatchedXhr, real: XMLHttpRequest, ctx: XhrContext, mock: MockResponse): void {
     const binary = isBinaryBody(mock.data);
     const noBody = (ctx.processed?.method || ctx.method).toUpperCase() === 'HEAD' || NULL_BODY_STATUS.includes(mock.status ?? 200);
     const text = noBody || binary ? '' : toText(mock.data);
@@ -473,11 +489,11 @@ export class XhrInterceptor {
     return '';
   }
 
-  private applyResponseToXhr(wrapper: any, real: XMLHttpRequest, ctx: XhrContext): void {
+  private applyResponseToXhr(wrapper: PatchedXhr, real: XMLHttpRequest, ctx: XhrContext): void {
     if (real.status === 0) return;
     const responseType = real.responseType;
     const response: AjaxResponse = {
-      url: real.responseURL || ctx.openArgs[1] || '',
+      url: real.responseURL || String(ctx.openArgs[1] ?? ''),
       status: real.status,
       statusText: real.statusText,
       headers: parseHeaders(real.getAllResponseHeaders?.() ?? ''),
@@ -535,7 +551,7 @@ export class XhrInterceptor {
    * 事件监听器实际挂在 real 上（addEventListener / onload 都转发过去），
    * 回调里的 this 与 event.target 都是 real —— 不镜像的话页面在回调里读到的是原始响应。
    */
-  private syncToReal(wrapper: any, real: XMLHttpRequest): void {
+  private syncToReal(wrapper: PatchedXhr, real: XMLHttpRequest): void {
     for (const attr of RESPONSE_ATTRS) {
       const value = wrapper[`__${attr}`];
       if (value === undefined) continue;
@@ -548,13 +564,13 @@ export class XhrInterceptor {
   /** 清理镜像属性（open/stop 时调用），避免同一实例复用时残留上一次的改写值 */
   private clearMirrored(real: XMLHttpRequest): void {
     for (const attr of RESPONSE_ATTRS) {
-      try { delete (real as any)[attr]; } catch { /* ignore */ }
+      try { delete (real as unknown as Record<string, unknown>)[attr]; } catch { /* ignore */ }
     }
   }
 
   stop(): void {
     if (!this.state) return;
-    (window as any).XMLHttpRequest = this.state.originalXHR;
+    (window as unknown as { XMLHttpRequest: typeof XMLHttpRequest }).XMLHttpRequest = this.state.originalXHR;
     this.state = null;
   }
 }

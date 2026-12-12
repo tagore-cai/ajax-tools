@@ -15,7 +15,7 @@
         :title="t('laneRequest') + ' · ' + (laneEnabled ? t('laneEnabled') : t('laneDisabled'))"
         :aria-label="t('laneRequest')"
         data-lane-toggle="request"
-        @update:value="(v: boolean) => emit('toggle-lane', v)"
+        @update:value="(v: boolean) => toggleLane(v)"
       />
       <button v-if="!readonly" type="button" class="at-lane-add" data-lane-add="request" :disabled="schemes.length >= SCHEME_LIMIT" :title="t('addRequestScheme')" :aria-label="t('addRequestScheme')" @click="emit('add')">
         <AppIcon name="plus" :size="12" />
@@ -104,10 +104,11 @@
 import { computed } from 'vue';
 import type { DropdownDividerOption, DropdownOption } from 'naive-ui';
 import type { DefaultInterfaceObject, RequestScheme } from '../../types';
+import type { RuleMutator } from './ruleMutation';
 import AppIcon from '../ui/AppIcon.vue';
 import { t } from '../../utils/i18n';
 import { conditionLabel } from '../../utils/rules/conditionLabel';
-import { isRequestSchemeConfigured } from '@ajax-tools/rule-engine';
+import { createLanes, isRequestSchemeConfigured, newVariantId } from '@ajax-tools/rule-engine';
 import { coveringMockOf } from '@ajax-tools/rule-engine';
 import { requestSchemeLines, type SchemeLine } from '../../utils/rules/requestSummary';
 
@@ -119,16 +120,13 @@ const props = defineProps<{
   schemes: RequestScheme[];
   laneEnabled: boolean;
   readonly?: boolean;
+  /** 修改规则 / 方案：由 App 按 key 定位并持久化，组件不直接碰 storage */
+  mutate: RuleMutator;
 }>();
 
 const emit = defineEmits<{
-  (e: 'toggle-lane', value: boolean): void;
   (e: 'add'): void;
   (e: 'edit', id: string): void;
-  (e: 'remove', id: string): void;
-  (e: 'duplicate', id: string): void;
-  (e: 'move', id: string, placement: 'up' | 'down'): void;
-  (e: 'update', id: string, patch: Partial<RequestScheme>): void;
 }>();
 
 const laneCount = computed(() => {
@@ -168,15 +166,63 @@ function menuOptions(index: number): Array<DropdownOption | DropdownDividerOptio
   ];
 }
 
+function toggleLane(value: boolean): void {
+  if (props.readonly) return;
+  props.mutate(props.item, (rule) => {
+    rule.lanes = rule.lanes ?? createLanes();
+    rule.lanes.request.enabled = value;
+  });
+}
+
+/** 当前规则里的请求方案数组；外部数据可能缺字段，读时补齐 */
+function schemesOf(rule: DefaultInterfaceObject): RequestScheme[] {
+  rule.lanes = rule.lanes ?? createLanes();
+  if (!Array.isArray(rule.lanes.request.schemes)) rule.lanes.request.schemes = [];
+  return rule.lanes.request.schemes;
+}
+
 function onMenuSelect(key: string, scheme: RequestScheme): void {
-  if (key === 'edit') emit('edit', scheme.id);
-  else if (key === 'duplicate') emit('duplicate', scheme.id);
-  else if (key === 'remove') emit('remove', scheme.id);
-  else if (key === 'up' || key === 'down') emit('move', scheme.id, key);
+  if (key === 'edit') { emit('edit', scheme.id); return; }
+  if (key === 'duplicate') {
+    props.mutate(props.item, (rule) => {
+      const schemes = schemesOf(rule);
+      const index = schemes.findIndex((entry) => entry.id === scheme.id);
+      const source = schemes[index];
+      if (!source) return;
+      const clone: RequestScheme = {
+        ...JSON.parse(JSON.stringify(source)),
+        id: newVariantId(),
+        conditions: (source.conditions ?? []).map((condition) => ({ ...condition, id: crypto.randomUUID() })),
+        name: (source.name ? source.name + ' ' : '') + t('ruleCopied'),
+      };
+      schemes.splice(index + 1, 0, clone);
+    });
+    return;
+  }
+  if (key === 'remove') {
+    props.mutate(props.item, (rule) => {
+      const schemes = schemesOf(rule);
+      const index = schemes.findIndex((entry) => entry.id === scheme.id);
+      if (index >= 0) schemes.splice(index, 1);
+    });
+    return;
+  }
+  if (key === 'up' || key === 'down') {
+    props.mutate(props.item, (rule) => {
+      const schemes = schemesOf(rule);
+      const index = schemes.findIndex((entry) => entry.id === scheme.id);
+      const next = key === 'up' ? index - 1 : index + 1;
+      if (index < 0 || next < 0 || next >= schemes.length) return;
+      [schemes[index], schemes[next]] = [schemes[next]!, schemes[index]!];
+    });
+  }
 }
 
 function onField(scheme: RequestScheme, key: keyof RequestScheme, value: unknown): void {
   if (props.readonly) return;
-  emit('update', scheme.id, { [key]: value } as Partial<RequestScheme>);
+  props.mutate(props.item, (rule) => {
+    const target = schemesOf(rule).find((entry) => entry.id === scheme.id);
+    if (target) Object.assign(target, { [key]: value } as Partial<RequestScheme>);
+  });
 }
 </script>

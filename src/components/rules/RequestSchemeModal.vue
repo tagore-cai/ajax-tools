@@ -55,7 +55,7 @@ import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { DefaultInterfaceObject, RequestScheme } from '../../types';
 import RequestSchemeEditor, { type RequestSchemeValidation } from './RequestSchemeEditor.vue';
 import { t, type MessageKey } from '../../utils/i18n';
-import { defaultInterface, defaultRequestScheme } from '@ajax-tools/rule-engine';
+import { defaultInterface, defaultRequestScheme, requestSchemesOf } from '@ajax-tools/rule-engine';
 import { cloneRules } from '../../utils/storage/ruleMutations';
 
 export interface RequestSchemeModalSave {
@@ -80,6 +80,13 @@ const initialScheme = ref<RequestScheme>(defaultRequestScheme());
 const editorRef = ref<InstanceType<typeof RequestSchemeEditor> | null>(null);
 let baseline = '';
 let opener: HTMLElement | null = null;
+
+/** 从规则 + 方案 id 打开：匹配范围只读展示，方案映射留在弹窗里 */
+function openForRule(rule: DefaultInterfaceObject, schemeId?: string): void {
+  const scheme = schemeId ? requestSchemesOf(rule).find((entry) => entry.id === schemeId) : undefined;
+  if (schemeId && !scheme) return;
+  openModal({ rule, scheme });
+}
 
 function openModal(payload: { rule: DefaultInterfaceObject; scheme?: RequestScheme }): void {
   ruleKey.value = payload.rule.key;
@@ -154,5 +161,5 @@ function onGlobalKeydown(event: KeyboardEvent): void {
 onMounted(() => window.addEventListener('keydown', onGlobalKeydown, true));
 onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown, true));
 
-defineExpose({ openModal });
+defineExpose({ openModal, openForRule });
 </script>

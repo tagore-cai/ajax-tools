@@ -18,7 +18,7 @@
         :aria-label="searching ? t('collapseWhileSearching') : collapsedState ? t('expandGroup') : t('collapseGroup')"
         :aria-expanded="!collapsedState"
         :disabled="searching"
-        @click="emit('toggle-collapse')"
+        @click="toggleCollapse"
       >
         <AppIcon name="chevron-right" :size="15" />
       </button>
@@ -30,7 +30,7 @@
           class="ajax-tools-iframe-body-header-input at-group-name"
           :placeholder="t('groupName')"
           :disabled="readOnly"
-          @update:value="(v: string) => emit('update-name', v)"
+          @update:value="onNameChange"
         />
       </div>
       <span
@@ -103,9 +103,9 @@
         :value="enabledCount > 0"
         :title="t('groupEnableToggle')"
         :disabled="readOnly"
-        @update:value="(v: boolean) => emit('toggle-enabled', v)"
+        @update:value="setGroupOpen"
       />
-      <n-dropdown v-if="!readOnly" trigger="click" :options="menuItems" @select="(k: string) => emit('menu', k)">
+      <n-dropdown v-if="!readOnly" trigger="click" :options="menuItems" @select="onMenuSelect">
         <button type="button" class="at-icon-btn" :title="t('more')" :aria-label="t('more')">
           <AppIcon name="more" />
         </button>
@@ -116,7 +116,7 @@
       <n-collapse
         :key="index"
         :expanded-names="expandedNames"
-        @update:expanded-names="(names: string[]) => emit('collapse-change', names)"
+        @update:expanded-names="onCollapseNames"
       >
         <RuleItem
           v-for="(item, i) in group.interfaceList"
@@ -129,30 +129,18 @@
           :drop-indicator="dropIndicator(i)"
           :dragging="draggingKey === item.key"
           :failure="ruleFailures?.[item.key]"
-          @update-field="(key: string, value: string | boolean) => emit('rule-field', item, key, value)"
-          @toggle-lane="(lane: keyof RuleLanes, value: boolean) => emit('rule-toggle-lane', item, lane, value)"
+          :mutate="mutateRule"
           @add-request-scheme="emit('rule-add-request-scheme', item)"
-          @remove-request-scheme="(_item: DefaultInterfaceObject, id: string) => emit('rule-remove-request-scheme', item, id)"
-          @duplicate-request-scheme="(_item: DefaultInterfaceObject, id: string) => emit('rule-duplicate-request-scheme', item, id)"
-          @move-request-scheme="(_item: DefaultInterfaceObject, id: string, placement: 'up' | 'down') => emit('rule-move-request-scheme', item, id, placement)"
-          @update-request-scheme="(_item: DefaultInterfaceObject, id: string, patch: Partial<RequestScheme>) => emit('rule-update-request-scheme', item, id, patch)"
-          @open-request-scheme-editor="(_item: DefaultInterfaceObject, id: string) => emit('rule-open-request-scheme-editor', item, id)"
+          @open-request-scheme-editor="(id: string) => emit('rule-open-request-scheme-editor', item, id)"
           @open-editor="emit('rule-edit', item)"
           @open-filters="emit('rule-filters', item)"
-          @delete="emit('rule-delete', item.key)"
-          @duplicate="emit('rule-duplicate', item.key)"
+          @delete="deleteRule(item.key)"
+          @duplicate="duplicateRule(item.key)"
           @copy-to-group="emit('rule-copy-to-group', item)"
-          @move="(placement: 'up' | 'down' | 'top' | 'bottom') => emit('rule-move', item.key, placement)"
+          @move="(placement: 'up' | 'down' | 'top' | 'bottom') => moveRule(item.key, placement)"
           @add-variant="emit('rule-add-variant', item)"
-          @remove-variant="(id: string) => emit('rule-remove-variant', item, id)"
-          @duplicate-variant="(id: string) => emit('rule-duplicate-variant', item, id)"
           @copy-variant-to-group="(id: string) => emit('rule-copy-variant-to-group', item, id)"
-          @move-variant="(id: string, placement: 'up' | 'down') => emit('rule-move-variant', item, id, placement)"
-          @update-variant="(id: string, patch: Partial<ResponseVariant>) => emit('rule-update-variant', item, id, patch)"
-          @update-variant-binary="(id: string, payload: { binaryKey: string; binaryMeta: { name: string; size: number; mime: string } }) => emit('rule-variant-binary', item, id, payload)"
-          @clear-variant-binary="(id: string) => emit('rule-clear-variant-binary', item, id)"
-          @format-variant="(id: string) => emit('rule-format-variant', item, id)"
-          @open-variant-editor="(_item: DefaultInterfaceObject, id: string) => emit('rule-open-variant-editor', item, id)"
+          @open-variant-editor="(id: string) => emit('rule-open-variant-editor', item, id)"
           @drag-start="(event: DragEvent) => emit('rule-drag-start', item, event)"
           @drag-over="(position: 'before' | 'after') => emit('rule-drag-over', i, position)"
           @drop="(position: 'before' | 'after', copy: boolean) => emit('rule-drop', i, position, copy)"
@@ -171,7 +159,7 @@
       </div>
 
       <div class="ajax-tools-iframe-body-footer">
-        <button v-if="!readOnly" type="button" class="ajax-tools-add-rule" @click="emit('add-rule')">
+        <button v-if="!readOnly" type="button" class="ajax-tools-add-rule" @click="addRule">
           <AppIcon name="plus" :size="14" />
           <span>{{ t('addInterface') }}</span>
         </button>
@@ -185,13 +173,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RequestScheme, ResponseVariant, RuleFailureRecord, RuleFilter, RuleLanes } from '../../types';
+import { computed, h } from 'vue';
+import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RuleFailureRecord, RuleFilter } from '../../types';
+import type { GroupMutator, RuleMutator } from '../rules/ruleMutation';
 import AppIcon from '../ui/AppIcon.vue';
 import RuleItem from '../rules/RuleItem.vue';
 import FilterListEditor from '../rules/FilterListEditor.vue';
 import { t } from '../../utils/i18n';
-import { isValidRegex } from '@ajax-tools/rule-engine';
+import { showToast } from '../../utils/ui/toast';
+import { defaultInterface, isValidRegex } from '@ajax-tools/rule-engine';
 
 /**
  * 一个分组卡片：组头（名称 / 计数 / 页面范围 / 组规则 / 开关 / 菜单）+ 规则列表 + 底部添加。
@@ -219,8 +209,13 @@ const props = defineProps<{
   draggingKey: string | null;
   enabledCount: number;
   matchedCount: number;
-  /** 组菜单项：由父级按语言生成 */
-  menuItems: unknown[];
+  /** 修改分组 / 规则：由 App 按 id / key 定位并持久化 */
+  mutateGroup: GroupMutator;
+  mutateRule: RuleMutator;
+  /** 复制规则要搬 IDB 二进制，仍由 App 的拖拽模块统一处理 */
+  duplicateRule: (key: string) => void;
+  removeGroup: () => void;
+  moveGroup: (placement: 'top' | 'bottom') => void;
   /** 规则行的搜索可见性判定：由父级统一提供，避免两处各写一份匹配逻辑 */
   ruleVisible: (item: DefaultInterfaceObject) => boolean;
   /** 本组第 i 条规则的落点指示：由父级按拖拽状态算好 */
@@ -230,40 +225,15 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'toggle-collapse'): void;
-  (e: 'update-name', value: string): void;
-  (e: 'update-page-filter', value: string): void;
-  (e: 'update-filter', filters: RuleFilter[], mode: FilterMode): void;
-  (e: 'toggle-enabled', value: boolean): void;
-  (e: 'menu', key: string): void;
-  (e: 'collapse-change', names: string[]): void;
-  (e: 'add-rule'): void;
   (e: 'drag-over-group'): void;
   (e: 'drop-on-group', event: DragEvent): void;
-  // 规则级事件直接透传
-  (e: 'rule-field', item: DefaultInterfaceObject, key: string, value: string | boolean): void;
   (e: 'rule-edit', item: DefaultInterfaceObject): void;
   (e: 'rule-filters', item: DefaultInterfaceObject): void;
-  (e: 'rule-delete', key: string): void;
-  (e: 'rule-duplicate', key: string): void;
   (e: 'rule-copy-to-group', item: DefaultInterfaceObject): void;
-  (e: 'rule-move', key: string, placement: 'up' | 'down' | 'top' | 'bottom'): void;
-  (e: 'rule-toggle-lane', item: DefaultInterfaceObject, lane: keyof RuleLanes, value: boolean): void;
   (e: 'rule-add-request-scheme', item: DefaultInterfaceObject): void;
-  (e: 'rule-remove-request-scheme', item: DefaultInterfaceObject, id: string): void;
-  (e: 'rule-duplicate-request-scheme', item: DefaultInterfaceObject, id: string): void;
-  (e: 'rule-move-request-scheme', item: DefaultInterfaceObject, id: string, placement: 'up' | 'down'): void;
-  (e: 'rule-update-request-scheme', item: DefaultInterfaceObject, id: string, patch: Partial<RequestScheme>): void;
   (e: 'rule-open-request-scheme-editor', item: DefaultInterfaceObject, id: string): void;
   (e: 'rule-add-variant', item: DefaultInterfaceObject): void;
-  (e: 'rule-remove-variant', item: DefaultInterfaceObject, id: string): void;
-  (e: 'rule-duplicate-variant', item: DefaultInterfaceObject, id: string): void;
   (e: 'rule-copy-variant-to-group', item: DefaultInterfaceObject, id: string): void;
-  (e: 'rule-move-variant', item: DefaultInterfaceObject, id: string, placement: 'up' | 'down'): void;
-  (e: 'rule-update-variant', item: DefaultInterfaceObject, id: string, patch: Partial<ResponseVariant>): void;
-  (e: 'rule-variant-binary', item: DefaultInterfaceObject, id: string, payload: { binaryKey: string; binaryMeta: { name: string; size: number; mime: string } }): void;
-  (e: 'rule-clear-variant-binary', item: DefaultInterfaceObject, id: string): void;
-  (e: 'rule-format-variant', item: DefaultInterfaceObject, id: string): void;
   (e: 'rule-open-variant-editor', item: DefaultInterfaceObject, id: string): void;
   (e: 'rule-drag-start', item: DefaultInterfaceObject, event: DragEvent): void;
   (e: 'rule-drag-over', index: number, position: 'before' | 'after'): void;
@@ -277,17 +247,92 @@ const pageFilterInvalid = computed(() => !!pageFilter.value && !isValidRegex(pag
 const filterCount = computed(() => props.group.filter?.length ?? 0);
 const collapsedState = computed(() => props.collapsed);
 
+function toggleCollapse(): void {
+  if (props.searching) return;
+  props.mutateGroup(props.group, (group) => { group.collapsed = !props.collapsed; });
+}
+function onNameChange(value: string): void {
+  if (props.readOnly) return;
+  props.mutateGroup(props.group, (group) => { group.summaryText = value; });
+}
 function onPageFilter(value: string): void {
   if (props.readOnly) return;
-  emit('update-page-filter', value);
+  props.mutateGroup(props.group, (group) => { group.pageUrlFilter = value; });
 }
 function onFilterRows(rows: RuleFilter[]): void {
   if (props.readOnly) return;
-  emit('update-filter', rows, props.group.filterMode ?? 'all');
+  props.mutateGroup(props.group, (group) => { group.filter = rows; });
 }
 function onFilterMode(mode: FilterMode): void {
   if (props.readOnly) return;
-  emit('update-filter', props.group.filter ?? [], mode);
+  props.mutateGroup(props.group, (group) => { group.filterMode = mode; });
+}
+function onCollapseNames(names: string[]): void {
+  if (props.readOnly || props.searching) return;
+  props.mutateGroup(props.group, (group) => { group.collapseActiveKeys = names; });
+}
+function setGroupOpen(open: boolean): void {
+  if (props.readOnly) return;
+  props.mutateGroup(props.group, (group) => {
+    group.interfaceList = group.interfaceList.map((rule) => { rule.open = open; return rule; });
+  });
+}
+function addRule(): void {
+  if (props.readOnly) return;
+  const key = String(Date.now());
+  props.mutateGroup(props.group, (group) => {
+    group.collapsed = false;
+    group.collapseActiveKeys.push(key);
+    group.interfaceList.push({ ...defaultInterface(), key });
+  });
+}
+function deleteRule(key: string): void {
+  props.mutateGroup(props.group, (group) => {
+    group.collapseActiveKeys = group.collapseActiveKeys.filter((item) => item !== key);
+    group.interfaceList = group.interfaceList.filter((item) => item.key !== key);
+  });
+  showToast(t('ruleDeleted'), 'info');
+}
+function moveRule(key: string, placement: 'up' | 'down' | 'top' | 'bottom'): void {
+  props.mutateGroup(props.group, (group) => {
+    const index = group.interfaceList.findIndex((rule) => rule.key === key);
+    if (index < 0) return;
+    const list = group.interfaceList.slice();
+    const [item] = list.splice(index, 1);
+    if (!item) return;
+    if (placement === 'up') list.splice(Math.max(0, index - 1), 0, item);
+    else if (placement === 'down') list.splice(Math.min(list.length, index + 1), 0, item);
+    else if (placement === 'top') list.unshift(item);
+    else list.push(item);
+    group.interfaceList = list;
+  });
 }
 
+function iconOf(name: string) {
+  return () => h(AppIcon, { name, size: 15 });
+}
+const menuItems = computed(() => [
+  { label: t('enableAll'), key: 'enableAll', icon: iconOf('check') },
+  { label: t('disableAll'), key: 'disableAll', icon: iconOf('pause') },
+  { type: 'divider' as const, key: 'd0' },
+  { label: t('expandAllRules'), key: 'expandAllRules', icon: iconOf('chevron-down'), disabled: props.collapsed },
+  { label: t('collapseAllRules'), key: 'collapseAllRules', icon: iconOf('chevron-right'), disabled: props.collapsed },
+  { type: 'divider' as const, key: 'd1' },
+  { label: t('moveTop'), key: 'top', icon: iconOf('arrow-up'), disabled: props.index === 0 },
+  { label: t('moveBottom'), key: 'bottom', icon: iconOf('arrow-down') },
+  { type: 'divider' as const, key: 'd2' },
+  { label: t('deleteGroup'), key: 'delete', icon: iconOf('trash') },
+]);
+function onMenuSelect(key: string): void {
+  if (key === 'enableAll' || key === 'disableAll') { setGroupOpen(key === 'enableAll'); return; }
+  if (key === 'expandAllRules' || key === 'collapseAllRules') {
+    props.mutateGroup(props.group, (group) => {
+      group.collapsed = false;
+      group.collapseActiveKeys = key === 'expandAllRules' ? group.interfaceList.map((rule) => rule.key) : [];
+    });
+    return;
+  }
+  if (key === 'top' || key === 'bottom') { props.moveGroup(key); return; }
+  if (key === 'delete') props.removeGroup();
+}
 </script>

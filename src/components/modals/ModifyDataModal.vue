@@ -79,7 +79,7 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue';
 import AppIcon from '../ui/AppIcon.vue';
-import type { FilterMode, RuleFilter } from '../../types';
+import type { DefaultInterfaceObject, FilterMode, RuleFilter } from '../../types';
 import { HTTP_METHOD_MAP } from '@ajax-tools/rule-engine';
 import { t } from '../../utils/i18n';
 
@@ -163,6 +163,22 @@ function onMatchTypeSelect(value: string): void {
   matchType.value = value;
 }
 
+/** 从规则对象打开：字段映射留在弹窗里，调用方不再逐个拼参数 */
+function openForRule(rule: DefaultInterfaceObject, groupIndexValue: number, interfaceIndexValue: number): void {
+  openModal({
+    groupIndex: groupIndexValue,
+    interfaceIndex: interfaceIndexValue,
+    ruleKey: rule.key,
+    request: rule.request,
+    alias: rule.alias ?? rule.requestDes ?? '',
+    matchType: rule.matchType,
+    matchMethod: rule.matchMethod,
+    pageUrlFilter: rule.pageUrlFilter ?? '',
+    filters: (rule.filters ?? []).map((filter) => ({ ...filter })),
+    filterMode: rule.filterMode ?? 'all',
+  });
+}
+
 function openModal(p: OpenModalProps): void {
   groupIndex.value = p.groupIndex;
   interfaceIndex.value = p.interfaceIndex;
@@ -203,5 +219,5 @@ function setFilters(next: RuleFilter[], mode: FilterMode): void {
   filterMode.value = mode === 'any' ? 'any' : 'all';
 }
 
-defineExpose({ openModal, setFilters });
+defineExpose({ openModal, openForRule, setFilters });
 </script>

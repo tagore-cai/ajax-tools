@@ -23,10 +23,12 @@ src/
     main/ unetwork/ dnr/ devtools/   ← 每个入口一个目录：index.html + index.ts
     background.ts content.ts pageScript.ts   ← 无 UI 的注入脚本
   components/         UI（按「谁在用」分目录）
-    main/             主面板：App + TopBar + GroupCard + useRuleDrag
+    main/             主面板：App + TopBar + GroupCard + PanelBanners / PanelEmptyState +
+                      useRulePersistence / useRuleSearch / useRuleFailures / usePanelShortcuts / useRuleDrag
     unetwork/         U-Network：App + CaptureToolbar + NetworkCharts + RequestDrawer + RequestRewriteModal +
                       useCapture + useRuleBuilder
-    rules/            规则领域组件（规则模型由 @ajax-tools/rule-engine 提供）：RuleItem / VariantList / RequestSchemeList / RequestSchemeEditor /
+    rules/            规则领域组件（规则模型由 @ajax-tools/rule-engine 提供；子组件通过
+                      ruleMutation.ts 的 mutate 契约改数据，App 负责持久化）：RuleItem / VariantList / RequestSchemeList / RequestSchemeEditor /
                       RequestSchemeModal / FilterListEditor / RuleFiltersModal / StreamFrames / BinaryRuleEditor
     modals/           跨面板共用的弹窗：ModifyData / ImportJson / ImportHar / ExportBackup
     editor/           代码编辑器：CodeEditor（轻量高亮）+ MonacoEditor（完整 Monaco）
@@ -35,7 +37,7 @@ src/
   utils/             纯逻辑（无 Vue 组件，可被测试直接 import）
     storage/          持久化：storage 门面 / IDB 缓存 / 导入导出 / 备份 / zip
     rules/            应用侧规则逻辑：textKind / binaryKind / har / captured* / responsePlan / ruleCopyPlan /
-                      ruleImportPlan / requestSummary / ruleFailures（模型与选择在 packages/rule-engine）
+                      ruleImportPlan / requestSummary / ruleFailures / search / ruleEdits（模型与选择在 packages/rule-engine）
     capture/          捕获链路：bus / types / netObserver / capabilities
     ui/               UI 支撑：skin / theme / toast / sidePanel / pictureInPicture
     i18n.ts           入口；文案在 i18n/en.ts 与 i18n/zh.ts
