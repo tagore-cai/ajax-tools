@@ -14,7 +14,7 @@ const input = (draft, extra = {}) => ({ group, rule: rule(), draft, acknowledgeU
 test('path and host variant conditions use the same fields as the engine', async () => {
   const sample = await snapshot();
   const conditions = [{ id: 'path', field: 'path', op: 'eq', value: '/orders' }, { id: 'host', field: 'host', op: 'eq', value: 'api.test' }];
-  const result = planResponseAddition(input(variant('path-host', 'new', conditions), { snapshot: sample }));
+  const result = planResponseAddition(input(variant('path-host', 'new', conditions), { rule: { ...rule(), responses: [] }, snapshot: sample }));
   assert.equal(result.action, 'added');
   assert.deepEqual(result.issues, []);
 });
@@ -44,22 +44,30 @@ test('same conditions with different content needs explicit update or disabled a
   assert.equal(disabled.rule.responses.find((item) => item.id === 'copy').open, false);
 });
 
-test('unconditional response cannot replace fallback without explicit choice', () => {
+test('unconditional response next to an existing unconditional scheme needs an explicit choice', () => {
   const draft = variant('copy', 'different');
-  assert.deepEqual(planResponseAddition(input(draft)).issues, ['default-conflict']);
-  const replaced = planResponseAddition(input(draft, { resolution: 'replace-default' }));
-  assert.equal(replaced.action, 'updated');
-  assert.equal(replaced.rule.responses.at(-1).id, 'default');
-  assert.equal(replaced.rule.responses.at(-1).responseText, 'different');
+  assert.deepEqual(planResponseAddition(input(draft)).issues, ['same-conditions']);
+  // 明确更新：替换已有的无条件方案（两条无条件方案按顺序只有前一条会生效，不能悄悄并存）
+  const updated = planResponseAddition(input(draft, { resolution: 'update' }));
+  assert.equal(updated.action, 'updated');
+  assert.deepEqual(updated.rule.responses.map((item) => [item.id, item.responseText]), [['eight', 'original'], ['default', 'different']]);
+  // 停用追加：原有响应保持不动，新方案停在末尾
   const alternative = planResponseAddition(input(draft, { resolution: 'disabled' }));
-  assert.equal(alternative.rule.responses.at(-1).responseText, 'fallback');
+  assert.equal(alternative.action, 'added');
+  assert.deepEqual(alternative.rule.responses.map((item) => [item.id, item.open, item.responseText]), [['eight', true, 'original'], ['default', true, 'fallback'], ['copy', false, 'different']]);
 });
 
-test('new condition variant is placed before fallback and sample selects it', async () => {
+test('new variant is appended at the end without reordering; an earlier unconditional scheme shadows it', async () => {
   const sample = await snapshot();
   const result = planResponseAddition(input(variant('nine', 'new', [filter('9')]), { snapshot: sample }));
-  assert.equal(result.action, 'added');
-  assert.deepEqual(result.rule.responses.map((item) => item.id), ['eight', 'nine', 'default']);
+  assert.equal(result.action, 'unresolved');
+  assert.deepEqual(result.rule.responses.map((item) => item.id), ['eight', 'default', 'nine']);
+  assert.deepEqual(result.issues, ['shadowed-sample']);
+  // 父规则里没有会接住这条样本的方案时，新方案按顺序命中
+  const scoped = { ...rule(), responses: [variant('eight', 'original', [filter('8')])] };
+  const added = planResponseAddition(input(variant('nine', 'new', [filter('9')]), { rule: scoped, snapshot: sample }));
+  assert.equal(added.action, 'added');
+  assert.deepEqual(added.rule.responses.map((item) => item.id), ['eight', 'nine']);
 });
 
 test('earlier overlapping condition is detected using actual variant picker', async () => {
@@ -101,11 +109,17 @@ test('invalid and response-only conditions cannot be silently normalized away', 
   assert(status.issues.includes('invalid-condition'));
 });
 
-test('stream and ordinary HTTP cannot be merged while binary HTTP can', () => {
-  const ws = planResponseAddition(input({ ...variant('new', 'new'), language: 'websocket', streamKind: 'ws' }));
-  assert(ws.issues.includes('incompatible-type'));
-  const binary = planResponseAddition(input({ ...variant('new', ''), binaryKey: 'blob' }, { resolution: 'disabled' }));
-  assert.equal(binary.action, 'added');
+test('stream and binary schemes can join an ordinary HTTP rule: one parent rule holds every content shape', () => {
+  // 父规则里只有带条件的方案：新方案无条件，不会与已有方案同条件
+  const target = { ...rule(), responses: [variant('eight', 'original', [filter('8')])] };
+  const ws = planResponseAddition(input({ ...variant('new', '< {"a":1}\n'), language: 'websocket', streamKind: 'ws' }, { rule: target }));
+  assert.deepEqual([ws.action, ws.issues], ['added', []]);
+  assert.equal(ws.rule.responses.at(-1).language, 'websocket');
+  const binary = planResponseAddition(input({ ...variant('new', ''), binaryKey: 'blob', language: 'binary' }, { rule: target }));
+  assert.deepEqual([binary.action, binary.issues], ['added', []]);
+  const disabled = planResponseAddition(input({ ...variant('new', ''), binaryKey: 'blob', language: 'binary' }, { rule: target, resolution: 'disabled' }));
+  assert.equal(disabled.action, 'added');
+  assert.equal(disabled.rule.responses.at(-1).open, false);
 });
 
 test('condition signature ignores presentation ids and all/any row order but preserves grouping mode', () => {
@@ -114,14 +128,14 @@ test('condition signature ignores presentation ids and all/any row order but pre
   assert.notEqual(conditionSignature(left, 'all'), conditionSignature(left, 'any'));
 });
 
-test('legacy single-response conversion retains fallback and does not modify input object', async () => {
-  const target = { ...defaultInterface(), key: 'legacy', request: '/orders', responseText: 'legacy', replacementStatusCode: '404' };
+test('flat response fields on a rule are not read: the captured scheme becomes the only response scheme and the input stays untouched', async () => {
+  const target = { ...defaultInterface(), key: 'flat', request: '/orders', responseText: 'legacy', replacementStatusCode: '404' };
   const sample = await snapshot();
   const draft = capturedRuleDraft(sample, 'captured').responses[0];
   draft.conditions = [filter('9')];
+  const before = JSON.stringify(target);
   const result = planResponseAddition({ group, rule: target, draft, snapshot: sample });
   assert.equal(result.action, 'added');
-  assert.equal(result.rule.responses.at(-1).responseText, 'legacy');
-  assert.equal(result.rule.responses.at(-1).statusCode, '404');
-  assert.equal(target.responses, undefined);
+  assert.deepEqual(result.rule.responses.map((item) => [item.responseText, item.statusCode, item.executionMode]), [['new', '200', 'mock']]);
+  assert.equal(JSON.stringify(target), before);
 });

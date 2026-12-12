@@ -19,6 +19,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { expandVariantBodies, seedRules } from './panelHelpers.mjs';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
@@ -107,14 +108,15 @@ try {
   const worker = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent('serviceworker', { timeout: 15000 });
   const extId = new URL(worker.url()).host;
   const MAIN = `chrome-extension://${extId}/main.html`;
+  const panel = await ctx.newPage();
+  await panel.setViewportSize({ width: 1200, height: 820 });
+  await panel.goto(MAIN, { waitUntil: 'domcontentloaded' });
+  await panel.waitForTimeout(800);
 
   // ---------- 1. 注入到页面：多行 JSON 不能被压缩 ----------
   console.log('\n[1] 注入到页面');
-  await worker.evaluate(async ([list]) => {
-    await chrome.storage.local.set({
-      ajaxDataList: list, ajaxToolsSwitchOn: true, ajaxToolsSwitchOnNot200: true, iframeVisible: false,
-    });
-  }, [ruleList(PRETTY)]);
+  await seedRules(worker, ruleList(PRETTY), { ajaxToolsSwitchOn: true, ajaxToolsSwitchOnNot200: true, iframeVisible: false }, panel);
+  await panel.waitForTimeout(300);
   const page = await ctx.newPage();
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__res !== null, null, { timeout: 10000 });
@@ -125,18 +127,14 @@ try {
 
   // ---------- 2~3. 变体编辑器：打开不格式化 / 直接保存不改写 ----------
   console.log('\n[2] 打开变体编辑器（压缩 JSON）');
-  const panel = await ctx.newPage();
-  await panel.setViewportSize({ width: 1200, height: 820 });
-  await panel.goto(MAIN, { waitUntil: 'domcontentloaded' });
-  await panel.waitForTimeout(500);
-  await panel.evaluate((list) => chrome.storage.local.set({ ajaxDataList: list }), ruleList(COMPACT));
+  await seedRules(worker, ruleList(COMPACT), {}, panel);
   await panel.reload({ waitUntil: 'domcontentloaded' });
   await panel.waitForTimeout(1200);
 
-  // 响应体的真相在变体里（扁平字段只是老数据的读取入口，不再被写回）
+  // 响应体的真相在响应方案里（规则级扁平字段只是空占位，不再被读写）
   const readStored = () => panel.evaluate(async () => {
     const rule = (await chrome.storage.local.get('ajaxDataList')).ajaxDataList[0].interfaceList[0];
-    return rule.responses?.[rule.responses.length - 1]?.responseText ?? rule.responseText;
+    return rule.responses?.[rule.responses.length - 1]?.responseText;
   });
   // 响应体编辑器入口：变体行铅笔 → 「编辑响应变体」（规则弹窗已不含响应侧）
   const openModal = async () => {
@@ -157,6 +155,8 @@ try {
   // ---------- 4. 侧栏「≡ 格式化」按钮 ----------
   console.log('\n[3] 侧栏格式化按钮');
   eq('格式化前仍是压缩文本', await readStored(), COMPACT);
+  // 方案正文默认收起：先展开，内联编辑器与格式化按钮才在页面里
+  await expandVariantBodies(panel);
   await panel.locator('.at-code-format', { hasText: /美化 JSON|Beautify|格式化|Format/ }).first().click();
   await panel.waitForTimeout(600);
   const afterFormat = await readStored();
@@ -175,7 +175,7 @@ try {
 
   // ---------- 6. 已美化的规则过一遍弹窗 Save ----------
   console.log('\n[5] 已美化规则再保存');
-  await panel.evaluate((list) => chrome.storage.local.set({ ajaxDataList: list }), ruleList(PRETTY));
+  await seedRules(worker, ruleList(PRETTY), {}, panel);
   await panel.reload({ waitUntil: 'domcontentloaded' });
   await panel.waitForTimeout(1200);
   await openModal();

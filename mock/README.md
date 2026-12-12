@@ -1,6 +1,6 @@
 # Mock 测试台
 
-给扩展做完整回归的一套「服务 + 页面」：**82 个用例、138 次断言**，每个用例都按 `fetch` / `XHR`（部分含 `EventSource` / `WebSocket`）各跑一遍。
+给扩展做完整回归的一套「服务 + 页面」：**84 个用例、51 条规则**，每个用例都按 `fetch` / `XHR`（部分含 `EventSource` / `WebSocket`）各跑一遍。
 
 ## 快速开始
 
@@ -17,10 +17,12 @@ pnpm test:e2e             # 自动化全量回归（真实浏览器 + 真实扩�
 | 文件 | 作用 |
 | --- | --- |
 | `server.mjs` | 零依赖 mock 服务：静态托管测试页 + 各类接口 + 请求日志（`/__log`） |
-| `cases.mjs` | 用例的唯一来源：请求路径、规则、断言都在这里，页面与自动化脚本共用 |
+| `cases.mjs` | 用例的唯一来源：请求路径、规则、断言都在这里，页面与自动化脚本共用（规则经 `makeRule` 升级到当前模型） |
 | `public/index.html` `app.css` `app.js` | 测试页：每个用例一组按钮，点完即时判定「通过 / 失败 / 未命中」 |
 | `public/streams.html` `streams.css` `streams.js` | SSE / WebSocket 独立测试页：EventSource、Fetch SSE、XHR SSE、WebSocket 可分别启停 |
 | `e2e.mjs` | 端到端脚本：加载扩展 → 写入规则 → 逐个点按钮 → 汇总（`mock/report.json`） |
+| `ruleFixture.mjs` | 存量套件的夹具适配器：把旧形状规则升级成当前模型（请求方案 + 响应方案）后再写入 storage |
+| `verify-request-rewrite*.mjs` | 请求改写专项：纯逻辑（模型/三阶段/请求动作/样本推演）、引擎端到端、界面回归 |
 
 ## 判定原理
 

@@ -3,6 +3,7 @@
  * 曾经这两个是只读文本，用户的实际感受就是「不能修改」。
  */
 import { chromium } from 'playwright';
+import { upgradeGroups } from './ruleFixture.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -25,21 +26,19 @@ const extId = new URL(worker.url()).host;
 const page = await ctx.newPage();
 await page.setViewportSize({ width: 1200, height: 900 });
 await page.goto('chrome-extension://' + extId + '/main.html', { waitUntil: 'domcontentloaded' });
-await worker.evaluate(async () => {
+await worker.evaluate(async ({ list }) => {
   await chrome.storage.local.set({
     ajaxToolsLocale: 'zh', ajaxToolsSkin: 'light', ajaxToolsPageUrl: 'https://shop.example.com/order',
-    ajaxDataList: [{
-      summaryText: '新建分组', collapseActiveKeys: [], headerClass: 'ajax-tools-color-blue', pageUrlFilter: '',
-      interfaceList: [{
-        key: 'r1', open: true, matchType: 'normal', matchMethod: 'POST',
-        request: '/collect', requestDes: 'POST /collect', alias: 'POST /collect',
-        sourceUrl: 'https://api.example.com/collect',
-        replacementMethod: '', replacementUrl: '', replacementStatusCode: '',
-        headers: '', requestPayloadText: '', responseText: '', language: 'text',
-      }],
-    }],
+    ajaxDataList: list,
   });
-});
+}, { list: upgradeGroups([{
+  summaryText: '新建分组', collapseActiveKeys: [], headerClass: 'ajax-tools-color-blue', pageUrlFilter: '',
+  interfaceList: [{
+    key: 'r1', open: true, matchType: 'normal', matchMethod: 'POST',
+    request: '/collect', requestDes: 'POST /collect', alias: 'POST /collect',
+    sourceUrl: 'https://api.example.com/collect', responseText: '', language: 'text',
+  }],
+}]) });
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1200);
 

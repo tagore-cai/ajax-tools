@@ -40,7 +40,10 @@
     "test:fullscreen-editor": "node mock/verify-fullscreen-editor.mjs",
     "test:identity": "node mock/verify-identity.mjs",
     "test:inline": "node mock/verify-inline-edit.mjs",
-    "capture:ui": "node mock/capture-ui.mjs"
+    "capture:ui": "node mock/capture-ui.mjs",
+    "test:rewrite": "node --import ./mock/ts-loader.mjs mock/verify-request-rewrite.mjs",
+    "test:rewrite-e2e": "node mock/verify-request-rewrite-e2e.mjs",
+    "test:rewrite-ui": "node mock/verify-request-rewrite-ui.mjs"
   },
   "dependencies": {
     "idb": "^8.0.4",

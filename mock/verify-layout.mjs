@@ -22,6 +22,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { upgradeGroups } from './ruleFixture.mjs';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
@@ -68,7 +69,7 @@ function mockRules(n) {
 function mockGroups(groups, perGroup) {
   return Array.from({ length: groups }, (_, g) => ({
     summaryText: `Mock 分组 ${g + 1}`,
-    collapseActiveKeys: [],
+    collapseActiveKeys: Array.from({ length: perGroup }, (_, i) => `k-${g}-${i}`),
     headerClass: '',
     interfaceList: Array.from({ length: perGroup }, (_, i) => ({
       key: `k-${g}-${i}`, open: true, matchType: 'normal', matchMethod: '',
@@ -209,7 +210,7 @@ try {
   await main.setViewportSize({ width: 900, height: 620 });
   await main.goto(MAIN_URL, { waitUntil: 'domcontentloaded' });
   await main.waitForTimeout(600);
-  await main.evaluate((list) => chrome.storage.local.set({ ajaxDataList: list }), mockGroups(6, 6));
+  await main.evaluate((list) => chrome.storage.local.set({ ajaxDataList: list }), upgradeGroups(mockGroups(6, 6)));
   await main.reload({ waitUntil: 'domcontentloaded' });
   await main.waitForTimeout(1400);
   const navStart = await main.evaluate(() => {
@@ -245,7 +246,7 @@ try {
   // 先通过 service worker 写 storage，再开页面：避免页面 onMounted 的迁移写回
   // 与测试写入竞态（先读旧列表、再覆盖新列表）。
   const sw = ctx.serviceWorkers()[0];
-  await sw.evaluate(async (list) => chrome.storage.local.set({ ajaxDataList: list }), mockGroups(3, 4));
+  await sw.evaluate(async (list) => chrome.storage.local.set({ ajaxDataList: list }), upgradeGroups(mockGroups(3, 4)));
   const groupPage = await ctx.newPage();
   await groupPage.setViewportSize({ width: 900, height: 620 });
   await groupPage.goto(MAIN_URL, { waitUntil: 'domcontentloaded' });
@@ -287,10 +288,10 @@ try {
   await pipHost.addStyleTag({ content: 'html, body { min-width: 980px !important; }' });
   await pipHost.waitForSelector('.ajax-interceptor-container', { timeout: 10000 });
   const worker = ctx.serviceWorkers()[0];
-  const tabId = await worker.evaluate(async () => {
-    const tabs = await chrome.tabs.query({ url: 'http://127.0.0.1:5199/*' });
+  const tabId = await worker.evaluate(async (origin) => {
+    const tabs = await chrome.tabs.query({ url: `${origin}/*` });
     return tabs[0]?.id ?? null;
-  });
+  }, `http://127.0.0.1:${PORT}`);
   if (tabId) {
     await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: true }), tabId);
     await pipHost.waitForTimeout(600);

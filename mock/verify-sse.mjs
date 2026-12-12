@@ -59,6 +59,14 @@ function startServer() {
       res.end(Array.from({ length: 530 }, (_, index) => `data: ${index}\n\n`).join(''));
       return;
     }
+    if (req.url?.startsWith('/api/byte-flood')) {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      // 当前按正文累计 32 MiB 裁剪；65 × 512 KiB ASCII 帧确保跨过上限。
+      const frame = `data: ${'x'.repeat(512 * 1024)}\n\n`;
+      for (let index = 0; index < 65; index += 1) res.write(frame);
+      res.end();
+      return;
+    }
     if (req.url?.startsWith('/api/stream')) {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
       // 故意把 \r\n 拆在两个 chunk 之间：\r 在 A 尾、\n 在 B 头
@@ -147,6 +155,10 @@ async function groupState(suffix) {
     const group = [...document.querySelectorAll('.n-collapse-item')].find((item) => item.querySelector('.un-group-url')?.getAttribute('title')?.includes(suffix));
     return group ? { text: group.textContent, badges: [...group.querySelectorAll('.un-group-badge')].map((badge) => badge.textContent), hasAdd: !!group.querySelector('.un-group-add') } : null;
   }, suffix);
+}
+
+async function waitForClosedGroup(suffix) {
+  await panel.waitForFunction((suffix) => [...document.querySelectorAll('.n-collapse-item')].some((item) => item.querySelector('.un-group-url')?.getAttribute('title')?.includes(suffix) && item.querySelector('.un-group-status.closed')), suffix, { timeout: 30000 });
 }
 
 await page.evaluate(() => {
@@ -240,14 +252,25 @@ await panel.waitForTimeout(100);
 check('XHR SSE 结束时不重复捕获', (await groupState('/api/fragment?xhr'))?.badges.includes('2 个事件'), JSON.stringify(await groupState('/api/fragment?xhr')));
 
 await page.evaluate(() => fetch('/api/flood').then((response) => response.text()));
-await panel.waitForTimeout(1200);
+await waitForClosedGroup('/api/flood');
 const fragmentGroup = panel.locator('.n-collapse-item').filter({ has: panel.locator('.un-group-url[title$="/api/fragment"]') });
 if (!await fragmentGroup.evaluate((element) => element.classList.contains('n-collapse-item--active'))) {
   await fragmentGroup.locator('.n-collapse-item__header').click();
 }
 await panel.waitForTimeout(150);
+const fragmentAfterSmallFlood = await groupState('/api/fragment');
+const smallFlood = await groupState('/api/flood');
+check('超过 500 个小事件但未达到字节上限时，新旧连接事件均完整保留', smallFlood?.badges.includes('530 个事件') && fragmentAfterSmallFlood?.badges.includes('2 个事件') && !fragmentAfterSmallFlood.text.includes('保留上限'), JSON.stringify({ smallFlood, fragment: fragmentAfterSmallFlood }));
+
+await page.evaluate(async () => {
+  const response = await fetch('/api/byte-flood');
+  await response.body.pipeTo(new WritableStream());
+});
+await waitForClosedGroup('/api/byte-flood');
 const fragmentAfterFlood = await groupState('/api/fragment');
-check('其他连接超过 500 帧后，旧连接仍显示保留上限提示', !!fragmentAfterFlood?.text.includes('500'), JSON.stringify(fragmentAfterFlood));
+check('其他连接超过 32 MiB 后，旧连接与结束状态保留并显示裁剪提示', fragmentAfterFlood?.badges.includes('0 个事件') && fragmentAfterFlood.badges.includes('已结束') && fragmentAfterFlood.text.includes('保留上限') && !fragmentAfterFlood.hasAdd, JSON.stringify(fragmentAfterFlood));
+const byteFlood = await groupState('/api/byte-flood');
+check('超过字节上限的连接保留 64 个 512 KiB 事件', byteFlood?.badges.includes('64 个事件') && byteFlood.badges.includes('已结束'), JSON.stringify(byteFlood));
 const query = await page.evaluate(() => new Promise((resolve) => {
   const listener = (event) => {
     if (event.data?.type === 'ajaxTools' && event.data.key === 'ajaxToolsCaptureOn') {

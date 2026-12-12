@@ -544,9 +544,9 @@ async function handle(req, res) {
     const ext = path.extname(filePath).toLowerCase();
     return send(res, 200, fs.readFileSync(filePath), { 'content-type': MIME[ext] ?? 'application/octet-stream' });
   }
-  // 测试页要 import /cases.mjs：直接从 mock/ 根目录读
-  if (pathname === '/cases.mjs') {
-    return send(res, 200, fs.readFileSync(path.join(ROOT, 'cases.mjs')), { 'content-type': MIME['.mjs'] });
+  // 测试页要 import /cases.mjs（及其依赖 ruleFixture.mjs）：直接从 mock/ 根目录读
+  if (pathname === '/cases.mjs' || pathname === '/ruleFixture.mjs') {
+    return send(res, 200, fs.readFileSync(path.join(ROOT, pathname.slice(1))), { 'content-type': MIME['.mjs'] });
   }
 
   text(res, `404 Not Found: ${method} ${pathname}`, 'text/plain; charset=utf-8', 404);

@@ -24,7 +24,8 @@ import { CASES, buildRuleConfig } from './cases.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXT_DIR = path.join(ROOT, '.output/chrome-mv3');
 const PORT = Number(process.env.PORT || 5178);
-const BASE = process.env.BASE || `http://localhost:${PORT}`;
+// 末尾斜杠会让 `${BASE}/` 变成 `//`，服务端按目录处理直接 404；统一去掉
+const BASE = (process.env.BASE || `http://localhost:${PORT}`).replace(/\/+$/, '');
 const BROWSER_BIN = process.env.BROWSER_BIN
   || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 

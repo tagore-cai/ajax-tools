@@ -20,11 +20,17 @@ const server = http.createServer((request, response) => {
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 const scenarios = [
+  // 静态 Mock：命中即短路，正文就是这个方案自己的内容
   { id: 'empty', text: '', bodyMode: 'replace', expected: [], status: 200 },
   { id: 'whitespace', text: ' \n', bodyMode: 'replace', expected: [32, 10], status: 200 },
-  { id: 'legacy', text: '', expected: bytes, status: 200 },
-  { id: 'passthrough', text: 'ignored', bodyMode: 'passthrough', expected: bytes, status: 200 },
-  { id: 'status-only', text: '', expected: bytes, status: 201 },
+  // 正文为空但配了状态码 / 响应头：方案照样命中，返回空正文（不是占位）
+  { id: 'empty-with-status', text: '', expected: [], status: 202 },
+  // 只改状态码 / 响应头、响应体透传：必须拿到真实响应，所以是 JS 转换（空脚本 = 正文不动）
+  { id: 'status-only', text: '', mode: 'transform', expected: bytes, status: 201 },
+  { id: 'passthrough', text: 'ignored', bodyMode: 'passthrough', mode: 'transform', expected: bytes, status: 200 },
+  // 静态内容带透传标记（只有外部数据会出现）：执行阶段只看内容形态，它就是静态 Mock，
+  // 正文返回方案自己的内容（不会透传真实响应）
+  { id: 'passthrough-static', text: 'ignored', bodyMode: 'passthrough', expected: [...new TextEncoder().encode('ignored')], status: 200 },
   { id: 'head', text: 'ignored', bodyMode: 'replace', expected: [], status: 200, method: 'HEAD' },
   ...[204, 205, 304].map((status) => ({ id: `no-body-${status}`, text: 'ignored', bodyMode: 'replace', expected: [], status })),
 ];
@@ -35,8 +41,15 @@ try {
   await worker.evaluate(async (cases) => chrome.storage.local.set({
     ajaxToolsSwitchOn: true,
     ajaxDataList: [{ id: 'empty-tests', summaryText: 'Empty tests', headerClass: '', collapsed: true, collapseActiveKeys: [], interfaceList: cases.map((scenario) => ({
-      key: scenario.id, open: true, matchType: 'normal', matchMethod: scenario.method ?? 'GET', request: `/api/${scenario.id}`, language: 'text/plain',
-      responses: [{ id: scenario.id, open: true, conditions: [], conditionMode: 'all', language: 'text/plain', responseText: scenario.text, bodyMode: scenario.bodyMode, statusCode: String(scenario.status), responseHeaders: 'x-empty-test: applied' }],
+      key: scenario.id, open: true, matchType: 'regex', matchMethod: scenario.method ?? 'GET', request: `/api/${scenario.id}$`, language: 'text/plain',
+      lanes: { request: { enabled: true, schemes: [] }, response: { enabled: true } },
+      // 静态 Mock 命中即短路、不发网络；JS 转换先发真实请求（空脚本 = 只改状态码与响应头）
+      responses: [{
+        id: scenario.id, open: true, conditions: [], conditionMode: 'all',
+        executionMode: scenario.mode === 'transform' || scenario.id === 'passthrough-static' ? 'transform' : 'mock',
+        language: scenario.mode === 'transform' ? 'javascript' : 'text/plain',
+        responseText: scenario.text, bodyMode: scenario.bodyMode, statusCode: String(scenario.status), responseHeaders: 'x-empty-test: applied',
+      }],
     })) }],
   }), scenarios);
   const page = await context.newPage();

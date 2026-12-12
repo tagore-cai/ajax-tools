@@ -7,7 +7,7 @@ import { capturedRuleDraft } from '../src/utils/rules/capturedRuleDraft.ts';
 import { capturedConditionCandidates, conditionFromCandidate } from '../src/utils/rules/capturedConditions.ts';
 import { matchRuleUrl } from '../src/utils/rules/match.ts';
 import { matchesFilter } from '../src/utils/rules/filter.ts';
-import { selectRule } from '../src/utils/rules/select.ts';
+import { selectParent } from '../src/utils/rules/select.ts';
 import { verifyParent } from '../src/utils/rules/responsePlan.ts';
 
 function record(overrides = {}) {
@@ -151,7 +151,7 @@ test('invalid URLs, schemes, credentials and missing HTTP method cannot create b
   assert.equal(capturedIdentity('wss://api.test/stream', undefined, 'ws').family, 'ws');
 });
 
-test('candidate compatibility checks actual matcher, method and family instead of sourceUrl', async () => {
+test('candidate compatibility checks actual matcher and method; rule type no longer excludes; legacy rules are incompatible', async () => {
   const snapshot = await snapshotCapturedExchange(record());
   const rule = capturedRuleDraft(snapshot, 'rule');
   assert.equal(classifyCapturedTarget(rule, snapshot.request, snapshot.request.url), 'exact');
@@ -159,8 +159,12 @@ test('candidate compatibility checks actual matcher, method and family instead o
   assert.equal(classifyCapturedTarget({ ...rule, matchMethod: '' }, snapshot.request, snapshot.request.url), 'possible');
   assert.equal(classifyCapturedTarget({ ...rule, matchMethod: 'GET' }, snapshot.request, snapshot.request.url), 'incompatible');
   assert.equal(classifyCapturedTarget({ ...rule, request: '/not-orders' }, snapshot.request, snapshot.request.url), 'incompatible');
-  assert.equal(classifyCapturedTarget({ ...rule, streamKind: 'ws' }, snapshot.request, snapshot.request.url), 'incompatible');
-  assert.equal(classifyCapturedTarget({ ...rule, binaryKey: 'file' }, snapshot.request, snapshot.request.url), 'exact');
+  // 一条父规则可以同时装 HTTP / SSE / WS / 二进制方案：已有的流方案、二进制方案都不影响它作为候选
+  const withStream = { ...rule, responses: [rule.responses[0], { ...rule.responses[0], id: 'ws', language: 'websocket', streamKind: 'ws', responseText: '< {"a":1}\n', statusCode: '' }] };
+  assert.equal(classifyCapturedTarget(withStream, snapshot.request, snapshot.request.url), 'exact');
+  const legacy = { ...rule };
+  delete legacy.lanes;
+  assert.equal(classifyCapturedTarget(legacy, snapshot.request, snapshot.request.url), 'incompatible');
 });
 
 test('generated rule preserves raw body/status, copies only content-type and never stores request sample', async () => {
@@ -170,8 +174,11 @@ test('generated rule preserves raw body/status, copies only content-type and nev
   assert.equal(rule.responses[0].statusCode, '404');
   assert.equal(rule.responses[0].responseHeaders, 'content-type: application/json');
   assert.deepEqual(rule.responses[0].conditions, []);
-  assert.equal(rule.requestPayloadText, '');
-  assert.equal(rule.headers, '');
+  assert.equal(rule.responses[0].executionMode, 'mock');
+  // 捕获样本只用来建响应方案：请求改写区是空的，也不保留任何请求改写字段
+  assert.deepEqual(rule.lanes, { request: { enabled: true, schemes: [] }, response: { enabled: true } });
+  assert.equal('requestPayloadText' in rule, false);
+  assert.equal('headers' in rule, false);
   assert.equal(rule.filters, undefined);
 });
 
@@ -181,7 +188,7 @@ test('real rule selector enforces method and URL boundary even with ordinary fil
   rule.filters = [{ id: 'example', field: 'query', key: 'id', op: 'eq', value: '8' }];
   rule.filterMode = 'any';
   const group = { summaryText: 'fixture', interfaceList: [rule], collapseActiveKeys: [], headerClass: '' };
-  const select = (url, method) => selectRule([{ group, rule }], { pageUrl: '', requestUrl: url, method, subject: { url, method } });
+  const select = (url, method) => selectParent([{ group, rule }], { pageUrl: '', requestUrl: url, method, subject: { url, method } });
   assert(select('https://api.example.com/orders?id=8', 'POST'));
   assert(!select('https://api.example.com/orders?id=8', 'GET'));
   assert(!select('https://another.example.com/orders?id=8', 'POST'));
@@ -210,8 +217,8 @@ test('protocol no-body responses and whitespace-only bodies remain accurately re
 test('base64 draft does not treat encoded bytes as response text', async () => {
   const snapshot = await snapshotCapturedExchange(record({ cachedContent: 'AAEC', cachedEncoding: 'base64' }));
   const draft = capturedRuleDraft(snapshot, 'rule');
-  assert.equal(draft.language, 'binary');
-  assert.equal(draft.responseText, '');
+  assert.equal(draft.responses[0].language, 'binary');
+  assert.equal(draft.responses[0].executionMode, 'mock');
   assert.equal(draft.responses[0].responseText, '');
 });
 

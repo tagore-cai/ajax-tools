@@ -7,6 +7,7 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
 import { inspectedTab } from './inspected-tab.mjs';
+import { upgradeGroups } from './ruleFixture.mjs';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/usr/bin/chromium';
@@ -59,7 +60,7 @@ await worker.evaluate(async (payload) => {
     ajaxToolsLocale: 'zh',
     ajaxToolsSkin: 'light',
   });
-}, { groups: [matched, unmatched] });
+}, { groups: upgradeGroups([matched, unmatched]) });
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1200);
 

@@ -5,6 +5,7 @@ import { chromium } from 'playwright';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
+import { upgradeGroups } from './ruleFixture.mjs';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/usr/bin/chromium';
@@ -21,27 +22,27 @@ const extId = new URL(worker.url()).host;
 const page = await ctx.newPage();
 await page.setViewportSize({ width: 1200, height: 900 });
 await page.goto('chrome-extension://' + extId + '/main.html', { waitUntil: 'domcontentloaded' });
-await worker.evaluate(async () => {
+await worker.evaluate(async (list) => {
   await chrome.storage.local.set({
     ajaxToolsLocale: 'zh', ajaxToolsSkin: 'light', ajaxToolsPageUrl: 'https://shop.example.com/order',
-    ajaxDataList: [{
-      summaryText: '订单', collapseActiveKeys: ['r1'], headerClass: 'ajax-tools-color-blue', pageUrlFilter: '',
-      interfaceList: [{
-        key: 'r1', open: true, matchType: 'normal', matchMethod: 'POST',
-        request: '/api/order/detail', requestDes: '订单详情', alias: '订单详情',
-        sourceUrl: 'https://api.example.com/api/order/detail',
-        replacementMethod: '', replacementUrl: '', replacementStatusCode: '',
-        headers: '', requestPayloadText: '', responseText: '{"a":1}', language: 'json',
-        responses: [{
-          id: 'v1', name: '默认响应', open: true, conditionMode: 'all',
-          conditions: [{ id: 'c1', field: 'query', key: 'id', op: 'eq', value: '999' }],
-          responseText: '{"a":1}', language: 'json',
-          responseHeaders: 'content-type: application/json', statusCode: '200',
-        }],
-      }],
-    }],
+    ajaxDataList: list,
   });
-});
+}, upgradeGroups([{
+  summaryText: '订单', collapseActiveKeys: ['r1'], headerClass: 'ajax-tools-color-blue', pageUrlFilter: '',
+  interfaceList: [{
+    key: 'r1', open: true, matchType: 'normal', matchMethod: 'POST',
+    request: '/api/order/detail', requestDes: '订单详情', alias: '订单详情',
+    sourceUrl: 'https://api.example.com/api/order/detail',
+    replacementMethod: '', replacementUrl: '', replacementStatusCode: '',
+    headers: '', requestPayloadText: '', responseText: '{"a":1}', language: 'json',
+    responses: [{
+      id: 'v1', name: '默认响应', open: true, conditionMode: 'all',
+      conditions: [{ id: 'c1', field: 'query', key: 'id', op: 'eq', value: '999' }],
+      responseText: '{"a":1}', language: 'json',
+      responseHeaders: 'content-type: application/json', statusCode: '200',
+    }],
+  }],
+}]));
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1400);
 
@@ -50,7 +51,7 @@ await page.locator('.at-variant').first().locator('.ajax-tools-textarea-edit').c
 await page.waitForTimeout(1500);
 check('弹窗打开', await page.locator('.n-modal').count() === 1);
 const title = await page.locator('.n-modal .n-card-header__main').innerText();
-check('标题是「编辑响应变体」', title.includes('变体'), title);
+check('标题是「编辑响应方案」', title.includes('响应方案'), title);
 
 console.log('\n[2] 只含变体字段');
 check('有条件区', await page.locator('.n-modal .at-filter-list').count() >= 1);

@@ -11,6 +11,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { upgradeRule } from './ruleFixture.mjs';
+import { expandVariantBodies } from './panelHelpers.mjs';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
@@ -123,9 +125,10 @@ try {
         interfaceList: [item],
       }],
     });
-  }, rule);
+  }, upgradeRule(rule));
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1300);
+  await expandVariantBodies(page);
 
   const sseRow = page.locator('.at-variant[data-variant-id="v-sse"]');
   const wsRow = page.locator('.at-variant[data-variant-id="v-ws"]');
@@ -196,7 +199,7 @@ try {
 
   await sseRow.locator('.ajax-tools-textarea-edit').click();
   await page.waitForTimeout(1200);
-  const editorModal = page.locator('.n-modal:visible').filter({ hasText: '编辑响应变体' });
+  const editorModal = page.locator('.n-modal:visible').filter({ hasText: '编辑响应方案' });
   await editorModal.waitFor({ state: 'visible', timeout: 5000 });
   check('全屏编辑器不再重复展示帧预览', await editorModal.locator('.at-frames').count() === 0);
   check('全屏编辑器有 Monaco', await editorModal.locator('.monaco-editor').count() >= 1);

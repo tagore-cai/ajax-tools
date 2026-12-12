@@ -14,6 +14,7 @@
 
 import fs from 'node:fs';
 import http from 'node:http';
+import { upgradeGroups } from './ruleFixture.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -84,7 +85,7 @@ try {
   const run = async (list, pathName = '/page-a', switchOn = true) => {
     await worker.evaluate(async ([l, on]) => {
       await chrome.storage.local.set({ ajaxDataList: l, ajaxToolsSwitchOn: on, ajaxToolsSwitchOnNot200: true });
-    }, [list, switchOn]);
+    }, [upgradeGroups(list), switchOn]);
     await page.goto(`${ORIGIN}${pathName}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.__res !== null, null, { timeout: 10000 });
     return page.evaluate(() => window.__res);

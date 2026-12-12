@@ -6,6 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
 import http from 'node:http';
+import { upgradeGroups } from './ruleFixture.mjs';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/usr/bin/chromium';
@@ -43,15 +44,15 @@ await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(600);
 
 const runWith = async (body) => {
-  await worker.evaluate(async ([origin, b]) => {
+  // JS 规则 = 先发真实请求再转换；夹具按旧形状书写，升级到当前模型后写入
+  await worker.evaluate(async ([origin, list]) => {
     await chrome.storage.local.set({
       ajaxToolsLocale: 'zh', ajaxToolsPageUrl: origin + '/', ajaxToolsSwitchOn: true,
-      ajaxDataList: [{ summaryText: 'g', collapseActiveKeys: [], headerClass: '', pageUrlFilter: '',
-        interfaceList: [{ key: 'c1', open: true, matchType: 'normal', matchMethod: 'POST', request: '/api/echo',
-          requestDes: 'e', alias: 'e', sourceUrl: origin + '/api/echo', replacementMethod: '', replacementUrl: '',
-          replacementStatusCode: '', headers: '', requestPayloadText: '', responseText: b, language: 'javascript' }] }],
+      ajaxDataList: list,
     });
-  }, [base, body]);
+  }, [base, upgradeGroups([{ summaryText: 'g', collapseActiveKeys: [], headerClass: '', pageUrlFilter: '',
+    interfaceList: [{ key: 'c1', open: true, matchType: 'normal', matchMethod: 'POST', request: '/api/echo',
+      requestDes: 'e', alias: 'e', sourceUrl: base + '/api/echo', responseText: body, language: 'javascript' }] }])]);
   await page.waitForTimeout(300);
   await page.evaluate(() => {
     window.__r = null;

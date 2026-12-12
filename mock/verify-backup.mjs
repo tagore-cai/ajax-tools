@@ -17,6 +17,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { upgradeGroups } from './ruleFixture.mjs';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
@@ -156,7 +157,7 @@ try {
   await page.goto(`chrome-extension://${extId}/main.html`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(900);
 
-  await worker.evaluate(async (r) => chrome.storage.local.set({ ajaxDataList: r }), rules);
+  await worker.evaluate(async (r) => chrome.storage.local.set({ ajaxDataList: r }), upgradeGroups(rules));
   await worker.evaluate(async (s) => chrome.storage.local.set(s), SETTINGS_A);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1000);
@@ -231,7 +232,7 @@ try {
 
   // ---- 覆盖仍在使用的资源并恢复 ----
   // 旧规则继续引用原 key；恢复过程应写入新 key，不能提前替换它们的响应。
-  await worker.evaluate(async ([r, s]) => chrome.storage.local.set({ ajaxDataList: r, ...s }), [rules, SETTINGS_B]);
+  await worker.evaluate(async ([r, s]) => chrome.storage.local.set({ ajaxDataList: r, ...s }), [upgradeGroups(rules), SETTINGS_B]);
   await page.evaluate(async ([dbName, keys]) => {
     const db = await new Promise((resolve) => { const req = indexedDB.open(dbName); req.onsuccess = () => resolve(req.result); });
     for (const [key, ruleKey, bytes] of keys) await new Promise((resolve, reject) => {
@@ -259,7 +260,7 @@ try {
     const all = await chrome.storage.local.get(null);
     return {
       rules: (all.ajaxDataList ?? []).reduce((n, g) => n + (g.interfaceList?.length ?? 0), 0),
-      binaryKey: all.ajaxDataList?.[0]?.interfaceList?.[1]?.binaryKey,
+      binaryKey: all.ajaxDataList?.[0]?.interfaceList?.[1]?.responses?.[0]?.binaryKey,
       variantBinaryKey: all.ajaxDataList?.[0]?.interfaceList?.[2]?.responses?.[0]?.binaryKey,
       switchOn: all.ajaxToolsSwitchOn,
       skin: all.ajaxToolsSkin,

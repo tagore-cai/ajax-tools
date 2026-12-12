@@ -3,6 +3,7 @@
  * 用户找不到入口，实际表现就是「不能改」。现在提到弹窗顶部直接可改。
  */
 import { chromium } from 'playwright';
+import { upgradeGroups } from './ruleFixture.mjs';
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -26,22 +27,22 @@ const page = await ctx.newPage();
 await page.setViewportSize({ width: 1200, height: 900 });
 
 await page.goto('chrome-extension://' + extId + '/main.html', { waitUntil: 'domcontentloaded' });
-await worker.evaluate(async () => {
+await worker.evaluate(async (list) => {
   await chrome.storage.local.set({
     ajaxToolsLocale: 'zh', ajaxToolsSkin: 'light', ajaxToolsPageUrl: 'https://shop.example.com/order',
-    ajaxDataList: [{
-      summaryText: '订单', collapseActiveKeys: ['r1'], headerClass: 'ajax-tools-color-blue', pageUrlFilter: '',
-      interfaceList: [{
-        key: 'r1', open: true, matchType: 'normal', matchMethod: '',
-        request: '/api/order/detail', requestDes: '订单详情', alias: '订单详情',
-        sourceUrl: 'https://api.example.com/api/order/detail?from=web',
-        replacementMethod: '', replacementUrl: '', replacementStatusCode: '',
-        headers: '', requestPayloadText: '', responseText: '{"code":0}', language: 'json',
-        responses: [{ id: 'v1', name: '', open: true, conditions: [], conditionMode: 'all', responseText: '{"code":0}', language: 'json' }],
-      }],
-    }],
+    ajaxDataList: list,
   });
-});
+}, upgradeGroups([{
+  summaryText: '订单', collapseActiveKeys: ['r1'], headerClass: 'ajax-tools-color-blue', pageUrlFilter: '',
+  interfaceList: [{
+    key: 'r1', open: true, matchType: 'normal', matchMethod: '',
+    request: '/api/order/detail', requestDes: '订单详情', alias: '订单详情',
+    sourceUrl: 'https://api.example.com/api/order/detail?from=web',
+    replacementMethod: '', replacementUrl: '', replacementStatusCode: '',
+    headers: '', requestPayloadText: '', responseText: '{"code":0}', language: 'json',
+    responses: [{ id: 'v1', name: '', open: true, conditions: [], conditionMode: 'all', responseText: '{"code":0}', language: 'json' }],
+  }],
+}]));
 await page.reload({ waitUntil: 'domcontentloaded' });
 await page.waitForTimeout(1200);
 
@@ -58,8 +59,11 @@ await page.waitForTimeout(600);
 await page.locator('.n-dropdown-option', { hasText: '规则设置' }).first().click();
 await page.waitForTimeout(1600);
 check('规则弹窗没有标签页', (await page.locator('.n-modal .n-tabs-tab').count()) === 0);
-check('规则弹窗不编辑响应体', (await page.locator('.n-modal').innerText()).includes('请求头')
-  && !(await page.locator('.n-modal').innerText()).includes('JSON 响应体'));
+// 规则设置只决定“什么时候管”：响应方案与请求改写方案都在规则行的两个分区里，这里一概没有
+const settingsText = await page.locator('.n-modal').innerText();
+check('规则弹窗不编辑响应体与请求改写', !settingsText.includes('JSON 响应体') && !settingsText.includes('请求头') && !settingsText.includes('改写'),
+  settingsText.replace(/\s+/g, ' ').slice(0, 160));
+check('规则弹窗说明动作在规则行的分区里配置', settingsText.includes('什么时候管'), settingsText.replace(/\s+/g, ' ').slice(0, 160));
 const aliasInput = page.locator('.at-identity-alias input');
 const urlInput = page.locator('.at-identity-url input');
 check('弹窗打开即有别名输入框', await aliasInput.count() === 1);
@@ -71,13 +75,13 @@ check('主行优先展示匹配 URL', (await page.locator('.at-identity-url').bo
   > (await page.locator('.at-identity-alias').boundingBox())?.width);
 check('空筛选不显示 0', await page.locator('.ajax-tools-modal-identity.is-match-rule .at-identity-secondary > .at-filter-chip span').count() === 0);
 const identityControlHeights = await page.locator('.ajax-tools-modal-identity').evaluate((identity) => [
-  '.at-identity-alias', '.at-identity-match', '.at-identity-url', '.at-identity-method', '.at-kind-badge', '.at-identity-secondary > .at-filter-chip',
+  '.at-identity-alias', '.at-identity-match', '.at-identity-url', '.at-identity-method', '.at-identity-secondary > .at-filter-chip',
 ].map((selector) => Math.round(identity.querySelector(selector)?.getBoundingClientRect().height ?? 0)));
-check('紧凑弹窗身份栏输入、下拉和徽标高度统一为 28px', identityControlHeights.length === 6
+check('紧凑弹窗身份栏输入、下拉和徽标高度统一为 28px', identityControlHeights.length === 5
   && identityControlHeights.every((height) => height === 28), JSON.stringify(identityControlHeights));
 check('HTTP 状态不显示流式改写说明', !(await page.locator('.n-modal').innerText()).includes('只对普通 HTTP 规则生效'));
-check('空请求头编辑器高度已收紧', (await page.locator('.n-modal .monaco-editor').first().boundingBox())?.height < 170);
-check('默认没有改写内容时改写区收起', await page.locator('.at-rewrite-toggle').getAttribute('aria-expanded') === 'false');
+check('规则弹窗里没有代码编辑器', (await page.locator('.n-modal .monaco-editor').count()) === 0);
+check('规则弹窗里没有请求改写表单', (await page.locator('.n-modal [data-rw-section]').count()) === 0);
 check('方法 * 悬浮说明为任意方法', await page.locator('.at-identity-method').getAttribute('title') === '任意方法：匹配所有请求方法（GET / POST / …）',
   await page.locator('.at-identity-method').getAttribute('title') ?? '');
 
@@ -87,8 +91,6 @@ await page.waitForTimeout(300);
 console.log('\n[3] 修改 URL');
 await urlInput.fill('/api/order/v2/detail');
 await page.waitForTimeout(300);
-await page.locator('.at-rewrite-toggle').click();
-await page.locator('.at-rewrite .n-input input').first().fill('/api/order/v2/proxy');
 
 console.log('\n[4] 保存并落库');
 await page.locator('.ajax-tools-modal-footer button', { hasText: /保存|Save/ }).click();
@@ -97,7 +99,8 @@ const rule = await readRule();
 check('别名已落库', rule?.alias === '订单详情（改）', JSON.stringify(rule?.alias));
 check('requestDes 同步（旧字段兼容）', rule?.requestDes === '订单详情（改）', JSON.stringify(rule?.requestDes));
 check('URL 已落库', rule?.request === '/api/order/v2/detail', JSON.stringify(rule?.request));
-check('改写 URL 已落库', rule?.replacementUrl === '/api/order/v2/proxy', JSON.stringify(rule?.replacementUrl));
+check('保存规则设置不改动两个分区里的方案', JSON.stringify(rule?.lanes) === JSON.stringify({ request: { enabled: true, schemes: [] }, response: { enabled: true } }) && rule?.responses?.length === 1,
+  JSON.stringify([rule?.lanes, rule?.responses?.length]));
 
 console.log('\n[5] 行头同步更新');
 // 行头是 input，读 value 而不是 innerText
@@ -112,8 +115,10 @@ await page.locator('.at-rule-item').first().locator('.at-rule-actions .at-icon-b
 await page.waitForTimeout(250);
 await page.locator('.n-dropdown-option', { hasText: '规则设置' }).first().click();
 await page.waitForTimeout(800);
-check('已有改写 URL 时自动展开改写区', await page.locator('.at-rewrite-toggle').getAttribute('aria-expanded') === 'true');
-await page.keyboard.press('Escape');
+check('再次打开：别名与 URL 回显已保存的值', (await aliasInput.inputValue()) === '订单详情（改）' && (await urlInput.inputValue()) === '/api/order/v2/detail',
+  `${await aliasInput.inputValue()} · ${await urlInput.inputValue()}`);
+await page.locator('.n-modal .ajax-tools-modal-footer button', { hasText: /取消|Cancel/ }).first().click();
+await page.waitForTimeout(400);
 await page.waitForTimeout(300);
 
 console.log('\n[7] 变体编辑器不混入规则级字段');

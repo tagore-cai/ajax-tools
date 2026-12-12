@@ -15,6 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { upgradeGroups } from './ruleFixture.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXT_DIR = path.join(ROOT, '.output/chrome-mv3');
@@ -190,7 +191,7 @@ async function main() {
       ajaxToolsSwitchOnNot200: false,
       iframeVisible: false,
     });
-  }, mockRules());
+  }, upgradeGroups(mockRules()));
 
   async function shot(url, name, { width = 580, height = 900, before, after, target = page, fullPage = false } = {}) {
     await target.setViewportSize({ width, height });
@@ -254,7 +255,7 @@ async function main() {
         await p.waitForTimeout(600);
       },
       after: async (p) => {
-        await p.evaluate(async (list) => chrome.storage.local.set({ ajaxDataList: list }), mockRules());
+        await p.evaluate(async (list) => chrome.storage.local.set({ ajaxDataList: list }), upgradeGroups(mockRules()));
       },
     });
   }

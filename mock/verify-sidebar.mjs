@@ -14,6 +14,8 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { upgradeGroups, upgradeRule } from './ruleFixture.mjs';
+import { seedRules } from './panelHelpers.mjs';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
@@ -51,14 +53,17 @@ const rule = (key, extra = {}) => ({
   ...extra,
 });
 
-const groups = () => ([
+const groups = () => upgradeGroups([
   {
     summaryText: '当前页分组',
     collapseActiveKeys: ['g1-a', 'g1-b'],
     headerClass: 'ajax-tools-color-blue',
     pageUrlFilter: '',
     interfaceList: [
-      rule('g1-a'),
+      rule('g1-a', { responses: [
+        { id: 'g1-a-default', name: '默认', open: true, conditions: [], conditionMode: 'all', responseText: '{"code":0}', language: 'json' },
+        { id: 'g1-a-branch', name: '条件响应', open: true, conditions: [], conditionMode: 'all', responseText: '{"branch":true}', language: 'json' },
+      ] }),
       rule('g1-b', { request: '/api/order/detail', alias: '订单详情', sourceUrl: 'https://api.example.com/api/order/detail?id=1' }),
     ],
   },
@@ -129,16 +134,15 @@ try {
   check('行头路径可编辑', (await row.locator('input.at-rule-path').count()) === 1);
   check('行头别名可编辑', (await row.locator('input.at-rule-alias').count()) === 1);
   check('没有旧的备注输入框', (await row.locator('.ajax-tools-iframe-request-des-input').count()) === 0);
-  check('有变体数胶囊', (await row.locator('.at-variant-count').count()) === 1);
-  check('有类型徽标 JSON', (await row.locator('.at-type-chip').innerText()).trim() === 'JSON');
+  check('行头显示响应处理分区摘要', (await row.locator('[data-lane-chip="response"]').count()) === 1
+    && (await row.locator('[data-lane-chip="response"]').innerText()).includes('Mock 2'));
+  check('行头显示请求改写分区摘要', (await row.locator('[data-lane-chip="request"]').count()) === 1);
   check('有拖拽把手', (await row.locator('.at-drag-handle').count()) === 1);
 
   /* ---------- 2. 变体条件 ---------- */
   console.log('\n[2] 变体条件');
-  // 条件挂在变体上；兜底行（无条件的最后一行）不可带条件，所以先加一条「条件响应」
-  await row.locator('.at-variant-add').click();
-  await page.waitForTimeout(600);
-  check('加完条件响应后有 2 行', (await row.locator('.at-variant').count()) === 2);
+  // 两个分区里存的是响应方案列表；规则夹具预置两行，条件操作只应修改第一行
+  check('当前规则有 2 个响应方案', (await row.locator('.at-variant').count()) === 2);
   await row.locator('.at-variant').first().locator('.at-cond-edit').click();
   await page.waitForTimeout(400);
   await page.locator('.at-cond-panel .at-filter-add').click();
@@ -174,29 +178,23 @@ try {
   await second.locator('.at-variant-type').first().click();
   await page.locator('.n-base-select-option', { hasText: /^SSE$/ }).first().click();
   await page.waitForTimeout(400);
-  check('切到 SSE 后徽标变化', (await second.locator('.at-type-chip').innerText()).trim() === 'SSE');
   const storedSse = await page.evaluate(async () => {
     const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
     return ajaxDataList[0].interfaceList[1];
   });
-  eq('SSE 写进变体的 streamKind', storedSse.responses?.[0]?.streamKind, 'sse');
-  // 写一段未规范化的 SSE，点「规范帧」
-  await page.evaluate(async () => {
-    const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
-    const rule = ajaxDataList[0].interfaceList[1];
-    // 响应体在变体里；同步写扁平字段，保证 normalizeRule 不会用旧值重建
-    rule.responseText = 'event: message\ndata: {"n":1}\n\ndata: [DONE]';
-    if (rule.responses?.[0]) rule.responses[0].responseText = rule.responseText;
-    await chrome.storage.local.set({ ajaxDataList });
-  });
+  eq('SSE 写进响应方案的执行类型', storedSse.responses?.[0]?.language, 'sse');
+  eq('SSE 写进响应方案的 streamKind', storedSse.responses?.[0]?.streamKind, 'sse');
+  // 正文默认收起；展开后编辑内联文本，再点「规范帧」
+  await second.locator('[data-variant-body-toggle]').first().click();
+  await page.waitForTimeout(250);
+  await second.locator('.at-code-input').fill('event: message\ndata: {"n":1}\n\ndata: [DONE]');
   await page.waitForTimeout(500);
   await second.locator('.at-code-format', { hasText: '规范帧' }).click();
   await page.waitForTimeout(500);
   const formatted = await page.evaluate(async () => {
     const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
     const rule = ajaxDataList[0].interfaceList[1];
-    // 变体是唯一事实来源，扁平字段只是兼容镜像
-    return rule.responses?.[0]?.responseText ?? rule.responseText;
+    return rule.responses?.[0]?.responseText ?? '';
   });
   check('SSE 规范帧：data 拆行', formatted.includes('data: {\ndata:     "n": 1\ndata: }'), JSON.stringify(formatted).slice(0, 80));
   check('SSE 内联区不再显示帧预览', (await second.locator('.at-frame').count()) === 0, String(await second.locator('.at-frame').count()));
@@ -333,10 +331,9 @@ try {
     ajaxDataList[0].interfaceList.push({
       key: 'bin-rule', open: true, matchType: 'normal', matchMethod: 'GET',
       request: '/api/image', requestDes: '图片', alias: '图片', sourceUrl: 'https://api.example.com/api/image',
-      replacementMethod: '', replacementUrl: '', replacementStatusCode: '',
-      headers: '', requestPayloadText: '', responseText: '', language: 'binary',
-      binaryKey: undefined,
-      binaryMeta: undefined,
+      replacementStatusCode: '', responseText: '', language: 'json', sseKeepOpen: false,
+      lanes: { request: { enabled: true, schemes: [] }, response: { enabled: true } },
+      responses: [{ id: 'bin-v1', name: '', open: true, conditions: [], conditionMode: 'all', executionMode: 'mock', responseText: '', language: 'binary' }],
     });
     await chrome.storage.local.set({ ajaxDataList });
     window.__PNG__ = b64;
@@ -352,14 +349,14 @@ try {
     return null;
   });
   const binRow = page.locator('.at-rule-item[data-rule-key="' + binKey + '"]').first();
-  check('二进制徽标显示 BIN', (await binRow.locator('.at-bin-dot').innerText()).trim() === 'BIN');
-  // 二进制只用圆形「2」表达类型，不再重复一个 BIN 文字徽标
-  check('二进制不重复显示文字徽标', (await binRow.locator('.at-type-chip').count()) === 0);
-  // 点路径会聚焦输入框（就地编辑），展开要点方法徽标（非输入区域）
+  // 二进制类型显示在响应方案自己的下拉里；先展开父规则，正文仍默认收起
   await binRow.locator('.at-rule-method').click();
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(500);
+  check('响应方案类型下拉显示 BIN', (await binRow.locator('.at-variant-type').innerText()).includes('BIN'), await binRow.locator('.at-variant-type').innerText());
+  await binRow.locator('[data-variant-body-toggle]').click();
+  await page.waitForTimeout(300);
   const dropzone = binRow.locator('.at-binary-drop');
-  check('展开后是上传区而不是文本框', (await dropzone.count()) === 1 && (await binRow.locator('.at-code textarea').count()) === 0);
+  check('展开方案正文后是上传区而不是文本编辑器', (await dropzone.count()) === 1 && (await binRow.locator('.at-code-input').count()) === 0);
   // 通过隐藏 input 上传图片
   const pngPath = path.join(tmp, 'dot.png');
   fs.writeFileSync(pngPath, PNG);
@@ -450,17 +447,14 @@ try {
   /* ---------- 10. 导入到分组（已有 / 新建） ---------- */
   console.log('\n[10] 导入到分组');
   await page.bringToFront();
-  await page.evaluate(async () => {
-    await chrome.storage.local.set({ ajaxDataList: [] });
-  });
+  await seedRules(worker, [], {}, page);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(800);
   const jsonPath = path.join(tmp, 'rules.json');
-  fs.writeFileSync(jsonPath, JSON.stringify([{
+  fs.writeFileSync(jsonPath, JSON.stringify([upgradeRule({
     key: 'imp-1', open: true, matchType: 'normal', matchMethod: 'GET',
-    request: '/api/imported', requestDes: '导入规则', replacementMethod: '', replacementUrl: '',
-    replacementStatusCode: '', headers: '', requestPayloadText: '', responseText: '{"ok":true}', language: 'json',
-  }]));
+    request: '/api/imported', requestDes: '导入规则', responseText: '{"ok":true}', language: 'json',
+  })]));
   const openImport = async () => {
     await page.locator('[data-testid="main-menu"]').click();
     await page.waitForTimeout(300);
@@ -486,11 +480,10 @@ try {
 
   // 再导入一次，选择已有分组
   const jsonPath2 = path.join(tmp, 'rules2.json');
-  fs.writeFileSync(jsonPath2, JSON.stringify([{
+  fs.writeFileSync(jsonPath2, JSON.stringify([upgradeRule({
     key: 'imp-2', open: true, matchType: 'normal', matchMethod: 'GET',
-    request: '/api/imported2', requestDes: '第二条', replacementMethod: '', replacementUrl: '',
-    replacementStatusCode: '', headers: '', requestPayloadText: '', responseText: '{"ok":2}', language: 'json',
-  }]));
+    request: '/api/imported2', requestDes: '第二条', responseText: '{"ok":2}', language: 'json',
+  })]));
   await openImport();
   await page.locator('.at-har-drop input[type=file]').setInputFiles(jsonPath2);
   await page.waitForTimeout(500);

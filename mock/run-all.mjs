@@ -7,9 +7,15 @@
  * 而单独跑又全过 —— 这种假失败比真失败更费时间。
  *
  * 用法：
- *   node mock/run-all.mjs            # 全部套件
- *   node mock/run-all.mjs sidebar    # 只跑名字匹配的套件
+ *   node mock/run-all.mjs                 # 全部套件
+ *   node mock/run-all.mjs sidebar         # 只跑名字匹配的套件
+ *   node mock/run-all.mjs sidebar,variants,veditor   # 逗号分隔 = 多个名字
+ *   node mock/run-all.mjs --browser       # 只跑浏览器套件；--pure 只跑纯逻辑套件
+ *   SUITE_TIMEOUT=180000 node mock/run-all.mjs       # 单个套件超时（毫秒，默认 10 分钟）
  * 前置：pnpm build（产物在 .output/chrome-mv3）
+ *
+ * 单个套件超时后整个进程组会被杀掉（套件自己拉起的浏览器、mock 服务一起），
+ * 否则一个卡死的套件会让全量回归永远跑不完，还留下一堆残留进程。
  */
 
 import { spawn } from 'node:child_process';
@@ -23,6 +29,9 @@ const SUITES = [
   { name: 'request-body', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-request-body.mjs'], pure: true },
   { name: 'captured-foundation', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-captured-foundation.mjs'], pure: true },
   { name: 'rule-mutations', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-rule-mutations.mjs'], pure: true },
+  { name: 'request-rewrite', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-request-rewrite.mjs'], pure: true },
+  { name: 'request-rewrite-e2e', file: 'mock/verify-request-rewrite-e2e.mjs' },
+  { name: 'request-rewrite-ui', file: 'mock/verify-request-rewrite-ui.mjs' },
   { name: 'response-plan', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-response-plan.mjs'], pure: true },
   { name: 'captured-add-plan', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-captured-add-plan.mjs'], pure: true },
   { name: 'rule-copy-plan', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-rule-copy-plan.mjs'], pure: true },
@@ -55,12 +64,20 @@ const SUITES = [
   { name: 'unetwork', file: 'mock/e2e-unetwork.mjs' },
 ];
 
-const filter = process.argv[2];
-const suites = filter ? SUITES.filter((s) => s.name.includes(filter)) : SUITES;
+const args = process.argv.slice(2);
+const only = args.find((arg) => arg === '--pure' || arg === '--browser');
+const filter = args.find((arg) => !arg.startsWith('--')) ?? '';
+const names = filter.split(',').map((name) => name.trim()).filter(Boolean);
+let suites = SUITES;
+if (only === '--pure') suites = suites.filter((suite) => suite.pure);
+if (only === '--browser') suites = suites.filter((suite) => !suite.pure);
+if (names.length) suites = suites.filter((suite) => names.some((name) => suite.name.includes(name)));
 if (!suites.length) {
-  console.error('没有匹配的套件：' + filter);
+  console.error('没有匹配的套件：' + (filter || only));
   process.exit(1);
 }
+// 单个套件的超时；非纯逻辑套件默认更宽（要起浏览器）
+const TIMEOUT_MS = Number(process.env.SUITE_TIMEOUT ?? 0) || 10 * 60 * 1000;
 
 // 浏览器解析顺序：显式 BROWSER_BIN → 常见安装位置探测（chromium / Brave / Chrome）。
 // 之前写死 /usr/bin/chromium，把各套件自带的 Brave 默认值覆盖成了不存在的路径。
@@ -77,14 +94,22 @@ const results = [];
 function run(suite) {
   return new Promise((resolve) => {
     const args = suite.cmd ?? [suite.file];
+    // detached：套件独占一个进程组，超时时连同它拉起的浏览器 / mock 服务一起杀
     const child = spawn(process.execPath, args, {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, ...(BROWSER ? { BROWSER_BIN: BROWSER } : {}) },
+      detached: true,
     });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+    }, TIMEOUT_MS);
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { out += d; });
     child.on('close', (code) => {
+      clearTimeout(timer);
       // 去掉 ANSI 颜色码：e2e 用 chalk 输出，带码的正则匹配不到摘要
       // eslint-disable-next-line no-control-regex -- 这里就是要剥 ANSI 转义序列（\x1b 是字面意图）
       const clean = out.replace(/\u001b\[[0-9;]*m/g, '');
@@ -94,7 +119,8 @@ function run(suite) {
         .slice(-2)
         .map((l) => l.trim());
       const failures = lines.filter((line) => /^\s*✘|(?:Error|AssertionError|TimeoutError):|at .*mock\//.test(line));
-      resolve({ name: suite.name, code, summary, tail: [...new Set([...failures, ...lines.slice(-6)])].slice(-18) });
+      const timeoutLine = timedOut ? [`⏱ 超时（${TIMEOUT_MS / 1000}s），进程组已终止`] : [];
+      resolve({ name: suite.name, code: timedOut ? 124 : code, summary: timedOut ? timeoutLine : summary, tail: [...timeoutLine, ...new Set([...failures, ...lines.slice(-6)])].slice(-18) });
     });
   });
 }

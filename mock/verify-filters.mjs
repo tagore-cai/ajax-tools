@@ -13,9 +13,8 @@ import { groupMatchesPage } from '../src/utils/rules/groupScope.ts';
 import { detectTextKind, formatTextByKind, parseStreamFrames, textKindOf } from '../src/utils/rules/textKind.ts';
 import { binaryKindOf, formatBytes } from '../src/utils/rules/binaryKind.ts';
 import { nextIframeVisible } from '../src/utils/ui/sidePanel.ts';
-import { normalizeRule, isFallbackVariant, binaryKeysOf } from '../src/utils/rules/variant.ts';
-import { pickVariant, hasConditionalVariants } from '../src/utils/rules/variantPick.ts';
-import { defersToStatus, filtersPassAtResponse, requestFiltersPass, ruleMatchesAtResponse, selectRule, selectRuleAtResponse, selectRuleVerdict, ruleSpecificity } from '../src/utils/rules/select.ts';
+import { normalizeRule, binaryKeysOf } from '../src/utils/rules/variant.ts';
+import { parentFilters, parentMatches, pickStaticMock, pickTransform, selectParent } from '../src/utils/rules/select.ts';
 import { matchRuleUrl, matchPageUrl } from '../src/utils/rules/match.ts';
 import { isValidStatusCode, parseStatusCode, statusCodeState } from '../src/utils/rules/status.ts';
 
@@ -186,258 +185,148 @@ check('neq', matchRuleUrl({ matchType: 'neq', request: 'https://a.com/api/x' }, 
 check('ncontains', matchRuleUrl({ matchType: 'ncontains', request: '/cart/' }, 'https://a.com/api/x'));
 check('regex', matchRuleUrl({ matchType: 'regex', request: '/x$/' }, 'https://a.com/api/x'));
 
-/* ---------- 10. 响应变体 ---------- */
-console.log('\n[10] 响应变体');
+/* ---------- 10. 响应方案 ---------- */
+console.log('\n[10] 响应方案');
+// 新模型不再为规则自动生成兜底方案：旧扁平字段不再被读成方案，没有 responses 就是「响应区没有方案」
 const legacy = { key: 'r1', responseText: '{"a":1}', language: 'json' };
 const n1 = normalizeRule(legacy);
-check('老数据归一化出 1 个变体', n1.responses.length === 1, JSON.stringify(n1.responses.length));
-check('老数据响应体进变体', n1.responses[0].responseText === '{"a":1}');
-check('老数据语言进变体', n1.responses[0].language === 'json');
-check('默认变体无条件是兜底', isFallbackVariant(n1.responses[0]));
-check('归一化幂等', normalizeRule(n1).responses.length === 1);
+check('旧扁平字段不再被读成方案', n1.responses.length === 0, JSON.stringify(n1.responses.length));
+check('归一化幂等（同一个数组引用）', normalizeRule(n1).responses === n1.responses);
 
-const legacyWithFilter = {
-  key: 'r2', responseText: 'x', language: 'json',
-  filters: [{ id: 'f1', field: 'query', key: 'id', op: 'eq', value: '9' }],
-  filterMode: 'any',
-};
-const n2 = normalizeRule(legacyWithFilter);
-check('规则级条件不搬到变体（兜底永远无条件）', n2.responses[0].conditions.length === 0, JSON.stringify(n2.responses[0].conditions));
-check('规则级 filters 留在规则上', (n2.filters ?? []).length === 1);
-
-const v = (id, conditions, text, open = true) => ({ id, open, conditions, responseText: text, language: 'json' });
+const v = (id, conditions, text, open = true) => ({ id, open, conditions, responseText: text, language: 'json', executionMode: 'mock' });
+const js = (id, conditions = []) => ({ ...v(id, conditions, 'return 1'), language: 'javascript', executionMode: 'transform' });
 const cond = (field, key, op, value) => ({ id: 'c-' + field + key, field, key, op, value });
+const withResponses = (responses, extra = {}) => ({
+  key: 'r', open: true, matchType: 'normal', matchMethod: '', request: '/api/order',
+  lanes: { request: { enabled: true, schemes: [] }, response: { enabled: true } }, responses, ...extra,
+});
+const subj = (url) => ({ url, method: 'GET', protocol: 'http' });
 
 const variants = [
   v('a', [cond('query', 'id', 'eq', '999')], 'A'),
   v('b', [cond('query', 'amount', 'gt', '100')], 'B'),
   v('c', [], 'C'),
 ];
-const subj = (url) => ({ url, method: 'GET', protocol: 'http' });
-check('第一个满足的生效（命中 a）', pickVariant(variants, subj('https://x.com/a?id=999'))?.id === 'a');
-check('第一个不满足则往下（命中 b）', pickVariant(variants, subj('https://x.com/a?amount=200'))?.id === 'b');
-check('都不满足则兜底', pickVariant(variants, subj('https://x.com/a'))?.id === 'c');
-check('关掉的变体跳过', pickVariant([v('a', [], 'A', false), v('c', [], 'C')], subj('https://x.com/a'))?.id === 'c');
-check('全关掉返回 undefined', pickVariant([v('a', [], 'A', false)], subj('https://x.com/a')) === undefined);
-check('空数组返回 undefined', pickVariant([], subj('https://x.com/a')) === undefined);
-check('有条件变体判定', hasConditionalVariants(variants) === true);
-check('全兜底判定', hasConditionalVariants([v('c', [], 'C')]) === false);
+check('第一个满足的生效（命中 a）', pickStaticMock(withResponses(variants), subj('https://x.com/a?id=999'))?.id === 'a');
+check('第一个不满足则往下（命中 b）', pickStaticMock(withResponses(variants), subj('https://x.com/a?amount=200'))?.id === 'b');
+check('都不满足则到无条件方案', pickStaticMock(withResponses(variants), subj('https://x.com/a'))?.id === 'c');
+check('关掉的方案跳过', pickStaticMock(withResponses([v('a', [], 'A', false), v('c', [], 'C')]), subj('https://x.com/a'))?.id === 'c');
+check('全关掉返回 undefined', pickStaticMock(withResponses([v('a', [], 'A', false)]), subj('https://x.com/a')) === undefined);
+check('空数组返回 undefined', pickStaticMock(withResponses([]), subj('https://x.com/a')) === undefined);
 
-/* 兜底排在第一位时，条件变体曾经永远不可达（本次修复的核心 bug） */
-const fallbackFirst = [v('c', [], 'C'), v('a', [cond('query', 'id', 'eq', '999')], 'A')];
-check(
-  '兜底在数组开头也不吞掉条件变体',
-  pickVariant(fallbackFirst, subj('https://x.com/a?id=999'))?.id === 'a',
-  String(pickVariant(fallbackFirst, subj('https://x.com/a?id=999'))?.id),
-);
-check(
-  'normalize 只把已配置兜底移到最后',
-  (() => {
-    const n = normalizeRule({ responses: [v('c', [], 'C'), v('a', [cond('query', 'id', 'eq', '1')], 'A')] });
-    return n.responses[n.responses.length - 1].id === 'c' && n.responses[0].id === 'a';
-  })(),
-);
-check(
-  '给第二条空变体加条件时保持用户行序',
-  (() => {
-    const rows = [v('blank-one', [], ''), v('blank-two', [], '')];
-    rows[1].conditions = [cond('query', 'id', 'eq', '2')];
-    const normalized = normalizeRule({ responses: rows });
-    return normalized.responses.map((row) => row.id).join(',') === 'blank-one,blank-two';
-  })(),
-);
-check(
-  '移动已配置兜底时保留空行和条件行的相对顺序',
-  (() => {
-    const rows = [v('fallback', [], 'C'), v('blank', [], ''), v('conditional', [cond('query', 'id', 'eq', '1')], 'A')];
-    const normalized = normalizeRule({ responses: rows });
-    return normalized.responses.map((row) => row.id).join(',') === 'blank,conditional,fallback';
-  })(),
-);
-check(
-  'normalize 幂等（顺序已规范时不重排）',
-  (() => {
-    const n = normalizeRule({ responses: [v('a', [cond('query', 'id', 'eq', '1')], 'A'), v('c', [], 'C')] });
-    const again = normalizeRule(n);
-    return again.responses === n.responses;
-  })(),
-);
 /*
- * 归一化不得给 conditions / responses 赋**新数组**：它在 computed（RuleItem.variants）里被调用，
- * computed 内写响应式属性 = 触发失效 = 重算 = 再写 → 主线程死循环，
- * 表现是侧栏页面永远加载不完（DOMContentLoaded 都不触发）。这条断言就是那次卡死的回归锁。
+ * 顺序就是优先级，新模型不再重排、不再挑「兜底」：
+ * 无条件方案排在前面就会接住所有请求（旧引擎会把它挪到最后，那次修复的 bug 在新模型里不复存在）。
+ */
+const unconditionalFirst = [v('c', [], 'C'), v('a', [cond('query', 'id', 'eq', '999')], 'A')];
+check('无条件方案在前就接住全部（顺序即优先级，不重排）', pickStaticMock(withResponses(unconditionalFirst), subj('https://x.com/a?id=999'))?.id === 'c');
+check('两个无条件都有内容时取更靠前的', pickStaticMock(withResponses([v('a', [], 'A'), v('b', [], 'B')]), subj('https://x.com/a'))?.id === 'a');
+check('有内容时不会被前面的空行占位', pickStaticMock(withResponses([v('空', [], ''), v('有内容', [], 'REAL')]), subj('https://x.com/a'))?.id === '有内容');
+check('只有空行时不算配置（不参与匹配）', pickStaticMock(withResponses([v('空', [], '')]), subj('https://x.com/a')) === undefined);
+// 「只改状态码、响应体留空」「只改响应头」「二进制文件」都必须仍然生效
+const statusOnly = { ...v('只改状态码', [], ''), statusCode: '200' };
+const headersOnly = { ...v('只改响应头', [], ''), responseHeaders: 'x-test: active' };
+const binaryOnly = { ...v('二进制', [], ''), binaryKey: 'bin-1' };
+const explicitEmpty = { ...v('明确空响应', [], ''), bodyMode: 'replace' };
+for (const [label, variant] of [['空响应体但有状态码覆写', statusOnly], ['空响应体但只改响应头', headersOnly], ['空响应体但有二进制文件', binaryOnly], ['replace + 空正文 = 明确返回空响应', explicitEmpty]]) {
+  check(label + ' → 仍算已配置', pickStaticMock(withResponses([variant]), subj('https://x.com/a'))?.id === variant.id);
+}
+
+check('JS 方案不进静态 Mock 的选择', pickStaticMock(withResponses([js('t')]), subj('https://x.com/a')) === undefined);
+check('JS 方案由转换阶段选出', pickTransform(withResponses([js('t')]), subj('https://x.com/a'), 200)?.id === 't');
+check('未写 executionMode 时按语言推导（JavaScript = 转换）', pickTransform(withResponses([{ ...js('t'), executionMode: undefined }]), subj('https://x.com/a'), 200)?.id === 't');
+
+/*
+ * 归一化不得给 conditions / responses 赋**新数组**：它在 computed 里被调用，
+ * computed 内写响应性属性 = 触发失效 = 重算 = 再写 → 主线程死循环（侧栏永远加载不完）。这条断言是那次卡死的回归锁。
  */
 check(
   'normalize 不重复赋 conditions 引用',
   (() => {
-    const rule = normalizeRule({ responses: [v('a', [cond('query', 'id', 'eq', '1')], 'A'), v('c', [], 'C')] });
+    const rule = normalizeRule(withResponses([v('a', [cond('query', 'id', 'eq', '1')], 'A'), v('c', [], 'C')]));
     const before = rule.responses.map((row) => row.conditions);
     normalizeRule(rule);
     normalizeRule(rule);
     return rule.responses.every((row, i) => row.conditions === before[i]);
   })(),
 );
-check(
-  'normalize 清洗 status 时才换引用',
-  (() => {
-    const rule = normalizeRule({ responses: [v('a', [cond('status', '', 'eq', '500'), cond('query', 'id', 'eq', '1')], 'A')] });
-    return rule.responses[0].conditions.length === 1 && rule.responses[0].conditions[0].field === 'query';
-  })(),
-);
-check(
-  '变体条件里的 status 被清洗（请求阶段拿不到状态码）',
-  normalizeRule({ responses: [v('a', [cond('status', '', 'eq', '500')], 'A')] }).responses[0].conditions.length === 0,
-);
-
-/* 兜底必须是「无条件且有内容」：老 UI push 的空行不能把有内容的兜底顶掉 */
-const legacyEmptySecond = [v('有内容', [], 'REAL'), v('空行', [], '')];
-check(
-  '空行不抢兜底位（存量 mock 不被加个分支就弄坏）',
-  pickVariant(legacyEmptySecond, subj('https://x.com/a'))?.id === '有内容',
-  String(pickVariant(legacyEmptySecond, subj('https://x.com/a'))?.id),
-);
-check(
-  '两个无条件都有内容时取更靠后的',
-  pickVariant([v('a', [], 'A'), v('b', [], 'B')], subj('https://x.com/a'))?.id === 'b',
-);
-check(
-  '只有空行时仍然命中（只改请求 / 只改状态码的规则要靠它执行）',
-  pickVariant([v('空', [], '')], subj('https://x.com/a'))?.id === '空',
-);
-check(
-  '有内容时不会被前面的空行抢位',
-  pickVariant([v('空', [], ''), v('有内容', [], 'REAL')], subj('https://x.com/a'))?.id === '有内容',
-);
-// 「只改状态码、响应体留空」的规则必须仍然生效：response() 阶段要求先命中一条规则
-const statusOnly = { ...v('只改状态码', [], ''), statusCode: '200' };
-const headersOnly = { ...v('只改响应头', [], ''), responseHeaders: 'x-test: active' };
-check('只改响应头的兜底不会被后面的空行覆盖', pickVariant([headersOnly, v('空', [], '')], subj('https://x.com/a'))?.id === headersOnly.id);
-check('空响应体但有状态码覆写 → 仍算有效兜底', pickVariant([statusOnly], subj('https://x.com/a'))?.id === '只改状态码');
-const binaryOnly = { ...v('二进制兜底', [], ''), binaryKey: 'bin-1' };
-check('空响应体但有二进制文件 → 仍算有效兜底', pickVariant([binaryOnly], subj('https://x.com/a'))?.id === '二进制兜底');
-check('归一化不再给新行伪造条件', (() => {
-  const rule = normalizeRule({ responses: [v('兜底', [], 'F'), v('空行', [], '')] });
-  return rule.responses.every((row) => row.conditions.length === 0);
-})());
-
-const n3 = normalizeRule({ replacementStatusCode: '418', responseText: 'x', language: 'json' });
-check('老数据规则级状态码搬进兜底变体', n3.responses[0].statusCode === '418', JSON.stringify(n3.responses[0].statusCode));
-
-const n4 = normalizeRule({ headers: 'content-type: application/json', responseText: 'x', language: 'json' });
-check('老数据 k:v 形式的 headers 搬成变体响应头', n4.responses[0].responseHeaders === 'content-type: application/json');
-const n5 = normalizeRule({ headers: '{"x-token":"t"}', responseText: 'x', language: 'json' });
-check('JSON 形式的 headers 不搬迁（是请求头）', n5.responses[0].responseHeaders === undefined);
+check('normalize 给缺 conditions 的方案补空数组', normalizeRule(withResponses([{ id: 'x', open: true, responseText: 'a', language: 'json' }])).responses[0].conditions.length === 0);
 
 const keys = binaryKeysOf({
-  responses: [v('a', [], '', true), { ...v('b', [], '', true), binaryKey: 'bin-1' }],
+  responses: [v('a', [], ''), { ...v('b', [], ''), binaryKey: 'bin-1' }],
   binaryKey: 'bin-legacy',
 });
-check('收集全部 binaryKey', keys.length === 2 && keys.includes('bin-1') && keys.includes('bin-legacy'), JSON.stringify(keys));
+check('收集全部 binaryKey（方案上的 + 规则级残留的，删 IDB 记录前不能漏）', keys.length === 2 && keys.includes('bin-1') && keys.includes('bin-legacy'), JSON.stringify(keys));
 
-/* ---------- 11. 规则选择：精确命中优先 ---------- */
-console.log('\n[11] 规则选择（nginx 式精确优先）');
+/* ---------- 11. 规则选择：全局顺序 first-match ---------- */
+console.log('\n[11] 规则选择（全局顺序 first-match）');
 const group = { summaryText: 'g', collapseActiveKeys: [], headerClass: '', interfaceList: [] };
-const r = (key, extra = {}) => ({ rule: { key, open: true, matchType: 'normal', matchMethod: '', request: '/api/order', ...extra }, group });
+const r = (key, extra = {}) => ({ rule: withResponses([v(key, [], 'x')], { key, ...extra }), group });
 const ctx = (url, method = 'GET') => ({
   pageUrl: 'https://shop.example.com/order', requestUrl: url, method,
   subject: { url, method, protocol: 'http' },
 });
 
 check(
-  'eq 压过排在它前面的 contains',
-  selectRule([r('宽', { request: '/api/order' }), r('窄', { request: 'https://x/api/order/detail', matchType: 'eq' })],
-    ctx('https://x/api/order/detail'))?.rule.key === '窄',
+  '排在前面的规则胜出（eq 不再压过 contains）',
+  selectParent([r('宽', { request: '/api/order' }), r('窄', { request: 'https://x/api/order/detail', matchType: 'eq' })],
+    ctx('https://x/api/order/detail'))?.rule.key === '宽',
 );
 check(
-  'contains 在前时仍然命中（只有一条时顺序不变）',
-  selectRule([r('宽', { request: '/api/order' })], ctx('https://x/api/order/detail'))?.rule.key === '宽',
+  '只有一条时顺序不变',
+  selectParent([r('宽', { request: '/api/order' })], ctx('https://x/api/order/detail'))?.rule.key === '宽',
 );
 check(
-  '同精确度回到列表顺序（旧的 find 语义）',
-  selectRule([r('先', { request: '/api/order' }), r('后', { request: '/order' })], ctx('https://x/api/order'))?.rule.key === '先',
+  '前面都不命中时往后找',
+  selectParent([r('无关', { request: '/nope' }), r('后', { request: '/order' })], ctx('https://x/api/order'))?.rule.key === '后',
 );
+check('没有任何规则命中返回 undefined', selectParent([r('无关', { request: '/nope' })], ctx('https://x/api/order')) === undefined);
+check('方案全部关闭的规则不会抢走有效规则', selectParent([r('关闭方案', { responses: [{ ...v('disabled', [], 'x'), open: false }] }), r('有效')], ctx('https://x/api/order'))?.rule.key === '有效');
+check('方案全空的规则（占位行）不会抢走有效规则', selectParent([r('占位', { responses: [v('blank', [], '')] }), r('有效')], ctx('https://x/api/order'))?.rule.key === '有效');
+check('响应分区关闭且没有请求方案的规则不会抢走有效规则', selectParent([r('关响应', { lanes: { request: { enabled: true, schemes: [] }, response: { enabled: false } } }), r('有效')], ctx('https://x/api/order'))?.rule.key === '有效');
 check(
-  'regex 压过 contains',
-  selectRule([r('宽', { request: '/api' }), r('正则', { request: '/detail$/', matchType: 'regex' })],
-    ctx('https://x/api/order/detail'))?.rule.key === '正则',
+  '规则级条件不满足的规则不会抢走有效规则',
+  selectParent([r('条件', { filters: [cond('query', 'id', 'eq', '100')], filterMode: 'all' }), r('有效')], ctx('https://x/api/order?id=9'))?.rule.key === '有效',
 );
-check(
-  'ncontains（排除式）不会抢在 contains 前面',
-  selectRule([r('排除', { request: '/health', matchType: 'ncontains' }), r('包含', { request: '/api' })],
-    ctx('https://x/api/order'))?.rule.key === '包含',
-);
-check(
-  'neq 比 ncontains 精确',
-  ruleSpecificity({ matchType: 'neq' }) > ruleSpecificity({ matchType: 'ncontains' }),
-);
-check('没有任何规则命中返回 undefined', selectRule([r('无关', { request: '/nope' })], ctx('https://x/api/order')) === undefined);
-check('变体全部关闭的精确规则不会抢走有效规则', selectRule([r('关闭变体', { request: 'https://x/api/order', matchType: 'eq', responses: [{ ...v('disabled', [], 'x'), open: false }] }), r('有效')], ctx('https://x/api/order'))?.rule.key === '有效');
-check('没有匹配变体的精确规则不会抢走有效规则', selectRule([r('条件变体', { request: 'https://x/api/order?id=9', matchType: 'eq', responses: [v('conditional', [cond('query', 'id', 'eq', '100')], 'x')] }), r('有效')], ctx('https://x/api/order?id=9'))?.rule.key === '有效');
+// 规则选中后，三个执行点都只在它里面找：方案条件不满足就原样通过，不回退到后面的规则
+const conditionalOnly = r('条件方案', { responses: [v('conditional', [cond('query', 'id', 'eq', '100')], 'x')] });
+check('规则选中后方案没命中：不回退到后面的规则', selectParent([conditionalOnly, r('有效')], ctx('https://x/api/order?id=9'))?.rule.key === '条件方案');
+check('没命中方案时静态 Mock 为空（真实请求透传）', pickStaticMock(conditionalOnly.rule, ctx('https://x/api/order?id=9').subject) === undefined);
 check(
   '关掉的规则不参与选择',
-  selectRule([r('窄', { request: 'https://x/api/order/detail', matchType: 'eq', open: false }), r('宽')],
+  selectParent([r('窄', { request: 'https://x/api/order/detail', matchType: 'eq', open: false }), r('宽')],
     ctx('https://x/api/order/detail'))?.rule.key === '宽',
 );
 check(
   '方法不匹配的规则不参与选择',
-  selectRule([r('窄', { request: 'https://x/api/order/detail', matchType: 'eq', matchMethod: 'POST' }), r('宽')],
+  selectParent([r('窄', { request: 'https://x/api/order/detail', matchType: 'eq', matchMethod: 'POST' }), r('宽')],
     ctx('https://x/api/order/detail', 'GET'))?.rule.key === '宽',
 );
+check(
+  '没有 lanes 的旧结构规则不参与选择',
+  selectParent([{ rule: { key: '旧', open: true, matchType: 'normal', matchMethod: '', request: '/api/order', responseText: 'x', language: 'json' }, group }, r('新')],
+    ctx('https://x/api/order'))?.rule.key === '新',
+);
 
-/* ---------- 12. any + status：判定推迟到响应阶段 ---------- */
-console.log('\n[12] 规则级 status 的两段判定');
-// 回归的 bug：请求侧条件与 status 条件被拆成两次独立求值，
-// 「query.id=7 或 status=404」在请求 id=9 时先被请求侧判否 → 整条规则不生效，
-// 响应阶段根本没机会看到那个 404。UI 里 any 和 status 都能选，等于配了个死条件。
+/* ---------- 12. status 条件 ---------- */
+console.log('\n[12] status 条件');
+// 父规则在发请求前就定下来，只用发送前可知的字段：status 行在父级没有意义，读取时忽略，
+// 也不再像旧引擎那样把判定推迟到响应阶段（那会让一条规则抢走别的规则却什么都不做）。
 const ANY_STATUS = [cond('query', 'id', 'eq', '7'), cond('status', '', 'eq', '404')];
-const withStatus = (extra = {}) => ({ key: 's', open: true, matchType: 'normal', matchMethod: '', request: '/api/order', responseText: '{"a":1}', language: 'json', filterMode: 'any', filters: ANY_STATUS, ...extra });
+const withStatus = (extra = {}) => r('s', { filterMode: 'any', filters: ANY_STATUS, ...extra });
 const qNo = { url: 'https://x/api/order?id=9', method: 'GET', protocol: 'http' };
-const qYes = { url: 'https://x/api/order?id=7', method: 'GET', protocol: 'http' };
 
-check('any：请求侧没过 → 推迟到响应阶段', defersToStatus(withStatus(), qNo));
-check('any：请求侧已过 → 不必推迟', !defersToStatus(withStatus(), qYes));
-check('all：永不推迟（status 必须与请求侧同时成立）', !defersToStatus(withStatus({ filterMode: 'all' }), qNo));
-check('推迟判定要存上下文：请求侧单独看仍是不满足', !requestFiltersPass(withStatus(), qNo));
-check('响应阶段：status 命中就把规则救回来', filtersPassAtResponse(withStatus(), qNo, { ...qNo, status: 404 }));
-check('响应阶段：status 不命中才真正判否', !filtersPassAtResponse(withStatus(), qNo, { ...qNo, status: 200 }));
-check('响应阶段：请求侧已过则与 status 无关', filtersPassAtResponse(withStatus(), qYes, { ...qYes, status: 200 }));
-check('all：两组都要过', !filtersPassAtResponse(withStatus({ filterMode: 'all' }), qNo, { ...qNo, status: 404 }));
-check('all：两组都过才生效', filtersPassAtResponse(withStatus({ filterMode: 'all' }), qYes, { ...qYes, status: 404 }));
+eq('父规则条件里的 status 行读取时丢弃', parentFilters(withStatus().rule).map((row) => row.field), ['query']);
+check('any + status：请求侧没过 → 父规则不匹配（不推迟到响应阶段）', !parentMatches(withStatus(), ctx('https://x/api/order?id=9')));
+check('any + status：请求侧已过 → 命中', parentMatches(withStatus(), ctx('https://x/api/order?id=7')));
+check('all + status：同样只看请求侧', parentMatches(withStatus({ filterMode: 'all' }), ctx('https://x/api/order?id=7')) && !parentMatches(withStatus({ filterMode: 'all' }), ctx('https://x/api/order?id=9')));
 
-/* 只有「响应阶段有事可做」才值得推迟，否则抢掉别的规则却什么都不干 */
-check('只替换 URL 的规则不推迟（请求阶段错过就没了）', !defersToStatus(withStatus({ responseText: '', replacementUrl: 'https://y/z' }), qNo));
-check('只覆写请求头的规则不推迟', !defersToStatus(withStatus({ responseText: '', headers: '{"a":1}' }), qNo));
-check('只改状态码的规则要推迟', defersToStatus(withStatus({ responseText: '', replacementStatusCode: '200' }), qNo));
-check('变体里的响应体同样算（真相已不在扁平字段）', defersToStatus(withStatus({ responseText: '', responses: [v('分流', [], '{"v":1}')] }), qNo));
-check('空变体压过残留的旧响应体 → 不推迟', !defersToStatus(withStatus({ responseText: '{"old":1}', responses: [v('空', [], '')] }), qNo));
-check('全关掉的变体不算内容', !defersToStatus(withStatus({ responseText: '', responses: [v('关', [], '{"o":1}', false)] }), qNo));
-check('流规则不推迟（mock 只能在请求阶段声明）', !defersToStatus(withStatus({ responseText: 'data: x', language: 'sse', streamKind: 'sse' }), qNo));
-check('二进制规则不推迟（同步拼不回 Blob）', !defersToStatus(withStatus({ responseText: '', binaryKey: 'b1', language: 'binary' }), qNo));
-
-/* 选择：精确度仍是主导，推迟只在同精确度时靠后 */
-check('同精确度下，确定命中的规则压过待定的规则', (() => {
-  const hit = selectRuleVerdict(
-    [{ rule: withStatus({ key: '待定' }), group }, { rule: withStatus({ key: '确定', filters: [] }), group }],
-    ctx('https://x/api/order?id=9'));
-  return hit?.candidate.rule.key === '确定' && hit.deferred === false;
-})());
-check('推迟不改变 URL 精确度的主导地位', (() => {
-  const hit = selectRuleVerdict(
-    [{ rule: withStatus({ key: '窄且待定', matchType: 'regex', request: '/detail' }), group }, { rule: r('宽'), group }],
-    ctx('https://x/api/order/detail?id=9'));
-  return hit?.candidate.rule.key === '窄且待定' && hit.deferred === true;
-})());
-check('请求侧已过的规则不算推迟', (() => {
-  const hit = selectRuleVerdict([{ rule: withStatus(), group }], ctx('https://x/api/order?id=7'));
-  return hit?.deferred === false;
-})());
-
-/* 响应阶段重选：待定规则最终落空时，不能把别的规则一起带走 */
-const deferCtx = ctx('https://x/api/order?id=9');
-check('status 不符 → 待定规则在响应阶段落选', selectRuleAtResponse([{ rule: withStatus(), group }], deferCtx, { ...qNo, status: 200 }) === undefined);
-check('status 相符 → 待定规则仍在响应阶段选中', selectRuleAtResponse([{ rule: withStatus(), group }], deferCtx, { ...qNo, status: 404 })?.rule.key === 's');
-check('流规则不参与响应阶段的选择', !ruleMatchesAtResponse(r('流', { responseText: 'data: 1', language: 'sse', streamKind: 'sse' }), deferCtx, { ...qNo, status: 200 }));
-check('普通规则在响应阶段照常命中', ruleMatchesAtResponse(r('普通'), deferCtx, { ...qNo, status: 200 }));
+// status 只在 JS 转换方案里有意义：那时真实响应已经回来
+const byStatus = withResponses([js('t', [cond('status', '', 'eq', '404')])]);
+check('JS 转换：status 命中才选中', pickTransform(byStatus, qNo, 404)?.id === 't');
+check('JS 转换：status 不命中不选中', pickTransform(byStatus, qNo, 200) === undefined);
+check('status 未知（响应异常）时不选中带 status 条件的方案', pickTransform(byStatus, qNo, undefined) === undefined);
+check('静态 Mock 不认 status 条件（发请求前拿不到）', pickStaticMock(withResponses([v('m', [cond('status', '', 'eq', '404')], 'M')]), qNo)?.id === 'm');
 
 /* ---------- 13. 状态码解析 ---------- */
 console.log('\n[13] 状态码校验');

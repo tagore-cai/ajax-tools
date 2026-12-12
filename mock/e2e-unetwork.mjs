@@ -23,7 +23,8 @@ import { chromium } from 'playwright';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXT_DIR = path.join(ROOT, '.output/chrome-mv3');
 const PORT = Number(process.env.PORT || 5178);
-const BASE = process.env.BASE || `http://localhost:${PORT}`;
+// 末尾斜杠会让 `${BASE}/` 变成 `//`，服务端按目录处理直接 404；统一去掉
+const BASE = (process.env.BASE || `http://localhost:${PORT}`).replace(/\/+$/, '');
 const BROWSER_BIN = process.env.BROWSER_BIN
   || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 
@@ -361,25 +362,25 @@ async function main() {
 
   // 折叠状态必须在 SSE / WebSocket 标签切换后保留，且折叠后仍可重新展开。
   await panel.locator('.n-tabs-tab').filter({ hasText: 'SSE' }).first().click();
-  const foldProbe = panel.locator('.n-collapse-item:has(.un-group-url[title*="un-es-charset"])').first();
-  await foldProbe.waitFor({ state: 'visible' });
-  await foldProbe.locator('.n-collapse-item__header-main').click();
-  await panel.waitForFunction(() => {
-    const item = [...document.querySelectorAll('.n-collapse-item')]
-      .find((node) => node.querySelector('.un-group-url')?.getAttribute('title')?.includes('un-es-charset'));
-    return item && !item.classList.contains('n-collapse-item--active');
-  });
+  // 同一连接在多个标签页里可能各有一份隐藏节点；折叠断言只认当前可见的那一份。
+  // 首组初始可能是展开的（历史状态），因此按目标状态点击，而不是假设点一次就折叠。
+  const sseItem = () => panel.locator('.n-collapse-item:has(.un-group-url[title*="un-es-charset"]):visible').first();
+  const isSseExpanded = () => sseItem().evaluate((node) => node.classList.contains('n-collapse-item--active'));
+  async function setSseExpanded(want) {
+    await sseItem().waitFor({ state: 'visible' });
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (await isSseExpanded() === want) return;
+      await sseItem().locator('.n-collapse-item__header').click();
+      await panel.waitForTimeout(250);
+    }
+  }
+  await setSseExpanded(false);
+  check('SSE 分组可折叠', (await isSseExpanded()) === false);
   await panel.locator('.n-tabs-tab').filter({ hasText: 'WebSocket' }).first().click();
   await panel.locator('.n-tabs-tab').filter({ hasText: 'SSE' }).first().click();
-  const stayedFolded = await foldProbe.evaluate((item) => !item.classList.contains('n-collapse-item--active'));
-  check('SSE / WebSocket 标签切换后折叠状态保留', stayedFolded);
-  await foldProbe.locator('.n-collapse-item__header-main').click();
-  await panel.waitForFunction(() => {
-    const item = [...document.querySelectorAll('.n-collapse-item')]
-      .find((node) => node.querySelector('.un-group-url')?.getAttribute('title')?.includes('un-es-charset'));
-    return item?.classList.contains('n-collapse-item--active');
-  });
-  check('切换标签后仍可重新展开 SSE 分组', await foldProbe.evaluate((item) => item.classList.contains('n-collapse-item--active')));
+  check('SSE / WebSocket 标签切换后折叠状态保留', (await isSseExpanded()) === false);
+  await setSseExpanded(true);
+  check('切换标签后仍可重新展开 SSE 分组', (await isSseExpanded()) === true);
 
   /* ---------------- 判定 ---------------- */
   const inHttp = (url) => http.includes(url);

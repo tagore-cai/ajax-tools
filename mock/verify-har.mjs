@@ -157,12 +157,16 @@ try {
   const json = byPath['/api/har/json'];
   const sse = byPath['/api/har/sse'];
   const fail = byPath['/api/har/fail'];
+  // 捕获与 HAR 里的响应一律是静态内容：响应在 responses[0]（静态 Mock），规则级扁平字段只是空占位
+  const schemeOf = (item) => item?.responses?.[0] ?? {};
   check('路径去掉了 query', !!json && !String(json.request).includes('?'), json?.request ?? '缺失');
-  check('base64 中文正确解码', json?.responseText === JSON_BODY, (json?.responseText ?? '').slice(0, 24));
-  check('json 规则 language=json', json?.language === 'json', String(json?.language));
-  check('sse 规则 language=sse', sse?.language === 'sse', String(sse?.language));
-  check('500 状态码保留', fail?.replacementStatusCode === '500', String(fail?.replacementStatusCode));
-  check('响应体原样（含中文）', (fail?.responseText ?? '').includes('boom'), (fail?.responseText ?? '').slice(0, 20));
+  check('base64 中文正确解码', schemeOf(json).responseText === JSON_BODY, (schemeOf(json).responseText ?? '').slice(0, 24));
+  check('json 规则 language=json', schemeOf(json).language === 'json', String(schemeOf(json).language));
+  check('sse 规则 language=sse', schemeOf(sse).language === 'sse', String(schemeOf(sse).language));
+  check('500 状态码保留', schemeOf(fail).statusCode === '500', String(schemeOf(fail).statusCode));
+  check('响应体原样（含中文）', (schemeOf(fail).responseText ?? '').includes('boom'), (schemeOf(fail).responseText ?? '').slice(0, 20));
+  check('HAR 导入的方案都是静态 Mock（不发送真实网络）', rules.every((item) => schemeOf(item).executionMode === 'mock'), JSON.stringify(rules.map((item) => schemeOf(item).executionMode)));
+  check('HAR 导入的规则带两个分区、请求改写区为空', rules.every((item) => JSON.stringify(item.lanes) === JSON.stringify({ request: { enabled: true, schemes: [] }, response: { enabled: true } })), JSON.stringify(rules.map((item) => item.lanes)));
 
   // ---- 导入到「现有分组」：再导入 2 条新路径，应追加进同一个分组 ----
   const har2 = path.join(tmp, 'sample2.har');

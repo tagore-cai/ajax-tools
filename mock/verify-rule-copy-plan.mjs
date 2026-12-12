@@ -84,34 +84,64 @@ test('same conditions same response skip; different response needs explicit upda
   assert.equal(planRuleCopy({ ...base, targetGroup: targetGroup(same) }).action, 'skipped');
 });
 
-test('fallback conflict requires explicit retain, replace, or disabled alternative', () => {
+test('merging responses: two different unconditional schemes conflict and need update or a disabled alternative', () => {
   const { rule, group } = fixture();
   const target = structuredClone(rule); target.responses[1].responseText = 'target-default';
   const base = { sourceGroup: group, sourceRule: rule, targetGroup: targetGroup(target), targetRuleKey: target.key, mode: 'merge-responses' };
-  assert(planRuleCopy(base).issues.includes('fallback-conflict'));
-  const keep = planRuleCopy({ ...base, fallbackAction: 'keep-target' });
-  assert.equal(keep.skipped, 2);
-  assert.equal(keep.rule.responses.at(-1).responseText, 'target-default');
-  const replace = planRuleCopy({ ...base, fallbackAction: 'replace-target' });
+  const conflict = planRuleCopy(base);
+  assert.deepEqual(conflict.issues, ['same-condition-response']);
+  // 相同的那条已跳过并计数；冲突的那条必须由用户决定
+  assert.equal(conflict.skipped, 1);
+  // 保留目标的无条件方案：来源的那条停用后追加到末尾（两条启用的无条件方案按顺序只有前一条生效）
+  const keep = planRuleCopy({ ...base, conflictAction: 'disabled' });
+  assert.deepEqual([keep.action, keep.added], ['merged', 1]);
+  assert.deepEqual(keep.rule.responses.map((item) => [item.id, item.open, item.responseText]).slice(0, 2), [['success', true, '{"ok":true}'], ['fallback', true, 'target-default']]);
+  const appended = keep.rule.responses[2];
+  assert.deepEqual([appended.open, appended.conditions.length, appended.responseText], [false, 0, '{"default":true}']);
+  // 用来源方案替换目标的无条件方案：顺序不变
+  const replace = planRuleCopy({ ...base, conflictAction: 'update' });
   assert.equal(replace.updated, 1);
-  assert.equal(replace.rule.responses.at(-1).responseText, '{"default":true}');
-  const disabled = planRuleCopy({ ...base, fallbackAction: 'disabled-source' });
-  assert.equal(disabled.added, 1);
-  assert.equal(disabled.rule.responses.find((item) => item.responseText === '{"default":true}').open, false);
+  assert.deepEqual(replace.rule.responses.map((item) => [item.id, item.responseText]), [['success', '{"ok":true}'], ['fallback', '{"default":true}']]);
 });
 
-test('same method/path but different scheme, filters, request rewrite or page scope cannot merge', () => {
+test('copy-rule carries request schemes with fresh ids and keeps lane switches', () => {
+  const { rule, group } = fixture();
+  rule.lanes.request.schemes = [{ id: 'scheme', enabled: true, conditions: [{ id: 'condition', field: 'query', key: 'id', op: 'eq', value: '1' }], conditionMode: 'all', actions: { url: 'https://other.test/orders', querySource: 'target', queryBase: [['a', '1']] } }];
+  rule.lanes.response.enabled = false;
+  const before = structuredClone(rule);
+  const result = planRuleCopy({ sourceGroup: group, sourceRule: rule, targetGroup: targetGroup(), mode: 'copy-rule' });
+  assert.equal(result.action, 'created');
+  assert.deepEqual(result.rule.lanes.response, { enabled: false });
+  const copy = result.rule.lanes.request.schemes[0];
+  assert.notEqual(copy.id, 'scheme');
+  assert.notEqual(copy.conditions[0].id, 'condition');
+  assert.deepEqual(copy.actions, rule.lanes.request.schemes[0].actions);
+  assert.deepEqual(rule, before);
+  // 请求改写不同就是不同的规则，不会被当成重复副本跳过
+  const withoutScheme = structuredClone(rule); withoutScheme.lanes.request.schemes = [];
+  assert(!sameRuleExecution(rule, withoutScheme));
+  // 分区开关属于“怎么执行”，不属于父规则匹配范围
+  const otherSwitch = structuredClone(rule); otherSwitch.lanes.response.enabled = true;
+  assert(planRuleCopy({ sourceGroup: group, sourceRule: rule, targetGroup: targetGroup(otherSwitch), targetRuleKey: otherSwitch.key, mode: 'copy-variant', sourceVariantId: 'success' }).action === 'skipped');
+});
+
+test('same method/path but different scheme, filters or page scope cannot merge; request rewrite is not part of the scope', () => {
   const { rule, group } = fixture();
   const mismatches = [
     { ...structuredClone(rule), request: '^http://api.test/orders$' },
     { ...structuredClone(rule), filters: [{ id: 'other', field: 'query', key: 'env', op: 'eq', value: 'prod' }] },
-    { ...structuredClone(rule), replacementUrl: 'https://other.test/' },
     { ...structuredClone(rule), pageUrlFilter: '^https://elsewhere.test' },
   ];
   for (const target of mismatches) {
     const result = planRuleCopy({ sourceGroup: group, sourceRule: rule, sourceVariantId: 'success', targetGroup: targetGroup(target), targetRuleKey: target.key, mode: 'copy-variant' });
     assert(result.issues.includes('parent-mismatch'));
   }
+  // 请求改写不属于“什么时候管”：目标规则多一条请求改写方案，响应方案照样可以合并
+  const rewritten = structuredClone(rule);
+  rewritten.lanes.request.schemes = [{ id: 'scheme', enabled: true, conditions: [], conditionMode: 'all', actions: { method: 'POST' } }];
+  const merged = planRuleCopy({ sourceGroup: group, sourceRule: rule, sourceVariantId: 'success', targetGroup: targetGroup(rewritten), targetRuleKey: rewritten.key, mode: 'copy-variant' });
+  assert.deepEqual(merged.issues, []);
+  assert.equal(merged.action, 'skipped');
 });
 
 test('method and disabled states participate in complete copy semantics', () => {

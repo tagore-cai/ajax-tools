@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { upgradeGroups } from './ruleFixture.mjs';
 
 const extension = path.resolve('.output/chrome-mv3');
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'xhr-request-rules-'));
@@ -28,11 +29,11 @@ const rule = (key, request, method, filters, text, extra = {}) => ({
   responses: [responseVariant(`${key}-response`, text)],
 });
 const rules = [
-  rule('header', '/api/original', 'GET', [{ id: 'header-filter', field: 'header', key: 'x-rule', op: 'eq', value: 'yes' }], 'return JSON.stringify({mocked:true, original:JSON.parse(args.originalResponse).url, url:args.url})', { replacementUrl: '/api/target' }),
+  rule('header', '/api/original', 'GET', [{ id: 'header-filter', field: 'header', key: 'x-rule', op: 'eq', value: 'yes' }], 'return JSON.stringify({mocked:true, original:JSON.parse(args.originalResponse).url, url:args.url,effectiveUrl:args.effectiveUrl})', { replacementUrl: '/api/target' }),
   rule('body', '/api/post', 'POST', [{ id: 'body-filter', field: 'body', key: 'amount', op: 'eq', value: '7' }], 'return JSON.stringify({matchedBody:true, original:JSON.parse(args.originalResponse).body})'),
   rule('failure', '/api/fail', 'GET', [], 'return "must-not-mask-network-error"'),
   rule('request-input', '/api/request-input', 'POST', [{ id: 'request-body-filter', field: 'body', key: 'amount', op: 'eq', value: '7' }], 'return JSON.stringify({matched:true, original:JSON.parse(args.originalResponse), body:JSON.parse(args.payload.requestPayload)})', { replacementUrl: '/api/request-target' }),
-  { ...rule('captured-regex', `^${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/api/relative(?:\\?[^#]*)?$`, 'GET', [], '{"relative":true}'), matchType: 'regex' },
+  { ...rule('captured-regex', `^${origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/api/relative(?:\\?[^#]*)?$`, 'GET', [], 'return {relative:true};'), matchType: 'regex' },
   { ...rule('reuse', '/api/reuse', 'GET', [], ''), responses: [{ ...responseVariant('reuse-response', ''), bodyMode: 'passthrough', responseHeaders: 'x-reused: first' }] },
 ];
 
@@ -44,7 +45,7 @@ try {
     args: ['--no-first-run', `--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
   });
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
-  await worker.evaluate(async (ajaxDataList) => chrome.storage.local.set({ ajaxToolsSwitchOn: true, ajaxToolsSwitchOnNot200: true, ajaxDataList: [{ id: 'xhr', summaryText: 'XHR', headerClass: '', collapsed: false, collapseActiveKeys: [], interfaceList: ajaxDataList }] }), rules);
+  await worker.evaluate(async (groups) => chrome.storage.local.set({ ajaxToolsSwitchOn: true, ajaxToolsSwitchOnNot200: true, ajaxDataList: groups }), upgradeGroups([{ id: 'xhr', summaryText: 'XHR', headerClass: '', collapsed: false, collapseActiveKeys: [], interfaceList: rules }]));
   const page = await context.newPage();
   await page.goto(origin);
   await page.locator('.ajax-interceptor-container').waitFor();
@@ -59,7 +60,7 @@ try {
     xhr.send();
   }));
   assert.equal(headerResult.status, 200);
-  assert.deepEqual(JSON.parse(headerResult.body), { mocked: true, original: '/api/target', url: `${origin}/api/target` });
+  assert.deepEqual(JSON.parse(headerResult.body), { mocked: true, original: '/api/target', url: `${origin}/api/original`, effectiveUrl: `${origin}/api/target` });
 
   const bodyResult = await page.evaluate(() => new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();

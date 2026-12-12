@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { upgradeRule } from './ruleFixture.mjs';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
@@ -83,13 +84,15 @@ try {
         interfaceList: [item],
       }],
     });
-  }, rule);
+  }, upgradeRule(rule));
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1400);
 
   const row = page.locator('.at-variant[data-variant-id="fs-v1"]');
+  await row.locator('[data-variant-body-toggle]').click();
+  await page.waitForTimeout(300);
   const inlineEditor = row.locator('textarea.at-code-input');
-  const fullModal = page.locator('.n-modal:visible').filter({ hasText: '编辑响应变体' });
+  const fullModal = page.locator('.n-modal:visible').filter({ hasText: '编辑响应方案' });
   const discardModal = page.locator('.n-modal:visible').filter({ hasText: '放弃未保存的修改' });
   const storedText = () => worker.evaluate(async () => {
     const list = (await chrome.storage.local.get('ajaxDataList')).ajaxDataList ?? [];

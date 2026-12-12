@@ -11,6 +11,8 @@
  * 服务端永远不会返回这个标记，所以「body 里有标记」==「规则确实生效」。
  */
 
+import { upgradeRule } from './ruleFixture.mjs';
+
 const pass = (detail) => ({ state: 'pass', detail });
 const fail = (detail) => ({ state: 'fail', detail });
 const miss = (detail) => ({ state: 'miss', detail });
@@ -24,10 +26,16 @@ export const STATE_LABEL = {
 
 /* ------------------------------------------------------------------ 规则构造 */
 
-/** 生成一条标准 HTTP 规则；body 为对象时自动转成 JSON 文本 */
+/**
+ * 生成一条标准 HTTP 规则；body 为对象时自动转成 JSON 文本。
+ *
+ * 用例仍按旧形状书写（规则级 responseText / replacementUrl ...，读起来最直观），
+ * 返回前经 upgradeRule 升级成当前模型：响应内容进 responses、请求改写进请求方案。
+ * body 为空且没有状态码 = 这条规则只做请求改写、不动响应。
+ */
 export function makeRule(id, path, body, extra = {}) {
   const responseText = typeof body === 'string' ? body : JSON.stringify(body, null, 2);
-  return {
+  return upgradeRule({
     key: `case-${id}`,
     open: true,
     matchType: 'normal',
@@ -43,7 +51,7 @@ export function makeRule(id, path, body, extra = {}) {
     language: 'json',
     sseKeepOpen: false,
     ...extra,
-  };
+  });
 }
 
 /* ------------------------------------------------------------------ 断言工具 */
@@ -837,7 +845,7 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     id: 'response-props',
     group: 'response',
     title: 'status / url / type / headers',
-    desc: '改写后 Response 的只读属性应保持正确',
+    desc: '静态 Mock 合成的 Response，只读属性应与真实同源响应一致（type=basic）',
     method: 'GET',
     path: '/api/json/simple?case=response-props',
     transports: ['fetch'],
@@ -977,7 +985,7 @@ return { __mock: 'rewrite-args-original', gotMethod: method, gotKeys: Object.key
     id: 'fetch-no-cors',
     group: 'special',
     title: 'fetch mode: no-cors（跨域 opaque）',
-    desc: 'opaque 响应 status=0、body 不可读，改写链路不得抛错',
+    desc: '命中静态 Mock 后不发网络，但页面看到的仍是 opaque 语义（status=0、body 不可读），不得抛错',
     method: 'GET',
     path: '/api/cors/simple?case=fetch-no-cors',
     base: 'alt',
@@ -1383,9 +1391,8 @@ function safeParse(text) {
 /** 生成可直接导入扩展的规则配置（一组用例一条规则）；base 用于替换规则里的 {{BASE}} 占位 */
 export function buildRuleConfig(base = 'http://localhost:5178') {
   const rules = CASES.filter((item) => item.rule).map((item) => {
-    const rule = { ...item.rule };
-    if (typeof rule.replacementUrl === 'string') rule.replacementUrl = rule.replacementUrl.replaceAll('{{BASE}}', base);
-    return rule;
+    // 规则已是当前模型（请求改写在方案里），占位符统一按序列化后的文本替换，不依赖字段位置
+    return JSON.parse(JSON.stringify(item.rule).replaceAll('{{BASE}}', base));
   });
   return [
     {

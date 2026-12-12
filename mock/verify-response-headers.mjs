@@ -7,6 +7,7 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs';
 import http from 'node:http';
+import { upgradeGroups } from './ruleFixture.mjs';
 
 const EXT = path.resolve('.output/chrome-mv3');
 const BROWSER = process.env.BROWSER_BIN ?? '/usr/bin/chromium';
@@ -39,25 +40,24 @@ const extId = new URL(worker.url()).host;
 
 const panel = await ctx.newPage();
 await panel.goto('chrome-extension://' + extId + '/main.html', { waitUntil: 'domcontentloaded' });
-await worker.evaluate(async (origin) => {
+await worker.evaluate(async (list) => {
   await chrome.storage.local.set({
-    ajaxToolsLocale: 'zh', ajaxToolsSkin: 'light', ajaxToolsPageUrl: origin + '/', ajaxToolsSwitchOn: true,
-    ajaxDataList: [{
-      summaryText: 'g', collapseActiveKeys: [], headerClass: 'ajax-tools-color-blue', pageUrlFilter: '',
-      interfaceList: [{
-        key: 'h1', open: true, matchType: 'normal', matchMethod: 'GET', request: '/api/echo',
-        requestDes: 'echo', alias: 'echo', sourceUrl: origin + '/api/echo',
-        replacementMethod: '', replacementUrl: '', replacementStatusCode: '', headers: '', requestPayloadText: '',
-        responseText: '{"from":"rule"}', language: 'json',
-        responses: [{
-          id: 'v1', name: '', open: true, conditions: [], conditionMode: 'all',
-          responseText: '{"from":"rule"}', language: 'json',
-          responseHeaders: 'x-custom-header: hello-from-rule',
-        }],
-      }],
-    }],
+    ajaxToolsLocale: 'zh', ajaxToolsSkin: 'light', ajaxToolsPageUrl: list[0].interfaceList[0].sourceUrl, ajaxToolsSwitchOn: true,
+    ajaxDataList: list,
   });
-}, base);
+}, upgradeGroups([{
+  summaryText: 'g', collapseActiveKeys: [], headerClass: 'ajax-tools-color-blue', pageUrlFilter: '',
+  interfaceList: [{
+    key: 'h1', open: true, matchType: 'normal', matchMethod: 'GET', request: '/api/echo',
+    requestDes: 'echo', alias: 'echo', sourceUrl: base + '/api/echo',
+    responseText: '{"from":"rule"}', language: 'json',
+    responses: [{
+      id: 'v1', name: '', open: true, conditions: [], conditionMode: 'all',
+      responseText: '{"from":"rule"}', language: 'json',
+      responseHeaders: 'x-custom-header: hello-from-rule',
+    }],
+  }],
+}]));
 
 const page = await ctx.newPage();
 await page.goto(base + '/', { waitUntil: 'domcontentloaded' });

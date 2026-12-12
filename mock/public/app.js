@@ -563,12 +563,15 @@ function transportsOf(item) {
 function ruleSummary(item) {
   if (!item.rule) return '无规则 · 只验证真实链路';
   const parts = [`匹配 <code>${escapeHtml(item.rule.request)}</code>`];
-  if (item.rule.replacementUrl) parts.push(`改 URL → <code>${escapeHtml(item.rule.replacementUrl)}</code>`);
-  if (item.rule.replacementMethod) parts.push(`改方法 → <code>${item.rule.replacementMethod}</code>`);
-  if (item.rule.requestPayloadText) parts.push('改请求体');
-  if (item.rule.headers) parts.push('改请求头');
-  if (item.rule.streamKind) parts.push(`声明式 mock（${item.rule.streamKind.toUpperCase()}）`);
-  if (item.rule.replacementStatusCode && item.rule.replacementStatusCode !== '200') parts.push(`状态码 → ${item.rule.replacementStatusCode}`);
+  const script = item.rule.lanes?.request?.schemes?.[0]?.actions?.script ?? {};
+  if (script.url) parts.push(`改 URL → <code>${escapeHtml(script.url)}</code>`);
+  if (script.method) parts.push(`改方法 → <code>${escapeHtml(script.method)}</code>`);
+  if (script.body) parts.push('改请求体 / URL');
+  if (script.headers) parts.push('改请求头');
+  const scheme = item.rule.responses?.[0] ?? {};
+  if (scheme.streamKind) parts.push(`声明式 mock（${scheme.streamKind.toUpperCase()}）`);
+  if (scheme.executionMode === 'transform') parts.push('JS 转换真实响应');
+  if (scheme.statusCode && scheme.statusCode !== '200') parts.push(`状态码 → ${scheme.statusCode}`);
   return parts.join(' · ');
 }
 
