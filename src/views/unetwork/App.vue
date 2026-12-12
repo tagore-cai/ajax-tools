@@ -67,7 +67,8 @@
             @update:checked-row-keys="(keys: string[]) => (batchKeys = keys)"
             @shown-count="shownHttpCount = $event"
             @open-drawer="openDrawer"
-            @add-rule="onAddInterceptorClick"
+            @add-interceptor="onAddInterceptorClick"
+            @add-request-rewrite="onAddRequestRewriteClick"
             @toggle-recording="toggleRecording"
             @clear-filters="clearFilters"
           />

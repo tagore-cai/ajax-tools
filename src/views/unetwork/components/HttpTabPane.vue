@@ -41,12 +41,13 @@
 </template>
 
 <script setup lang="ts">
-import type { DataTableColumns } from 'naive-ui';
+import { NDropdown, type DataTableColumns } from 'naive-ui';
 import { computed, h, watch } from 'vue';
 import type { NetworkRow } from '../lib/networkRows';
 import AppIcon from '../../../components/ui/AppIcon.vue';
 import NetworkCharts from './NetworkCharts.vue';
 import { t } from '../../../utils/i18n';
+import { addRuleOptions } from '../lib/addRuleOptions';
 import { captureReadiness, readinessDescription, readinessLabel, readinessNeedsAction } from '../lib/captureReadiness';
 import { strToRegExp } from '@ajax-tools/rule-engine';
 
@@ -71,8 +72,11 @@ const emit = defineEmits<{
   'clear-filters': [];
   'shown-count': [count: number];
   'open-drawer': [row: Row];
-  'add-rule': [row: Row];
+  'add-interceptor': [row: Row];
+  'add-request-rewrite': [row: Row];
 }>();
+
+const addOptions = computed(addRuleOptions);
 
 const hasFilters = computed(() =>
   Boolean(
@@ -128,8 +132,8 @@ const columns = computed<DataTableColumns<Row>>(() => [
   {
     title: t('colName'),
     key: 'name',
-    minWidth: 120,
-    ellipsis: true,
+    minWidth: 80,
+    ellipsis: { tooltip: { placement: 'bottom-start', showArrow: false, expandTrigger: 'hover' } },
     fixed: 'left',
     render: (row) =>
       h(
@@ -141,8 +145,8 @@ const columns = computed<DataTableColumns<Row>>(() => [
           onClick: () => emit('open-drawer', row),
         },
         [
-          h('span', { class: 'un-name' }, nameOf(row.request.url)),
-          h('span', { class: 'un-name-host' }, hostOf(row.request.url)),
+          h('span', { class: 'un-name' }, pathOf(row.request.url)),
+          // h('span', { class: 'un-name-host' }, hostOf(row.request.url)),
           // Mock 命中的响应没有经过真实网络：必须标出来，否则会被当成服务端返回
           ...(row.mock
             ? [h('span', { class: 'un-mock-badge', title: t('mockRowBadge'), 'data-mock': 'true' }, t('mockRowBadge'))]
@@ -192,14 +196,31 @@ const columns = computed<DataTableColumns<Row>>(() => [
     align: 'center',
     render: (row) =>
       h(
-        'span',
+        NDropdown,
         {
-          class: 'ajax-tools-devtools-text-btn un-add-btn',
-          title: t('addToIntercept'),
-          'data-testid': 'add-rule',
-          onClick: () => emit('add-rule', row),
+          trigger: 'click',
+          options: addOptions.value,
+          onSelect: (key: string) => {
+            if (key === 'request') {
+              emit('add-request-rewrite', row);
+            } else {
+              emit('add-interceptor', row);
+            }
+          },
         },
-        [h(AppIcon, { name: 'plus', size: 14 })],
+        {
+          default: () =>
+            h(
+              'span',
+              {
+                class: 'ajax-tools-devtools-text-btn un-add-btn',
+                title: t('rwAddRule'),
+                'aria-label': t('rwAddRule'),
+                'data-testid': 'add-rule',
+              },
+              [h(AppIcon, { name: 'plus', size: 14 })],
+            ),
+        },
       ),
   },
 ]);
@@ -209,6 +230,15 @@ function nameOf(url: string): string {
     const parsed = new URL(url);
     const last = parsed.pathname.split('/').filter(Boolean).pop();
     return last ? `/${last}` : parsed.hostname;
+  } catch {
+    return url;
+  }
+}
+
+function pathOf(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return parsed.pathname;
   } catch {
     return url;
   }

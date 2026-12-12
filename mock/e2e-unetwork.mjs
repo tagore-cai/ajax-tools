@@ -42,6 +42,14 @@ function check(label, ok, detail = '') {
   console.log(`${color}${ok ? '✓' : '✗'}${C.reset} ${label}${detail ? `：${detail}` : ''}`);
 }
 
+/** 表格操作列现在是下拉：先展开菜单，再选「响应」（等价于旧版 + 按钮的请求捕获动作）。 */
+async function pickRowAddRule(panel) {
+  await panel.locator('[data-testid="add-rule"]').first().click();
+  const option = panel.locator('.n-dropdown-option-body:visible').filter({ hasText: '响应' });
+  await option.waitFor();
+  await option.click();
+}
+
 /** 场景表：id / 触发方式 / 路径 / 预期落点 */
 const SCENARIOS = [
   {
@@ -782,7 +790,7 @@ async function main() {
       body: copiedRaw,
     },
   ]);
-  await panel.locator('[data-testid="add-rule"]').first().click();
+  await pickRowAddRule(panel);
   await panel.waitForTimeout(700);
   // 单条添加现在一律先弹「目标分组」选择器（已有分组下拉 + 新建分组），必须先确认
   const pickerReady = await panel.locator('.n-modal .at-group-picker').count();
@@ -931,7 +939,7 @@ async function main() {
       contentType: 'application/json',
     },
   ]);
-  await panel.locator('[data-testid="add-rule"]').first().click();
+  await pickRowAddRule(panel);
   const unavailableRow = panel.locator('.at-captured-item').first();
   await unavailableRow.waitFor();
   const unavailableText = await unavailableRow.innerText();
@@ -966,7 +974,7 @@ async function main() {
       retryBody: '{"retried":true}',
     },
   ]);
-  await panel.locator('[data-testid="add-rule"]').first().click();
+  await pickRowAddRule(panel);
   const retryRow = panel.locator('.at-captured-item').first();
   await retryRow.waitFor();
   await panel.locator('.n-button', { hasText: /重试读取|Retry read/ }).waitFor({ timeout: 5000 });

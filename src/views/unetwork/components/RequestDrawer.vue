@@ -10,7 +10,14 @@
       <template #header>
         <div class="un-drawer-head">
           <span v-if="record" class="un-method" :class="`un-method-${methodOf().toLowerCase()}`">{{ methodOf() }}</span>
-          <span class="un-drawer-url" :title="requestId()">{{ requestId() }}</span>
+          <n-ellipsis
+            class="un-drawer-url"
+            :line-clamp="1"
+            :tooltip="{ placement: 'bottom-start', showArrow: false }"
+            :title="requestId()"
+          >
+            {{ requestId() }}
+          </n-ellipsis>
           <span v-if="record" class="un-status" :class="`un-status-${statusClass(record.response.status)}`">
             {{ record.response.status }}
           </span>
@@ -21,9 +28,9 @@
               class="at-editor-btn is-primary un-drawer-add"
               data-testid="add-rule-menu"
               :title="t('rwAddRule')"
+              :aria-label="t('rwAddRule')"
             >
               <AppIcon name="plus" :size="13" />
-              <span>{{ t('rwAddRule') }}</span>
               <AppIcon name="chevron-down" :size="10" />
             </button>
           </n-dropdown>
@@ -114,12 +121,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, h, ref, watch } from 'vue';
-import type { DropdownOption } from 'naive-ui';
+import { computed, ref, watch } from 'vue';
 import type { NetworkRecord } from '../../../utils/capture/types';
 import { t } from '../../../utils/i18n';
 import { prettyJsonIfValid } from '../../../utils/rules/jsonText';
 import { readCapturedResponse } from '../../../utils/capture/capturedExchange';
+import { addRuleOptions } from '../lib/addRuleOptions';
 import AppIcon from '../../../components/ui/AppIcon.vue';
 
 const props = defineProps<{
@@ -132,10 +139,7 @@ const emit = defineEmits<{
   (e: 'addRequestRewrite', record: NetworkRecord): void;
 }>();
 
-const addOptions = computed<DropdownOption[]>(() => [
-  { label: t('rwAddRequest'), key: 'request', icon: () => h(AppIcon, { name: 'code', size: 14 }) },
-  { label: t('rwAddResponse'), key: 'response', icon: () => h(AppIcon, { name: 'layers', size: 14 }) },
-]);
+const addOptions = computed(addRuleOptions);
 
 const responseText = ref('');
 const responseLoading = ref(false);

@@ -762,6 +762,11 @@
   padding: 10px 16px;
   border-bottom: 1px solid var(--at-border);
 }
+/* Naive UI 的 header main 默认 min-width:auto：长 URL 会把整行撑出抽屉，右边的状态码和按钮被挤没。 */
+.un-drawer-content .n-drawer-header__main {
+  min-width: 0;
+  overflow: hidden;
+}
 .un-drawer-content .n-drawer-body-content-wrapper {
   padding: 0 16px 16px;
 }
@@ -772,19 +777,25 @@
   width: 100%;
   min-width: 0;
 }
+.un-drawer-head .un-method,
+.un-drawer-head .un-status {
+  flex: none;
+  white-space: nowrap;
+}
 .un-drawer-url {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
-  overflow: hidden;
   color: var(--at-text-2);
   font-family: var(--at-mono);
   font-size: 12px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 .un-drawer-add {
   flex: none;
+  justify-content: center;
+  gap: 2px;
+  width: 38px;
   height: 26px;
+  padding: 0 5px;
   font-size: 11px;
 }
 .un-drawer-body {
