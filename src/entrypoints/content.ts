@@ -1,4 +1,5 @@
 import { createApp } from 'vue';
+import type { RuleFailure } from '../types';
 import ActionBar from '../components/content/ActionBar.vue';
 import { PAGE_SYNC_KEYS, StorageKey } from '../utils/storage';
 import { broadcastPageStateFromStorage, postCaptureControl, postToPageScript } from '../utils/storage/messaging';
@@ -7,6 +8,37 @@ import { assetUrl } from '../utils/storage/runtime';
 /** 扩展重载后旧 content script 的 runtime 会失效；访问 .id 会抛错，用它探测 */
 function isRuntimeAlive(): boolean {
   try { return !!browser.runtime?.id; } catch { return false; }
+}
+
+/**
+ * 规则执行失败的转发（pageScript → background）。
+ * 一个出错的选择器脚本可能让每个请求都失败一次，所以按「规则 + 方案 + 阶段」合并，最多每秒发一条消息。
+ */
+const pendingRuleFailures = new Map<string, RuleFailure>();
+let ruleFailureTimer: ReturnType<typeof setTimeout> | null = null;
+
+function forwardRuleFailure(failure: RuleFailure): void {
+  if (!failure || typeof failure.ruleKey !== 'string' || !failure.ruleKey) return;
+  const url = typeof failure.url === 'string' ? failure.url : '';
+  pendingRuleFailures.set(`${failure.ruleKey}:${failure.schemeId ?? ''}:${failure.phase}`, {
+    ruleKey: failure.ruleKey,
+    schemeId: typeof failure.schemeId === 'string' ? failure.schemeId : undefined,
+    phase: failure.phase === 'mock' || failure.phase === 'transform' ? failure.phase : 'request',
+    outcome: failure.outcome === 'skipped' ? 'skipped' : 'rolled-back',
+    message: String(failure.message ?? '').slice(0, 300),
+    url: url.slice(0, 500),
+    at: Date.now(),
+  });
+  if (ruleFailureTimer) return;
+  ruleFailureTimer = setTimeout(() => {
+    ruleFailureTimer = null;
+    const failures = [...pendingRuleFailures.values()];
+    pendingRuleFailures.clear();
+    if (!failures.length || !isRuntimeAlive()) return;
+    try {
+      void browser.runtime.sendMessage({ type: 'ajaxTools_rule_failures', failures }).catch(() => undefined);
+    } catch { /* 扩展上下文已失效，忽略 */ }
+  }, 1000);
 }
 
 /** 注入到宿主页面的面板样式（迁移自原项目 content 脚本，必须运行时注入而非扩展 CSS） */
@@ -776,6 +808,11 @@ export default defineContentScript({
               }, '*');
             });
         } catch { /* 扩展上下文已失效，忽略 */ }
+        return;
+      }
+      // 规则执行失败：旁路转发给 background 汇总（不依赖捕获开关）
+      if (data?.type === 'ajaxTools' && data?.to === 'content' && data?.action === 'ruleFailure') {
+        forwardRuleFailure(data as RuleFailure);
         return;
       }
       if (data?.type !== 'ajaxTools_capture') return;

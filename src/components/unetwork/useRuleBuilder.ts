@@ -1,4 +1,4 @@
-import type { AjaxDataListObject, DefaultInterfaceObject } from '../../types';
+import type { AjaxDataListObject, DefaultInterfaceObject, RequestScheme } from '../../types';
 import type { CapturedExchangeSnapshot } from './capturedExchange';
 import { capturedRuleDraft } from '../../utils/rules/capturedRuleDraft';
 import { readRules, writeRules } from '../../utils/storage/ruleClient';
@@ -7,6 +7,9 @@ import { binaryKeysOf } from '../../utils/rules/variant';
 import { base64ToBlob } from '../../lib/ajaxInterceptor/utils/encoding';
 import { t } from '../../utils/i18n';
 import { planCapturedAdd, type CapturedAddDestination, type CapturedAddItemResult } from '../../utils/rules/capturedAddPlan';
+import { createLanes } from '../../utils/rules/lanes';
+import { defaultInterface } from '../../utils/rules/constants';
+import { cloneRules } from '../../utils/storage/ruleMutations';
 
 export type PendingRule = CapturedExchangeSnapshot;
 
@@ -40,7 +43,7 @@ async function prepareRules(snapshots: CapturedExchangeSnapshot[]): Promise<{ ru
   try {
     for (const [index, snapshot] of snapshots.entries()) {
       const rule = rules[index]!;
-      if (rule.language !== 'binary') continue;
+      if (rule.responses![0]!.language !== 'binary') continue;
       const key = 'bin-' + crypto.randomUUID();
       const mime = snapshot.response.mime || 'application/octet-stream';
       const blob = base64ToBlob(snapshot.response.text!, mime);
@@ -52,9 +55,82 @@ async function prepareRules(snapshots: CapturedExchangeSnapshot[]): Promise<{ ru
       rule.responses![0]!.binaryKey = key;
       rule.responses![0]!.binaryMeta = binaryMeta;
     }
+    // 规则级的二进制字段不再使用，文件引用只挂在响应方案上
+    for (const rule of rules) {
+      delete rule.binaryKey;
+      delete rule.binaryMeta;
+    }
     return { rules, resourceKeys };
   } catch (error) {
     await Promise.allSettled(resourceKeys.map((key) => removeEntry(key)));
     throw error;
+  }
+}
+
+export interface RequestSchemeCommit {
+  /** 追加到已有父规则：只新增方案，不改父规则本身 */
+  targetRuleKey?: string;
+  /** 新建父规则时放进哪个分组；找不到就按 newGroupName 新建 */
+  groupId?: string;
+  newGroupName?: string;
+  /** 新建父规则的匹配范围 */
+  match: Pick<DefaultInterfaceObject, 'matchMethod' | 'matchType' | 'request' | 'pageUrlFilter'>;
+  scheme: RequestScheme;
+}
+
+export interface RequestSchemeCommitResult {
+  ruleKey: string;
+  /** true = 新建了父规则 */
+  created: boolean;
+  groupName: string;
+}
+
+/**
+ * 从捕获创建请求改写方案。
+ * 新父规则只带这一个请求方案、响应区没有方案；追加到已有父规则时保留它的全部响应配置。
+ * 保存不重放任何请求：只是把方案写进规则。
+ */
+export async function commitRequestScheme(commit: RequestSchemeCommit): Promise<RequestSchemeCommitResult> {
+  const base = await readRules();
+  const list = cloneRules(base.list);
+  if (commit.targetRuleKey) {
+    for (const group of list) {
+      const rule = group.interfaceList.find((entry) => entry.key === commit.targetRuleKey);
+      if (!rule) continue;
+      rule.lanes = rule.lanes ?? createLanes();
+      rule.lanes.request.schemes = [...(Array.isArray(rule.lanes.request.schemes) ? rule.lanes.request.schemes : []), cloneRules(commit.scheme)];
+      group.collapsed = false;
+      group.collapseActiveKeys = [...new Set([...group.collapseActiveKeys, rule.key])];
+      await writeRules(list, { base, operation: { kind: 'captured-add', summary: `${t('rwSaved')} · ${rule.alias || rule.requestDes || rule.request}`, resourceKeys: [] } });
+      return { ruleKey: rule.key, created: false, groupName: group.summaryText };
+    }
+    throw new Error('stale-target');
+  }
+  let group = list.find((entry) => entry.id === commit.groupId);
+  if (!group) {
+    group = { id: crypto.randomUUID(), summaryText: commit.newGroupName?.trim() || t('newGroupName'), headerClass: 'ajax-tools-color-blue', collapseActiveKeys: [], collapsed: false, interfaceList: [] };
+    list.push(group);
+  }
+  const rule: DefaultInterfaceObject = {
+    ...defaultInterface(),
+    key: crypto.randomUUID(),
+    ...commit.match,
+    alias: commit.match.matchMethod ? `${commit.match.matchMethod} ${ruleAliasPath(commit.match.request)}`.slice(0, 160) : ruleAliasPath(commit.match.request),
+    requestDes: ruleAliasPath(commit.match.request),
+  };
+  rule.lanes = { request: { enabled: true, schemes: [cloneRules(commit.scheme)] }, response: { enabled: true } };
+  group.interfaceList.push(rule);
+  group.collapsed = false;
+  group.collapseActiveKeys = [...new Set([...group.collapseActiveKeys, rule.key])];
+  await writeRules(list, { base, operation: { kind: 'captured-add', summary: `${t('rwSaved')} · ${rule.alias}`, resourceKeys: [] } });
+  return { ruleKey: rule.key, created: true, groupName: group.summaryText };
+}
+
+/** 行头展示用的路径：匹配范围是正则时原样显示，否则尽量显示 pathname */
+function ruleAliasPath(request: string): string {
+  try {
+    return new URL(request).pathname;
+  } catch {
+    return request;
   }
 }

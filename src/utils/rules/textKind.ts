@@ -70,6 +70,15 @@ export function languageOfTextKind(kind: TextKind): string {
   }
 }
 
+/**
+ * 捕获 / 导入时，检测出的类型 → 响应方案的 language。
+ * 检测成 javascript 的一律存成纯文本：抓到的脚本是原样回放的静态内容，
+ * 而编辑器里的「JavaScript」表示“转换真实响应的脚本”，两者不是一回事。
+ */
+export function capturedLanguageOf(kind: TextKind): string {
+  return kind === 'javascript' ? 'text/plain' : languageOfTextKind(kind);
+}
+
 /** 类型 → streamKind（只有 sse/ws 需要写） */
 export function streamKindOfTextKind(kind: TextKind): 'sse' | 'ws' | undefined {
   if (kind === 'sse') return 'sse';

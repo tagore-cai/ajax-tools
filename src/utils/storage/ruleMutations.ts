@@ -54,7 +54,8 @@ function sameValue(left: unknown, right: unknown): boolean {
     if (!objectValue(value)) return value;
     const result: Record<string, unknown> = {};
     for (const [key, item] of Object.entries(value).sort(([left], [right]) => left.localeCompare(right))) {
-      if (['conditions', 'filters', 'filter'].includes(key) && Array.isArray(item) && item.length === 0) continue;
+      // 空的条件 / 方案数组与“没有这个字段”等价：新增占位行前的空数组不该产生补丁
+      if (['conditions', 'filters', 'filter', 'schemes'].includes(key) && Array.isArray(item) && item.length === 0) continue;
       if (key === 'id' && 'field' in value && 'op' in value && 'value' in value) continue;
       result[key] = canonicalize(item);
     }
@@ -107,7 +108,7 @@ export function diffRules(before: AjaxDataListObject[], after: AjaxDataListObjec
       for (const field of new Set([...Object.keys(left), ...Object.keys(right)])) {
         if (!(field in right)) patches.push({ kind: 'value', path: [...path, field], before: { exists: true, value: left[field] }, after: { exists: false } });
         else if (!(field in left)) patches.push({ kind: 'value', path: [...path, field], before: { exists: false }, after: { exists: true, value: right[field] } });
-        else visit(left[field], right[field], [...path, field], field === 'interfaceList' ? 'key' : field === 'responses' || field === 'conditions' || field === 'filters' || field === 'filter' ? 'id' : undefined);
+        else visit(left[field], right[field], [...path, field], field === 'interfaceList' ? 'key' : field === 'responses' || field === 'schemes' || field === 'conditions' || field === 'filters' || field === 'filter' ? 'id' : undefined);
       }
       return;
     }
@@ -309,6 +310,12 @@ export function ensureRuleIdentities(list: AjaxDataListObject[], makeId: () => s
         if (!variant.id || variantIds.has(variant.id)) variant.id = makeId();
         variantIds.add(variant.id);
         ensureFilters(variant.conditions);
+      }
+      // 请求改写方案与响应方案共用同一张 id 表：补丁路径靠 id 定位，任何两个方案都不能撞号
+      for (const scheme of Array.isArray(rule.lanes?.request?.schemes) ? rule.lanes.request.schemes : []) {
+        if (!scheme.id || variantIds.has(scheme.id)) scheme.id = makeId();
+        variantIds.add(scheme.id);
+        ensureFilters(scheme.conditions);
       }
       ensureFilters(rule.filters);
     }

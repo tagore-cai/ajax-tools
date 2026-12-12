@@ -251,6 +251,7 @@ export class XhrInterceptor {
                   if (refined) {
                     final = refined;
                     ctx.processed = refined;
+                    // null = 明确不带请求体（规则把方法改成 GET / HEAD，或脚本返回 null）
                     if (refined.body !== undefined) finalBody = refined.body;
                   }
                 } catch (error) {
@@ -272,9 +273,11 @@ export class XhrInterceptor {
                 ctx.url = final.url || ctx.url;
               }
 
+              // 拦截链给出的请求头是**完整集合**（规则引擎始终回写整份）：
+              // 不能与原请求头合并，否则规则里“删除某个请求头”永远删不掉。
+              // 只有拦截器没给请求头时才回落到页面设置的这一份。
               const finalHeaders: Record<string, string> = {
-                ...ctx.headers,
-                ...(final?.headers ?? {}),
+                ...(final?.headers ?? ctx.headers),
               };
               Object.keys(finalHeaders).forEach((key) => {
                 (real.setRequestHeader as any).call(real, key, finalHeaders[key]);

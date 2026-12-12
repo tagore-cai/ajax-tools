@@ -2,6 +2,7 @@ import { browser } from 'wxt/browser';
 import type { AjaxDataListObject } from '../../types';
 import { cloneRules, conflictingRulePatchPaths, diffRules, ensureRuleIdentities, RULE_PROTOCOL_VERSION, type RuleMutation, type RuleMutationResult, type RuleSnapshot } from './ruleMutations';
 import { getRuleOperation, listRuleOperations, type RuleOperationRecord } from './responseCache';
+import { dropLegacyRules } from '../rules/lanes';
 import { t } from '../i18n';
 
 let baseline: RuleSnapshot | undefined;
@@ -30,7 +31,8 @@ export function cachedRuleSnapshot(): RuleSnapshot | undefined {
 
 export async function writeRules(list: AjaxDataListObject[], options: { base?: RuleSnapshot; replace?: boolean; operationId?: string; operation?: Pick<RuleOperationRecord, 'kind' | 'summary' | 'resourceKeys'> } = {}): Promise<RuleSnapshot> {
   const base = options.base ?? baseline ?? await readRules();
-  const desired = ensureRuleIdentities(list);
+  // 旧结构的规则不落库：任何写入路径（导入、恢复备份、批量添加）都在这里收敛到新模型
+  const desired = ensureRuleIdentities(dropLegacyRules(list).list);
   const journalPatches = diffRules(base.list, desired);
   const resourceKeys = new Set(options.operation?.resourceKeys ?? []);
   const collectResources = (value: unknown): void => {

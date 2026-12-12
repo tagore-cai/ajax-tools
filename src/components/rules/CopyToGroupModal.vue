@@ -3,8 +3,8 @@
     <div class="at-copy-source">
       <b>{{ sourceGroup?.summaryText || '源分组' }}</b>
       <code>{{ sourceRule.matchMethod || '任意方法' }} · {{ sourceRule.request }}</code>
-      <span v-if="sourceVariantId">{{ sourceVariant?.name || '未命名响应' }} · {{ sourceVariant?.conditions.length ? sourceVariant.conditions.length + ' 条条件' : '兜底响应' }}</span>
-      <span v-else>{{ sourceVariants.length }} 个响应，包含兜底与停用项</span>
+      <span v-if="sourceVariantId">{{ sourceVariant?.name || '未命名响应' }} · {{ sourceVariant?.conditions.length ? sourceVariant.conditions.length + ' 条条件' : '匹配全部请求' }}</span>
+      <span v-else>{{ sourceVariants.length }} 个响应方案 + {{ requestSchemeCount }} 个请求改写方案（含停用项）</span>
       <small>源规则保持不变；副本使用独立规则和响应标识。</small>
     </div>
     <label class="at-copy-field"><span>目标分组</span><n-select v-model:value="targetGroupId" :options="groupOptions" size="small" /></label>
@@ -28,22 +28,14 @@
           <label v-if="mode === 'copy-variant'" class="at-copy-ack"><input v-model="acknowledgeParentMismatch" type="checkbox" /> 我确认副本按目标规则的上层配置生效</label>
         </template>
       </div>
-      <div v-if="previewPlan.issues.includes('fallback-conflict') || fallbackAction" class="at-copy-fallback">
-        <span>目标已有兜底。选择本次处理：</span>
-        <n-radio-group v-model:value="fallbackAction">
-          <n-radio value="keep-target">保留目标兜底</n-radio>
-          <n-radio value="replace-target">使用源兜底</n-radio>
-          <n-radio value="disabled-source">源兜底保存为停用备选</n-radio>
-        </n-radio-group>
-      </div>
       <div v-if="previewPlan.issues.includes('same-condition-response') || conflictAction" class="at-copy-fallback">
-        <span>源与目标条件相同、响应不同。选择此响应的处理：</span>
+        <span>源与目标存在相同条件（或都无条件）的方案。选择源方案的处理：</span>
         <n-radio-group v-model:value="conflictAction">
           <n-radio value="update">更新目标响应</n-radio>
           <n-radio value="disabled">新增停用备选</n-radio>
         </n-radio-group>
       </div>
-      <div v-if="previewPlan.issues.length && !previewPlan.issues.includes('fallback-conflict') && !previewPlan.issues.includes('same-condition-response') && !previewPlan.issues.includes('parent-mismatch') && !previewPlan.issues.includes('ambiguous-condition-conflict')" class="at-copy-warning">
+      <div v-if="previewPlan.issues.length && !previewPlan.issues.includes('same-condition-response') && !previewPlan.issues.includes('parent-mismatch') && !previewPlan.issues.includes('ambiguous-condition-conflict')" class="at-copy-warning">
         <b>{{ issueText(previewPlan.issues[0]!) }}</b>
       </div>
       <div v-if="!previewPlan.issues.length" class="at-copy-counts">新增 {{ previewPlan.added }} · 更新 {{ previewPlan.updated }} · 跳过 {{ previewPlan.skipped }}</div>
@@ -62,37 +54,36 @@
 import { computed, ref, watch } from 'vue';
 import type { AjaxDataListObject, DefaultInterfaceObject } from '../../types';
 import { normalizeRule } from '../../utils/rules/variant';
-import { planRuleCopy, type RuleCopyFallbackAction, type RuleCopyMode } from '../../utils/rules/ruleCopyPlan';
+import { requestSchemeCountOf } from '../../utils/rules/requestSummary';
+import { planRuleCopy, type RuleCopyMode } from '../../utils/rules/ruleCopyPlan';
 
 const props = defineProps<{ show: boolean; groups: AjaxDataListObject[]; sourceGroupId: string; sourceRule: DefaultInterfaceObject; sourceVariantId?: string; preferredTargetGroupId?: string; busy?: boolean }>();
 const emit = defineEmits<{
   (event: 'close'): void;
-  (event: 'confirm', value: { targetGroupId: string; targetRuleKey?: string; mode: RuleCopyMode; fallbackAction?: RuleCopyFallbackAction; conflictAction?: 'update' | 'disabled'; acknowledgeParentMismatch: boolean }): void;
+  (event: 'confirm', value: { targetGroupId: string; targetRuleKey?: string; mode: RuleCopyMode; conflictAction?: 'update' | 'disabled'; acknowledgeParentMismatch: boolean }): void;
 }>();
 
 const targetGroupId = ref('');
 const targetRuleKey = ref('');
 const mode = ref<RuleCopyMode>('copy-rule');
-const fallbackAction = ref<RuleCopyFallbackAction>();
 const conflictAction = ref<'update' | 'disabled'>();
 const acknowledgeParentMismatch = ref(false);
 const sourceGroup = computed(() => props.groups.find((group) => group.id === props.sourceGroupId));
 const sourceVariants = computed(() => normalizeRule(props.sourceRule).responses);
 const sourceVariant = computed(() => sourceVariants.value.find((variant) => variant.id === props.sourceVariantId));
+const requestSchemeCount = computed(() => requestSchemeCountOf(props.sourceRule));
 const groupOptions = computed(() => props.groups.filter((group) => group.id !== props.sourceGroupId).map((group) => ({ label: group.summaryText || '未命名分组', value: group.id! })));
 const targetGroup = computed(() => props.groups.find((group) => group.id === targetGroupId.value));
 const targetRuleOptions = computed(() => (targetGroup.value?.interfaceList ?? []).map((rule) => ({ label: `${rule.alias || rule.requestDes || rule.request} · ${rule.matchMethod || '任意方法'}`, value: rule.key })));
 const overlappingRules = computed(() => (targetGroup.value?.interfaceList ?? []).filter((rule) => rule.matchMethod === props.sourceRule.matchMethod && (rule.request === props.sourceRule.request || rule.sourceUrl && props.sourceRule.sourceUrl === rule.sourceUrl)));
 const plan = computed(() => {
   if (!targetGroup.value) return undefined;
-  return planRuleCopy({ sourceGroup: sourceGroup.value ?? { summaryText: '', interfaceList: [], collapseActiveKeys: [], headerClass: '' }, sourceRule: props.sourceRule, sourceVariantId: props.sourceVariantId, targetGroup: targetGroup.value, targetRuleKey: targetRuleKey.value || undefined, mode: mode.value, fallbackAction: fallbackAction.value, conflictAction: conflictAction.value, acknowledgeParentMismatch: acknowledgeParentMismatch.value });
+  return planRuleCopy({ sourceGroup: sourceGroup.value ?? { summaryText: '', interfaceList: [], collapseActiveKeys: [], headerClass: '' }, sourceRule: props.sourceRule, sourceVariantId: props.sourceVariantId, targetGroup: targetGroup.value, targetRuleKey: targetRuleKey.value || undefined, mode: mode.value, conflictAction: conflictAction.value, acknowledgeParentMismatch: acknowledgeParentMismatch.value });
 });
 const previewPlan = computed(() => {
-  if (plan.value?.issues.includes('fallback-conflict') && fallbackAction.value) {
-    return planRuleCopy({ sourceGroup: sourceGroup.value!, sourceRule: props.sourceRule, sourceVariantId: props.sourceVariantId, targetGroup: targetGroup.value!, targetRuleKey: targetRuleKey.value || undefined, mode: mode.value, fallbackAction: fallbackAction.value, conflictAction: conflictAction.value, acknowledgeParentMismatch: acknowledgeParentMismatch.value });
-  }
+  // 用户选了冲突处理方式后，按选择后的计划预览
   if (plan.value?.issues.includes('same-condition-response') && conflictAction.value) {
-    return planRuleCopy({ sourceGroup: sourceGroup.value!, sourceRule: props.sourceRule, sourceVariantId: props.sourceVariantId, targetGroup: targetGroup.value!, targetRuleKey: targetRuleKey.value || undefined, mode: mode.value, fallbackAction: fallbackAction.value, conflictAction: conflictAction.value, acknowledgeParentMismatch: acknowledgeParentMismatch.value });
+    return planRuleCopy({ sourceGroup: sourceGroup.value!, sourceRule: props.sourceRule, sourceVariantId: props.sourceVariantId, targetGroup: targetGroup.value!, targetRuleKey: targetRuleKey.value || undefined, mode: mode.value, conflictAction: conflictAction.value, acknowledgeParentMismatch: acknowledgeParentMismatch.value });
   }
   return plan.value;
 });
@@ -105,26 +96,22 @@ watch(() => [props.show, props.groups, props.sourceGroupId] as const, ([show]) =
   targetGroupId.value = groupOptions.value.find((option) => option.value === props.preferredTargetGroupId)?.value ?? groupOptions.value[0]?.value ?? '';
   targetRuleKey.value = '';
   mode.value = props.sourceVariantId && (targetGroup.value?.interfaceList.length ?? 0) > 0 ? 'copy-variant' : 'copy-rule';
-  fallbackAction.value = undefined;
   conflictAction.value = undefined;
   acknowledgeParentMismatch.value = false;
 }, { immediate: true });
 watch(targetGroupId, () => {
   targetRuleKey.value = '';
-  fallbackAction.value = undefined;
   conflictAction.value = undefined;
   acknowledgeParentMismatch.value = false;
 });
-watch(targetRuleKey, () => { fallbackAction.value = undefined; conflictAction.value = undefined; });
-watch(mode, () => { fallbackAction.value = undefined; conflictAction.value = undefined; acknowledgeParentMismatch.value = false; });
+watch(targetRuleKey, () => { conflictAction.value = undefined; });
+watch(mode, () => { conflictAction.value = undefined; acknowledgeParentMismatch.value = false; });
 
 function issueText(issue: string): string {
   const text: Record<string, string> = {
     'missing-source-variant': '源响应已不存在，请重新打开复制操作。',
     'parent-mismatch': '目标规则的接口或上层配置不同，不能安全合并。',
-    'same-condition-response': '存在相同条件但响应内容不同，需先逐项选择更新或停用备选。',
-    'fallback-conflict': '目标规则已有不同兜底响应。',
-    'missing-fallback-choice': '请选择兜底处理方式。',
+    'same-condition-response': '存在相同条件（或都无条件）的方案，需先选择更新目标方案，还是把源方案存为停用备选。',
     'ambiguous-condition-conflict': '存在多个相同条件响应，需指定目标项。',
   };
   return text[issue] ?? issue;
@@ -132,7 +119,7 @@ function issueText(issue: string): string {
 
 function submit(): void {
   if (!canSubmit.value) return;
-  emit('confirm', { targetGroupId: targetGroupId.value, targetRuleKey: mode.value === 'copy-rule' ? undefined : targetRuleKey.value, mode: mode.value, fallbackAction: fallbackAction.value, conflictAction: conflictAction.value, acknowledgeParentMismatch: acknowledgeParentMismatch.value });
+  emit('confirm', { targetGroupId: targetGroupId.value, targetRuleKey: mode.value === 'copy-rule' ? undefined : targetRuleKey.value, mode: mode.value, conflictAction: conflictAction.value, acknowledgeParentMismatch: acknowledgeParentMismatch.value });
 }
 </script>
 

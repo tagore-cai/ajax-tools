@@ -1,6 +1,6 @@
 /** pageScript → content → background → devtools 的捕获事件协议 */
 
-export type CaptureKind = 'http' | 'sse' | 'ws' | 'ws-state';
+export type CaptureKind = 'http' | 'sse' | 'ws' | 'ws-state' | 'rule';
 
 export interface CaptureEvent {
   type: 'ajaxTools_capture';
@@ -26,8 +26,17 @@ export interface CaptureEvent {
   direction?: 'send' | 'recv' | 'open' | 'close' | 'error';
   /** WS 连接 ID（同一连接帧归组） */
   connectionId?: string;
-  /** 来自 mock 连接：页面里有对应的控制句柄，面板可手动发/推帧 */
+  /**
+   * 来自规则引擎的 mock：流连接时页面里有对应的控制句柄，面板可手动发/推帧；
+   * HTTP 时表示这条响应没有经过真实网络（状态列显示 Mock 标记）。
+   */
   mock?: boolean;
+  /** rule only：哪个父规则、哪个方案、哪个阶段执行失败，以及失败后的处理结果 */
+  ruleKey?: string;
+  schemeId?: string;
+  phase?: 'request' | 'mock' | 'transform';
+  outcome?: 'rolled-back' | 'skipped';
+  message?: string;
 }
 
 export function isCaptureEvent(value: unknown): value is CaptureEvent {

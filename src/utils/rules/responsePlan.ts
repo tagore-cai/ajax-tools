@@ -4,13 +4,18 @@ import { cloneRules } from '../storage/ruleMutations';
 import { matchesFilter, hasInvalidRegex, VARIANT_FILTER_FIELDS, type FilterSubject } from './filter';
 import { matchPageUrl } from './match';
 import { groupMatchesPage } from './groupScope';
-import { normalizeRule, effectiveFallbackId } from './variant';
-import { pickVariant } from './variantPick';
-import { ruleKindOf, variantKindOf } from './kind';
+import { normalizeRule } from './variant';
+import { executionModeOf } from './kind';
+import { isRequestSchemeConfigured, requestSchemesOf } from './lanes';
+import { pickStaticMock, pickTransform } from './select';
 
 export type Verification = 'pass' | 'reject' | 'unknown';
-export type ResponseResolution = 'append' | 'update' | 'disabled' | 'replace-default' | 'skip';
-export type ResponseIssue = 'invalid-condition' | 'incompatible-type' | 'same-conditions' | 'default-conflict' | 'shadowed-sample' | 'parent-rejects' | 'parent-unknown' | 'condition-rejects' | 'condition-unknown' | 'missing-target';
+export type ResponseResolution = 'append' | 'update' | 'disabled' | 'skip';
+/**
+ * 追加响应方案时可能遇到的问题。新模型没有自动兜底，也就没有“替换默认响应”这一类冲突；
+ * 同条件（含两条都无条件）的方案按顺序只会命中前一条，所以仍要求用户明确处理。
+ */
+export type ResponseIssue = 'invalid-condition' | 'same-conditions' | 'shadowed-sample' | 'parent-rejects' | 'parent-unknown' | 'condition-rejects' | 'condition-unknown' | 'missing-target';
 
 export interface ResponsePlan {
   rule: DefaultInterfaceObject;
@@ -32,7 +37,8 @@ export function conditionSignature(conditions: RuleFilter[], mode: FilterMode = 
 }
 
 export function responseSignature(variant: ResponseVariant): string {
-  const { id: _id, name: _name, conditions: _conditions, conditionMode: _mode, ...execution } = variant;
+  // executionMode 由内容形态决定，不算方案之间的差异；open / name 也不参与“内容是否相同”
+  const { id: _id, name: _name, open: _open, conditions: _conditions, conditionMode: _mode, executionMode: _execution, ...execution } = variant;
   return stableValue(execution);
 }
 
@@ -62,7 +68,10 @@ export function verifyParent(group: AjaxDataListObject, rule: DefaultInterfaceOb
   } else if (group.pageUrlFilter || group.filter?.length || rule.pageUrlFilter) return 'unknown';
   const conditions = verifyConditions(rule.filters, rule.filterMode, snapshot);
   if (conditions !== 'pass') return conditions;
-  return rule.replacementMethod || rule.replacementUrl || rule.headers || rule.requestPayloadText ? 'unknown' : 'pass';
+  // 父规则带请求改写时，捕获到的可能是改写后的请求：原始请求是否命中条件无法确认
+  const requestLane = rule.lanes?.request;
+  if (requestLane?.enabled && requestSchemesOf(rule).some((scheme) => scheme.enabled !== false && isRequestSchemeConfigured(scheme))) return 'unknown';
+  return 'pass';
 }
 
 export function planResponseAddition(input: {
@@ -78,11 +87,8 @@ export function planResponseAddition(input: {
   const variants = normalizeRule(rule).responses;
   const draft = cloneRules(input.draft);
   const parent = verifyParent(input.group, input.rule, input.snapshot);
-  const result: ResponsePlan = { rule, issues: [], action: 'unresolved', parent, active: input.rule.open !== false && draft.open !== false };
+  const result: ResponsePlan = { rule, issues: [], action: 'unresolved', parent, active: input.rule.open !== false && draft.open !== false && input.rule.lanes?.response.enabled !== false };
   if (input.resolution === 'skip') return { ...result, action: 'skipped' };
-  const kind = ruleKindOf(rule);
-  const draftKind = variantKindOf(draft);
-  if ((kind === 'binary' ? 'http' : kind) !== (draftKind === 'binary' ? 'http' : draftKind)) result.issues.push('incompatible-type');
   if (hasInvalidRegex(draft.conditions) || draft.conditions.some((condition) => !VARIANT_FILTER_FIELDS.includes(condition.field))) result.issues.push('invalid-condition');
   if (input.resolution === 'disabled') draft.open = false;
   if (draft.open) {
@@ -99,27 +105,29 @@ export function planResponseAddition(input: {
   const same = variants.filter((variant) => conditionSignature(variant.conditions, variant.conditionMode) === signature);
   const duplicate = same.find((variant) => responseSignature(variant) === responseSignature(draft));
   if (duplicate) return { ...result, action: 'duplicate', variantId: duplicate.id };
-  const fallbackId = effectiveFallbackId(variants);
-  if (!draft.conditions.length && draft.open && fallbackId) {
-    if (input.resolution !== 'replace-default') return { ...result, issues: ['default-conflict'] };
-    const index = variants.findIndex((variant) => variant.id === fallbackId);
-    draft.id = fallbackId;
-    variants[index] = draft;
-    return { ...result, action: 'updated', variantId: draft.id };
-  }
-  if (same.length && draft.conditions.length && draft.open) {
+  // 同条件（含两条都无条件）的启用方案按顺序只会命中前一条：必须明确是更新它，还是停用 / 跳过新方案
+  if (same.length && draft.open) {
     if (input.resolution !== 'update') return { ...result, issues: ['same-conditions'] };
     const target = input.updateVariantId ? same.find((variant) => variant.id === input.updateVariantId) : same.length === 1 ? same[0] : undefined;
     if (!target) return { ...result, issues: ['missing-target'] };
     draft.id = target.id;
     variants[variants.findIndex((variant) => variant.id === target.id)] = draft;
   } else {
-    const fallback = variants.findIndex((variant) => variant.id === fallbackId);
-    variants.splice(fallback >= 0 ? fallback : variants.length, 0, draft);
+    // 追加到末尾：不改动、不重排父规则已有的方案
+    variants.push(draft);
   }
-  if (draft.open && input.snapshot && verifyConditions(draft.conditions, draft.conditionMode, input.snapshot) === 'pass') {
-    const picked = pickVariant(variants, capturedSubject(input.snapshot));
-    if (picked?.id !== draft.id) return { ...result, issues: ['shadowed-sample'] };
-  } else if (draft.open && !input.snapshot && draft.conditions.length && variants.some((variant) => variant.id !== draft.id && variant.open && variant.conditions.length) && !input.acknowledgeUnknown) return { ...result, issues: ['condition-unknown'] };
+  // 按引擎同一套选择函数预判：保存后这条样本会不会由新方案处理
+  if (draft.open && input.snapshot && rule.lanes?.response.enabled !== false) {
+    const status = input.snapshot.response.status;
+    if (verifyConditions(draft.conditions, draft.conditionMode, input.snapshot) === 'pass' && status !== undefined) {
+      const subject = capturedSubject(input.snapshot);
+      const picked = executionModeOf(draft) === 'transform'
+        ? pickTransform(rule, subject, status)
+        : pickStaticMock(rule, subject, input.snapshot.request.transport ?? input.snapshot.request.family);
+      if (picked?.id !== draft.id) return { ...result, issues: ['shadowed-sample'] };
+    } else if (!input.acknowledgeUnknown && variants.some((variant) => variant.id !== draft.id && variant.open !== false && variant.conditions.length)) {
+      return { ...result, issues: ['condition-unknown'] };
+    }
+  }
   return { ...result, action: input.resolution === 'update' ? 'updated' : 'added', variantId: draft.id };
 }

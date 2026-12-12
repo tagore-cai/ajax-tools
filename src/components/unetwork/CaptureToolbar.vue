@@ -31,6 +31,27 @@
       <span>{{ t('batchAdd') }}{{ batchCount ? ' (' + batchCount + ')' : '' }}</span>
     </button>
     <RuleOperationHistory />
+    <!-- 规则执行失败：只提示、不阻断。失败不会打断请求，所以放在工具栏一角而不是弹窗 -->
+    <n-popover v-if="ruleFailures.length" trigger="click" placement="bottom-start" :show-arrow="false" style="width:420px;max-width:92vw;">
+      <template #trigger>
+        <button type="button" class="un-toolbar-btn is-failure" data-testid="rule-failures" :title="t('ruleFailureTitle')">
+          <AppIcon name="alert" :size="13" />
+          <span>{{ ruleFailures.length }} {{ t('ruleFailureCount') }}</span>
+        </button>
+      </template>
+      <div class="un-failure-panel">
+        <div class="un-failure-head">
+          <strong>{{ t('ruleFailureTitle') }}</strong>
+          <button type="button" class="at-link-btn" data-testid="rule-failures-clear" @click="emit('clear-rule-failures')">{{ t('ruleFailureClear') }}</button>
+        </div>
+        <p class="un-failure-hint">{{ t('ruleFailureHint') }}</p>
+        <div v-for="line in [...ruleFailures].reverse()" :key="line.id" class="un-failure-line" :data-rule-failure="line.ruleKey">
+          <code class="un-failure-url" :title="line.url">{{ line.url }}</code>
+          <span class="un-failure-meta">{{ phaseText(line.phase) }} · {{ line.outcome === 'skipped' ? t('outcomeSkipped') : t('outcomeRolledBack') }}</span>
+          <span class="un-failure-message">{{ line.message }}</span>
+        </div>
+      </div>
+    </n-popover>
     <span v-if="sidePanelTip" class="un-side-tip">{{ sidePanelTip }}</span>
     <div class="un-toolbar-spacer"></div>
     <span v-if="recording && connected" class="un-capture-badge" :title="t('captureHint')">
@@ -97,6 +118,8 @@
 import AppIcon from '../ui/AppIcon.vue';
 import { t } from '../../utils/i18n';
 import RuleOperationHistory from '../rules/RuleOperationHistory.vue';
+import type { RuleFailureLine } from './useCapture';
+import type { RulePhase } from '../../types';
 
 /**
  * U-Network 顶部动作栏 + 筛选条。
@@ -105,7 +128,7 @@ import RuleOperationHistory from '../rules/RuleOperationHistory.vue';
  * 所有意图以事件上抛。这样「录制 / 侧栏 / 批量」的副作用仍然集中在 App.vue 一处。
  */
 // 模板直接引用属性名，无需 props. 前缀
-defineProps<{
+withDefaults(defineProps<{
   recording: boolean;
   connected: boolean;
   sidePanelVisible: boolean;
@@ -128,9 +151,15 @@ defineProps<{
   metaSource: 'auto' | 'capture';
   mergeWindow: number;
   mergeWindowOptions: { label: string; value: number }[];
-}>();
+  ruleFailures?: RuleFailureLine[];
+}>(), { ruleFailures: () => [] });
+
+function phaseText(phase: RulePhase): string {
+  return phase === 'mock' ? t('phaseMock') : phase === 'transform' ? t('phaseTransform') : t('phaseRequest');
+}
 
 const emit = defineEmits<{
+  (e: 'clear-rule-failures'): void;
   (e: 'toggle-recording'): void;
   (e: 'clear'): void;
   (e: 'toggle-side-panel'): void;

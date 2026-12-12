@@ -1,13 +1,17 @@
-import type { AjaxDataListObject, DefaultInterfaceObject, ResponseVariant } from '../../types';
+import type { AjaxDataListObject, DefaultInterfaceObject, RequestScheme, ResponseVariant } from '../../types';
 import { cloneRules } from '../storage/ruleMutations';
-import { effectiveFallbackId, normalizeRule } from './variant';
+import { normalizeRule } from './variant';
+import { requestSchemesOf } from './lanes';
 import { conditionSignature, responseSignature } from './responsePlan';
 
 export type RuleCopyMode = 'copy-rule' | 'copy-variant' | 'merge-responses';
-export type RuleCopyFallbackAction = 'keep-target' | 'replace-target' | 'disabled-source';
+/**
+ * 目标规则里已有同条件方案时的处理：update = 用来源方案替换它；disabled = 来源方案停用后追加。
+ * 新模型没有自动兜底，两条无条件方案的冲突也按“同条件”处理。
+ */
 export type RuleCopyConflictAction = 'update' | 'disabled';
 export type RuleCopyAction = 'created' | 'merged' | 'skipped' | 'unresolved';
-export type RuleCopyIssue = 'missing-source-variant' | 'parent-mismatch' | 'same-condition-response' | 'fallback-conflict' | 'missing-fallback-choice' | 'ambiguous-condition-conflict';
+export type RuleCopyIssue = 'missing-source-variant' | 'parent-mismatch' | 'same-condition-response' | 'ambiguous-condition-conflict';
 
 export interface RuleCopyPlan {
   group: AjaxDataListObject;
@@ -30,6 +34,14 @@ function cloneVariant(source: ResponseVariant): ResponseVariant {
   return variant;
 }
 
+/** 请求改写方案副本：换新 id，条件行也换新 id（补丁路径靠 id 定位，不能撞号） */
+function cloneScheme(source: RequestScheme): RequestScheme {
+  const scheme = cloneRules(source);
+  scheme.id = freshId();
+  scheme.conditions = (scheme.conditions ?? []).map((condition) => ({ ...condition, id: freshId() }));
+  return scheme;
+}
+
 function stable(value: unknown): string {
   if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
   if (value && typeof value === 'object') return '{' + Object.entries(value as Record<string, unknown>).filter(([key]) => !(key === 'id' && 'field' in (value as object) && 'op' in (value as object))).sort(([left], [right]) => left.localeCompare(right)).map(([key, item]) => JSON.stringify(key) + ':' + stable(item)).join(',') + '}';
@@ -37,14 +49,22 @@ function stable(value: unknown): string {
 }
 
 function parentSignature(rule: DefaultInterfaceObject): string {
-  const { key: _key, alias: _alias, requestDes: _requestDes, sourceUrl: _sourceUrl, responses: _responses, responseText: _responseText, bodyMode: _bodyMode, language: _language, binaryKey: _binaryKey, binaryMeta: _binaryMeta, replacementStatusCode: _status, ...parent } = rule;
-  return stable(Object.fromEntries(Object.entries(parent).filter(([field]) => !['key', 'alias', 'requestDes', 'sourceUrl'].includes(field))));
+  // 只比较“什么时候管”：动作（两个分区里的方案）、展示字段、以及不再被读取的旧扁平字段都不参与。
+  // 规则上多一个残留的旧字段，不代表它管请求的方式变了。
+  const { open, matchType, matchMethod, request, filters, filterMode, pageUrlFilter } = rule;
+  return stable({ open, matchType, matchMethod, request, filters: filters ?? [], filterMode: filterMode ?? 'all', pageUrlFilter: pageUrlFilter?.trim() ?? '' });
+}
+
+function schemeSignature(rule: DefaultInterfaceObject): string {
+  return requestSchemesOf(rule).map((scheme) => `${conditionSignature(scheme.conditions, scheme.conditionMode)}:${scheme.enabled !== false}:${stable(scheme.actions)}`).join('|');
 }
 
 export function sameRuleExecution(left: DefaultInterfaceObject, right: DefaultInterfaceObject): boolean {
   const leftVariants = normalizeRule(cloneRules(left)).responses.map((variant) => `${conditionSignature(variant.conditions, variant.conditionMode)}:${variant.open !== false}:${responseSignature(variant)}`);
   const rightVariants = normalizeRule(cloneRules(right)).responses.map((variant) => `${conditionSignature(variant.conditions, variant.conditionMode)}:${variant.open !== false}:${responseSignature(variant)}`);
-  return parentSignature(left) === parentSignature(right) && JSON.stringify(leftVariants) === JSON.stringify(rightVariants);
+  return parentSignature(left) === parentSignature(right)
+    && JSON.stringify(leftVariants) === JSON.stringify(rightVariants)
+    && schemeSignature(left) === schemeSignature(right);
 }
 
 export function planRuleCopy(input: {
@@ -54,7 +74,6 @@ export function planRuleCopy(input: {
   targetGroup: AjaxDataListObject;
   targetRuleKey?: string;
   mode: RuleCopyMode;
-  fallbackAction?: RuleCopyFallbackAction;
   conflictAction?: RuleCopyConflictAction;
   acknowledgeParentMismatch?: boolean;
 }): RuleCopyPlan {
@@ -66,6 +85,8 @@ export function planRuleCopy(input: {
     const rule = cloneRules(input.sourceRule);
     rule.key = freshId();
     rule.responses = normalizeRule(rule).responses.map(cloneVariant);
+    // 两个分区一起复制：请求改写是规则动作的一部分，不复制就等于复制出一条行为不同的规则
+    rule.lanes = { request: { enabled: rule.lanes?.request.enabled !== false, schemes: requestSchemesOf(rule).map(cloneScheme) }, response: { enabled: rule.lanes?.response.enabled !== false } };
     rule.filters = rule.filters?.map((filter) => ({ ...filter, id: freshId() }));
     group.interfaceList.push(rule);
     group.collapseActiveKeys = [...new Set([...group.collapseActiveKeys, rule.key])];
@@ -78,7 +99,7 @@ export function planRuleCopy(input: {
   if (input.mode === 'copy-variant' && !sourceVariant) return { ...plan, issues: ['missing-source-variant'] };
   const target = input.targetRuleKey ? group.interfaceList.find((rule) => rule.key === input.targetRuleKey) : undefined;
   if (!target) return { ...plan, issues: ['parent-mismatch'] };
-  if (input.sourceRule.request !== target.request || input.sourceRule.matchType !== target.matchType || input.sourceRule.matchMethod !== target.matchMethod || input.sourceRule.streamKind !== target.streamKind) return { ...plan, rule: target, issues: ['parent-mismatch'] };
+  if (input.sourceRule.request !== target.request || input.sourceRule.matchType !== target.matchType || input.sourceRule.matchMethod !== target.matchMethod) return { ...plan, rule: target, issues: ['parent-mismatch'] };
   const sourceGroupScope = `${input.sourceGroup.pageUrlFilter?.trim() ?? ''}:${conditionSignature(input.sourceGroup.filter ?? [], input.sourceGroup.filterMode ?? 'all')}`;
   const targetGroupScope = `${input.targetGroup.pageUrlFilter?.trim() ?? ''}:${conditionSignature(input.targetGroup.filter ?? [], input.targetGroup.filterMode ?? 'all')}`;
   const parentMismatch = parentSignature(input.sourceRule) !== parentSignature(target) || sourceGroupScope !== targetGroupScope;
@@ -96,28 +117,12 @@ export function planRuleCopy(input: {
     const sameConditions = targetVariants.filter((variant) => conditionSignature(variant.conditions, variant.conditionMode) === signature);
     const sameResponse = sameConditions.find((variant) => responseSignature(variant) === responseSignature(draft));
     if (sameResponse) { skipped += 1; continue; }
-    const sourceFallback = !draft.conditions.length;
-    const targetFallbackId = effectiveFallbackId(targetVariants);
-    if (sourceFallback && targetFallbackId) {
-      if (!input.fallbackAction) return { ...plan, rule: target, issues: ['fallback-conflict'], added, updated, skipped };
-      if (input.fallbackAction === 'keep-target') { skipped += 1; continue; }
-      if (input.fallbackAction === 'disabled-source') {
-        draft.open = false;
-        targetVariants.splice(Math.max(0, targetVariants.findIndex((variant) => variant.id === targetFallbackId)), 0, draft);
-        added += 1;
-        continue;
-      }
-      const index = targetVariants.findIndex((variant) => variant.id === targetFallbackId);
-      draft.id = targetFallbackId;
-      targetVariants[index] = draft;
-      updated += 1;
-      continue;
-    }
-    if (sameConditions.length && draft.conditions.length && draft.open) {
+    // 同条件（含两条都无条件）的启用方案按顺序只会命中前一条：由用户明确怎么处理
+    if (sameConditions.length && draft.open) {
       if (!input.conflictAction) return { ...plan, rule: target, issues: ['same-condition-response'], added, updated, skipped };
       if (input.conflictAction === 'disabled') {
         draft.open = false;
-        targetVariants.splice(Math.max(0, targetVariants.findIndex((variant) => variant.id === targetFallbackId)), 0, draft);
+        targetVariants.push(draft);
         added += 1;
         continue;
       }
@@ -128,7 +133,8 @@ export function planRuleCopy(input: {
       updated += 1;
       continue;
     }
-    targetVariants.splice(sourceFallback ? targetVariants.length : Math.max(0, targetVariants.findIndex((variant) => variant.id === targetFallbackId)), 0, draft);
+    // 追加到末尾：不改动、不重排目标规则已有的方案
+    targetVariants.push(draft);
     added += 1;
   }
   target.responses = targetVariants;

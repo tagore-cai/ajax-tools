@@ -1,5 +1,5 @@
 import type { DefaultInterfaceObject } from '../../types';
-import { ruleKindOf } from './kind';
+import { isCurrentRule } from './lanes';
 import { matchRuleUrl } from './match';
 
 export type CaptureFamily = 'http' | 'sse' | 'ws';
@@ -30,10 +30,12 @@ export function capturedMatchFields(identity: CapturedIdentity): Pick<DefaultInt
   return { request: capturedUrlPattern(identity), matchMethod: identity.method ?? '', matchType: 'regex' };
 }
 
+/**
+ * 捕获样本与一条父规则的关系：exact = 匹配范围就是“这个接口”；possible = 可能命中；incompatible = 不可能命中。
+ * 一条父规则可以同时装 HTTP / SSE / WS / 二进制方案，所以不再按“规则类型”排除，只看匹配范围。
+ */
 export function classifyCapturedTarget(rule: DefaultInterfaceObject, identity: CapturedIdentity, sampleUrl: string): 'exact' | 'possible' | 'incompatible' {
-  const kind = ruleKindOf(rule);
-  const family = kind === 'binary' ? 'http' : kind;
-  if (family !== identity.family) return 'incompatible';
+  if (!isCurrentRule(rule)) return 'incompatible';
   const method = rule.matchMethod?.toUpperCase();
   if (identity.family === 'http' && method && method !== identity.method) return 'incompatible';
   if (!matchRuleUrl(rule, sampleUrl)) return 'incompatible';

@@ -76,18 +76,35 @@
           <AppIcon name="filter" :size="11" />
           <span v-if="filterCount">{{ filterCount }}</span>
         </button>
-        <span class="at-variant-count" :title="t('variantCountTip')">
-          <AppIcon name="layers" :size="11" />
-          <span>{{ variants.length }}</span>
+        <!--
+          两个分区的摘要常驻行头：折叠着也能一眼看出这条规则“改不改请求、返不返回 Mock”。
+          分区停用要明确标字；规则停用 / 最近执行失败也给文字，不只靠颜色。
+        -->
+        <span class="at-rule-chips">
+          <span
+            class="at-lane-chip lane-request"
+            :class="{ 'is-off': !summary.request.laneEnabled, 'is-empty': summary.request.total === 0 }"
+            :title="requestSummaryTitle"
+            data-lane-chip="request"
+          >
+            <AppIcon name="code" :size="11" />
+            <span>{{ requestSummaryText }}</span>
+          </span>
+          <span
+            class="at-lane-chip lane-response"
+            :class="{ 'is-off': !summary.response.laneEnabled, 'is-empty': responseEmpty }"
+            :title="responseSummaryTitle"
+            data-lane-chip="response"
+          >
+            <AppIcon name="layers" :size="11" />
+            <span>{{ responseSummaryText }}</span>
+          </span>
+          <span v-if="failure" class="at-rule-state is-failed" :title="failureTitle" data-rule-failed>
+            <AppIcon name="alert" :size="11" />
+            <span>{{ t('ruleFailed') }}</span>
+          </span>
+          <span v-else-if="item.open === false" class="at-rule-state is-off" data-rule-disabled>{{ t('ruleDisabledLabel') }}</span>
         </span>
-        <span
-          v-if="kind === 'binary'"
-          class="at-bin-dot"
-          :title="t('binaryBadge')"
-          :aria-label="t('binaryBadge')"
-        >{{ t('typeBinary') }}</span>
-        <span v-else-if="mixedKinds" class="at-type-chip type-mixed" :title="t('variantMixedTip')">MIX</span>
-        <span v-else class="at-type-chip" :class="'type-' + kind" :title="typeHint">{{ typeLabel }}</span>
       </div>
     </template>
 
@@ -114,9 +131,23 @@
     </template>
 
     <div class="at-rule-body">
+      <RequestSchemeList
+        :item="item"
+        :schemes="requestSchemes"
+        :lane-enabled="item.lanes?.request.enabled !== false"
+        :readonly="readOnly"
+        @toggle-lane="(v: boolean) => emit('toggle-lane', 'request', v)"
+        @add="emit('add-request-scheme', item)"
+        @edit="(id: string) => emit('open-request-scheme-editor', item, id)"
+        @remove="(id: string) => emit('remove-request-scheme', item, id)"
+        @duplicate="(id: string) => emit('duplicate-request-scheme', item, id)"
+        @move="(id: string, placement: 'up' | 'down') => emit('move-request-scheme', item, id, placement)"
+        @update="(id: string, patch) => emit('update-request-scheme', item, id, patch)"
+      />
       <VariantList
         :item="item"
         :variants="variants"
+        :lane-enabled="item.lanes?.response.enabled !== false"
         :readonly="readOnly"
         @add="emit('add-variant')"
         @remove="(id: string) => emit('remove-variant', id)"
@@ -128,6 +159,7 @@
         @clear-binary="(id: string) => emit('clear-variant-binary', id)"
         @format="(id: string) => emit('format-variant', id)"
         @open-variant-editor="(id: string) => emit('open-variant-editor', item, id)"
+        @toggle-lane="(v: boolean) => emit('toggle-lane', 'response', v)"
       />
     </div>
   </n-collapse-item>
@@ -135,20 +167,20 @@
 
 <script setup lang="ts">
 import { computed, h } from 'vue';
-import type { DefaultInterfaceObject, ResponseVariant } from '../../types';
-import { textKindOf, type TextKind } from '../../utils/rules/textKind';
+import type { DefaultInterfaceObject, RequestScheme, ResponseVariant, RuleFailureRecord, RuleLanes } from '../../types';
 import { normalizeRule } from '../../utils/rules/variant';
-import { t, type MessageKey } from '../../utils/i18n';
+import { laneSummaryOf, requestSchemesOf } from '../../utils/rules/lanes';
+import { t, tf } from '../../utils/i18n';
 import AppIcon from '../ui/AppIcon.vue';
 
+import RequestSchemeList from './RequestSchemeList.vue';
 import VariantList from './VariantList.vue';
 
 /**
- * 侧栏单条规则。
+ * 侧栏单条父规则 =「什么时候管」（匹配范围）+ 两个动作分区。
  *
- * 收起态只展示「method + 捕获时的完整路径 + 别名」，其余匹配信息都在筛选大列表里；
- * 展开后按响应体类型切换编辑方式：文本 / SSE / WS / 二进制。
- * 组件只发事件，不直接改存储（数据写入由 App.vue 统一负责）。
+ * 收起态展示「method + 捕获时的完整路径 + 别名 + 两个分区摘要」；展开后是「请求改写」与
+ * 「响应处理」两张有序方案表。组件只发事件，不直接改存储（数据写入由 App.vue 统一负责）。
  */
 const props = withDefaults(defineProps<{
   item: DefaultInterfaceObject;
@@ -159,10 +191,19 @@ const props = withDefaults(defineProps<{
   /** 搜索时该行是否命中（父级统一判定） */
   visible?: boolean;
   dropIndicator?: 'before' | 'after' | null;
-}>(), { readOnly: false, dragging: false, dropIndicator: null, visible: true });
+  /** 最近一次执行失败（storage.session 汇总，规则保存后清除） */
+  failure?: RuleFailureRecord;
+}>(), { readOnly: false, dragging: false, dropIndicator: null, visible: true, failure: undefined });
 
 const emit = defineEmits<{
   (e: 'update-field', key: string, value: string | boolean): void;
+  (e: 'toggle-lane', lane: keyof RuleLanes, value: boolean): void;
+  (e: 'add-request-scheme', item: DefaultInterfaceObject): void;
+  (e: 'remove-request-scheme', item: DefaultInterfaceObject, id: string): void;
+  (e: 'duplicate-request-scheme', item: DefaultInterfaceObject, id: string): void;
+  (e: 'move-request-scheme', item: DefaultInterfaceObject, id: string, placement: 'up' | 'down'): void;
+  (e: 'update-request-scheme', item: DefaultInterfaceObject, id: string, patch: Partial<RequestScheme>): void;
+  (e: 'open-request-scheme-editor', item: DefaultInterfaceObject, id: string): void;
   (e: 'open-editor'): void;
   (e: 'open-filters'): void;
   (e: 'delete'): void;
@@ -185,35 +226,45 @@ const emit = defineEmits<{
   (e: 'drag-end'): void;
 }>();
 
-const TYPE_LABEL: Record<TextKind, MessageKey> = {
-  json: 'typeJson', javascript: 'typeJs', sse: 'typeSse', websocket: 'typeWs',
-  text: 'typeText', html: 'typeHtml', xml: 'typeXml', css: 'typeCss', markdown: 'typeMd', binary: 'typeBinary',
-};
-const TYPE_HINT: Record<TextKind, MessageKey> = {
-  json: 'typeHintJson', javascript: 'typeHintJs', sse: 'typeHintSse', websocket: 'typeHintWs',
-  text: 'typeHintText', html: 'typeHintMarkup', xml: 'typeHintMarkup', css: 'typeHintMarkup',
-  markdown: 'typeHintMarkup', binary: 'binaryDropDesc',
-};
-
-/** 变体列表：读时归一化，保证老数据也至少有一个变体 */
+/** 响应方案列表：读时保证有数组（空数组 = 响应处理区没有方案） */
 const variants = computed<ResponseVariant[]>(() => normalizeRule(props.item).responses);
+const requestSchemes = computed<RequestScheme[]>(() => requestSchemesOf(props.item));
+/** 两个分区的计数：方案数、启用数、分区是否开着 */
+const summary = computed(() => laneSummaryOf(props.item));
 
-/** 行头徽标用的类型：只有一个变体时显示它的类型，多个变体且类型不同则显示 MIX */
-const kinds = computed(() => new Set(variants.value.map((v) => textKindOf({ ...v } as Partial<DefaultInterfaceObject>))));
-/**
- * 类型徽标取自**变体**，不能取 `props.item` 的扁平字段：扁平字段现在只是老数据的
- * 读取入口，用户在变体表里改了类型不会回写它，读它会让徽标停在旧值上。
- * 类型不一致时按兜底行（最后一项）判定，MIX 由 mixedKinds 负责。
- */
-const kind = computed<TextKind>(() => {
-  const list = [...kinds.value];
-  if (list.length === 1) return list[0]!;
-  const row = variants.value[variants.value.length - 1];
-  return row ? textKindOf({ ...row } as Partial<DefaultInterfaceObject>) : textKindOf(props.item);
+/** 行头摘要文案：请求 = 启用数 / 配置数；响应 = Mock 数 · JS 数；分区停用明确标字 */
+const requestSummaryText = computed(() => {
+  const { request } = summary.value;
+  if (!request.laneEnabled) return `${t('laneRequest')} · ${t('laneDisabled')}`;
+  if (request.total === 0) return t('laneRequestUnconfigured');
+  return `${t('laneRequest')} ${request.enabled}/${request.total}`;
 });
-const mixedKinds = computed(() => kinds.value.size > 1);
-const typeLabel = computed(() => t(TYPE_LABEL[kind.value]));
-const typeHint = computed(() => t(TYPE_HINT[kind.value]));
+const requestSummaryTitle = computed(() => {
+  const { request } = summary.value;
+  if (!request.laneEnabled) return `${t('laneRequest')} · ${t('laneOffNote')}`;
+  return tf('ruleRequestSummary', { a: request.enabled, b: request.total });
+});
+const responseEmpty = computed(() => summary.value.response.enabled === 0 && summary.value.response.laneEnabled);
+const responseSummaryText = computed(() => {
+  const { response } = summary.value;
+  if (!response.laneEnabled) return `${t('laneResponse')} · ${t('laneDisabled')}`;
+  if (responseEmpty.value) return t('laneResponseUnconfigured');
+  return `${t('laneResponse')} ${t('mockBadge')} ${response.mocks} · ${t('transformBadge')} ${response.transforms}`;
+});
+const responseSummaryTitle = computed(() => {
+  const { response } = summary.value;
+  if (!response.laneEnabled) return `${t('laneResponse')} · ${t('laneOffNote')}`;
+  return tf('ruleResponseSummary', { a: response.mocks, b: response.transforms });
+});
+
+/** 执行失败提示的完整说明：哪个阶段、怎么处理的、为什么 */
+const failureTitle = computed(() => {
+  const failure = props.failure;
+  if (!failure) return '';
+  const phase = failure.phase === 'mock' ? t('phaseMock') : failure.phase === 'transform' ? t('phaseTransform') : t('phaseRequest');
+  const outcome = failure.outcome === 'skipped' ? t('outcomeSkipped') : t('outcomeRolledBack');
+  return `${t('ruleFailedTip')} · ${phase} · ${outcome} · ${failure.message} · ${failure.count} ${t('failureCount')} · ${failure.url}`;
+});
 
 /** 行头筛选入口：条数 = 「什么时候管」的条件数（0 时只留图标，不给噪音） */
 const filterCount = computed(() => props.item.filters?.length ?? 0);

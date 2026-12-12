@@ -10,10 +10,14 @@
           <span v-if="record" class="un-status" :class="`un-status-${statusClass(record.response.status)}`">
             {{ record.response.status }}
           </span>
-          <button type="button" class="at-editor-btn is-primary un-drawer-add" @click="addToRules">
-            <AppIcon name="plus" :size="13" />
-            <span>{{ t('addToIntercept') }}</span>
-          </button>
+          <!-- 「添加规则」只有一个入口、两个明确动作：请求改写 / 响应 -->
+          <n-dropdown trigger="click" :options="addOptions" @select="onAddSelect">
+            <button type="button" class="at-editor-btn is-primary un-drawer-add" data-testid="add-rule-menu" :title="t('rwAddRule')">
+              <AppIcon name="plus" :size="13" />
+              <span>{{ t('rwAddRule') }}</span>
+              <AppIcon name="chevron-down" :size="10" />
+            </button>
+          </n-dropdown>
         </div>
       </template>
 
@@ -83,7 +87,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, h, ref, watch } from 'vue';
+import type { DropdownOption } from 'naive-ui';
 import type { NetworkRecord } from './types';
 import { t } from '../../utils/i18n';
 import { prettyJsonIfValid } from '../../utils/rules/jsonText';
@@ -94,7 +99,12 @@ const props = defineProps<{
   record: NetworkRecord | null;
   show: boolean;
 }>();
-const emit = defineEmits<{ (e: 'close'): void; (e: 'addInterceptor', record: NetworkRecord): void }>();
+const emit = defineEmits<{ (e: 'close'): void; (e: 'addInterceptor', record: NetworkRecord): void; (e: 'addRequestRewrite', record: NetworkRecord): void }>();
+
+const addOptions = computed<DropdownOption[]>(() => [
+  { label: t('rwAddRequest'), key: 'request', icon: () => h(AppIcon, { name: 'code', size: 14 }) },
+  { label: t('rwAddResponse'), key: 'response', icon: () => h(AppIcon, { name: 'layers', size: 14 }) },
+]);
 
 const responseText = ref('');
 const responseLoading = ref(false);
@@ -139,7 +149,9 @@ function methodOf(): string {
 function requestId(): string {
   return props.record?.request.url ?? '';
 }
-function addToRules(): void {
-  if (props.record) emit('addInterceptor', props.record);
+function onAddSelect(key: string): void {
+  if (!props.record) return;
+  if (key === 'request') emit('addRequestRewrite', props.record);
+  else emit('addInterceptor', props.record);
 }
 </script>

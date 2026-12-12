@@ -24,6 +24,8 @@
         :meta-source="metaSource"
         :merge-window="mergeWindow"
         :merge-window-options="mergeWindowOptions"
+        :rule-failures="ruleFailures"
+        @clear-rule-failures="clearRuleFailures"
         @toggle-recording="toggleRecording"
         @clear="clearRows(); clearCapture()"
         @toggle-side-panel="openSidePanel"
@@ -88,6 +90,17 @@
         :show="drawerOpen"
         @close="drawerOpen = false"
         @add-interceptor="onAddInterceptorClick"
+        @add-request-rewrite="onAddRequestRewriteClick"
+      />
+
+      <RequestRewriteModal
+        :show="rewriteOpen"
+        :snapshot="rewriteSnapshot"
+        :groups="rewriteGroups"
+        :busy="addSubmitting || capturePreparing"
+        :error="addError"
+        @close="rewriteOpen = false; rewriteSnapshot = null"
+        @saved="onRequestRewriteSaved"
       />
 
       <CapturedAddModal
@@ -121,6 +134,7 @@ import { getState, setState } from '../../utils/storage';
 import { isEventStreamMime, isSseNetworkRequest } from '../../utils/capture/classify';
 import { nextIframeVisible } from '../../utils/ui/sidePanel';
 import RequestDrawer from './RequestDrawer.vue';
+import RequestRewriteModal from './RequestRewriteModal.vue';
 import HttpTabPane from './HttpTabPane.vue';
 import WebSocketTabPane from './WebSocketTabPane.vue';
 import SseTabPane from './SseTabPane.vue';
@@ -135,7 +149,7 @@ import { themeOverrides } from '../../utils/ui/theme';
 import { initSkin, isDark } from '../../utils/ui/skin';
 import { darkTheme } from 'naive-ui';
 
-const { sseGroups, httpCaptures, netRecords, capabilities, wsGroups, connected, captureState, clearAll: clearCapture, setCapture } = useCapture();
+const { sseGroups, httpCaptures, netRecords, ruleFailures, capabilities, wsGroups, connected, captureState, clearAll: clearCapture, clearRuleFailures, setCapture } = useCapture();
 
 type Row = NetworkRow;
 
@@ -267,6 +281,7 @@ function captureToRow(capture: HttpCapture): Row {
       headers: capture.mime ? [{ name: 'content-type', value: capture.mime }] : [],
     },
     _resourceType: capture.transport || 'fetch',
+    mock: capture.mock === true,
     cachedContent: capture.bodyAvailability === 'unavailable' ? undefined : capture.body,
     cachedEncoding: capture.isBase64 ? 'base64' : undefined,
     responseBodyAvailability: capture.bodyAvailability,
@@ -563,6 +578,33 @@ async function onAddInterceptorClick(record: NetworkRecord): Promise<void> {
   addError.value = '';
   const captureId = 'key' in record && typeof record.key === 'string' ? record.key : undefined;
   try { await startAddRule(await snapshotCapturedExchange(record, { captureId })); } catch (error) { reportAddError(error); } finally { capturePreparing.value = false; }
+}
+
+/* ---------------- 从捕获创建请求改写方案 ---------------- */
+
+const rewriteOpen = ref(false);
+const rewriteSnapshot = ref<PendingRule | null>(null);
+const rewriteGroups = ref<AjaxDataListObject[]>([]);
+
+/** 详情抽屉「添加规则 → 请求改写」：带着这条捕获样本打开方案编辑器 */
+async function onAddRequestRewriteClick(record: NetworkRecord): Promise<void> {
+  if (capturePreparing.value || addSubmitting.value) return;
+  capturePreparing.value = true;
+  addError.value = '';
+  const captureId = 'key' in record && typeof record.key === 'string' ? record.key : undefined;
+  try {
+    const snapshot = await snapshotCapturedExchange(record, { captureId });
+    const state = await getState(['ajaxDataList']);
+    rewriteSnapshot.value = snapshot;
+    rewriteGroups.value = state.ajaxDataList ?? [];
+    rewriteOpen.value = true;
+  } catch (error) { reportAddError(error); } finally { capturePreparing.value = false; }
+}
+
+function onRequestRewriteSaved(result: { created: boolean; groupName: string; summary: string }): void {
+  rewriteSnapshot.value = null;
+  setSidePanelTip(`${t('rwSaved')} · ${result.groupName} · ${result.summary}`);
+  void applySidePanel(true, false);
 }
 
 async function startAddRule(payload: PendingRule): Promise<void> {

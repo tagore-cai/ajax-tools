@@ -91,7 +91,7 @@ export function planCapturedAdd(list: AjaxDataListObject[], snapshots: CapturedE
         if (conditions === 'reject') result.issues.push('condition-rejects');
         if (conditions === 'unknown' && !choice.acknowledgeUnknown) result.issues.push('condition-unknown');
         if (result.issues.length) continue;
-        if (response.conditions.length) draft.responses.push({ ...response, id: crypto.randomUUID(), conditions: [], responseText: '', bodyMode: 'passthrough', binaryKey: undefined, binaryMeta: undefined, statusCode: '', responseHeaders: '', name: '', open: true });
+        // 不自动补兜底：条件方案没命中就放行真实响应，由用户自己决定要不要加“匹配全部”的方案
         group.interfaceList.push(draft);
         result.action = 'created';
         result.ruleKey = draft.key;

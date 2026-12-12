@@ -128,7 +128,15 @@
           :visible="ruleVisible(item)"
           :drop-indicator="dropIndicator(i)"
           :dragging="draggingKey === item.key"
+          :failure="ruleFailures?.[item.key]"
           @update-field="(key: string, value: string | boolean) => emit('rule-field', item, key, value)"
+          @toggle-lane="(lane: keyof RuleLanes, value: boolean) => emit('rule-toggle-lane', item, lane, value)"
+          @add-request-scheme="emit('rule-add-request-scheme', item)"
+          @remove-request-scheme="(_item: DefaultInterfaceObject, id: string) => emit('rule-remove-request-scheme', item, id)"
+          @duplicate-request-scheme="(_item: DefaultInterfaceObject, id: string) => emit('rule-duplicate-request-scheme', item, id)"
+          @move-request-scheme="(_item: DefaultInterfaceObject, id: string, placement: 'up' | 'down') => emit('rule-move-request-scheme', item, id, placement)"
+          @update-request-scheme="(_item: DefaultInterfaceObject, id: string, patch: Partial<RequestScheme>) => emit('rule-update-request-scheme', item, id, patch)"
+          @open-request-scheme-editor="(_item: DefaultInterfaceObject, id: string) => emit('rule-open-request-scheme-editor', item, id)"
           @open-editor="emit('rule-edit', item)"
           @open-filters="emit('rule-filters', item)"
           @delete="emit('rule-delete', item.key)"
@@ -178,7 +186,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, ResponseVariant, RuleFilter } from '../../types';
+import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RequestScheme, ResponseVariant, RuleFailureRecord, RuleFilter, RuleLanes } from '../../types';
 import AppIcon from '../ui/AppIcon.vue';
 import RuleItem from '../rules/RuleItem.vue';
 import FilterListEditor from '../rules/FilterListEditor.vue';
@@ -217,6 +225,8 @@ const props = defineProps<{
   ruleVisible: (item: DefaultInterfaceObject) => boolean;
   /** 本组第 i 条规则的落点指示：由父级按拖拽状态算好 */
   dropIndicator: (index: number) => 'before' | 'after' | null;
+  /** 最近一次执行失败的规则（按规则 key） */
+  ruleFailures?: Record<string, RuleFailureRecord>;
 }>();
 
 const emit = defineEmits<{
@@ -238,6 +248,13 @@ const emit = defineEmits<{
   (e: 'rule-duplicate', key: string): void;
   (e: 'rule-copy-to-group', item: DefaultInterfaceObject): void;
   (e: 'rule-move', key: string, placement: 'up' | 'down' | 'top' | 'bottom'): void;
+  (e: 'rule-toggle-lane', item: DefaultInterfaceObject, lane: keyof RuleLanes, value: boolean): void;
+  (e: 'rule-add-request-scheme', item: DefaultInterfaceObject): void;
+  (e: 'rule-remove-request-scheme', item: DefaultInterfaceObject, id: string): void;
+  (e: 'rule-duplicate-request-scheme', item: DefaultInterfaceObject, id: string): void;
+  (e: 'rule-move-request-scheme', item: DefaultInterfaceObject, id: string, placement: 'up' | 'down'): void;
+  (e: 'rule-update-request-scheme', item: DefaultInterfaceObject, id: string, patch: Partial<RequestScheme>): void;
+  (e: 'rule-open-request-scheme-editor', item: DefaultInterfaceObject, id: string): void;
   (e: 'rule-add-variant', item: DefaultInterfaceObject): void;
   (e: 'rule-remove-variant', item: DefaultInterfaceObject, id: string): void;
   (e: 'rule-duplicate-variant', item: DefaultInterfaceObject, id: string): void;

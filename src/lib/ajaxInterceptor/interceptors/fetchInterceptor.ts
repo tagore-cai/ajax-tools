@@ -65,21 +65,94 @@ function isStreamingResponse(response: Response, requestHeaders: Record<string, 
     || normalizedType.includes('application/stream+json');
 }
 
-function makeFetchResponse(body: BodyInit | null, status: number, statusText: string, headers: HeadersInit, url?: string): Response {
+/** 页面 abort 后，读取合成响应正文应拿到与真实 fetch 相同的 AbortError（合成流只会得到 TypeError） */
+function abortReason(signal: AbortSignal): unknown {
+  return signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
+}
+
+const BODY_READERS = new Set(['arrayBuffer', 'blob', 'bytes', 'formData', 'json', 'text']);
+
+/**
+ * 给合成响应补上 abort 语义：正文读取方法在 signal 中止时以 AbortError 收尾。
+ * 浏览器对「自定义 ReadableStream 报错」一律转成 TypeError: Failed to fetch，无法直接透出 AbortError。
+ */
+function makeAbortableReader(target: Response, name: string, signal: AbortSignal): (...args: unknown[]) => Promise<unknown> {
+  return (...args: unknown[]) => new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(abortReason(signal));
+      return;
+    }
+    const onAbort = (): void => reject(abortReason(signal));
+    signal.addEventListener('abort', onAbort, { once: true });
+    const settle = <T>(callback: (value: T) => void) => (value: T): void => {
+      signal.removeEventListener('abort', onAbort);
+      callback(value);
+    };
+    (target[name as keyof Response] as unknown as (...params: unknown[]) => Promise<unknown>).apply(target, args).then(
+      settle(resolve),
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(signal.aborted ? abortReason(signal) : error);
+      },
+    );
+  });
+}
+
+function makeFetchResponse(body: BodyInit | null, status: number, statusText: string, headers: HeadersInit, url?: string, type?: ResponseType, signal?: AbortSignal | null): Response {
   const response = new Response(body, { status, statusText, headers });
   return new Proxy(response, {
     get(target, name) {
       if (name === 'url' && url !== undefined) return url;
-      if (name === 'clone') return () => makeFetchResponse(target.clone().body, status, statusText, target.headers, url);
+      if (name === 'type' && type !== undefined) return type;
+      if (name === 'clone') return () => makeFetchResponse(target.clone().body, status, statusText, target.headers, url, type, signal);
+      if (name === 'constructor') return Response;
+      if (signal && typeof name === 'string' && BODY_READERS.has(name) && typeof target[name as keyof Response] === 'function') return makeAbortableReader(target, name, signal);
       const value = (target as unknown as Record<string, unknown>)[name as string];
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
 }
 
+/**
+ * mock 响应的 type：没有真实响应可抄，按 Fetch 规范从请求模式和目标 URL 推导。
+ * 真实响应里同源是 basic、跨域是 cors；页面代码常拿 type 做判断，合成响应不能一律是 default。
+ */
+function mockResponseType(url: string, mode?: string): ResponseType {
+  try {
+    if (new URL(url, document.baseURI).origin === location.origin) return 'basic';
+    return mode === 'no-cors' ? 'opaque' : 'cors';
+  } catch {
+    return 'basic';
+  }
+}
+
+/**
+ * no-cors 请求的 mock：按浏览器呈现 opaque 响应的方式交给页面（status=0、不暴露响应头、url 为空）。
+ * 页面脚本本来就读不到 no-cors 响应的任何内容；mock 若返回可读的 200，
+ * 页面对跨域隔离的判断（type / status）会凭空失效。
+ * 以空正文的 Response 为底：text() 得到空串、arrayBuffer() 得到 0 字节，与真实 opaque 响应读正文的结果一致。
+ */
+function createOpaqueResponse(): Response {
+  const base = new Response(null);
+  return new Proxy(base, {
+    get(target, name) {
+      if (name === 'headers') return new Headers();
+      if (name === 'clone') return () => createOpaqueResponse();
+      const opaque: Record<string, unknown> = { type: 'opaque', status: 0, ok: false, statusText: '', url: '', redirected: false, body: null, bodyUsed: false };
+      if (typeof name === 'string' && Object.hasOwn(opaque, name)) return opaque[name];
+      if (name === 'constructor') return Response;
+      const value = (target as unknown as Record<string, unknown>)[name as string];
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+  }) as Response;
+}
+
 /** 由 mock 声明构造 Response：不发真实请求，可选保持长连接 */
-function createMockResponse(mock: MockResponse, url: string, init?: RequestInit, method?: string): Response {
+function createMockResponse(mock: MockResponse, url: string, init?: RequestInit, method?: string, mode?: string): Response {
   const status = mock.status ?? 200;
+  const signal = init?.signal;
+  if (signal?.aborted) throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
+  if (mockResponseType(url, mode) === 'opaque') return createOpaqueResponse();
   const binary = isBinaryBody(mock.data);
   const headers = new Headers(mock.headers ?? {});
   if (!headers.has('content-type')) {
@@ -95,30 +168,45 @@ function createMockResponse(mock: MockResponse, url: string, init?: RequestInit,
 
   let body: BodyInit | null = null;
   if (!noBody) {
-    if (binary) {
-      // 二进制直接作为 Response body（Blob/ArrayBuffer 原样透传，不走文本编解码）
-      body = mock.data as BodyInit;
-    } else {
-      const text = toText(mock.data);
-      const encoder = new TextEncoder();
+    // 先将任意载荷变成字节流，再统一挂 abort：文本 / 二进制 / SSE 都保持 Fetch 的中止语义。
+    const source = new Response(binary ? mock.data as BodyInit : toText(mock.data)).body;
+    if (source) {
+      const reader = source.getReader();
+      let onAbort: (() => void) | undefined;
+      const detach = () => { if (onAbort) signal?.removeEventListener('abort', onAbort); };
       body = new ReadableStream<Uint8Array>({
         start(controller) {
-          if (text) {
-            try { controller.enqueue(encoder.encode(text)); } catch { /* 已关闭 */ }
+          onAbort = () => {
+            controller.error(signal?.reason ?? new DOMException('The operation was aborted.', 'AbortError'));
+            detach();
+            void reader.cancel().catch(() => undefined);
+          };
+          if (signal?.aborted) onAbort();
+          else signal?.addEventListener('abort', onAbort, { once: true });
+        },
+        async pull(controller) {
+          try {
+            const { done, value } = await reader.read();
+            if (signal?.aborted) return;
+            if (!done) controller.enqueue(value);
+            else if (!mock.keepOpen) {
+              controller.close();
+              detach();
+            }
+          } catch (error) {
+            detach();
+            controller.error(error);
           }
-          if (mock.keepOpen === true) {
-            // 保持连接：只有页面 abort 时才关闭，模拟真实长连接
-            const close = () => { try { controller.close(); } catch { /* 已关闭 */ } };
-            init?.signal?.addEventListener('abort', close, { once: true });
-          } else {
-            try { controller.close(); } catch { /* 已关闭 */ }
-          }
+        },
+        cancel(reason) {
+          detach();
+          return reader.cancel(reason);
         },
       });
     }
   }
 
-  return makeFetchResponse(body, status, mock.statusText ?? 'OK', headers, url);
+  return makeFetchResponse(body, status, mock.statusText ?? 'OK', headers, url, mockResponseType(url, mode), signal);
 }
 
 /**
@@ -133,15 +221,19 @@ async function rebuildRequest(source: Request, url: string, init: RequestInit): 
   const method = String(init.method ?? source.method).toUpperCase();
   let body = init.body as BodyInit | undefined;
   if (body === undefined && !['GET', 'HEAD'].includes(method)) {
+    // 按字节搬运（text() 会把二进制 body 按 UTF-8 解成乱码）。
+    // 计数器式的流不能作为新 Request 的 body 再次发送（会被判定为 Failed to fetch），
+    // 因此克隆失败时只能放弃 body，而不是直接把 source.body 挂上去。
     try {
       const buffer = await source.clone().arrayBuffer();
       if (buffer.byteLength) body = buffer;
-    } catch { /* 流式 / 已消费的 body 无法克隆，只能放弃 body */ }
+    } catch { /* 流式 / 已消费的 body 无法克隆 */ }
   }
   return new Request(url, {
     method,
     headers: init.headers ?? source.headers,
     body,
+    ...(body instanceof ReadableStream ? { duplex: 'half' } : {}),
     credentials: source.credentials,
     mode: source.mode === 'navigate' ? 'same-origin' : source.mode,
     cache: source.cache,
@@ -175,6 +267,7 @@ export class FetchInterceptor {
       const method = String(
         init?.method ?? (requestUrl instanceof Request ? requestUrl.method : 'GET'),
       ).toUpperCase();
+      const signal = init?.signal ?? (requestUrl instanceof Request ? requestUrl.signal : undefined);
 
       let requestBody: unknown = init?.body;
       if (requestUrl instanceof Request && !['GET', 'HEAD'].includes(method)) {
@@ -194,11 +287,12 @@ export class FetchInterceptor {
 
       // 声明式 mock：拦截器已给出完整响应，不发真实请求
       if (processed.mock) {
-        const signal = init?.signal ?? (requestUrl instanceof Request ? requestUrl.signal : undefined);
         if (signal?.aborted) throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
         if (processed.mock.delay) await sleep(processed.mock.delay);
         if (signal?.aborted) throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
-        return createMockResponse(processed.mock, processed.url || url, { ...init, signal }, processed.method || method);
+        // 请求模式：入参是 Request 时取实例上的（已与 init 合并），否则看 init.mode
+        const mode = requestUrl instanceof Request ? requestUrl.mode : init?.mode;
+        return createMockResponse(processed.mock, processed.url || url, { ...init, signal }, processed.method || method, mode);
       }
 
       // 把拦截器的修改写回 fetch 入参
@@ -271,12 +365,13 @@ export class FetchInterceptor {
         meta: { request: processed },
       };
 
+      const before = { data: ajaxResponse.data, status: ajaxResponse.status, statusText: ajaxResponse.statusText, headers: JSON.stringify(ajaxResponse.headers) };
       const processedResponse = chain.response(ajaxResponse);
 
-      const dataChanged = processedResponse.data !== ajaxResponse.data || processedResponse.meta?.bodyReplaced === true;
-      const statusChanged = processedResponse.status !== ajaxResponse.status;
-      const statusTextChanged = processedResponse.statusText !== ajaxResponse.statusText;
-      const headersChanged = JSON.stringify(processedResponse.headers) !== JSON.stringify(ajaxResponse.headers);
+      const dataChanged = processedResponse.data !== before.data || processedResponse.meta?.bodyReplaced === true;
+      const statusChanged = processedResponse.status !== before.status;
+      const statusTextChanged = processedResponse.statusText !== before.statusText;
+      const headersChanged = JSON.stringify(processedResponse.headers) !== before.headers;
       if (!dataChanged && !statusChanged && !statusTextChanged && !headersChanged) {
         // 数据未改：返回原始 response（body 未消费），保留 url/type 等全部属性
         return response;
@@ -294,7 +389,7 @@ export class FetchInterceptor {
           ? raw as BodyInit
           : JSON.stringify(raw ?? '');
 
-      const newResponse = makeFetchResponse(body, status, processedResponse.statusText, processedResponse.headers ?? response.headers, response.url);
+      const newResponse = makeFetchResponse(body, status, processedResponse.statusText, processedResponse.headers ?? response.headers, response.url, undefined, signal);
 
       // 保留原始响应的只读属性（url / type / redirected 等）
       return new Proxy(newResponse, {

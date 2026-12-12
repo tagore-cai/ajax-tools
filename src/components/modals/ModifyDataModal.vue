@@ -1,9 +1,8 @@
 <template>
-  <n-modal v-model:show="visible" preset="card" :title="t('modalTitleMatchRequest')" style="width:96%;max-width:1040px;" :bordered="false">
+  <n-modal v-model:show="visible" preset="card" :title="t('modalTitleMatchRequest')" style="width:760px;max-width:96vw;" :bordered="false">
     <!--
-      身份栏：别名 / 匹配方式 / 匹配 URL / 请求方法 / 类型 / 筛选入口。
-      响应数据（响应体、类型、状态码、响应头）已整体移到侧栏的响应变体表，
-      这个弹窗只负责「匹配 + 请求改写」，所以不再需要页签。
+      身份栏：别名 / 匹配方式 / 匹配 URL / 请求方法 / 筛选入口。
+      这个弹窗只负责「什么时候管」；请求改写与响应方案都在规则行的两个分区里配置。
     -->
     <div class="ajax-tools-modal-identity is-match-rule">
       <div class="at-identity-primary">
@@ -52,9 +51,6 @@
             :options="methodOptions"
           />
         </label>
-        <span class="at-kind-badge" :class="`kind-${currentRuleKind === 'binary' ? 'bin' : currentRuleKind}`">
-          {{ RULE_KIND_LABEL[currentRuleKind] }}
-        </span>
         <button
           type="button"
           class="at-filter-chip"
@@ -69,80 +65,7 @@
       </div>
     </div>
 
-    <!--
-      请求头覆写：整个弹窗只有一个 Monaco 实例（多实例创建 worker 会死锁主线程），
-      而且不再用 tab 切换编辑器内容 —— 这里只编辑 headersText。
-    -->
-    <section class="at-ve-section">
-      <div class="at-ve-label">
-        <span>{{ t('requestHeadersLabel') }}</span>
-        <button type="button" class="at-help-tip" :title="t('requestHeadersHint')" :aria-label="t('requestHeadersHint')">
-          <AppIcon name="help" :size="13" />
-        </button>
-      </div>
-      <MonacoEditor
-        language="json"
-        :language-select-options="[]"
-        :text="headersText"
-        :examples="HEADERS_EXAMPLES"
-        :editor-height="132"
-        @didChangeContent="(value: string) => (headersText = value)"
-        @save="handleOk"
-      />
-    </section>
-
-    <!--
-      ▸ 真实请求改写：自绘 disclosure（button + chevron + v-show），默认收起。
-      流式（SSE / WebSocket）与二进制规则的响应直接由 mock 返回、不会发真实请求，
-      所以整块禁用，但提示保持可见（collapse 会让提示一起消失）。
-    -->
-    <section class="at-ve-section">
-      <div class="at-ve-label">
-        <button
-          type="button"
-          class="at-editor-btn at-rewrite-toggle"
-          :aria-expanded="rewriteOpen"
-          :title="t('requestRewrite')"
-          @click="rewriteOpen = !rewriteOpen"
-        >
-          <AppIcon :name="rewriteOpen ? 'chevron-down' : 'chevron-right'" :size="12" />
-          <span class="at-editor-btn-label">{{ t('requestRewrite') }}</span>
-        </button>
-        <span v-if="rewriteDisabled" class="at-ve-hint">{{ t('requestRewriteHint') }}</span>
-      </div>
-      <div v-show="rewriteOpen" class="at-rewrite" :class="{ 'is-disabled': rewriteDisabled }">
-        <div class="ajax-tools-field">
-          <span class="ajax-tools-field-label">{{ t('replacementUrl') }}</span>
-          <n-input
-            v-model:value="replacementUrl"
-            size="small"
-            spellcheck="false"
-            :disabled="rewriteDisabled"
-            :placeholder="t('replaceUrlPlaceholder')"
-          />
-        </div>
-        <div class="ajax-tools-field">
-          <span class="ajax-tools-field-label">{{ t('replacementMethod') }}</span>
-          <n-select
-            v-model:value="replacementMethod"
-            size="small"
-            style="width:132px;flex:none;"
-            :disabled="rewriteDisabled"
-            :options="methodOptions"
-          />
-        </div>
-        <div class="at-ve-label">{{ t('payloadRewrite') }}</div>
-        <textarea
-          v-model="requestPayloadText"
-          class="at-ve-headers-input"
-          rows="3"
-          spellcheck="false"
-          style="min-height:56px;"
-          :disabled="rewriteDisabled"
-        ></textarea>
-        <p class="at-modal-hint" style="margin:6px 0 0;">{{ t('payloadRewriteHint') }}</p>
-      </div>
-    </section>
+    <p class="at-modal-hint at-rule-settings-hint">{{ t('ruleSettingsHint') }}</p>
 
     <template #footer>
       <div class="ajax-tools-modal-footer">
@@ -155,35 +78,18 @@
 
 <script setup lang="ts">
 import { ref, computed } from 'vue';
-import MonacoEditor from '../editor/MonacoEditor.vue';
 import AppIcon from '../ui/AppIcon.vue';
-import type { BinaryMetaInfo, FilterMode, RuleFilter } from '../../types';
+import type { FilterMode, RuleFilter } from '../../types';
 import { HTTP_METHOD_MAP } from '../../utils/rules/constants';
-import { HEADERS_EXAMPLES } from '../../utils/rules/examples';
-import { ruleKindOf, RULE_KIND_LABEL } from '../../utils/rules/kind';
 import { t } from '../../utils/i18n';
 
+/** 规则设置弹窗保存的内容：只包含“什么时候管”的字段 */
 export interface ModifyDataModalOnSave {
   groupIndex: number;
   interfaceIndex: number;
   /** 规则稳定标识：用 key 定位，避免列表变化后数字下标失效导致保存丢失 */
   ruleKey: string;
   request: string;
-  replacementMethod: string;
-  replacementUrl: string;
-  headersEditorValue: string;
-  requestPayloadEditorValue: string;
-  /**
-   * 响应侧字段：本弹窗不再编辑（入口在侧栏的响应变体表），
-   * 但必须把打开时拿到的原值发回去 —— 传 undefined 会把别的入口刚写的改动冲掉。
-   */
-  replacementStatusCode: string;
-  responseEditorValue: string;
-  language: string;
-  binaryKey?: string;
-  binaryMeta?: BinaryMetaInfo;
-  sseKeepOpen: boolean;
-  streamKind?: 'ws' | 'sse';
   alias: string;
   matchType: string;
   matchMethod: string;
@@ -196,11 +102,6 @@ interface OpenModalProps {
   interfaceIndex: number;
   ruleKey: string;
   request: string;
-  replacementMethod: string;
-  replacementUrl: string;
-  replacementStatusCode: string;
-  headersText: string;
-  requestPayloadText: string;
   /** 匹配配置 */
   alias?: string;
   matchType?: string;
@@ -208,13 +109,6 @@ interface OpenModalProps {
   pageUrlFilter?: string;
   filters?: RuleFilter[];
   filterMode?: FilterMode;
-  /** 响应侧原值：只透传，不在本弹窗编辑 */
-  responseLanguage: string;
-  responseText: string;
-  binaryKey?: string;
-  binaryMeta?: BinaryMetaInfo;
-  streamKind?: 'ws' | 'sse';
-  sseKeepOpen?: boolean;
 }
 
 const emit = defineEmits<{
@@ -234,30 +128,11 @@ const matchMethod = ref('');
 const pageUrlFilter = ref('');
 const filters = ref<RuleFilter[]>([]);
 const filterMode = ref<FilterMode>('all');
-const replacementMethod = ref('');
-const replacementUrl = ref('');
-const headersText = ref('');
-const requestPayloadText = ref('');
-const rewriteOpen = ref(false);
-/** 响应侧原值：本弹窗只透传，不编辑 */
-const replacementStatusCode = ref('200');
-const responseLanguage = ref('json');
-const responseText = ref('');
-const binaryKey = ref<string | undefined>(undefined);
-const binaryMeta = ref<BinaryMetaInfo | undefined>(undefined);
-const streamKind = ref<'ws' | 'sse' | undefined>(undefined);
-const sseKeepOpen = ref(false);
-
-/** 类型判定与引擎同源（utils/rules/kind.ts），只用于徽标与「真实请求改写」是否可用 */
-const currentRuleKind = computed(() => ruleKindOf({
-  streamKind: streamKind.value,
-  language: responseLanguage.value,
-  binaryKey: binaryKey.value,
-}));
-
-/** 流式 / 二进制响应直接由 mock 返回，不会发送真实请求：整块禁用，但提示保持可见 */
-const rewriteDisabled = computed(() => currentRuleKind.value !== 'http');
-
+/** 匹配方式的取值是引擎语义（utils/rules/match.ts），只有标签走 i18n */
+/*
+ * 选项按**精确度从高到低**排：下拉列表本身就是那条规则的说明。
+ * 注意优先级由规则在侧栏里的顺序决定（第一条命中胜出），匹配方式只决定“匹不匹配”。
+ */
 const methodOptions = computed(() => [
   { label: t('anyMethod'), value: '' },
   ...HTTP_METHOD_MAP.map((method) => ({ label: method, value: method })),
@@ -299,19 +174,6 @@ function openModal(p: OpenModalProps): void {
   pageUrlFilter.value = p.pageUrlFilter ?? '';
   filters.value = (p.filters ?? []).map((filter) => ({ ...filter }));
   filterMode.value = p.filterMode === 'any' ? 'any' : 'all';
-  replacementMethod.value = p.replacementMethod;
-  replacementUrl.value = p.replacementUrl;
-  replacementStatusCode.value = p.replacementStatusCode ?? '200';
-  // 打开时不做任何自动格式化：规则里存的是什么就显示什么
-  headersText.value = p.headersText;
-  requestPayloadText.value = p.requestPayloadText;
-  responseLanguage.value = p.responseLanguage ?? 'json';
-  responseText.value = p.responseText;
-  binaryKey.value = p.binaryKey;
-  binaryMeta.value = p.binaryMeta;
-  streamKind.value = p.streamKind;
-  sseKeepOpen.value = p.sseKeepOpen ?? false;
-  rewriteOpen.value = !!(p.replacementUrl || p.replacementMethod || p.requestPayloadText?.trim());
   visible.value = true;
 }
 
@@ -321,19 +183,6 @@ function handleOk(): void {
     interfaceIndex: interfaceIndex.value,
     ruleKey: ruleKey.value,
     request: request.value,
-    replacementMethod: replacementMethod.value,
-    replacementUrl: replacementUrl.value,
-    headersEditorValue: headersText.value,
-    requestPayloadEditorValue: requestPayloadText.value,
-    // 响应侧原样透传（本弹窗不编辑）
-    replacementStatusCode: replacementStatusCode.value,
-    responseEditorValue: responseText.value,
-    language: responseLanguage.value,
-    binaryKey: binaryKey.value,
-    binaryMeta: binaryMeta.value,
-    sseKeepOpen: sseKeepOpen.value,
-    streamKind: streamKind.value,
-    // 匹配侧
     alias: alias.value,
     matchType: matchType.value,
     matchMethod: matchMethod.value,

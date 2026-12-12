@@ -2,6 +2,7 @@ import type { DefaultInterfaceObject } from '../../types';
 import type { CapturedExchangeSnapshot } from '../../components/unetwork/capturedExchange';
 import { defaultInterface } from './constants';
 import { capturedMatchFields } from './capturedIdentity';
+import { capturedLanguageOf } from './textKind';
 import { detectTextKind } from './textKind';
 
 export type CapturedDraftIssue = 'body-unavailable' | 'body-truncated' | 'unsupported-encoding' | 'invalid-capture' | 'unsupported-http-stream' | 'informational-status';
@@ -25,7 +26,7 @@ export function capturedRuleDraft(snapshot: CapturedExchangeSnapshot, key: strin
   const isBase64 = !protocolNoBody && response.isBase64;
   const kind = detectTextKind(bodyText, response.mime);
   const family = snapshot.request.family;
-  const language = family === 'ws' ? 'websocket' : family === 'sse' ? 'sse' : isBase64 ? 'binary' : kind === 'text' ? 'text/plain' : kind;
+  const language = family === 'ws' ? 'websocket' : family === 'sse' ? 'sse' : isBase64 ? 'binary' : capturedLanguageOf(kind);
   if (family === 'http' && (language === 'sse' || language === 'websocket')) throw new CapturedDraftError('unsupported-http-stream');
   const responseHeaders = response.mime && !/[\r\n]/.test(response.mime) ? 'content-type: ' + response.mime : '';
   const statusCode = response.status === undefined ? '' : String(response.status);
@@ -36,11 +37,7 @@ export function capturedRuleDraft(snapshot: CapturedExchangeSnapshot, key: strin
     alias: `${snapshot.request.method ?? family.toUpperCase()} ${snapshot.request.pathname}`.slice(0, 160),
     requestDes: snapshot.request.pathname,
     sourceUrl: snapshot.request.url,
-    language,
-    responseText: isBase64 ? '' : bodyText,
-    bodyMode: 'replace',
-    replacementStatusCode: statusCode,
-    streamKind: family === 'http' ? undefined : family,
+    // 规则级的响应字段不再使用：响应内容只存在于响应方案的数组里
     responses: [{
       id: crypto.randomUUID(),
       name: '',
@@ -50,6 +47,8 @@ export function capturedRuleDraft(snapshot: CapturedExchangeSnapshot, key: strin
       responseText: isBase64 ? '' : bodyText,
       bodyMode: 'replace',
       language,
+      // 由内容形态写明执行方式：捕获到的响应一律是静态 Mock
+      executionMode: 'mock',
       streamKind: family === 'http' ? undefined : family,
       statusCode,
       responseHeaders,

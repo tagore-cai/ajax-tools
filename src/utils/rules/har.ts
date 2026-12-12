@@ -1,5 +1,6 @@
 import type { AjaxDataListObject, DefaultInterfaceObject } from '../../types';
 import { defaultInterface } from './constants';
+import { defaultVariant } from './variant';
 
 /**
  * HAR（HTTP Archive）解析：把 Chrome DevTools「Save all as HAR with content」导出的文件
@@ -8,8 +9,10 @@ import { defaultInterface } from './constants';
  * 映射关系：
  *   entry.request.url              → 规则的匹配路径（默认去掉 query，避免参数一变就匹配不到）
  *   entry.response.content.text    → 规则响应体（encoding=base64 时先解码）
- *   entry.response.content.mimeType→ 规则 language（json / sse / html / ...）
- *   entry.response.status          → replacementStatusCode（回放时保持原状态码）
+ *   entry.response.content.mimeType→ 响应方案 language（json / sse / html / ...）
+ *   entry.response.status          → 响应方案 statusCode（回放时保持原状态码）
+ *
+ * HAR 里是抓到的真实响应，一律生成静态 Mock 方案。
  */
 
 export type HarSkipReason = 'noBody' | 'binary' | 'redirect' | 'duplicate' | 'unsupported';
@@ -52,13 +55,14 @@ interface HarEntry {
 /** 明显不是「可编辑文本」的类型：既没法在编辑器里改，也不该塞进存储 */
 const BINARY_MIME = /^(image|audio|video|font)\/|octet-stream|application\/(zip|pdf|x-protobuf|wasm)/i;
 
-/** mime → 规则的 language 字段（必须与编辑器下拉里的类型一致） */
+/** mime → 响应方案的 language 字段（必须与编辑器下拉里的类型一致） */
 export function languageOfMime(mime: string): string {
   const m = mime.toLowerCase();
   if (!m) return 'json';
   if (m.includes('json')) return 'json';
   if (m.includes('event-stream')) return 'sse';
-  if (m.includes('javascript') || m.includes('ecmascript')) return 'javascript';
+  // 抓到的 .js 文件是要原样回放的静态文本，不是“转换真实响应的 JavaScript 脚本”
+  if (m.includes('javascript') || m.includes('ecmascript')) return 'text/plain';
   if (m.includes('html')) return 'html';
   if (m.includes('xml')) return 'xml';
   if (m.includes('css')) return 'css';
@@ -153,12 +157,13 @@ export function harEntriesToRules(entries: HarEntryPreview[]): DefaultInterfaceO
       matchMethod: '',
       request: entry.path,
       requestDes: `${entry.method} ${entry.path}`.slice(0, 120),
-      // 回放：状态码照抄 HAR（200 也显式写上，避免被「非 200 改 200」的开关影响）
-      replacementStatusCode: entry.status > 0 ? String(entry.status) : '',
-      headers: '',
-      requestPayloadText: '',
-      responseText: entry.responseText,
-      language: entry.language,
+      responses: [defaultVariant({
+        responseText: entry.responseText,
+        language: entry.language,
+        executionMode: 'mock',
+        // 回放：状态码照抄 HAR（200 也显式写上）
+        statusCode: entry.status > 0 ? String(entry.status) : '',
+      })],
     };
   });
 }

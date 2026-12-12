@@ -49,22 +49,29 @@ export interface BinaryMetaInfo {
  * 「同一个接口按参数返回不同结果」只能靠复制多条规则绕过，复制出来的规则
  * 又各自维护 URL/方法，改一处要改 N 处。
  *
- * 语义：命中规则 URL 之后，按数组顺序取**第一个条件满足**的变体；
- * 没有条件的变体是兜底（等价于改造前的行为）。
+ * 语义：命中规则 URL 之后，按数组顺序取**第一个条件满足**的方案；没有条件的方案匹配全部请求。
+ * 对用户统一称“响应方案”；数组名沿用历史的 responses。
  */
 export interface ResponseVariant {
   /** 稳定标识：变体重排 / 复制时定位用 */
   id: string;
-  /** 变体名称（"库存不足" / "默认响应"），空时按序号显示 */
+  /** 方案名称（"库存不足" / "默认响应"），空时按序号显示 */
   name?: string;
-  /** 启用开关：关掉的变体不参与匹配 */
+  /** 启用开关：关掉的方案不参与匹配 */
   open: boolean;
-  /** 触发条件：全部满足才选中该变体（mode=all）或任一满足（mode=any） */
+  /** 触发条件：全部满足才选中该方案（mode=all）或任一满足（mode=any） */
   conditions: RuleFilter[];
   /** 条件组合方式，缺省 all */
   conditionMode?: FilterMode;
+  /**
+   * 执行方式：mock = 静态内容，命中后直接返回、不发送真实网络；
+   * transform = JavaScript，先发送真实请求再转换真实响应。
+   * 由编辑器按内容形态写入的派生字段；引擎仍以语言 / 协议内容形态决定执行阶段。
+   */
+  executionMode?: SchemeExecutionMode;
   /** 响应体 */
   responseText: string;
+  /** replace = 替换响应体（正文为空即明确返回空响应）；passthrough = 响应体透传，只改状态码与响应头 */
   bodyMode?: 'replace' | 'passthrough';
   /** 响应语言（json / javascript / sse / websocket / text / html / ... / binary） */
   language: string;
@@ -77,8 +84,88 @@ export interface ResponseVariant {
   binaryMeta?: BinaryMetaInfo;
   /** 响应头覆写：形如 "content-type: application/json" 的多行文本 */
   responseHeaders?: string;
-  /** 状态码覆写（空 = 200） */
+  /** 状态码覆写（空 = 不改；静态 Mock 缺省 200） */
   statusCode?: string;
+}
+
+/** 响应方案的执行方式：静态 Mock 或 JS 真实响应转换 */
+export type SchemeExecutionMode = 'mock' | 'transform';
+
+/** Query 操作：设置会把同名参数的全部旧值替换为一个值并保留首次出现位置；移除删除同名的全部值 */
+export interface QueryOperation {
+  op: 'set' | 'remove';
+  name: string;
+  value?: string;
+}
+
+/** 请求头操作：设置覆盖同名（大小写不敏感），移除按大小写不敏感删除 */
+export interface HeaderOperation {
+  op: 'set' | 'remove';
+  name: string;
+  value?: string;
+}
+
+/** JSON 字段操作：path 为对象字段路径（a.b），value 为 JSON 文本 */
+export interface BodyFieldOperation {
+  op: 'set' | 'remove';
+  path: string;
+  value?: string;
+}
+
+/** keep = 原样；fields = 按 JSON 路径改字段；replace = 整段 JSON；raw = 原文替换 */
+export type RequestBodyMode = 'keep' | 'fields' | 'replace' | 'raw';
+
+export interface RequestBodyAction {
+  mode: RequestBodyMode;
+  fields?: BodyFieldOperation[];
+  text?: string;
+}
+
+/** 进阶脚本模式：沿用旧版请求改写语义，启用后替代结构化动作 */
+export interface RequestScriptActions {
+  /** 完整 URL 替换（不含“保留原 query”的默认） */
+  url?: string;
+  method?: string;
+  /** 请求头：JSON 文本或返回对象的脚本 */
+  headers?: string;
+  /** 请求体脚本 */
+  body?: string;
+}
+
+/** 请求改写动作：全部可选，未配置的部分保持原样 */
+export interface RequestActions {
+  /** 目标协议、主机与路径，不含 query；空 = 保持原 URL */
+  url?: string;
+  /** query 的基础来源：original = 保留原 query（默认）；target = 改用目标 URL 自带的 query */
+  querySource?: 'original' | 'target';
+  /** querySource = target 时的基础键值对（按出现顺序，允许重复） */
+  queryBase?: Array<[string, string]>;
+  /** 改写后的 method；空 = 保持原 method */
+  method?: string;
+  query?: QueryOperation[];
+  headers?: HeaderOperation[];
+  body?: RequestBodyAction;
+  script?: RequestScriptActions;
+}
+
+/** 请求改写方案：一组条件 + 一组请求动作 */
+export interface RequestScheme {
+  id: string;
+  enabled: boolean;
+  name?: string;
+  conditions: RuleFilter[];
+  conditionMode?: FilterMode;
+  actions: RequestActions;
+}
+
+/**
+ * 规则的两个动作分区。它同时是新模型的标记：没有 lanes 的规则是旧结构数据，
+ * 读取时按“没有规则”处理，不解释、不执行。
+ * 响应方案数组沿用规则上的 responses 字段，这里只放响应分区的开关。
+ */
+export interface RuleLanes {
+  request: { enabled: boolean; schemes: RequestScheme[] };
+  response: { enabled: boolean };
 }
 
 export interface DefaultInterfaceObject {
@@ -88,11 +175,14 @@ export interface DefaultInterfaceObject {
   matchMethod: string; // GET/POST/... 空字符串表示任意
   request: string; // 匹配的 URL
   requestDes: string;
-  replacementMethod: string;
-  replacementUrl: string;
+  /**
+   * 请求改写 / 响应处理两个分区。新模型标记，新规则必须带；
+   * 旧的规则级请求改写字段（replacementUrl / replacementMethod / headers / requestPayloadText）已移除，
+   * 能力迁到请求方案的 actions.script。
+   */
+  lanes?: RuleLanes;
+  /** 以下响应侧扁平字段不再被引擎与界面读写，仅为导入导出结构稳定而保留为空占位 */
   replacementStatusCode: string;
-  headers: string;
-  requestPayloadText: string;
   responseText: string;
   bodyMode?: 'replace' | 'passthrough';
   language: string; // json | javascript
@@ -101,9 +191,8 @@ export interface DefaultInterfaceObject {
   /** SSE 规则：true=发完后保持连接；false/未设置=发完立即结束（默认，避免页面一直 loading） */
   sseKeepOpen?: boolean;
   /**
-   * 响应变体列表：命中本规则 URL 后按顺序取第一个条件满足的变体。
-   * 空数组 = 使用下方旧的单响应字段（responseText / language / binaryKey ...），
-   * 由 normalizeRule() 在读取时补齐，老数据无需迁移即可继续工作。
+   * 响应方案列表（响应处理区）：命中本规则后按顺序取第一个启用、已配置且条件满足的方案。
+   * 空数组 = 响应处理区没有方案，不自动补兜底。
    */
   responses?: ResponseVariant[];
   /** 二进制文件规则：指向 IDB entries store 里 type='blob' 的记录 key（不存 base64，避免膨胀） */
@@ -172,4 +261,27 @@ export interface PageScriptMessage {
   to: 'pageScript';
   key: PageSyncKey;
   value: unknown;
+}
+
+/** 规则的三个执行阶段：请求改写 / 静态 Mock / JS 真实响应转换 */
+export type RulePhase = 'request' | 'mock' | 'transform';
+
+/**
+ * 一次规则执行失败：pageScript → content（节流合并）→ background（按规则汇总）→ 面板规则行。
+ * 失败不会打断请求（已回滚为原始请求 / 响应，或跳过了该方案），所以走旁路异步上报。
+ */
+export interface RuleFailure {
+  ruleKey: string;
+  schemeId?: string;
+  phase: RulePhase;
+  /** rolled-back = 已回滚为原始请求 / 响应；skipped = 跳过该方案继续 */
+  outcome: 'rolled-back' | 'skipped';
+  message: string;
+  url: string;
+  at: number;
+}
+
+/** 同一规则连续失败时合并成一条：保留最后一次的现场，累加次数 */
+export interface RuleFailureRecord extends RuleFailure {
+  count: number;
 }

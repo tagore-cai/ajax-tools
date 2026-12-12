@@ -28,4 +28,6 @@ export interface NetworkRecord {
   bodyAssociation?: 'own' | 'unique' | 'ambiguous';
   /** 请求发起时所在页面，用于预览页面范围规则 */
   pageUrl?: string;
+  /** 这条响应来自规则引擎的静态 Mock：没有经过真实网络（列表里标 Mock） */
+  mock?: boolean;
 }

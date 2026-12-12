@@ -96,6 +96,7 @@
           :matched-count="matchedCountOf(view.group)"
           :menu-items="groupDropdownItems(view.index)"
           :rule-visible="matchesSearch"
+          :rule-failures="ruleFailures"
           :drop-indicator="(i: number) => dropIndicatorFor(view.index, i)"
           @toggle-collapse="onGroupCollapseToggle(view.index)"
           @update-name="(v: string) => onGroupSummaryTextChange(view.index, v)"
@@ -114,6 +115,13 @@
           @rule-duplicate="(key: string) => duplicateRule(view.index, key)"
           @rule-copy-to-group="(item: DefaultInterfaceObject) => openRuleCopy(view.group.id!, item.key)"
           @rule-move="(key: string, placement: 'up' | 'down' | 'top' | 'bottom') => onRuleMoveCommand(view.index, key, placement)"
+          @rule-toggle-lane="onLaneToggle"
+          @rule-add-request-scheme="onRequestSchemeAdd"
+          @rule-remove-request-scheme="onRequestSchemeRemove"
+          @rule-duplicate-request-scheme="onRequestSchemeDuplicate"
+          @rule-move-request-scheme="onRequestSchemeMove"
+          @rule-update-request-scheme="onRequestSchemeUpdate"
+          @rule-open-request-scheme-editor="openRequestSchemeEditor"
           @rule-add-variant="onVariantAdd"
           @rule-remove-variant="onVariantRemove"
           @rule-duplicate-variant="onVariantDuplicate"
@@ -140,6 +148,7 @@
       <RuleOperationHistory ref="operationHistoryRef" :show-trigger="false" />
       <ModifyDataModal ref="modifyModalRef" @save="onInterfaceListSave" @open-filters="onModalOpenFilters" />
       <VariantEditorModal ref="variantModalRef" @save="onVariantSave" />
+      <RequestSchemeModal ref="requestSchemeModalRef" @save="onRequestSchemeSave" />
       <CopyToGroupModal
         :show="copyModalOpen"
         :groups="ajaxDataList"
@@ -161,7 +170,7 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, computed, h } from 'vue';
-import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RuleFilter, UpdatePageMessage } from '../../types';
+import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, RequestScheme, RuleFailureRecord, RuleFilter, RuleLanes, UpdatePageMessage } from '../../types';
 import { defaultAjaxDataList, defaultInterface, COLOR_MAP } from '../../utils/rules/constants';
 import { getState, setState, StorageKey, normalizeAjaxDataList } from '../../utils/storage';
 import { readRules, writeRules, cachedRuleSnapshot, RuleConflictError } from '../../utils/storage/ruleClient';
@@ -170,6 +179,7 @@ import { assetUrl } from '../../utils/storage/runtime';
 import { popupWindow } from '../../utils/ui/pictureInPicture';
 import ModifyDataModal, { type ModifyDataModalOnSave } from '../modals/ModifyDataModal.vue';
 import VariantEditorModal, { type VariantEditorSave } from '../modals/VariantEditorModal.vue';
+import RequestSchemeModal, { type RequestSchemeModalSave } from '../rules/RequestSchemeModal.vue';
 import ImportJsonModal from '../modals/ImportJsonModal.vue';
 import ImportHarModal from '../modals/ImportHarModal.vue';
 import { t, locale, setLocale, initLocale, type Locale } from '../../utils/i18n';
@@ -179,8 +189,11 @@ import RuleFiltersModal from '../rules/RuleFiltersModal.vue';
 import CopyToGroupModal from '../rules/CopyToGroupModal.vue';
 import RuleOperationHistory from '../rules/RuleOperationHistory.vue';
 import { groupMatchesPage } from '../../utils/rules/groupScope';
-import { normalizeRule, defaultVariant, newVariantId, effectiveFallbackId, binaryKeysOf } from '../../utils/rules/variant';
-import { planRuleCopy, type RuleCopyFallbackAction, type RuleCopyMode } from '../../utils/rules/ruleCopyPlan';
+import { normalizeRule, defaultVariant, newVariantId, binaryKeysOf } from '../../utils/rules/variant';
+import { createLanes, requestSchemesOf } from '../../utils/rules/lanes';
+import { executionModeOf } from '../../utils/rules/kind';
+import { planRuleCopy, type RuleCopyMode } from '../../utils/rules/ruleCopyPlan';
+import { readRuleFailures, RULE_FAILURES_KEY } from '../../utils/rules/ruleFailures';
 import { planRuleImport, uniqueImportedRules } from '../../utils/rules/ruleImportPlan';
 import { getEntry, putEntry, removeUnreferencedRuleResources } from '../../utils/storage/responseCache';
 import type { ResponseVariant } from '../../types';
@@ -202,6 +215,10 @@ const ajaxToolsSwitchOnNot200 = ref(true);
 const ajaxToolsTopLevelOnly = ref(true);
 const modifyModalRef = ref<InstanceType<typeof ModifyDataModal> | null>(null);
 const variantModalRef = ref<InstanceType<typeof VariantEditorModal> | null>(null);
+const requestSchemeModalRef = ref<InstanceType<typeof RequestSchemeModal> | null>(null);
+/** 最近一次执行失败的规则（background 汇总在 storage.session，规则保存后清除） */
+const ruleFailures = ref<Record<string, RuleFailureRecord>>({});
+const LEGACY_NOTICE_KEY = 'ajaxToolsLegacyNotice';
 const importModalRef = ref<InstanceType<typeof ImportJsonModal> | null>(null);
 const harModalRef = ref<InstanceType<typeof ImportHarModal> | null>(null);
 const backupModalRef = ref<InstanceType<typeof ExportBackupModal> | null>(null);
@@ -298,55 +315,145 @@ const {
   onGroupDrop,
 } = useRuleDrag(ajaxDataList, () => persist(), (sourceGroupId, ruleKey, targetGroupId) => openRuleCopy(sourceGroupId, ruleKey, undefined, targetGroupId));
 
-/* ---------------- 响应变体 ---------------- */
+/* ---------------- 规则的两个分区 ---------------- */
+
 /**
- * 取规则并保证有 responses 数组。
- *
- * normalizeRule 是唯一入口：它负责老数据归一化、**兜底钉到最后**、变体条件清洗，
- * 并且把结果写回原对象，所以这里不需要再赋值一次。
+ * 取规则并保证有 responses 数组。normalizeRule 只保证结构、把结果写回原对象，
+ * 不生成任何方案：新模型没有兜底，空数组就是“响应处理区没有方案”。
  */
 function ensureVariants(item: DefaultInterfaceObject): ResponseVariant[] {
   return normalizeRule(item).responses;
 }
 
-function onVariantAdd(item: DefaultInterfaceObject): void {
-  const list = ensureVariants(item);
-  // 新行插在兜底之前：兜底的含义是「以上都不满足」，必须留在最后。
-  // 它**无条件、也无内容**，因此天然惰性：引擎的兜底要求「有内容」
-  // （见 variant.ts 的 effectiveFallbackId），所以这行在用户填完之前不参与匹配，
-  // 既不会盖住已有 mock，也不用给它伪造一条假条件去污染条件编辑器。
-  const row: ResponseVariant = { ...defaultVariant(), name: '' };
-  // 必须按「有效兜底」定位，而不是找第一条无条件行：
-  // 存量里可能有多条无条件行，第一条并不一定是响应表地板。
-  // 按第一条插会把新行插到列表顶部（用户看到「在第二条添加却跑到第一条上面」）。
-  const fallbackId = effectiveFallbackId(list);
-  const fallbackIndex = fallbackId ? list.findIndex((variant) => variant.id === fallbackId) : -1;
-  if (fallbackIndex >= 0) list.splice(fallbackIndex, 0, row);
-  else list.push(row);
+/** 取两个分区：外部导入的规则可能缺字段，读时补上空分区 */
+function ensureLanes(item: DefaultInterfaceObject): RuleLanes {
+  if (!item.lanes || !item.lanes.request || !item.lanes.response) item.lanes = createLanes();
+  if (!Array.isArray(item.lanes.request.schemes)) item.lanes.request.schemes = [];
+  return item.lanes;
+}
+
+/** 按 key 找规则：列表被同步 / 重排后依然准确 */
+function findRule(ruleKey: string): DefaultInterfaceObject | undefined {
+  return findRuleByKey(ruleKey)?.item;
+}
+
+/** 分区开关：关掉只停止参与匹配，子项的配置与各自开关都保留 */
+function onLaneToggle(item: DefaultInterfaceObject, lane: keyof RuleLanes, value: boolean): void {
+  const target = findRule(item.key);
+  if (!target) return;
+  ensureLanes(target)[lane].enabled = value;
   void persist();
 }
 
+/* ---------- 请求改写方案 ---------- */
+
+function onRequestSchemeAdd(item: DefaultInterfaceObject): void {
+  const target = findRule(item.key);
+  if (!target) return;
+  requestSchemeModalRef.value?.openModal({ rule: target });
+}
+
+function openRequestSchemeEditor(item: DefaultInterfaceObject, id: string): void {
+  const target = findRule(item.key);
+  const scheme = target ? requestSchemesOf(target).find((entry) => entry.id === id) : undefined;
+  if (!target || !scheme) return;
+  requestSchemeModalRef.value?.openModal({ rule: target, scheme });
+}
+
+/** 方案编辑器保存：新建就追加到请求分区末尾，编辑只覆盖这一个方案 */
+function onRequestSchemeSave(payload: RequestSchemeModalSave): void {
+  const item = findRule(payload.ruleKey);
+  if (!item) return;
+  const schemes = ensureLanes(item).request.schemes;
+  if (payload.isNew) {
+    schemes.push({ ...payload.scheme, id: newVariantId() });
+  } else {
+    const index = schemes.findIndex((scheme) => scheme.id === payload.scheme.id);
+    if (index < 0) return;
+    schemes[index] = { ...payload.scheme, id: payload.scheme.id };
+  }
+  void persist();
+  showToast(t('ruleSaved'), 'success');
+}
+
+function onRequestSchemeRemove(item: DefaultInterfaceObject, id: string): void {
+  const target = findRule(item.key);
+  if (!target) return;
+  const schemes = ensureLanes(target).request.schemes;
+  const index = schemes.findIndex((scheme) => scheme.id === id);
+  if (index < 0) return;
+  schemes.splice(index, 1);
+  void persist();
+}
+
+function onRequestSchemeDuplicate(item: DefaultInterfaceObject, id: string): void {
+  const target = findRule(item.key);
+  if (!target) return;
+  const schemes = ensureLanes(target).request.schemes;
+  const index = schemes.findIndex((scheme) => scheme.id === id);
+  const source = schemes[index];
+  if (!source) return;
+  const clone: RequestScheme = {
+    ...JSON.parse(JSON.stringify(source)),
+    id: newVariantId(),
+    conditions: (source.conditions ?? []).map((condition) => ({ ...condition, id: crypto.randomUUID() })),
+    name: (source.name ? source.name + ' ' : '') + t('ruleCopied'),
+  };
+  schemes.splice(index + 1, 0, clone);
+  void persist();
+}
+
+/** 请求分区只有一条判定顺序：上移 / 下移就是与相邻方案交换位置 */
+function onRequestSchemeMove(item: DefaultInterfaceObject, id: string, placement: 'up' | 'down'): void {
+  const target = findRule(item.key);
+  if (!target) return;
+  const schemes = ensureLanes(target).request.schemes;
+  const index = schemes.findIndex((scheme) => scheme.id === id);
+  const next = placement === 'up' ? index - 1 : index + 1;
+  if (index < 0 || next < 0 || next >= schemes.length) return;
+  [schemes[index], schemes[next]] = [schemes[next]!, schemes[index]!];
+  void persist();
+}
+
+function onRequestSchemeUpdate(item: DefaultInterfaceObject, id: string, patch: Partial<RequestScheme>): void {
+  const target = findRule(item.key);
+  const scheme = target ? requestSchemesOf(target).find((entry) => entry.id === id) : undefined;
+  if (!scheme) return;
+  Object.assign(scheme, patch);
+  void persist();
+}
+
+/* ---------- 响应方案 ---------- */
+
+/** 添加响应：打开统一的响应编辑器，保存后才落一行（不往列表里塞空占位行） */
+function onVariantAdd(item: DefaultInterfaceObject): void {
+  const target = findRule(item.key);
+  if (!target) return;
+  variantModalRef.value?.openModal({ ruleKey: target.key, request: target.request, matchMethod: target.matchMethod });
+}
+
+/** 响应方案可以删到空：没有方案的规则不参与拦截，也不会被自动补兜底 */
 function onVariantRemove(item: DefaultInterfaceObject, id: string): void {
-  const list = ensureVariants(item);
-  if (list.length <= 1) return; // 至少留一个，否则规则没有响应可用
+  const target = findRule(item.key);
+  if (!target) return;
+  const list = ensureVariants(target);
   const index = list.findIndex((variant) => variant.id === id);
   if (index < 0) return;
-  const target = list[index]!;
-  if (target.id === effectiveFallbackId(list)) return; // 有效兜底是响应表的地板，不可删除
   list.splice(index, 1);
   void persist();
 }
 
 function onVariantDuplicate(item: DefaultInterfaceObject, id: string): void {
-  const list = ensureVariants(item);
+  const target = findRule(item.key);
+  if (!target) return;
+  const list = ensureVariants(target);
   const index = list.findIndex((variant) => variant.id === id);
   if (index < 0) return;
   const source = list[index]!;
-  if (source.id === effectiveFallbackId(list)) return; // 兜底不需要副本
   const clone: ResponseVariant = {
     ...JSON.parse(JSON.stringify(source)),
     id: newVariantId(),
-    conditions: source.conditions.map((condition) => ({ ...condition, id: crypto.randomUUID() })),
+    conditions: (source.conditions ?? []).map((condition) => ({ ...condition, id: crypto.randomUUID() })),
     name: (source.name ? source.name + ' ' : '') + t('ruleCopied'),
   };
   list.splice(index + 1, 0, clone);
@@ -362,7 +469,7 @@ function openRuleCopy(groupId: string, ruleKey: string, variantId?: string, pref
   copyModalOpen.value = true;
 }
 
-async function confirmRuleCopy(selection: { targetGroupId: string; targetRuleKey?: string; mode: RuleCopyMode; fallbackAction?: RuleCopyFallbackAction; conflictAction?: 'update' | 'disabled'; acknowledgeParentMismatch: boolean }): Promise<void> {
+async function confirmRuleCopy(selection: { targetGroupId: string; targetRuleKey?: string; mode: RuleCopyMode; conflictAction?: 'update' | 'disabled'; acknowledgeParentMismatch: boolean }): Promise<void> {
   if (copySubmitting.value) return;
   copySubmitting.value = true;
   try {
@@ -371,7 +478,7 @@ async function confirmRuleCopy(selection: { targetGroupId: string; targetRuleKey
     const sourceRule = sourceGroup?.interfaceList.find((rule) => rule.key === copySourceRuleKey.value);
     const targetGroup = base.list.find((group) => group.id === selection.targetGroupId);
     if (!sourceGroup || !sourceRule || !targetGroup) throw new Error('stale-target');
-    const plan = planRuleCopy({ sourceGroup, sourceRule, sourceVariantId: copySourceVariantId.value, targetGroup, targetRuleKey: selection.targetRuleKey, mode: selection.mode, fallbackAction: selection.fallbackAction, conflictAction: selection.conflictAction, acknowledgeParentMismatch: selection.acknowledgeParentMismatch });
+    const plan = planRuleCopy({ sourceGroup, sourceRule, sourceVariantId: copySourceVariantId.value, targetGroup, targetRuleKey: selection.targetRuleKey, mode: selection.mode, conflictAction: selection.conflictAction, acknowledgeParentMismatch: selection.acknowledgeParentMismatch });
     if (plan.issues.length) throw new Error('copy-plan:' + plan.issues.join(','));
     if (plan.action === 'skipped') {
       copyModalOpen.value = false;
@@ -436,16 +543,23 @@ async function confirmRuleCopy(selection: { targetGroupId: string; targetRuleKey
   } finally { copySubmitting.value = false; }
 }
 
+/**
+ * 上移 / 下移：只在**同一阶段**内交换位置。
+ * 静态 Mock 之间比先后、JS 转换之间比先后；跨阶段交换不改变任何判定结果，
+ * 界面又是分阶段展示的，跨阶段移动只会让人以为“点了没反应”。
+ */
 function onVariantMove(item: DefaultInterfaceObject, id: string, placement: 'up' | 'down'): void {
-  const list = ensureVariants(item);
+  const target = findRule(item.key);
+  if (!target) return;
+  const list = ensureVariants(target);
   const index = list.findIndex((variant) => variant.id === id);
   if (index < 0) return;
-  if (list[index]!.id === effectiveFallbackId(list)) return; // 有效兜底不可移动
-  const next = placement === 'up' ? index - 1 : index + 1;
-  if (next < 0 || next >= list.length) return;
-  if (list[next]!.id === effectiveFallbackId(list)) return; // 不能越过兜底
-  const [row] = list.splice(index, 1);
-  list.splice(next, 0, row!);
+  const stage = executionModeOf(list[index]!);
+  const sameStage = (variant: ResponseVariant): boolean => executionModeOf(variant) === stage;
+  let sibling = placement === 'up' ? index - 1 : index + 1;
+  while (sibling >= 0 && sibling < list.length && !sameStage(list[sibling]!)) sibling += placement === 'up' ? -1 : 1;
+  if (sibling < 0 || sibling >= list.length) return;
+  [list[index], list[sibling]] = [list[sibling]!, list[index]!];
   void persist();
 }
 
@@ -454,8 +568,6 @@ function onVariantUpdate(item: DefaultInterfaceObject, id: string, patch: Partia
   const target = list.find((variant) => variant.id === id);
   if (!target) return;
   Object.assign(target, patch);
-  // 条件增删会改变「谁是兜底」：只将已配置兜底放到最后，空行保持用户配置顺序
-  normalizeRule(item);
   void persist();
 }
 
@@ -507,13 +619,14 @@ function onRuleMoveCommand(groupIndex: number, key: string, placement: 'up' | 'd
 
 /**
  * 搜索过滤（仅作用于展示，不改变数据索引，避免 index 错位误操作）。
- * 响应体只在变体里，所以变体的正文/名称也要参与搜索——扁平字段已经不是真相了。
+ * 动作都在方案里，所以方案的名称 / 正文 / 动作也要参与搜索——扁平字段已经不是真相了。
  */
 function matchesSearch(item: DefaultInterfaceObject): boolean {
   const keyword = searchText.value.trim().toLowerCase();
   if (!keyword) return true;
   const variantText = (item.responses ?? []).flatMap((v) => [v.name ?? '', v.responseText]);
-  return [item.request, item.requestDes, item.alias, item.matchMethod, ...variantText]
+  const schemeText = requestSchemesOf(item).flatMap((scheme) => [scheme.name ?? '', JSON.stringify(scheme.actions ?? {})]);
+  return [item.request, item.requestDes, item.alias, item.matchMethod, ...variantText, ...schemeText]
     .some((v) => String(v ?? '').toLowerCase().includes(keyword));
 }
 
@@ -566,6 +679,17 @@ function stampDraftIdentities(): void {
         const draftVariant = draft.interfaceList[ruleIndex]!.responses![variantIndex]!;
         draftVariant.id = variant.id;
         variant.conditions?.forEach((filter, filterIndex) => { draftVariant.conditions[filterIndex]!.id = filter.id; });
+      });
+      // 请求改写方案与响应方案共用一张 id 表：补全新 id 后也要回灌到草稿
+      rule.lanes?.request?.schemes?.forEach((scheme, schemeIndex) => {
+        const draftLanes = draft.interfaceList[ruleIndex]!.lanes;
+        const draftScheme = draftLanes?.request?.schemes?.[schemeIndex];
+        if (!draftScheme) return;
+        draftScheme.id = scheme.id;
+        scheme.conditions?.forEach((filter, filterIndex) => {
+          const draftCondition = draftScheme.conditions?.[filterIndex];
+          if (draftCondition) draftCondition.id = filter.id;
+        });
       });
       rule.filters?.forEach((filter, filterIndex) => { draft.interfaceList[ruleIndex]!.filters![filterIndex]!.id = filter.id; });
     });
@@ -725,6 +849,8 @@ onMounted(async () => {
 
   document.addEventListener('keydown', onGlobalKeydown);
   window.addEventListener('message', onWindowMessage);
+  watchRuleFailures();
+  void notifyLegacyRulesOnce();
   // 防抖窗口里的编辑必须先落盘再走人，否则表现是「刚打的字没保存」。
   // 两个事件都要挂：侧栏收起 / 切后台走 visibilitychange，
   // 标签页或 iframe 被直接销毁时只有 pagehide 会触发（beforeunload 在 iframe 里并不可靠）。
@@ -737,8 +863,29 @@ onBeforeUnmount(() => {
   window.removeEventListener('message', onWindowMessage);
   document.removeEventListener('visibilitychange', onVisibilityChange);
   window.removeEventListener('pagehide', flushPersist);
+  browser.storage.session.onChanged.removeListener(onRuleFailuresChanged);
   flushPersist();
 });
+
+/** 规则执行失败：读一次当前记录，并跟随 background 的汇总变化 */
+function onRuleFailuresChanged(changes: Record<string, unknown>): void {
+  if (!(RULE_FAILURES_KEY in changes)) return;
+  void readRuleFailures().then((record) => { ruleFailures.value = record; }).catch(() => undefined);
+}
+function watchRuleFailures(): void {
+  browser.storage.session.onChanged.addListener(onRuleFailuresChanged);
+  onRuleFailuresChanged({ [RULE_FAILURES_KEY]: true });
+}
+
+/** storage 里出现过旧结构的规则：只提示一次（标记由 background 在过滤时落下） */
+async function notifyLegacyRulesOnce(): Promise<void> {
+  try {
+    const state = await browser.storage.local.get(LEGACY_NOTICE_KEY) as Record<string, unknown>;
+    if (state[LEGACY_NOTICE_KEY] !== true) return;
+    await browser.storage.local.set({ [LEGACY_NOTICE_KEY]: 'seen' });
+    showToast(t('legacyRulesNotice'), 'info', 12000);
+  } catch { /* 提示失败不影响面板 */ }
+}
 
 function onVisibilityChange(): void {
   if (document.visibilityState === 'hidden') flushPersist();
@@ -897,10 +1044,8 @@ function syncSourceUrl(item: DefaultInterfaceObject, nextRequest: string): void 
 }
 
 /**
- * 规则弹窗保存：只写**这个弹窗拥有的字段**。
- *
- * 响应侧字段（responseText / language / binaryKey / sseKeepOpen / streamKind /
- * replacementStatusCode）不再从这里写入：它们的真相在变体里，弹窗只是原值透传。
+ * 规则设置保存：只写**这个弹窗拥有的字段** —— 匹配范围、页面范围与父规则条件。
+ * 动作不在其中：请求改写在请求分区的方案里，响应在响应分区的方案里。
  * 过去这里写扁平字段而引擎读变体，就是「保存报成功、运行时没变化」的成因。
  */
 function onInterfaceListSave(p: ModifyDataModalOnSave) {
@@ -916,11 +1061,6 @@ function onInterfaceListSave(p: ModifyDataModalOnSave) {
   item.matchType = p.matchType;
   item.matchMethod = p.matchMethod;
   item.pageUrlFilter = p.pageUrlFilter ?? '';
-  item.replacementMethod = p.replacementMethod;
-  item.replacementUrl = p.replacementUrl;
-  // headers 现在只有一个语义：请求头覆写（响应头归变体的 responseHeaders）
-  item.headers = p.headersEditorValue;
-  item.requestPayloadText = p.requestPayloadEditorValue;
   item.filters = p.filters ?? [];
   item.filterMode = p.filterMode ?? 'all';
   // 别名同步到旧字段，保证导出 / 旧版本导入仍然可读
@@ -944,10 +1084,12 @@ function openVariantEditor(groupIndex: number, item: DefaultInterfaceObject, var
     variantId,
     name: variant.name ?? '',
     request: item.request,
+    matchMethod: item.matchMethod,
     responseText: variant.responseText ?? '',
     responseLanguage: variant.language ?? 'json',
     responseHeaders: variant.responseHeaders ?? '',
     statusCode: variant.statusCode ?? '',
+    bodyMode: variant.bodyMode,
     binaryKey: variant.binaryKey,
     binaryMeta: variant.binaryMeta,
     streamKind: variant.streamKind,
@@ -957,12 +1099,31 @@ function openVariantEditor(groupIndex: number, item: DefaultInterfaceObject, var
   });
 }
 
-/** 变体编辑器保存：只写变体自己的字段，规则级字段一概不碰 */
-function onVariantSave(p: VariantEditorSave): void {
-  const found = p.ruleKey ? findRuleByKey(p.ruleKey) : undefined;
-  const item = found?.item;
+/** 响应编辑器保存：新建就往响应分区追加，编辑只写这个方案自己的字段，规则级字段一概不碰 */
+function onVariantSave(p: VariantEditorSave) {
+  const item = findRule(p.ruleKey);
   if (!item) return;
   const variants = ensureVariants(item);
+  if (!p.variantId) {
+    variants.push({
+      ...defaultVariant(),
+      name: p.name,
+      responseText: p.responseText,
+      bodyMode: p.bodyMode,
+      executionMode: p.executionMode,
+      language: p.language,
+      responseHeaders: p.responseHeaders,
+      statusCode: p.statusCode,
+      sseKeepOpen: p.sseKeepOpen,
+      streamKind: p.streamKind,
+      binaryKey: p.binaryKey,
+      binaryMeta: p.binaryMeta,
+      conditions: p.conditions,
+      conditionMode: p.conditionMode,
+    });
+    void persist();
+    return;
+  }
   const variant = variants.find((v) => v.id === p.variantId);
   if (!variant) return;
   variant.name = p.name;
@@ -976,8 +1137,10 @@ function onVariantSave(p: VariantEditorSave): void {
   variant.streamKind = p.streamKind;
   variant.binaryKey = p.binaryKey;
   variant.binaryMeta = p.binaryMeta;
-  // 条件可能被改（加了/删了条件就换了「谁是兜底」）：重新分区后再落库
-  normalizeRule(item);
+  // 执行方式由内容形态决定；正文留空时 bodyMode 区分“占位”与“明确返回空响应”
+  variant.executionMode = p.executionMode;
+  if (p.bodyMode) variant.bodyMode = p.bodyMode;
+  else delete variant.bodyMode;
   void persist();
 }
 
@@ -991,24 +1154,15 @@ function openEdit(groupIndex: number, interfaceIndex: number, v: DefaultInterfac
     pageUrlFilter: v.pageUrlFilter ?? '',
     filters: (v.filters ?? []).map((filter) => ({ ...filter })),
     filterMode: v.filterMode ?? 'all',
-    replacementMethod: v.replacementMethod,
-    replacementUrl: v.replacementUrl,
-    replacementStatusCode: v.replacementStatusCode,
-    headersText: v.headers,
-    requestPayloadText: v.requestPayloadText,
-    responseLanguage: v.language,
-    responseText: v.responseText,
-    binaryKey: v.binaryKey,
-    binaryMeta: v.binaryMeta,
-    streamKind: v.streamKind,
-    sseKeepOpen: v.sseKeepOpen,
   });
 }
 function onImported(data: AjaxDataListObject[]) {
   if (!Array.isArray(data)) return;
-  const { list, added } = planRuleImport(ajaxDataList.value, data);
+  const { list, added, dropped } = planRuleImport(ajaxDataList.value, data);
   ajaxDataList.value = list;
   persist();
+  // 旧结构的规则不解释、不迁移：明确告诉用户忽略了多少条
+  if (dropped > 0) showToast(`${dropped} ${t('legacyRulesIgnored')}`, 'info', 6000);
   if (added === 0) showToast(t('allDuplicated'), 'info');
   else showToast(`${t('importDone')} · ${added}`, 'success');
 }
@@ -1027,7 +1181,8 @@ function onImportedInto(payload: { groupIndex: number; groupId?: string; newGrou
     };
     ajaxDataList.value.push(group);
   }
-  const fresh = uniqueImportedRules(group.interfaceList ?? [], payload.rules);
+  const { rules: fresh, dropped } = uniqueImportedRules(group.interfaceList ?? [], payload.rules);
+  if (dropped > 0) showToast(`${dropped} ${t('legacyRulesIgnored')}`, 'info', 6000);
   if (!fresh.length) {
     showToast(t('allDuplicated'), 'info');
     return;

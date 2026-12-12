@@ -107,7 +107,6 @@ const changeCount = computed(() => preview.value.items.filter((item) => !item.is
 const resolutionOptions = computed(() => [
   { label: t('captureResolveAuto'), value: 'append' },
   { label: t('captureResolveUpdate'), value: 'update' },
-  { label: t('captureResolveFallback'), value: 'replace-default' },
   { label: t('captureResolveDisabled'), value: 'disabled' },
   { label: t('captureResolveSkip'), value: 'skip' },
 ]);
@@ -189,7 +188,8 @@ function needsResolution(destination: CapturedAddDestination, snapshot: Captured
 
 function resolutionOptionsFor(destination: CapturedAddDestination, snapshot: CapturedExchangeSnapshot) {
   const issues = resultIssues(destination, snapshot);
-  const hasConflict = issues.some((issue) => ['same-conditions', 'default-conflict'].includes(issue));
+  // 同条件（含两条都无条件）的方案按顺序只会命中前一条：必须明确更新目标方案，或把新方案存为停用
+  const hasConflict = issues.includes('same-conditions');
   const permitted = hasConflict ? resolutionOptions.value : resolutionOptions.value.filter((option) => option.value === 'skip' || option.value === 'append');
   return permitted;
 }
@@ -221,7 +221,6 @@ function issueLabel(issue: string): string {
   if (issue === 'informational-status') return t('captureStateInformational') + ' · ' + t('captureInformationalDescription');
   if (issue === 'stale-target') return t('captureTargetChanged');
   if (issue === 'same-conditions') return t('captureIssueSameConditions');
-  if (issue === 'default-conflict') return t('captureIssueFallback');
   if (issue === 'ambiguous-rule' || issue === 'missing-target' || issue === 'possible-rule') return t('captureIssueChooseRule');
   if (issue === 'parent-unknown' || issue === 'condition-unknown') return t('captureIssueUnknown');
   if (issue === 'parent-rejects' || issue === 'condition-rejects' || issue === 'shadowed-sample') return t('captureIssueRejected');

@@ -109,10 +109,11 @@ const filteredRows = computed(() => props.rows.filter((row) => {
 watch(filteredRows, (rows) => emit('shown-count', rows.length), { immediate: true });
 
 const columns = computed<DataTableColumns<Row>>(() => [
-  { type: 'selection' },
-  { title: '#', key: 'index', width: 56, align: 'center' },
+  { type: 'selection', fixed: 'left' },
+  { title: '#', key: 'index', width: 56, align: 'center', fixed: 'left' },
   {
     title: t('colName'), key: 'name', minWidth: 280, ellipsis: true,
+    fixed: 'left',
     render: (row) => h('span', {
       class: 'un-name-cell',
       title: row.request.url,
@@ -121,6 +122,8 @@ const columns = computed<DataTableColumns<Row>>(() => [
     }, [
       h('span', { class: 'un-name' }, nameOf(row.request.url)),
       h('span', { class: 'un-name-host' }, hostOf(row.request.url)),
+      // Mock 命中的响应没有经过真实网络：必须标出来，否则会被当成服务端返回
+      ...(row.mock ? [h('span', { class: 'un-mock-badge', title: t('mockRowBadge'), 'data-mock': 'true' }, t('mockRowBadge'))] : []),
     ]),
   },
   {
@@ -140,6 +143,7 @@ const columns = computed<DataTableColumns<Row>>(() => [
     },
   },
   {
+    fixed: 'right',
     title: t('colAction'), key: 'action', width: 72, align: 'center',
     render: (row) => h('span', {
       class: 'ajax-tools-devtools-text-btn un-add-btn',

@@ -1,6 +1,9 @@
+import type { RuleFailure } from '../types';
 import { StorageKey, normalizeAjaxDataList } from '../utils/storage';
 import { applyInverseRulePatches, conflictingRulePatchPaths, createRuleMutationQueue, ruleHistoryPatches, RULE_PROTOCOL_VERSION, type RuleMutation } from '../utils/storage/ruleMutations';
 import { binaryKeysOf } from '../utils/rules/variant';
+import { dropLegacyRules } from '../utils/rules/lanes';
+import { clearRuleFailures, mergeRuleFailures } from '../utils/rules/ruleFailures';
 import { finishRuleOperation, getRuleOperation, getEntry, invalidateRuleOperations, listRuleOperations, markRuleOperationUndone, prepareRuleOperation, releaseExpiredRuleResources, removeEntry, removeByRuleKey, pinnedRuleResourceKeys } from '../utils/storage/responseCache';
 import { setupCaptureBus } from '../utils/capture/bus';
 import { setupNetObserver } from '../utils/capture/netObserver';
@@ -9,6 +12,8 @@ import { nextIframeVisible } from '../utils/ui/sidePanel';
 
 const PANEL_CONTEXT_KEY = 'ajaxToolsPanelContext';
 const DNR_REVISION_KEY = 'ajaxToolsDnrRevision';
+/** true = 有待展示的一次性提示（旧结构规则已被忽略）；'seen' = 已提示过 */
+const LEGACY_NOTICE_KEY = 'ajaxToolsLegacyNotice';
 interface PanelContext {
   tabId: number;
   origin: string;
@@ -159,8 +164,14 @@ export default defineBackground(() => {
     }).catch(() => undefined);
   });
   const ruleQueue = createRuleMutationQueue(async () => {
-    const state = await browser.storage.local.get(['ajaxDataList', 'ajaxToolsRuleRevision', 'ajaxToolsRuleOperations']);
-    return { list: normalizeAjaxDataList(state.ajaxDataList), revision: Number(state.ajaxToolsRuleRevision) || 0, operations: Array.isArray(state.ajaxToolsRuleOperations) ? state.ajaxToolsRuleOperations : [] };
+    const state = await browser.storage.local.get(['ajaxDataList', 'ajaxToolsRuleRevision', 'ajaxToolsRuleOperations', LEGACY_NOTICE_KEY]);
+    // 旧结构的规则（没有 lanes）按“没有规则”处理：不解释、不执行。这里滤掉后由队列的装载逻辑写回，
+    // 界面与页面拿到的都是干净的新模型列表；只在第一次发现时留一个一次性提示的标记
+    const { list, dropped } = dropLegacyRules(normalizeAjaxDataList(state.ajaxDataList));
+    if (dropped > 0 && state[LEGACY_NOTICE_KEY] === undefined) {
+      void browser.storage.local.set({ [LEGACY_NOTICE_KEY]: true }).catch(() => undefined);
+    }
+    return { list, revision: Number(state.ajaxToolsRuleRevision) || 0, operations: Array.isArray(state.ajaxToolsRuleOperations) ? state.ajaxToolsRuleOperations : [] };
   }, async (state) => {
     const previous = await browser.storage.local.get('ajaxDataList');
     const oldList = normalizeAjaxDataList(previous.ajaxDataList);
@@ -225,6 +236,8 @@ export default defineBackground(() => {
       if (operation.status === 'not-undoable' && !mutation.history.allowWithoutUndo) throw new Error('history-budget');
     },
     complete: async (mutation, state) => {
+      // 规则被保存过：之前的失败现场不再对应现在的配置
+      await clearRuleFailures().catch(() => undefined);
       if (mutation.replacement) await invalidateRuleOperations();
       if (mutation.undo) {
         const operation = await getRuleOperation(mutation.undo.id);
@@ -266,6 +279,14 @@ export default defineBackground(() => {
     });
     if (request.action === 'mutate' && request.mutation) return ruleQueue.mutate(request.mutation);
     return Promise.resolve({ error: 'rule-protocol' });
+  });
+
+  // 规则执行失败（pageScript → content 节流转发）：只接收本扩展 content script 的消息
+  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+    const msg = message as { type?: string; failures?: unknown };
+    if (msg?.type !== 'ajaxTools_rule_failures' || sender.id !== browser.runtime.id || sender.tab?.id === undefined) return undefined;
+    if (!Array.isArray(msg.failures)) return undefined;
+    return mergeRuleFailures(msg.failures as RuleFailure[]).catch(() => undefined);
   });
 
   setupCaptureBus();

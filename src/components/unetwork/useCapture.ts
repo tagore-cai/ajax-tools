@@ -1,6 +1,7 @@
 /** U-Network 面板的捕获事件管理：连接 background port，接收 WS/SSE/HTTP 捕获事件 */
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import { browser } from 'wxt/browser';
+import type { RuleFailure, RulePhase } from '../../types';
 import type { CaptureEvent, NetObservedRecord } from '../../utils/capture/types';
 
 export interface WsFrame {
@@ -41,6 +42,21 @@ export interface HttpCapture {
   timestamp: number;
   pageUrl?: string;
   bodyAvailability: 'available' | 'empty' | 'unavailable';
+  /** 这条响应来自规则引擎的静态 Mock：没有经过真实网络 */
+  mock?: boolean;
+}
+
+/** 捕获面板里的一条规则执行失败记录（pageScript 经 background 转发） */
+export interface RuleFailureLine {
+  id: string;
+  url: string;
+  pageUrl?: string;
+  ruleKey: string;
+  schemeId?: string;
+  phase: RulePhase;
+  outcome: RuleFailure['outcome'];
+  message: string;
+  timestamp: number;
 }
 
 export interface WsGroup {
@@ -108,6 +124,8 @@ const WS_GROUP_LIMIT = 100;
 /** HTTP 捕获保留上限：devtoolsRows / netRecords / httpCaptures 三者共用 */
 const HTTP_ROW_LIMIT = 1000;
 const NET_RECORD_LIMIT = 1000;
+/** 规则执行失败记录保留上限：一个出错的选择器脚本可能每个请求失败一次 */
+const RULE_FAILURE_LIMIT = 50;
 
 export function useCapture() {
   /**
@@ -130,6 +148,8 @@ export function useCapture() {
   const httpCaptures = ref<HttpCapture[]>([]);
   /** webRequest 观察到的请求（background 提供，面板不在 DevTools 时的元数据来源） */
   const netRecords = ref<NetObservedRecord[]>([]);
+  /** 规则执行失败记录：最新的在最后 */
+  const ruleFailures = ref<RuleFailureLine[]>([]);
 
   /**
    * 批量 flush：把同一时间窗内到达的 HTTP 记录攒起来，一次性推进响应式数组。
@@ -198,6 +218,22 @@ export function useCapture() {
     }
     const e = event as CaptureEvent;
     if (!e?.type || !e.kind) return;
+    // 规则执行失败：不进表格，单独列在工具栏的失败记录里
+    if (e.kind === 'rule') {
+      ruleFailures.value.push({
+        id: `r-${++seq}`,
+        url: e.url,
+        pageUrl: e.pageUrl,
+        ruleKey: e.ruleKey ?? '',
+        schemeId: e.schemeId,
+        phase: e.phase === 'mock' || e.phase === 'transform' ? e.phase : 'request',
+        outcome: e.outcome === 'skipped' ? 'skipped' : 'rolled-back',
+        message: e.message ?? '',
+        timestamp: e.timestamp,
+      });
+      if (ruleFailures.value.length > RULE_FAILURE_LIMIT) ruleFailures.value.splice(0, ruleFailures.value.length - RULE_FAILURE_LIMIT);
+      return;
+    }
     if (e.kind === 'ws' || e.kind === 'ws-state') {
       const key = e.connectionId ?? 'unknown';
       let group = wsIndex.get(key);
@@ -294,6 +330,7 @@ export function useCapture() {
         timestamp: e.timestamp,
         pageUrl: e.pageUrl,
         bodyAvailability: typeof e.body === 'string' ? (e.body.length ? 'available' : 'empty') : 'unavailable',
+        mock: e.mock === true,
       });
       scheduleFlush();
     }
@@ -380,6 +417,11 @@ export function useCapture() {
     sseBytes = 0;
     httpCaptures.value = [];
     netRecords.value = [];
+    ruleFailures.value = [];
+  }
+
+  function clearRuleFailures(): void {
+    ruleFailures.value = [];
   }
 
   /** 通知 background 开/关该 tab 的捕获（叠加在面板连接状态之上） */
@@ -388,5 +430,5 @@ export function useCapture() {
     try { port?.postMessage({ type: 'ajaxTools_capture_toggle', on }); } catch { /* noop */ }
   }
 
-  return { sseGroups, httpCaptures, netRecords, capabilities, wsGroups, connected, captureState, findHttpBody, clearAll, setCapture };
+  return { sseGroups, httpCaptures, netRecords, ruleFailures, capabilities, wsGroups, connected, captureState, findHttpBody, clearAll, clearRuleFailures, setCapture };
 }

@@ -1,8 +1,10 @@
 /**
  * 注入到页面 MAIN world 的拦截引擎。
  * 底层使用 vendored 的 AjaxInterceptor（lib/ajaxInterceptor），
- * 扩展特有的规则语义集中在一个拦截器里：URL 匹配、字符串函数执行（含 Mock.js）、
- * 请求改写、status 改写、非 200 强制 200。
+ * 扩展特有的规则语义集中在一个拦截器里：
+ *   请求阶段：全局顺序选父规则 → 选请求改写方案 → 选静态 Mock；
+ *             Mock 命中直接短路，否则应用请求改写后发送；
+ *   响应阶段：真实响应返回后选 JS 真实响应转换方案。
  *
  * 该脚本以 unlisted script 由 content script 手动注入，不使用任何扩展 API。
  */
@@ -18,22 +20,26 @@ import {
   type AjaxResponse,
   type Interceptor,
   type MockConnectionController,
+  type MockResponse,
 } from '../lib/ajaxInterceptor';
-import type { AjaxDataListObject, DefaultInterfaceObject } from '../types';
+import type { AjaxDataListObject, DefaultInterfaceObject, RequestScheme, RequestScriptActions, ResponseVariant } from '../types';
 import { base64ToBlob } from '../lib/ajaxInterceptor/utils/encoding';
 import { captureConnectionId, captureInterceptor, captureStreamingSse, emit as emitCapture, startNetworkCapture, stopNetworkCapture } from '../lib/networkCapture';
 import { queryOf, type FilterSubject } from '../utils/rules/filter';
-import { type RuleMatchContext, filtersPassAtResponse, selectRuleAtResponse, selectRuleVerdict } from '../utils/rules/select';
-import { ruleKindOf, type RuleKind } from '../utils/rules/kind';
-import { binaryKeysOf, normalizeRule } from '../utils/rules/variant';
-import { pickVariant } from '../utils/rules/variantPick';
+import { pickRequestScheme, pickStaticMock, pickTransform, selectParent, type RuleMatchContext } from '../utils/rules/select';
+import { variantKindOf } from '../utils/rules/kind';
+import { binaryKeysOf } from '../utils/rules/variant';
+import { hasScriptActions, isCurrentRule } from '../utils/rules/lanes';
+import { applyRequestActions } from '../utils/rules/requestActions';
 import { parseStatusCode } from '../utils/rules/status';
 
 interface FuncArgs {
   method?: string;
-  /** 被拦截请求的完整 URL（含查询串）：mock 数据常按 id 之类生成，必须能拿到 */
+  /** 原始请求的完整 URL（含查询串）：mock 数据常按 id 之类生成，必须能拿到 */
   url?: string;
-  /** 请求头（大小写保留原样，另提供小写查找函数） */
+  /** 实际发出的请求 URL（请求改写之后） */
+  effectiveUrl?: string;
+  /** 原始请求头（大小写保留原样，另提供小写查找函数） */
   headers?: Record<string, string>;
   payload?: {
     queryStringParameters: Record<string, string>;
@@ -44,27 +50,33 @@ interface FuncArgs {
   [key: string]: unknown;
 }
 
+/**
+ * 一次请求在请求阶段定下来的执行计划。
+ * 请求发出时保存选中的父规则与方案：规则更新会整体替换列表，不会原地改这里的引用，
+ * 所以响应阶段沿用这份引用，就是沿用“请求发出时”的规则版本。
+ */
+interface RulePlan {
+  rule: DefaultInterfaceObject;
+  /** 选中的请求改写方案（静态 Mock 命中时不执行） */
+  requestScheme?: RequestScheme;
+  /** 命中的静态 Mock 方案 */
+  mock?: ResponseVariant;
+  /** 原始出站请求快照：请求方案、静态 Mock、JS 转换的条件都对它求值 */
+  subject: FilterSubject;
+  /** 原始请求字段（请求改写前） */
+  original: { url: string; method: string; headers: Record<string, string>; body?: unknown };
+}
+
 interface RuleContext {
-  matched?: DefaultInterfaceObject;
-  replacementStatusCode?: string;
   /** 传输层类型：fetch / xhr / eventsource / websocket（由引擎写入，拦截器只读） */
   transport?: string;
   bodyUnavailable?: boolean;
-  /**
-   * 请求阶段做选择用的完整上下文。
-   * 推迟判定的规则最终没命中时，要用它按「请求侧 + status」重新选一次，
-   * 找回本来就该生效的那条规则。现场重建会偏离当时的真相：
-   * URL 可能被别的规则改写过，pageUrl 也可能已经变了。
-   * 其中的 subject 同样用于**重放请求侧条件**：拦截器改写过 headers 之后，
-   * 现场重建出来的 subject 与判定当时用的不是同一份。
-   */
-  matchContext?: RuleMatchContext;
-  /**
-   * true = 请求侧条件没过、但 any 模式下 status 还可能翻盘，规则要等响应才能定夺。
-   * 此时请求阶段不做任何改写（URL / 方法 / 请求头 / 请求体 / mock 全部跳过）。
-   */
-  deferred?: boolean;
+  pageUrl?: string;
+  /** 请求阶段选定的执行计划；响应阶段据此选 JS 转换方案 */
+  plan?: RulePlan;
 }
+
+type RulePhase = 'request' | 'mock' | 'transform';
 
 const state = {
   ajaxToolsSwitchOn: true,
@@ -125,41 +137,13 @@ function compileFn(code: string): (args: any) => unknown {
   return fn;
 }
 
-/** 若文本是合法 JSON 则原样返回；否则当作 JS 函数体执行（支持 Mock.js、args） */
-function getOverrideText(responseText: string, args: FuncArgs, toJson = false): string | Record<string, unknown> {
-  let overrideText: string | Record<string, unknown> = responseText;
-  try {
-    JSON.parse(responseText);
-  } catch {
-    try {
-      const returnText = compileFn(responseText)(args);
-      // 用 undefined 判断而不是真假值：return null / return 0 / return '' 都是合法返回值，
-      // 用 if (returnText) 会把它们当成「没返回」，静默回落成函数源码字符串。
-      if (returnText !== undefined) {
-        overrideText = typeof returnText === 'object'
-          ? JSON.stringify(returnText)
-          : String(returnText);
-      }
-    } catch (e) {
-      console.error('[Ajax Tools] Executing your function reports an error\n', e);
-    }
-  }
-  if (toJson) {
-    try {
-      overrideText = JSON.parse(overrideText as string);
-    } catch {
-      overrideText = {};
-    }
-  }
-  return overrideText;
-}
-
-function executeStringFunction(stringFunction: string, args: unknown): unknown {
-  try {
-    return compileFn(stringFunction)(args);
-  } catch {
-    return stringFunction;
-  }
+/**
+ * 执行一段脚本正文。编译或运行出错时**抛出**，由调用方决定回滚——
+ * 不能像以前那样失败后把脚本文本当结果继续用（那会把源码当成响应体 / 请求体发出去）。
+ * 用 undefined 判断返回值：return null / 0 / '' 都是合法返回值。
+ */
+function runScript(code: string, args: unknown): unknown {
+  return compileFn(code)(args);
 }
 
 /** 二进制 Blob 获取：经 content → background 从 IDB 读，结构化克隆回传 */
@@ -233,18 +217,22 @@ interface FlatRule {
   group: AjaxDataListObject;
 }
 
-/** 分组 → 扁平规则列表（预取与匹配共用，避免两处各写一遍 flatMap） */
+/**
+ * 分组 → 扁平规则列表（预取与匹配共用，避免两处各写一遍 flatMap）。
+ * 旧结构的规则（没有 lanes）在这里直接滤掉：它们不按新语义解释，也不执行。
+ * 顺序保持“分组从上到下、组内规则从上到下”，这就是父规则的优先级。
+ */
 function flattenRules(value: unknown): FlatRule[] {
   return normalizeList(value).flatMap((group) => (
     Array.isArray(group?.interfaceList)
-      ? group.interfaceList.map((rule) => ({ rule, group }))
+      ? group.interfaceList.filter((rule) => isCurrentRule(rule)).map((rule) => ({ rule, group }))
       : []
   ));
 }
 
 /**
  * 预取规则里所有 binaryKey 到内存：请求拦截链是同步的，取不到就只能等下一次请求。
- * 必须走 binaryKeysOf：二进制引用现在挂在**变体**上，只读规则的扁平字段会漏掉全部新数据。
+ * 必须走 binaryKeysOf：二进制引用挂在方案上。
  */
 function prefetchBinaryRules(input: unknown): void {
   const keys = flattenRules(input).flatMap(({ rule }) => binaryKeysOf(rule));
@@ -275,90 +263,17 @@ function protocolOf(request: AjaxRequest): string {
   return 'http';
 }
 
-/** 请求上下文 → 筛选求值 subject */
+/** 原始出站请求 → 筛选求值 subject */
 function subjectOfRequest(request: AjaxRequest): FilterSubject {
   return {
     url: request.url,
-    method: request.method,
+    method: String(request.method ?? '').toUpperCase(),
     protocol: protocolOf(request),
     headers: request.headers,
     body: request.body,
     bodyUnavailable: (request.meta as RuleContext | undefined)?.bodyUnavailable,
     query: (request.params as Record<string, unknown> | undefined) ?? queryOf(request.url),
   };
-}
-
-/**
- * 统一的规则匹配：HTTP 规则与 sse/ws 流规则走同一份匹配逻辑，并把
- * 「本次判定是否推迟到响应阶段」一并写进 context。
- *
- * 生效条件与「命中多条时选哪条」全部在 `utils/rules/select.ts`（纯函数、可在 Node 里测）：
- *   全局开关（上游已判）
- *   → 组页面正则 + 组级筛选（页面 URL）
- *   → 条目页面正则
- *   → request 命中被拦截的 URL
- *   → 方法命中
- *   → 条目筛选条件（请求侧；status 条件在响应阶段判）
- *   → 多条命中时：URL 匹配方式越精确越优先，同精确度下已确定命中的先于待定的
- *
- * deferred=true 时 request() 必须原样放行：真实请求一旦按规则改过 URL / 方法 / 请求体，
- * 拿回来的响应就不再是「服务端真正会返回那个状态码的响应」，而 status 条件要判的正是它。
- */
-function getMatchedInterface(request: AjaxRequest, context: RuleContext): DefaultInterfaceObject | undefined {
-  try {
-    const subject = subjectOfRequest(request);
-    const matchContext: RuleMatchContext = {
-      pageUrl: location.href,
-      requestUrl: request.url,
-      method: String(request.method ?? '').toUpperCase(),
-      subject,
-    };
-    const hit = selectRuleVerdict(getFlatRules(), matchContext);
-    if (!hit) return undefined;
-    context.matchContext = matchContext;
-    // deferred 直接取自选择过程：与「为什么选中它」同源，不会再出现选择器认为要推迟、
-    // 而执行侧算出不推迟（或反过来）的漂移。
-    context.deferred = hit.deferred;
-    return applyVariant(hit.candidate.rule, subject);
-  } catch (error) {
-    console.error('[Ajax Tools] getMatchedInterface error:', error, request.url, request.method);
-    return undefined;
-  }
-}
-
-/**
- * 把选中的响应变体铺回规则对象。
- *
- * 为什么不改造下游：下游（流 mock / 二进制 / 响应体 / 状态码）都读规则的扁平字段，
- * 在这里一次性覆盖成变体的值，下游一行都不用动，也就不会漏改某条链路。
- * 变体全部不命中时返回 undefined，等价于「这条规则这次不生效」。
- *
- * 注意两个方向不能混：
- * - `headers` 仍是**请求头**覆写（request() 阶段读），响应头单独走 `responseHeaders`。
- *   早期两者共用一个字段，导致「配了变体响应头，结果作为请求头发给服务端」。
- * - 状态码只认变体的 `statusCode`；老数据的规则级 replacementStatusCode 已由
- *   normalizeRule() 搬进兜底变体，这里不再回退，避免又一个隐形字段。
- */
-function applyVariant(
-  rule: DefaultInterfaceObject,
-  subject: ReturnType<typeof subjectOfRequest>,
-): DefaultInterfaceObject | undefined {
-  const normalized = normalizeRule(rule);
-  const variant = pickVariant(normalized.responses, subject);
-  if (!variant) return undefined;
-  return {
-    ...rule,
-    responseText: variant.responseText,
-    bodyMode: variant.bodyMode,
-    language: variant.language,
-    streamKind: variant.streamKind,
-    sseKeepOpen: variant.sseKeepOpen,
-    binaryKey: variant.binaryKey,
-    binaryMeta: variant.binaryMeta,
-    replacementStatusCode: variant.statusCode ?? '',
-    // 响应头：只给 response() 用，绝不混进 request() 读的 headers
-    responseHeaders: variant.responseHeaders ?? '',
-  } as DefaultInterfaceObject;
 }
 
 /**
@@ -412,17 +327,17 @@ function kindToMethod(direction?: 'send' | 'recv'): string {
 }
 
 /**
- * 渲染流规则的响应文本。
+ * 渲染流方案的响应文本。
  * SSE 帧（data:/event:）与 WS 帧（< / >）是协议文本，不能当 JS 函数体执行；
  * 其它情况沿用统一规则：合法 JSON 原样返回，否则按函数体执行（支持 Mock.js / args）。
  */
 function renderStreamText(
-  rule: DefaultInterfaceObject,
+  variant: Pick<ResponseVariant, 'responseText'>,
   url: string,
   direction: 'send' | 'recv' = 'recv',
   payload?: string,
 ): string {
-  const text = rule.responseText || '';
+  const text = variant.responseText || '';
   if (!text) return '';
   if (looksLikeStreamText(text)) return text;
   const args: FuncArgs = {
@@ -431,24 +346,65 @@ function renderStreamText(
     originalResponse: text,
     requestUrl: url,
   };
-  return String(getOverrideText(text, args));
+  return String(runScript(text, args));
 }
 
-/** 流规则 → 声明式 mock（引擎据此物化事件流，不发真实连接） */
-function buildStreamMock(rule: DefaultInterfaceObject, kind: 'sse' | 'ws', url: string) {
+/** 静态内容方案没有写 content-type 时，按语言补一个 */
+const MOCK_CONTENT_TYPE: Record<string, string> = {
+  json: 'application/json',
+  text: 'text/plain',
+  'text/plain': 'text/plain',
+  html: 'text/html',
+  xml: 'application/xml',
+  css: 'text/css',
+  markdown: 'text/markdown',
+};
+
+/**
+ * 由静态 Mock 方案构造声明式响应：拦截库据此短路，不发起真实请求。
+ * 返回 undefined 表示这次没法 mock（二进制文件还没预取到缓存），调用方按真实请求继续。
+ */
+function buildMockResponse(variant: ResponseVariant, request: AjaxRequest): MockResponse | undefined {
+  const kind = variantKindOf(variant);
+  const status = parseStatusCode(variant.statusCode) ?? 200;
+  const headers = parseHeaderText(variant.responseHeaders) ?? {};
+  if (kind === 'sse' || kind === 'ws') {
+    // 这是唯一给流 Mock 打补丁的地方 —— fetch / XHR / EventSource / WebSocket 四条链路共用
+    return {
+      kind,
+      data: renderStreamText(variant, request.url),
+      // 状态码非法（空 / abc / 半截的 1）时回落 200，而不是把 NaN 交给引擎
+      status,
+      // SSE：默认发完即结束（避免页面一直 loading）；WS 连接保持到页面主动 close
+      keepOpen: kind === 'sse' ? variant.sseKeepOpen === true : true,
+      headers: { ...(kind === 'sse' ? { 'content-type': 'text/event-stream' } : {}), ...headers },
+      onSend: kind === 'ws' ? (payload: string) => renderStreamText(variant, request.url, 'send', payload) : undefined,
+    } as const;
+  }
+  if (kind === 'binary') {
+    const blob = variant.binaryKey ? peekBlob(variant.binaryKey) : null;
+    if (!blob) {
+      // 缓存未就绪（刚加规则 / 已过期）：本次放行真实请求，后台补缓存，下次命中
+      if (variant.binaryKey) ensureBlob(variant.binaryKey);
+      return undefined;
+    }
+    return {
+      kind: 'binary',
+      data: blob,
+      status,
+      headers: { 'content-type': blob.type || 'application/octet-stream', ...headers },
+    };
+  }
+  const hasContentType = Object.keys(headers).some((key) => key.toLowerCase() === 'content-type');
   return {
-    kind,
-    data: renderStreamText(rule, url),
-    // 状态码非法（空 / abc / 半截的 1）时回落 200，而不是把 NaN 交给引擎
-    status: parseStatusCode(rule.replacementStatusCode) ?? 200,
-    // SSE：默认发完即结束（避免页面一直 loading）；WS 连接保持到页面主动 close
-    keepOpen: kind === 'sse' ? rule.sseKeepOpen === true : true,
-    headers: kind === 'sse' ? { 'content-type': 'text/event-stream' } : undefined,
-    onSend: kind === 'ws' ? (payload: string) => renderStreamText(rule, url, 'send', payload) : undefined,
-  } as const;
+    kind: 'text',
+    data: variant.responseText ?? '',
+    status,
+    headers: { ...(hasContentType ? {} : { 'content-type': MOCK_CONTENT_TYPE[String(variant.language ?? '').toLowerCase()] ?? 'text/plain' }), ...headers },
+  };
 }
 
-/** mock SSE 落到 fetch/XHR 时的连接序号：一次请求一条流，帧按它归组 */
+/** mock 流连接序号：一次请求一条流，帧按它归组 */
 let mockSseSeq = 0;
 
 /**
@@ -456,32 +412,123 @@ let mockSseSeq = 0;
  * 面板会出现“规则生效了但抓包列表是空的”。EventSource / WebSocket 由库内引擎自行上报，这里跳过。
  */
 function reportMockToCapture(request: AjaxRequest, mock: NonNullable<AjaxRequest['mock']>): void {
-  const transport = (request.meta as RuleContext | undefined)?.transport;
-  if (transport === 'eventsource' || transport === 'websocket') return;
+  const context = request.meta as RuleContext | undefined;
+  if (context?.transport === 'eventsource' || context?.transport === 'websocket') return;
+  const common = { url: request.url, method: request.method, status: mock.status ?? 200, transport: context?.transport === 'xhr' ? 'xhr' as const : context?.transport === 'fetch' ? 'fetch' as const : undefined, pageUrl: context?.pageUrl };
   if (mock.kind === 'sse') {
     const connectionId = `sse-mock-${++mockSseSeq}`;
     for (const frame of parseSseEvents(toText(mock.data))) {
-      emitCapture({ kind: 'sse', url: request.url, connectionId, eventName: frame.event, body: frame.data });
+      emitCapture({ kind: 'sse', url: request.url, connectionId, eventName: frame.event, body: frame.data, mock: true });
     }
     return;
   }
   if (mock.kind === 'binary' && mock.data instanceof Blob) {
     const blob = mock.data;
     void blob.arrayBuffer().then((buffer) => {
-      emitCapture({
-        kind: 'http',
-        url: request.url,
-        method: request.method,
-        status: mock.status ?? 200,
-        mime: blob.type,
-        body: bytesToBase64(buffer),
-        isBase64: true,
-      });
+      emitCapture({ kind: 'http', ...common, mime: blob.type, body: bytesToBase64(buffer), isBase64: true, mock: true });
     }).catch(() => { /* 读取失败就不上报 */ });
+    return;
+  }
+  if (mock.kind === 'text') {
+    const contentType = Object.entries(mock.headers ?? {}).find(([key]) => key.toLowerCase() === 'content-type')?.[1];
+    emitCapture({ kind: 'http', ...common, mime: contentType, body: toText(mock.data), mock: true });
   }
 }
 
+/** 执行失败上报：规则行、捕获面板都要能看见是哪条规则、哪个阶段、为什么失败、结果如何 */
+function reportRuleFailure(plan: RulePlan, phase: RulePhase, schemeId: string | undefined, error: unknown, outcome: 'rolled-back' | 'skipped'): void {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`[Ajax Tools] 规则执行失败（${phase}），已${outcome === 'rolled-back' ? '回滚' : '跳过'}：`, error);
+  try {
+    emitCapture({ kind: 'rule', url: plan.original.url, phase, message, outcome, ruleKey: plan.rule.key, schemeId });
+  } catch { /* 捕获不可用不影响请求 */ }
+  try {
+    window.postMessage({ type: 'ajaxTools', to: 'content', action: 'ruleFailure', url: plan.original.url, ruleKey: plan.rule.key, schemeId, phase, message, outcome }, '*');
+  } catch { /* 上报失败不影响请求 */ }
+}
+
 /* ---------------- 核心拦截器：承载扩展全部语义 ---------------- */
+
+/**
+ * 应用请求改写方案。任何一步失败都回滚到本次输入快照，按原请求继续——
+ * 不能把改了一半的请求发出去，也不能把异常抛给页面。
+ */
+function applyRequestScheme(request: AjaxRequest, context: RuleContext, plan: RulePlan, scheme: RequestScheme): void {
+  const snapshot = { url: request.url, method: request.method, headers: request.headers, body: request.body };
+  try {
+    const actions = scheme.actions;
+    if (actions?.script && hasScriptActions(actions)) {
+      // 脚本只接触独立副本：FormData / 对象正文可被原地修改，浅快照无法回滚。
+      if (actions.script.body && context.bodyUnavailable) throw new Error('request-body-unavailable');
+      if (actions.script.body || actions.script.headers) request.body = cloneScriptBody(request.body);
+      applyScriptActions(request, actions.script);
+      const cleaned = applyRequestActions({ url: request.url, method: request.method, headers: normalizeHeaders(request.headers), body: request.body }, {});
+      request.headers = cleaned.headers;
+      if (cleaned.bodyRemoved) request.body = null;
+    } else {
+      const result = applyRequestActions(
+        { url: request.url, method: String(request.method ?? ''), headers: normalizeHeaders(request.headers), body: request.body, bodyUnavailable: context.bodyUnavailable },
+        actions,
+      );
+      if (result.url !== request.url) request.url = result.url;
+      if (result.method !== String(request.method ?? '').toUpperCase()) request.method = result.method;
+      request.headers = result.headers;
+      // 用 null 而不是 undefined 表示“明确不带请求体”（GET / HEAD）：undefined 会让引擎沿用原 body
+      if (result.body !== request.body) request.body = result.body === undefined ? null : result.body;
+    }
+  } catch (error) {
+    Object.assign(request, snapshot);
+    reportRuleFailure(plan, 'request', scheme.id, error, 'rolled-back');
+  }
+}
+
+/** 可变正文复制后再交给脚本，失败时原始请求对象仍完整可重放。Blob / File 本身不可变，可安全共享。 */
+function cloneScriptBody(body: unknown): unknown {
+  if (typeof FormData !== 'undefined' && body instanceof FormData) {
+    const copy = new FormData();
+    body.forEach((value, name) => copy.append(name, value));
+    return copy;
+  }
+  if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) return new URLSearchParams(body);
+  if (typeof Blob !== 'undefined' && body instanceof Blob) return body;
+  return body && typeof body === 'object' ? structuredClone(body) : body;
+}
+
+/** 高级脚本模式：沿用旧版请求改写语义（完整 URL 替换、请求头 JSON 或脚本、请求体脚本） */
+function applyScriptActions(request: AjaxRequest, script: RequestScriptActions): void {
+  if (script.url) request.url = script.url;
+  if (script.method) request.method = script.method;
+  if (script.headers) {
+    const override = runScriptOrJson(script.headers, {
+      method: request.method,
+      payload: { queryStringParameters: { ...(request.params ?? parseUrlParams(request.url)) }, requestPayload: request.body },
+    });
+    // 脚本必须返回一个“头名 → 值”的对象；返回别的一律按失败处理，不能把源码拆成请求头发出去
+    if (!override || typeof override !== 'object' || Array.isArray(override)) throw new Error('request-headers-script-invalid');
+    const normalized = normalizeHeaders(override);
+    if (Object.keys(normalized).some((name) => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || /[\r\n]/.test(normalized[name]!))) throw new Error('request-headers-script-invalid');
+    request.headers = { ...normalizeHeaders(request.headers), ...normalized };
+  }
+  if (script.body) {
+    const method = String(request.method).toUpperCase();
+    // 旧语义：GET / HEAD 没有请求体可改，脚本接收 { requestUrl, queryStringParameters } 并返回新的 URL
+    if (['GET', 'HEAD'].includes(method)) {
+      const newUrl = runScript(script.body, { requestUrl: request.url, queryStringParameters: parseUrlParams(request.url) });
+      if (typeof newUrl === 'string') request.url = newUrl;
+    } else {
+      request.body = runScript(script.body, request.body);
+    }
+  }
+}
+
+/** 文本是合法 JSON 就当静态值；否则当函数体执行并返回结果。两者都不成立时抛出 */
+function runScriptOrJson(text: string, args: unknown): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return runScript(text, args);
+  }
+}
 
 const rulesInterceptor: Interceptor = {
   id: 'ajax-tools-rules',
@@ -490,88 +537,53 @@ const rulesInterceptor: Interceptor = {
   request(request: AjaxRequest): AjaxRequest {
     if (!state.ajaxToolsSwitchOn) return request;
 
-    // 保留引擎写入的 transport（fetch/xhr/eventsource/websocket），规则上下文叠加在其上
-    const context: RuleContext = { ...(request.meta as RuleContext), matched: undefined };
+    // 保留引擎写入的 transport / bodyUnavailable（规则上下文叠加在其上），并清掉上一次复用的计划
+    const context: RuleContext = { ...(request.meta as RuleContext | undefined), plan: undefined };
     request.meta = context;
 
-    const matched = getMatchedInterface(request, context);
-    if (!matched) return request;
-    context.matched = matched;
-
-    // 推迟判定：本阶段一条改写都不做，等 response() 用真实状态码定夺。
-    // 状态码改写属于响应阶段的数据，照常记下，否则「只把 404 伪造成 200」的规则会落空。
-    if (context.deferred) {
-      context.replacementStatusCode = matched.replacementStatusCode;
-      return request;
-    }
-
-    // 规则类型只判定一次，下面各分支复用（视图层徽标用的是同一份 ruleKindOf）
-    const kind: RuleKind = ruleKindOf(matched);
-
-    // 流规则（sse/ws）：声明式 mock，引擎按各自协议物化，不发真实连接。
-    // 这是唯一给流规则打补丁的地方 —— fetch / XHR / EventSource / WebSocket 四条链路共用。
-    if (kind === 'sse' || kind === 'ws') {
-      const transport = context.transport;
-      const compatible = kind === 'ws'
-        ? transport === 'websocket'
-        : transport !== 'websocket';
-      if (!compatible) {
-        context.matched = undefined;
-        return request;
+    try {
+      const subject = subjectOfRequest(request);
+      const matchContext: RuleMatchContext = {
+        pageUrl: location.href,
+        requestUrl: request.url,
+        method: String(request.method ?? '').toUpperCase(),
+        subject,
+        transport: context.transport,
+      };
+      // 1. 全局顺序选父规则：之后的三个执行点都只看这一条
+      const parent = selectParent(getFlatRules(), matchContext);
+      if (!parent) return request;
+      // 2. 选请求改写方案（只选不执行）与静态 Mock 方案；条件都对着原始请求快照求值
+      const plan: RulePlan = {
+        rule: parent.rule,
+        requestScheme: pickRequestScheme(parent.rule, subject),
+        mock: pickStaticMock(parent.rule, subject, context.transport),
+        subject,
+        original: { url: request.url, method: String(request.method ?? '').toUpperCase(), headers: request.headers, body: request.body },
+      };
+      context.plan = plan;
+      // 3. 静态 Mock 命中：直接短路，不执行请求改写，也不发送真实网络
+      if (plan.mock) {
+        let mock: MockResponse | undefined;
+        try {
+          mock = buildMockResponse(plan.mock, request);
+        } catch (error) {
+          // Mock 构造失败：跳过这个 Mock，按真实请求继续
+          reportRuleFailure(plan, 'mock', plan.mock.id, error, 'skipped');
+        }
+        if (mock) {
+          request.mock = mock;
+          reportMockToCapture(request, mock);
+          return request;
+        }
       }
-      request.mock = buildStreamMock(matched, kind, request.url);
-      reportMockToCapture(request, request.mock);
-      // mock 是最终结果，response() 会直接放行，无需再记 status
-      return request;
+      // 4. 应用请求改写（没有命中方案就是原请求）
+      if (plan.requestScheme) applyRequestScheme(request, context, plan, plan.requestScheme);
+    } catch (error) {
+      // 选择阶段不应该失败；真失败了就当没有规则命中，原请求放行
+      console.error('[Ajax Tools] rule selection error:', error, request.url, request.method);
+      context.plan = undefined;
     }
-
-    // 二进制文件规则：命中后直接把 IDB 里的文件当响应体（声明式 mock，四条链路通用）
-    const binaryKey = matched.binaryKey;
-    if (kind === 'binary' && binaryKey) {
-      const blob = peekBlob(binaryKey);
-      context.replacementStatusCode = matched.replacementStatusCode;
-      if (blob) {
-        request.mock = {
-          kind: 'binary',
-          data: blob,
-          status: parseStatusCode(matched.replacementStatusCode) ?? 200,
-          headers: { 'content-type': blob.type || 'application/octet-stream' },
-        };
-        reportMockToCapture(request, request.mock);
-        return request;
-      }
-      // 缓存未就绪（刚加规则 / 已过期）：本次放行真实请求，后台补缓存，下次命中
-      ensureBlob(binaryKey);
-      return request;
-    }
-
-    const { replacementUrl, replacementMethod, headers, requestPayloadText, replacementStatusCode } = matched;
-
-    if (replacementUrl) request.url = replacementUrl;
-    if (replacementMethod) request.method = replacementMethod;
-
-    if (headers) {
-      const override = getOverrideText(headers, {
-        method: request.method,
-        payload: { queryStringParameters: request.params ?? parseUrlParams(request.url), requestPayload: request.body },
-      } as FuncArgs, true) as Record<string, string>;
-      request.headers = { ...normalizeHeaders(request.headers), ...normalizeHeaders(override) };
-    }
-
-    if (requestPayloadText) {
-      const method = String(request.method).toUpperCase();
-      if (['GET', 'HEAD'].includes(method)) {
-        const newUrl = executeStringFunction(requestPayloadText, {
-          requestUrl: request.url,
-          queryStringParameters: parseUrlParams(request.url),
-        });
-        if (typeof newUrl === 'string') request.url = newUrl;
-      } else {
-        request.body = executeStringFunction(requestPayloadText, request.body);
-      }
-    }
-
-    if (replacementStatusCode) context.replacementStatusCode = replacementStatusCode;
     return request;
   },
 
@@ -579,99 +591,80 @@ const rulesInterceptor: Interceptor = {
     const originRequest = response.meta?.request as AjaxRequest | undefined;
     // mock 响应已是最终结果（流规则、或拦截器直接声明的 mock），不再二次改写
     if (originRequest?.mock) return response;
+    // 沿用请求阶段保存的计划：请求发出后用户改了规则，也不影响这次响应
+    const plan = (originRequest?.meta as RuleContext | undefined)?.plan;
+    if (!plan) return response;
 
-    const requestMeta = originRequest?.meta as RuleContext | undefined;
-    let matched = requestMeta?.matched;
-    let replacementStatusCode = requestMeta?.replacementStatusCode;
+    const numericStatus = Number(response.status);
+    const transform = pickTransform(plan.rule, plan.subject, Number.isFinite(numericStatus) ? numericStatus : undefined);
+    // 没有转换方案命中：真实响应原样通过
+    if (!transform) return response;
 
-    if (!matched) return response;
-
-    // 条件判定收尾：请求侧条件用请求阶段存下的上下文重放，status 对着真实状态码判，
-    // 两边再按 filterMode 合成一个布尔。分开各判各的是错的 —— `any` 里的 status 行
-    // 永远救不回规则（选择阶段已被请求侧否掉），`all` 里则会漏判请求侧被改写后的漂移。
-    const responseSubject: FilterSubject = {
-      url: response.url,
-      method: originRequest?.method,
-      status: Number(response.status),
-      protocol: 'http',
-    };
-    const requestSubject = requestMeta?.matchContext?.subject
-      ?? (originRequest ? subjectOfRequest(originRequest) : responseSubject);
-    if (!filtersPassAtResponse(matched, requestSubject, responseSubject)) {
-      // 只有请求阶段被标记为「推迟判定」的规则才有资格走到这里：
-      // 它的条件当时判不出结果，现在状态码已知了。
-      const context = requestMeta?.deferred ? requestMeta.matchContext : undefined;
-      if (!context) return response;
-      // 重新选一次。推迟意味着真实请求原样发出、请求阶段什么都没改，
-      // 若就此放行，另一条本该命中（条件里没有 status）的规则会整条静默失效。
-      const hit = selectRuleAtResponse(getFlatRules(), context, responseSubject);
-      if (!hit) return response;
-      const next = applyVariant(hit.rule, context.subject);
-      if (!next) return response;
-      matched = next;
-      replacementStatusCode = next.replacementStatusCode;
-    }
-
-    // 状态码改写独立于响应体：即使 responseText 为空（纯改 status / Non-200 场景）也要生效
-    if (state.ajaxToolsSwitchOnNot200 && response.status > 0 && response.status !== 200) {
-      response.status = 200;
-    }
-    // 只接受 200–599：Fetch Response 禁止构造 1xx；非法状态会让页面 fetch 直接抛错
-    // （fetch 直接抛错 / 页面白屏），而面板里完全看不出异常。非法值按「不改」处理。
-    const nextStatus = parseStatusCode(replacementStatusCode);
-    if (nextStatus !== undefined) {
-      response.status = nextStatus;
-    }
-
-    // 二进制规则命中时已在请求阶段声明 mock，这里走不到；缓存未命中则放行真实响应，只改状态码
-    if (matched.binaryKey) return response;
-
-    // 响应头覆写：只读变体的 responseHeaders（形如 "content-type: application/json"）。
-    // 不能再回退到 matched.headers —— 那是请求头，混用会把响应头发给真实服务端。
-    const overrideHeaders = parseHeaderText(
-      (matched as { responseHeaders?: string }).responseHeaders,
-    );
-    if (overrideHeaders) {
-      response.headers = { ...response.headers, ...overrideHeaders };
-    }
-
-    // 没有响应体内容时，只改状态码，不动 body
-    if (matched.bodyMode === 'passthrough' || !matched.responseText && matched.bodyMode !== 'replace') return response;
-
-    const originalResponse = typeof response.data === 'string'
-      ? response.data
-      : JSON.stringify(response.data ?? '');
-    const funcArgs: FuncArgs = {
-      method: originRequest?.method,
-      // 函数体里没有 location 语义：把被拦截的请求 URL 明确传进去
-      url: response.url || originRequest?.url,
-      headers: normalizeHeaders(originRequest?.headers),
-      payload: {
-        queryStringParameters: originRequest?.params ?? parseUrlParams(response.url),
-        requestPayload: originRequest?.body,
-      },
-      originalResponse,
-    };
-
-    const overrideText = getOverrideText(matched.responseText, funcArgs) as string;
-    response.data = overrideText;
-    response.meta = { ...response.meta, bodyReplaced: true };
-
-    console.groupCollapsed(
-      `%cMatched Response modified：${matched.request}`,
-      'background-color: #108ee9; color: white; padding: 4px',
-    );
-    console.info('%cOriginal Request Url：', 'background-color: #ff8040; color: white;', response.url);
+    const snapshot = { status: response.status, statusText: response.statusText, headers: response.headers, data: response.data, meta: response.meta };
     try {
-      console.info('%cModified Response Payload：', 'background-color: #ff5500; color: white;', JSON.parse(overrideText));
-    } catch {
-      console.info('%cModified Response Payload：', 'background-color: #ff5500; color: white;', overrideText);
+      applyTransform(response, transform, originRequest, plan);
+    } catch (error) {
+      // 转换失败：原响应透传，不把改了一半的响应交还给页面
+      Object.assign(response, snapshot);
+      reportRuleFailure(plan, 'transform', transform.id, error, 'rolled-back');
     }
-    console.groupEnd();
-
     return response;
   },
 };
+
+/** JS 真实响应转换：改状态码、响应头、响应体；脚本读得到真实响应原文 */
+function applyTransform(response: AjaxResponse, variant: ResponseVariant, originRequest: AjaxRequest | undefined, plan: RulePlan): void {
+  // 「非 200 改写」只在转换方案命中时生效，然后由方案自己的状态码覆盖
+  if (state.ajaxToolsSwitchOnNot200 && response.status > 0 && response.status !== 200) {
+    response.status = 200;
+  }
+  // 只接受 200–599：Fetch Response 禁止构造 1xx；非法状态会让页面 fetch 直接抛错
+  const nextStatus = parseStatusCode(variant.statusCode);
+  if (nextStatus !== undefined) {
+    response.status = nextStatus;
+  }
+
+  // 响应头覆写：只读方案的 responseHeaders（形如 "content-type: application/json"）
+  const overrideHeaders = parseHeaderText(variant.responseHeaders);
+  if (overrideHeaders) {
+    response.headers = { ...response.headers, ...overrideHeaders };
+  }
+
+  // 只改状态码 / 响应头（透传），或者方案没有写脚本：不动响应体
+  if (variant.bodyMode === 'passthrough' || !variant.responseText) return;
+
+  const originalResponse = typeof response.data === 'string'
+    ? response.data
+    : JSON.stringify(response.data ?? '');
+  const funcArgs: FuncArgs = {
+    method: plan.original.method,
+    // 条件与脚本参数都对着原始请求；实际发出的 URL 另给一个字段
+    url: plan.original.url,
+    effectiveUrl: response.url || plan.original.url,
+    headers: normalizeHeaders(plan.original.headers),
+    payload: {
+      queryStringParameters: queryOf(plan.original.url),
+      requestPayload: plan.original.body,
+    },
+    originalResponse,
+  };
+  const output = runScript(variant.responseText, funcArgs);
+  if (output === undefined) return;
+  response.data = typeof output === 'object' ? JSON.stringify(output) : String(output);
+  response.meta = { ...response.meta, bodyReplaced: true };
+
+  console.groupCollapsed(
+    `%cMatched Response modified：${plan.rule.request}`,
+    'background-color: #108ee9; color: white; padding: 4px',
+  );
+  console.info('%cOriginal Request Url：', 'background-color: #ff8040; color: white;', plan.original.url);
+  try {
+    console.info('%cModified Response Payload：', 'background-color: #ff5500; color: white;', JSON.parse(response.data as string));
+  } catch {
+    console.info('%cModified Response Payload：', 'background-color: #ff5500; color: white;', response.data);
+  }
+  console.groupEnd();
+}
 
 // 捕获拦截器 priority=100，先于规则拦截器执行，拿到的是 mock 改写前的原始响应
 ajaxInterceptor.addInterceptor(captureInterceptor);
@@ -682,7 +675,7 @@ ajaxInterceptor.addInterceptor(rulesInterceptor);
 function applyHook(): void {
   // 一个开关统一控制四条链路：fetch / XHR / EventSource / WebSocket。
   // 关键：U-Network 录制与「拦截开关」解耦 —— 只要任一开启就保持引擎运行，
-  // 否则关掉拦截后录制会一起失效（U-Network 里表现为“点了录制却抓不到”）。
+  // 否则关掉拦截后录制会一起失效（U-Network 中表现为“点了录制却抓不到”）。
   const captureOn = state.ajaxToolsCaptureOn === true;
   if (state.ajaxToolsSwitchOn || captureOn) {
     if (!ajaxInterceptor.isStarted()) ajaxInterceptor.start();

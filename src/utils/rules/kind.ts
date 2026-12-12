@@ -5,7 +5,7 @@
  * 就会出现「面板显示 SSE、实际按 HTTP 拦截」「选了 json 却仍走流」这类漂移。
  * 现在所有地方都调 `ruleKindOf`，判定只有一处。
  */
-import type { DefaultInterfaceObject, ResponseVariant } from '../../types';
+import type { DefaultInterfaceObject, ResponseVariant, SchemeExecutionMode } from '../../types';
 
 export type RuleKind = 'http' | 'sse' | 'ws' | 'binary';
 
@@ -25,6 +25,7 @@ function kindOfFields(rule: KindFields | undefined | null): RuleKind {
   if (rule.binaryKey) return 'binary';
   if (rule.streamKind === 'ws') return 'ws';
   if (rule.streamKind === 'sse') return 'sse';
+  if (rule.language === 'binary') return 'binary';
   if (rule.language === 'sse') return 'sse';
   if (rule.language === 'websocket' || rule.language === 'ws') return 'ws';
   return 'http';
@@ -37,6 +38,30 @@ export function ruleKindOf(rule: Partial<DefaultInterfaceObject> | undefined | n
 /** 变体 → 类型（变体自己的 binaryKey / streamKind / language 覆盖规则级字段） */
 export function variantKindOf(variant: Partial<ResponseVariant> | undefined | null): RuleKind {
   return kindOfFields(variant);
+}
+
+export function isJavaScriptLanguage(language: string | undefined | null): boolean {
+  const value = String(language ?? '').toLowerCase();
+  return value === 'javascript' || value === 'js';
+}
+
+/**
+ * 按内容形态推导执行方式：JavaScript 是真实响应转换器（先发真实请求），
+ * 其余（JSON、文本、HTML、SSE、WS、二进制）都是静态 Mock。SSE / WS / 二进制固定为 Mock。
+ */
+export function executionModeForLanguage(language: string | undefined | null, fields?: KindFields): SchemeExecutionMode {
+  const kind = fields ? kindOfFields({ ...fields, language: language ?? '' }) : undefined;
+  if (kind && kind !== 'http') return 'mock';
+  return isJavaScriptLanguage(language) ? 'transform' : 'mock';
+}
+
+/**
+ * 方案在运行时按哪种方式执行：只看内容形态。
+ * executionMode 是编辑器写入、用于展示与导出的派生字段；若外部 JSON 与内容形态冲突，
+ * 不能让同一段 JSON 因标记写错而变成“发网络 / 不发网络”的两种行为。
+ */
+export function executionModeOf(variant: Partial<ResponseVariant> | undefined | null): SchemeExecutionMode {
+  return executionModeForLanguage(variant?.language, variant ?? undefined);
 }
 
 export const RULE_KIND_LABEL: Record<RuleKind, string> = {

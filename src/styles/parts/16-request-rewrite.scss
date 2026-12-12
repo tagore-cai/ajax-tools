@@ -1,0 +1,966 @@
+/* ==========================================================================
+   请求改写 v1.1：规则的两个分区、请求改写方案、方案编辑器、捕获创建
+   —— 复用 09-rules 的密度与 01-tokens 的语义色；只补新元素，不改旧几何。
+   ========================================================================== */
+
+/* --- 行头：两个分区的摘要 + 规则状态（停用 / 执行失败） --- */
+.at-rule-chips {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 3px 4px;
+  min-width: 0;
+  max-width: 62%;
+}
+.at-lane-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--at-border);
+  border-radius: 4px;
+  background: var(--at-surface-2);
+  color: var(--at-text-2);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+.at-lane-chip.lane-request {
+  color: var(--at-blue-text);
+  border-color: var(--at-blue-border);
+  background: var(--at-blue-soft);
+}
+.at-lane-chip.lane-response {
+  color: var(--at-green);
+  border-color: var(--at-green-border);
+  background: var(--at-green-soft);
+}
+/* 没有方案 / 分区停用：退成中性描边，文字里已经写明“未配置 / 已停用” */
+.at-lane-chip.is-empty,
+.at-lane-chip.is-off {
+  border-color: var(--at-border-strong);
+  background: var(--at-surface-2);
+  color: var(--at-muted);
+}
+.at-rule-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px solid var(--at-border-strong);
+  border-radius: 4px;
+  font-size: 9.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.at-rule-state.is-failed {
+  border-color: var(--at-red-border);
+  background: var(--at-red-soft);
+  color: var(--at-red);
+  font-weight: 600;
+}
+.at-rule-state.is-off {
+  color: var(--at-muted);
+}
+
+/* --- 分区（请求改写 / 响应处理） --- */
+.at-rule-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.at-lane {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 7px 8px 8px;
+  border: 1px solid var(--at-border);
+  border-radius: 8px;
+  background: var(--at-surface-2);
+}
+/* 分区停用：文字降档 + 左侧灰条，不用整体 opacity（会把 4.5:1 压到不达标） */
+.at-lane.is-off {
+  box-shadow: inset 3px 0 0 var(--at-border-strong);
+  background: var(--at-surface-3);
+}
+.at-lane-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 22px;
+}
+.at-lane-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--at-text);
+  font-size: 11px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.at-lane-hint,
+.at-stage-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--at-muted);
+  font-size: 10px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.at-lane-count {
+  flex: none;
+  color: var(--at-text-2);
+  font-family: var(--at-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.at-lane-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--at-accent-soft-border);
+  border-radius: 4px;
+  background: var(--at-accent-soft);
+  color: var(--at-accent-on-soft);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.at-lane-add:hover {
+  border-color: var(--at-accent);
+}
+.at-lane-add:focus-visible,
+.at-scheme-open:focus-visible,
+.at-scheme-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--at-ring);
+}
+.at-lane-add:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.at-lane-off-note {
+  margin: 0;
+  color: var(--at-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+/* 方案删到空：分区还在，但明确说明它这次不参与拦截 */
+.at-lane-empty {
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px dashed var(--at-border-strong);
+  border-radius: 5px;
+  color: var(--at-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+/* 阶段小标题：静态 Mock 先判定 / JS 转换在真实响应后判定 */
+.at-stage-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 2px 0;
+}
+.at-stage-title {
+  flex: none;
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.at-stage-title.stage-mock,
+.at-stage-chip.stage-mock {
+  color: var(--at-green);
+}
+.at-stage-title.stage-transform,
+.at-stage-chip.stage-transform {
+  color: var(--at-amber);
+}
+.at-stage-order {
+  flex: none;
+  color: var(--at-muted);
+  font-family: var(--at-mono);
+  font-size: 9.5px;
+}
+.at-stage-chip {
+  flex: none;
+  height: 16px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  border-radius: 3px;
+  font-family: var(--at-mono);
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 14px;
+  white-space: nowrap;
+}
+
+/* --- 方案行（请求改写 / 响应共用 .at-variant 的几何） --- */
+.at-scheme-open,
+.at-scheme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--at-muted);
+  font-size: 10px;
+  cursor: pointer;
+}
+.at-scheme-toggle {
+  border-color: var(--at-border-strong);
+}
+.at-scheme-open:hover,
+.at-scheme-toggle:hover {
+  color: var(--at-accent-on-soft);
+  border-color: var(--at-accent-soft-border);
+  background: var(--at-accent-soft);
+}
+.at-scheme-summary {
+  padding: 2px 8px 0;
+  overflow: hidden;
+  color: var(--at-text-2);
+  font-family: var(--at-mono);
+  font-size: 10px;
+  line-height: 1.5;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.at-variant-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+}
+/* 占位行（全空的新方案）：整体降档，它不参与匹配 */
+.at-variant.is-placeholder {
+  border-style: dashed;
+}
+.at-variant.is-placeholder .at-scheme-summary,
+.at-variant.is-placeholder .at-cond-static {
+  color: var(--at-muted);
+}
+.at-variant.is-placeholder .at-stage-chip {
+  opacity: 0.55;
+}
+/* “匹配全部”：用户显式添加的无条件方案，中性描边，不叫兜底也不是绿色“始终返回” */
+.at-match-all-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 6px;
+  border: 1px solid var(--at-border-strong);
+  border-radius: 4px;
+  background: var(--at-surface-2);
+  color: var(--at-text-2);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.at-variant.is-off .at-stage-chip,
+.at-variant.is-off .at-match-all-chip {
+  border-color: var(--at-border-strong);
+  background: var(--at-surface-3);
+  color: var(--at-muted);
+}
+.at-variant.is-off .at-scheme-summary {
+  color: var(--at-muted);
+}
+
+/* ==========================================================================
+   请求改写方案编辑器
+   ========================================================================== */
+.at-rw-scope {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.at-rw-scope .at-identity-request {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.at-rw-scope .at-rw-hint {
+  flex: none;
+  max-width: 45%;
+}
+.at-rw-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(100vh - 230px);
+  padding-right: 2px;
+  overflow: auto;
+}
+.at-rw-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--at-border);
+  border-radius: 8px;
+  background: var(--at-surface-2);
+}
+/* 有未解决的错误：区块描一圈红边，错误说明另在下方汇总常驻 */
+.at-rw-section.has-issue {
+  border-color: var(--at-red-border);
+}
+.at-rw-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.at-rw-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--at-text);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.at-rw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.at-rw-field-label {
+  color: var(--at-text-2);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+.at-rw-hint {
+  color: var(--at-muted);
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+.at-rw-keep {
+  flex: none;
+  color: var(--at-muted);
+  font-size: 10.5px;
+  font-weight: 400;
+}
+.at-rw-count {
+  flex: none;
+  color: var(--at-accent-on-soft);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.at-rw-note {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--at-amber-border);
+  border-radius: var(--at-radius-sm);
+  background: var(--at-amber-soft);
+  color: var(--at-amber);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.at-rw-error {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--at-red-border);
+  border-radius: var(--at-radius-sm);
+  background: var(--at-red-soft);
+  color: var(--at-red);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.at-rw-issues {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--at-red-border);
+  border-radius: var(--at-radius-sm);
+  background: var(--at-red-soft);
+  color: var(--at-red);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.at-rw-query-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--at-amber-border);
+  border-radius: var(--at-radius-sm);
+  background: var(--at-amber-soft);
+}
+.at-rw-query-choice p {
+  margin: 0;
+  color: var(--at-amber);
+  font-size: 11px;
+  font-weight: 600;
+}
+.at-rw-query-choice .n-radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.at-rw-method {
+  width: 160px;
+}
+/* 操作行：操作 · 名称 · 值 · 删除，一行四列 */
+.at-rw-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) minmax(0, 1.3fr) 24px;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: var(--at-surface);
+}
+.at-rw-row-flag {
+  grid-column: 2 / -1;
+  color: var(--at-amber);
+  font-size: 10px;
+}
+/* 没填完整的行：琥珀虚线，保存时会被定位到这里 */
+.at-rw-row.is-incomplete {
+  border: 1px dashed var(--at-amber-border);
+}
+.at-rw-row.is-restricted {
+  border-color: var(--at-amber-border);
+}
+.at-rw-row-remove {
+  width: 24px;
+  height: 24px;
+}
+.at-rw-body-text {
+  font-family: var(--at-mono);
+  font-size: 11.5px;
+}
+.at-rw-script {
+  gap: 10px;
+}
+.at-rw-scope-note {
+  margin: 0;
+}
+
+/* 样本试算 */
+.at-rw-trial {
+  border: 1px solid var(--at-border);
+  border-radius: 8px;
+  background: var(--at-surface);
+}
+.at-rw-trial > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  color: var(--at-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.at-rw-trial > summary::-webkit-details-marker {
+  display: none;
+}
+.at-rw-trial > summary .at-rw-hint {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.at-rw-trial-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 4px 12px 12px;
+}
+.at-rw-trial-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.at-rw-request {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.at-rw-request .at-rule-method.is-changed {
+  box-shadow: 0 0 0 1px var(--at-amber);
+}
+.at-rw-url {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--at-text);
+  font-family: var(--at-mono);
+  font-size: 10.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.at-rw-url.is-changed {
+  color: var(--at-amber);
+  font-weight: 600;
+}
+.at-rw-trial-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.at-rw-trial-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--at-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.at-rw-mark {
+  flex: none;
+  width: 10px;
+  color: var(--at-muted);
+  text-align: center;
+}
+.at-rw-key {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--at-text-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.at-rw-val {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--at-text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.at-rw-val.is-masked {
+  color: var(--at-muted);
+}
+.at-rw-flag {
+  flex: none;
+  color: var(--at-amber);
+  font-family: inherit;
+  font-size: 10px;
+}
+.at-rw-trial-line.is-add {
+  color: var(--at-green);
+}
+.at-rw-trial-line.is-remove {
+  color: var(--at-red);
+}
+.at-rw-trial-line.is-change {
+  color: var(--at-amber);
+}
+.at-rw-trial-line.is-add .at-rw-key,
+.at-rw-trial-line.is-remove .at-rw-key,
+.at-rw-trial-line.is-change .at-rw-key,
+.at-rw-trial-line.is-add .at-rw-val,
+.at-rw-trial-line.is-remove .at-rw-val,
+.at-rw-trial-line.is-change .at-rw-val {
+  color: inherit;
+}
+.at-rw-pre {
+  max-height: 180px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border: 1px solid var(--at-border);
+  border-radius: var(--at-radius-sm);
+  background: var(--at-surface-2);
+  color: var(--at-text-2);
+  font-family: var(--at-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.at-rw-unknown {
+  color: var(--at-amber);
+  font-size: 10px;
+}
+.at-rule-settings-hint {
+  margin: 12px 0 0;
+}
+
+/* ==========================================================================
+   响应方案编辑器：执行结果常驻条
+   ========================================================================== */
+.at-ve-execution {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--at-green-border);
+  border-radius: 8px;
+  background: var(--at-green-soft);
+  color: var(--at-green);
+}
+.at-ve-execution.is-transform {
+  border-color: var(--at-amber-border);
+  background: var(--at-amber-soft);
+  color: var(--at-amber);
+}
+.at-ve-execution-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.at-ve-execution-text strong {
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.at-ve-side-effect {
+  color: var(--at-text-2);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.at-ve-explicit-empty {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  font-size: 11px;
+}
+.at-ve-explicit-empty input {
+  accent-color: var(--at-accent);
+}
+.at-ve-editor .at-rw-error {
+  margin-top: 8px;
+}
+
+/* ==========================================================================
+   捕获创建（U-Network）
+   ========================================================================== */
+.at-rw-capture-sample {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--at-text-2);
+  font-size: 11px;
+}
+.at-rw-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.at-rw-candidate {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--at-border);
+  border-radius: 6px;
+  background: var(--at-surface);
+  cursor: pointer;
+}
+.at-rw-candidate.is-selected {
+  border-color: var(--at-accent);
+  box-shadow: var(--at-ring);
+}
+.at-rw-candidate-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.at-rw-candidate-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.at-rw-candidate-title code {
+  overflow: hidden;
+  font-family: var(--at-mono);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.at-rw-candidate-desc {
+  color: var(--at-muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.at-rw-badge {
+  flex: none;
+  height: 16px;
+  padding: 0 5px;
+  border: 1px solid var(--at-border-strong);
+  border-radius: 999px;
+  color: var(--at-text-2);
+  font-size: 9.5px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+.at-rw-badge.is-winner {
+  border-color: var(--at-green-border);
+  background: var(--at-green-soft);
+  color: var(--at-green);
+}
+.at-rw-badge.is-warn {
+  border-color: var(--at-amber-border);
+  background: var(--at-amber-soft);
+  color: var(--at-amber);
+}
+.at-rw-branch {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--at-border-strong);
+  border-radius: 8px;
+  background: var(--at-surface-2);
+}
+.at-rw-branch-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.at-rw-branch-line .at-rw-badge {
+  height: 18px;
+  line-height: 16px;
+}
+.at-rw-warn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--at-amber);
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   窄屏：行头摘要换行、不横向溢出
+   ========================================================================== */
+/* 320px 级窄侧栏：分区头与方案头放不下时换行，而不是让内容内部横向溢出 */
+@media (max-width: 420px) {
+  .at-lane-head {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .at-lane-add {
+    padding: 0 6px;
+  }
+  .at-lane-add span {
+    display: none;
+  }
+  .at-variant-head {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .at-variant-name {
+    flex: 1 1 72px;
+  }
+}
+@media (max-width: 520px) {
+  .at-rule-chips {
+    max-width: 100%;
+    justify-content: flex-start;
+  }
+  .at-rule-header {
+    flex-wrap: wrap;
+  }
+  .at-lane-hint,
+  .at-stage-hint {
+    display: none;
+  }
+  .at-rw-trial-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .at-rw-row {
+    grid-template-columns: 68px minmax(0, 1fr) 24px;
+  }
+  .at-rw-row .at-rw-row-value {
+    grid-column: 2;
+  }
+  .at-rw-row .at-rw-row-remove {
+    grid-row: 1;
+    grid-column: 3;
+  }
+  .at-scheme-toggle span {
+    display: none;
+  }
+}
+
+/* U-Network：Mock 标记与规则执行失败记录 */
+.un-mock-badge {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--at-green-border);
+  border-radius: 3px;
+  background: var(--at-green-soft);
+  color: var(--at-green);
+  font-size: 9.5px;
+  font-weight: 650;
+  line-height: 14px;
+}
+.un-toolbar-btn.is-failure {
+  border-color: var(--at-red-border);
+  background: var(--at-red-soft);
+  color: var(--at-red);
+}
+.un-toolbar-btn.is-failure:hover {
+  border-color: var(--at-red);
+}
+.un-failure-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow: auto;
+}
+.un-failure-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.un-failure-head .at-link-btn {
+  margin-left: auto;
+}
+.un-failure-hint {
+  margin: 0;
+  color: var(--at-muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.un-failure-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--at-border);
+  border-radius: 6px;
+  background: var(--at-surface-2);
+}
+.un-failure-url {
+  overflow: hidden;
+  font-family: var(--at-mono);
+  font-size: 10.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.un-failure-meta {
+  color: var(--at-amber);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.un-failure-message {
+  grid-column: 1 / -1;
+  color: var(--at-text-2);
+  font-size: 10.5px;
+  overflow-wrap: anywhere;
+}
+
+/* 候选条件：每条一行，勾选框 / 文本 / 说明依次排开 */
+.at-rw-suggest {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px dashed var(--at-border-strong);
+  border-radius: var(--at-radius-sm);
+  background: var(--at-surface);
+}
+.at-rw-suggest-item {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-family: var(--at-mono);
+  font-size: 10.5px;
+  line-height: 1.6;
+}
+.at-rw-suggest-item.is-unusable {
+  color: var(--at-muted);
+}
+.at-rw-suggest-item small {
+  color: var(--at-amber);
+  font-family: inherit;
+  font-size: 10px;
+}
+/* 捕获创建：匹配范围一行排开（分组 / 方法 / URL） */
+.at-rw-capture-scope {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px;
+  gap: 10px;
+}
+.at-rw-capture-scope .at-rw-capture-url {
+  grid-column: 1 / -1;
+}
+/* 追加到已有规则：匹配范围只读，和规则行头的展示一致 */
+.at-rw-capture-readonly {
+  grid-column: 1 / -1;
+}
+.at-rw-capture-scope-view {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--at-border);
+  border-radius: 5px;
+  background: var(--at-surface-2);
+}
+.at-rw-capture-scope-view code {
+  overflow: hidden;
+  color: var(--at-text-2);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.at-rw-capture-subtitle {
+  margin: -4px 0 12px;
+}
+.at-rw-capture-modal .at-rw-editor {
+  max-height: none;
+}
+.at-rw-assume {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.at-rw-assume-status {
+  width: 96px;
+}
+@media (max-width: 520px) {
+  .at-rw-capture-scope {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
