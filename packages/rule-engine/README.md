@@ -18,4 +18,27 @@ const next = applyRequestActions({ url, method, headers, body }, scheme.actions)
 
 `simulate()` 用同一套选择函数给出「保存后这条捕获样本会走哪个分支」的预检结果，供捕获创建界面使用。
 
-模型类型（`DefaultInterfaceObject`、`RequestScheme`、`ResponseVariant` 等）也由本包导出；应用侧 `src/types.ts` 重新导出，保持单一来源。
+## 公开 API（稳定面）
+
+模型类型由本包导出，并提供稳定别名（旧名字保留，避免一次性改动所有调用方）：
+
+```ts
+type Rule = DefaultInterfaceObject;
+type RuleGroup = AjaxDataListObject;
+type ResponseScheme = ResponseVariant;
+type RequestRewriteScheme = RequestScheme;
+type RuleCondition = RuleFilter;
+```
+
+公开函数按职责分组：
+
+- 模型：`defaultInterface` / `defaultRequestScheme` / `defaultAjaxDataList` / `createLanes` / `dropLegacyRules`
+- 类型与阶段：`ruleKindOf` / `variantKindOf` / `executionModeOf` / `executionModeForLanguage`
+- 匹配：`matchRuleUrl` / `matchPageUrl` / `matchesFilter` / `groupMatchesPage` / `parseStatusCode`
+- 方案：`normalizeRule` / `pickStaticMock` / `pickTransform` / `pickRequestScheme` / `selectParent`
+- 请求动作：`applyRequestActions` / `validateRequestActions` / `requestActionCounts`
+- 捕获推演：`simulate` / `listParentCandidates` / `subjectOfSample`
+
+入口是显式导出（不是 `export *`）：新增导出需要有意为之，避免内部辅助函数意外变成别人的依赖。类型契约在 `test/api.types.ts`，运行期导出由 `mock/verify-package-api.mjs` 校验。
+
+这里是语义化版本控制的稳定面：新增字段/函数可以，删除或改变含义需要 major。

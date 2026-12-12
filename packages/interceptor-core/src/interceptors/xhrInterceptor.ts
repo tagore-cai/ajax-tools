@@ -483,7 +483,7 @@ export class XhrInterceptor {
       headers: parseHeaders(real.getAllResponseHeaders?.() ?? ''),
       data: this.readOriginalText(real),
       originalResponse: real,
-      meta: { request: ctx.processed, responseType, sseCaptured: ctx.sseCaptured },
+      meta: { request: ctx.processed ?? undefined, responseType, sseCaptured: ctx.sseCaptured },
     };
 
     const processed = this.chain.response(response);

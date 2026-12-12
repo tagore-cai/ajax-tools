@@ -13,7 +13,7 @@ export type RuleKind = 'http' | 'sse' | 'ws' | 'binary';
  * 决定类型所需的三个字段。规则与变体用的是同一套命名，
  * 所以判定实现只有一份 —— 两边各写一遍迟早漂移（面板显示 HTTP、引擎按 SSE 拦截）。
  */
-interface KindFields {
+export interface KindFields {
   binaryKey?: string;
   streamKind?: 'ws' | 'sse';
   language?: string;

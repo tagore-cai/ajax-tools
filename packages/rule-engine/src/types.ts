@@ -241,3 +241,10 @@ export interface AjaxDataListObject {
   /** 组规则组合方式，缺省 all */
   filterMode?: FilterMode;
 }
+
+/** 稳定别名：新代码优先用这些名字；旧名字保留以免一次性改动所有调用方。 */
+export type Rule = DefaultInterfaceObject;
+export type RuleGroup = AjaxDataListObject;
+export type ResponseScheme = ResponseVariant;
+export type RequestRewriteScheme = RequestScheme;
+export type RuleCondition = RuleFilter;

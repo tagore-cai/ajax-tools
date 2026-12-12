@@ -58,8 +58,8 @@ export class AjaxInterceptor {
     config.globalInterceptors?.forEach((interceptor) => this.addInterceptor(interceptor));
   }
 
-  addInterceptor(interceptor: Omit<Interceptor, 'id'>): InterceptorHandle {
-    return this.interceptorManager.addInterceptor(interceptor);
+  addInterceptor<Body = unknown, Meta = unknown>(interceptor: Omit<Interceptor<Body, Meta>, 'id'>): InterceptorHandle {
+    return this.interceptorManager.addInterceptor(interceptor as Omit<Interceptor, 'id'>);
   }
 
   removeInterceptor(id: string): boolean {

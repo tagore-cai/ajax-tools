@@ -25,6 +25,39 @@ engine.start();
 // engine.stop();
 ```
 
-`AjaxRequest.meta` 是宿主透传字段；`request.mock` 是唯一的声明式 Mock 通路，四条传输链路共用。
+## 公开 API（稳定面）
+
+```ts
+interface AjaxRequest<Body = unknown, Meta = unknown> {
+  url: string; method: string; headers: Record<string, string>;
+  body?: Body; params?: Record<string, unknown>;
+  originalRequest: XMLHttpRequest | Request | string | URL;
+  mock?: MockResponse;
+  meta?: Meta; // 宿主上下文，内核不解释
+}
+
+interface AjaxResponse<Data = unknown, Meta = unknown> {
+  url: string; status: number; statusText: string;
+  headers: Record<string, string>; data: Data;
+  originalResponse: XMLHttpRequest | Response;
+  meta?: Meta & AjaxResponseMeta<Meta>; // request / bodyReplaced 由内核读写
+}
+
+type MockData = string | Blob | ArrayBuffer | ArrayBufferView;
+interface MockResponse {
+  kind: 'text' | 'sse' | 'ws' | 'binary';
+  status?: number; statusText?: string; headers?: Record<string, string>;
+  data?: MockData; keepOpen?: boolean; delay?: number;
+  onSend?: (data: string) => string | undefined;
+}
+```
+
+- `request.mock` 是唯一的声明式 Mock 通路，四条传输链路共用。
+- `Body` / `Meta` 由宿主决定；内核只透传，不按字段解释。响应阶段固定提供 `meta.request` 与 `meta.bodyReplaced`。
+- `MockData` 只接受文本或二进制，不接受任意对象：对象会让各传输层对“怎么写进 Response / XHR”各自猜测。
+- 类型契约在 `test/api.types.ts`，由 `tsc -p packages/interceptor-core` 编译校验；运行期导出由 `mock/verify-package-api.mjs` 校验。
+- `AjaxInterceptor.addInterceptor` 支持带泛型的拦截器；`AjaxInterceptorConfig` 同样可指定 Body / Meta。
+
+这里是语义化版本控制的稳定面：新增字段/函数可以，删除或改变含义需要 major。
 
 工作区内直接以 TS 源码消费（`exports` 指向 `src/index.ts`）。独立发布前需要加 tsup/rollup 产出 ESM + d.ts；构建产物必须打进使用方的 bundle（MV3 禁止运行时加载远程代码）。

@@ -32,7 +32,11 @@ export type {
   ResponseInterceptorFunction,
   AjaxInterceptorConfig,
   MockResponse,
+  MockData,
   MockKind,
+  AjaxResponseMeta,
+  StreamResponseInfo,
   StreamEvent,
   MockConnectionController,
+  BaseInterceptor,
 } from './types';

@@ -13,7 +13,7 @@ packages/rule-engine/        两分区模型、父规则选择、请求动作、
 src/                         扩展应用：WXT 入口、面板 UI、storage、捕获协议、宿主适配
 ```
 
-两个包都以 TS 源码被消费（`exports` 指向 `src/index.ts`），由 Vite / vue-tsc / 测试加载器直接编译。扩展侧通过 `@ajax-tools/interceptor-core`、`@ajax-tools/rule-engine` 引用；独立发布前再补 ESM + d.ts 构建（MV3 禁止运行时加载远程代码，必须打进 bundle）。
+两个包都以 TS 源码被消费（`exports` 指向 `src/index.ts`），由 Vite / vue-tsc / 测试加载器直接编译。公开 API 是显式导出（不是 `export *`），类型契约在各包的 `test/api.types.ts`（由 `compile:packages` 校验），运行期导出由 `mock/verify-package-api.mjs` 校验。扩展侧通过 `@ajax-tools/interceptor-core`、`@ajax-tools/rule-engine` 引用；独立发布前再补 ESM + d.ts 构建（MV3 禁止运行时加载远程代码，必须打进 bundle）。
 
 ## 1. 分层
 

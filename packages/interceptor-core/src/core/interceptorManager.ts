@@ -18,9 +18,9 @@ export interface InterceptorHandle {
 export class InterceptorManager {
   private interceptors: Interceptor[] = [];
 
-  addInterceptor(interceptor: Interceptor): InterceptorHandle {
+  addInterceptor<Body = unknown, Meta = unknown>(interceptor: Omit<Interceptor<Body, Meta>, 'id'> & Partial<Pick<Interceptor, 'id'>>): InterceptorHandle {
     const id = interceptor.id || `interceptor_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
-    this.interceptors.push({ ...interceptor, id, priority: interceptor.priority ?? 0 });
+    this.interceptors.push({ ...interceptor, id, priority: interceptor.priority ?? 0 } as Interceptor);
     this.sortInterceptors();
     return { id, remove: () => this.removeInterceptor(id) };
   }
