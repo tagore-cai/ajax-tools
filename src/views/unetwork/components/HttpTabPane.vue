@@ -50,6 +50,7 @@ import { t } from '../../../utils/i18n';
 import { addRuleOptions } from '../lib/addRuleOptions';
 import { captureReadiness, readinessDescription, readinessLabel, readinessNeedsAction } from '../lib/captureReadiness';
 import { strToRegExp } from '@ajax-tools/rule-engine';
+import { hostOf, pathOf } from '../../../utils/index.ts';
 
 type Row = NetworkRow;
 
@@ -83,14 +84,6 @@ const hasFilters = computed(() =>
     props.filterKey.trim() || props.filterDomain || props.filterType || props.filterStatus || props.filterReadiness,
   ),
 );
-
-function hostOf(url: string): string {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return '';
-  }
-}
 
 function statusClass(status: string | number): string {
   const value = Number(status);
@@ -224,23 +217,4 @@ const columns = computed<DataTableColumns<Row>>(() => [
       ),
   },
 ]);
-
-function nameOf(url: string): string {
-  try {
-    const parsed = new URL(url);
-    const last = parsed.pathname.split('/').filter(Boolean).pop();
-    return last ? `/${last}` : parsed.hostname;
-  } catch {
-    return url;
-  }
-}
-
-function pathOf(url: string): string {
-  try {
-    const parsed = new URL(url);
-    return parsed.pathname;
-  } catch {
-    return url;
-  }
-}
 </script>

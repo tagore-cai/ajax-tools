@@ -23,16 +23,13 @@
           </span>
           <!-- 「添加规则」只有一个入口、两个明确动作：请求改写 / 响应 -->
           <n-dropdown trigger="click" :options="addOptions" @select="onAddSelect">
-            <button
-              type="button"
-              class="at-editor-btn is-primary un-drawer-add"
+            <span
+              class="ajax-tools-devtools-text-btn un-add-btn un-drawer-add"
               data-testid="add-rule-menu"
               :title="t('rwAddRule')"
-              :aria-label="t('rwAddRule')"
             >
-              <AppIcon name="plus" :size="13" />
-              <AppIcon name="chevron-down" :size="10" />
-            </button>
+              <AppIcon name="plus" :size="14" />
+            </span>
           </n-dropdown>
         </div>
       </template>
