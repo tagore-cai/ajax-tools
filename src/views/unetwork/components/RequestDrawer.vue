@@ -23,13 +23,16 @@
           </span>
           <!-- 「添加规则」只有一个入口、两个明确动作：请求改写 / 响应 -->
           <n-dropdown trigger="click" :options="addOptions" @select="onAddSelect">
-            <span
+            <button
+              type="button"
               class="ajax-tools-devtools-text-btn un-add-btn un-drawer-add"
               data-testid="add-rule-menu"
               :title="t('rwAddRule')"
+              @pointerdown="rememberFocusOrigin"
+              @focus="rememberFocusOrigin"
             >
               <AppIcon name="plus" :size="14" />
-            </span>
+            </button>
           </n-dropdown>
         </div>
       </template>
@@ -134,9 +137,16 @@ const emit = defineEmits<{
   (e: 'close'): void;
   (e: 'addInterceptor', record: NetworkRecord): void;
   (e: 'addRequestRewrite', record: NetworkRecord): void;
+  (e: 'focus-origin', target: HTMLElement): void;
 }>();
 
 const addOptions = computed(addRuleOptions);
+
+function rememberFocusOrigin(event: Event): void {
+  if (event.currentTarget instanceof HTMLElement) {
+    emit('focus-origin', event.currentTarget);
+  }
+}
 
 const responseText = ref('');
 const responseLoading = ref(false);

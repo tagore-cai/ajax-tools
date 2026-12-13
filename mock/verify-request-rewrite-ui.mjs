@@ -1307,6 +1307,46 @@ async function runSuite() {
       .click();
     const modal = network.locator('.at-rw-capture-modal:visible');
     await modal.waitFor();
+    const requestModalOrigin = network.locator('[data-testid="add-rule-menu"]');
+    const originalViewport = network.viewportSize();
+    for (const appearance of [
+      { width: 420, height: 480, skin: 'light' },
+      { width: 580, height: 580, skin: 'dark' },
+      // 200% 浏览器缩放的等效 CSS 视口：物理 720px 宽屏下只剩约 360 CSS px。
+      { width: 360, height: 420, skin: 'light' },
+    ]) {
+      await worker.evaluate((skin) => chrome.storage.local.set({ ajaxToolsSkin: skin }), appearance.skin);
+      await network.setViewportSize({ width: appearance.width, height: appearance.height });
+      await network.waitForTimeout(400);
+      const geometry = await modal.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const footer = element.querySelector('.n-card__footer')?.getBoundingClientRect();
+        const scroll = element.querySelector('.at-rw-capture-scroll');
+        return {
+          inViewport:
+            rect.left >= -1 && rect.top >= -1 && rect.right <= innerWidth + 1 && rect.bottom <= innerHeight + 1,
+          noHorizontalOverflow: element.scrollWidth <= element.clientWidth + 2,
+          footerVisible: !!footer && footer.top >= -1 && footer.bottom <= innerHeight + 1 && footer.height > 0,
+          scrollContainer: !!scroll && ['auto', 'scroll'].includes(getComputedStyle(scroll).overflowY),
+          bounds: {
+            left: rect.left,
+            top: rect.top,
+            right: rect.right,
+            bottom: rect.bottom,
+            width: innerWidth,
+            height: innerHeight,
+          },
+        };
+      });
+      await verify(`I7 弹窗布局 ${appearance.skin} ${appearance.width}×${appearance.height}`, async () => {
+        assert.equal(geometry.inViewport, true, JSON.stringify(geometry));
+        assert.equal(geometry.noHorizontalOverflow, true, JSON.stringify(geometry));
+        assert.equal(geometry.footerVisible, true, JSON.stringify(geometry));
+        assert.equal(geometry.scrollContainer, true, JSON.stringify(geometry));
+      });
+    }
+    await network.setViewportSize(originalViewport);
+    await worker.evaluate(() => chrome.storage.local.set({ ajaxToolsSkin: 'light' }));
     const noReplay = await replayState(network);
     await verify('I8 样本 method/URL/status 与捕获记录一致，目标范围与执行分支常驻', async () => {
       assert.equal(await modal.locator('[data-rw-sample] .at-rule-method').innerText(), 'POST');
@@ -1409,6 +1449,13 @@ async function runSuite() {
     });
     await verify('I10 保存结果提示规则所在分组和配置摘要', async () =>
       assert.match(await network.locator('.un-side-tip').innerText(), /请求改写方案已保存.*UI 回归分组.*项已配置/),
+    );
+    await verify('I10 请求改写保存关闭后焦点回到打开入口', async () =>
+      poll(
+        () => requestModalOrigin.evaluate((element) => document.activeElement === element),
+        Boolean,
+        '关闭后未回到请求改写入口',
+      ),
     );
     await verify('I10 保存不自动重放原请求或改写后的请求', async () =>
       stable(() => replayState(network), noReplay, '保存触发了自动重放'),

@@ -204,8 +204,9 @@ const columns = computed<DataTableColumns<Row>>(() => [
         {
           default: () =>
             h(
-              'span',
+              'button',
               {
+                type: 'button',
                 class: 'ajax-tools-devtools-text-btn un-add-btn',
                 title: t('rwAddRule'),
                 'aria-label': t('rwAddRule'),

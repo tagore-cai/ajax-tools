@@ -44,10 +44,12 @@ function check(label, ok, detail = '') {
 
 /** 表格操作列现在是下拉：先展开菜单，再选「响应」（等价于旧版 + 按钮的请求捕获动作）。 */
 async function pickRowAddRule(panel) {
-  await panel.locator('[data-testid="add-rule"]').first().click();
+  const opener = panel.locator('[data-testid="add-rule"]').first();
+  await opener.click();
   const option = panel.locator('.n-dropdown-option-body:visible').filter({ hasText: '响应' });
   await option.waitFor();
   await option.click();
+  return opener;
 }
 
 /** 场景表：id / 触发方式 / 路径 / 预期落点 */
@@ -790,13 +792,26 @@ async function main() {
       body: copiedRaw,
     },
   ]);
-  await pickRowAddRule(panel);
+  const captureOpener = await pickRowAddRule(panel);
   await panel.waitForTimeout(700);
   // 单条添加现在一律先弹「目标分组」选择器（已有分组下拉 + 新建分组），必须先确认
   const pickerReady = await panel.locator('.n-modal .at-group-picker').count();
   const pickerOptions = await panel.locator('.n-modal .at-group-picker-select').count();
   const pageContextUnknown = await panel.locator('.n-modal .at-captured-page-unknown').count();
   const captureConfirm = panel.locator('.n-modal .n-card__footer button').last();
+  await panel.locator('.n-modal .n-card__footer button').first().click();
+  await panel.locator('.n-modal').waitFor({ state: 'hidden' });
+  settingsChecks.push({
+    id: 'capture-modal-focus-return',
+    ok: await captureOpener.evaluate((element) => document.activeElement === element),
+    detail: `关闭捕获添加弹窗后焦点回到触发按钮：${await captureOpener.evaluate((element) => document.activeElement === element)}`,
+  });
+  await pickRowAddRule(panel);
+  await panel.locator('.n-modal .n-card__footer button').last().waitFor({ state: 'visible' });
+  await panel.waitForTimeout(700);
+  const refreshedPickerReady = await panel.locator('.n-modal .at-group-picker').count();
+  const refreshedCaptureConfirm = panel.locator('.n-modal .n-card__footer button').last();
+  const refreshedConfirmDisabled = await refreshedCaptureConfirm.isDisabled();
   const captureConfirmState = pickerReady
     ? await captureConfirm.evaluate((button) => ({
         disabled: button.disabled,
@@ -804,10 +819,8 @@ async function main() {
         dialogs: [...document.querySelectorAll('.n-modal')].map((modal) => modal.textContent?.trim().slice(0, 260)),
       }))
     : { disabled: true, text: '', dialogs: [] };
-  if (pickerReady) {
-    if (!captureConfirmState.disabled) {
-      await captureConfirm.click();
-    }
+  if (refreshedPickerReady && !refreshedConfirmDisabled) {
+    await refreshedCaptureConfirm.click();
   }
   await panel.waitForTimeout(300);
   const txAfterCopy = await waitTx(appPage, (v) => v === 0);
@@ -816,9 +829,11 @@ async function main() {
     ok:
       txAfterCopy === 0 &&
       pickerReady > 0 &&
+      refreshedPickerReady > 0 &&
       pickerOptions > 0 &&
       pageContextUnknown > 0 &&
-      !captureConfirmState.disabled,
+      !captureConfirmState.disabled &&
+      !refreshedConfirmDisabled,
     detail: `收起状态下点复制：translateX ${txAfterCopy}（期望 0，自动展开） · 历史记录页上下文未知提示 ${pageContextUnknown} · ${JSON.stringify(captureConfirmState)}`,
   });
   const storedCopy = await worker.evaluate(async (sourceUrl) => {
@@ -987,29 +1002,42 @@ async function main() {
   for (const appearance of [
     { skin: 'light', width: 1100, height: 900, zoom: 1 },
     { skin: 'dark', width: 360, height: 900, zoom: 1 },
-    { skin: 'light', width: 720, height: 1000, zoom: 2 },
+    { skin: 'light', width: 420, height: 820, zoom: 1 },
+    { skin: 'dark', width: 580, height: 820, zoom: 1 },
+    // 200% 页面缩放会把 CSS 视口减半；用等效 CSS 尺寸测试，不用 documentElement.zoom 放大布局盒。
+    { skin: 'light', width: 360, height: 480, zoom: 2 },
+    { skin: 'dark', width: 420, height: 480, zoom: 1 },
   ]) {
     await worker.evaluate((skin) => chrome.storage.local.set({ ajaxToolsSkin: skin }), appearance.skin);
     await panel.setViewportSize({ width: appearance.width, height: appearance.height });
-    await panel.evaluate((zoom) => {
-      document.documentElement.style.zoom = String(zoom);
-    }, appearance.zoom);
     await panel.waitForTimeout(200);
-    const overflow = await panel
-      .locator('.n-modal')
-      .evaluate((element) => element.scrollWidth > element.clientWidth + 2);
+    const layout = await panel.locator('.n-modal').evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const footer = element.querySelector('.n-card__footer');
+      const scroll = element.querySelector('.at-captured-add-scroll');
+      const footerRect = footer?.getBoundingClientRect();
+      return {
+        overflow: element.scrollWidth > element.clientWidth + 2,
+        withinViewport:
+          rect.left >= -1 && rect.top >= -1 && rect.right <= innerWidth + 1 && rect.bottom <= innerHeight + 1,
+        footerVisible:
+          !!footerRect && footerRect.top >= -1 && footerRect.bottom <= innerHeight + 1 && footerRect.height > 0,
+        scrollable: !!scroll && scroll.scrollHeight >= scroll.clientHeight,
+      };
+    });
+    const zoomEquivalent = appearance.zoom === 2 ? ' · 200% 等效 CSS 视口' : '';
     settingsChecks.push({
-      id: `preview-layout-${appearance.skin}-${appearance.width}-${appearance.zoom}`,
-      ok: !overflow,
-      detail: `弹窗内容横向溢出 ${overflow} · 缩放 ${appearance.zoom * 100}%`,
+      id: `preview-layout-${appearance.skin}-${appearance.width}x${appearance.height}`,
+      ok: !layout.overflow && layout.withinViewport && layout.footerVisible && layout.scrollable,
+      detail: `横向溢出 ${layout.overflow} · 视口内 ${layout.withinViewport} · footer 可见 ${layout.footerVisible} · 内容区可滚动 ${layout.scrollable}${zoomEquivalent}`,
     });
     await panel.screenshot({
-      path: path.join(shotDir, `${appearance.skin}-${appearance.width}-${appearance.zoom}.png`),
+      path: path.join(
+        shotDir,
+        `${appearance.skin}-${appearance.width}x${appearance.height}${zoomEquivalent ? '-200pct' : ''}.png`,
+      ),
     });
   }
-  await panel.evaluate(() => {
-    document.documentElement.style.zoom = '';
-  });
   await panel.setViewportSize(originalViewport);
   await worker.evaluate(() => chrome.storage.local.set({ ajaxToolsSkin: 'light' }));
   await panel.locator('.n-modal .n-card__footer button').first().click();

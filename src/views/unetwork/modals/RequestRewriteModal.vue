@@ -9,6 +9,7 @@
     :bordered="false"
     :mask-closable="false"
     :auto-focus="false"
+    @after-leave="restoreFocus"
     @update:show="(value: boolean) => !value && requestClose()"
   >
     <div class="at-rw-capture-scroll">
@@ -237,6 +238,7 @@ import {
 
 const props = defineProps<{
   show: boolean;
+  focusOrigin?: HTMLElement | null;
   snapshot: CapturedExchangeSnapshot | null;
   groups: AjaxDataListObject[];
   busy?: boolean;
@@ -275,6 +277,7 @@ const matchMethod = ref('');
 const matchRequest = ref('');
 const statusAssume = ref<number | undefined>(undefined);
 const submitting = ref(false);
+let focusReturnTarget: HTMLElement | null = null;
 
 const methodOptions = HTTP_METHOD_MAP.map((method) => ({ label: method, value: method }));
 const statusOptions = [200, 201, 204, 301, 400, 401, 403, 404, 429, 500, 502, 503].map((status) => ({
@@ -603,11 +606,21 @@ watch(
   () => [props.show, props.snapshot] as const,
   ([show]) => {
     if (show) {
+      const active = document.activeElement;
+      focusReturnTarget =
+        props.focusOrigin ?? (active instanceof HTMLElement && active !== document.body ? active : null);
       reset();
     }
   },
   { immediate: true, flush: 'sync' },
 );
+
+function restoreFocus(): void {
+  const target = focusReturnTarget;
+  focusReturnTarget = null;
+  if (!target?.isConnected || target.matches(':disabled') || target.getClientRects().length === 0) return;
+  target.focus({ preventScroll: true });
+}
 
 function onDraftChange(): void {
   draftScheme.value = editorRef.value?.currentScheme() ?? null;

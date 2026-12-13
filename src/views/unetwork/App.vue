@@ -1,6 +1,6 @@
 <template>
   <n-config-provider :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides" style="height: 100%">
-    <div class="un-panel">
+    <div class="un-panel" @pointerdown.capture="rememberModalFocusOrigin" @focusin.capture="rememberModalFocusOrigin">
       <CaptureToolbar
         :recording="recording"
         :connected="connected"
@@ -107,12 +107,14 @@
         :record="currRecord"
         :show="drawerOpen"
         @close="drawerOpen = false"
+        @focus-origin="modalFocusOrigin = $event"
         @add-interceptor="onAddInterceptorClick"
         @add-request-rewrite="onAddRequestRewriteClick"
       />
 
       <RequestRewriteModal
         :show="rewriteOpen"
+        :focus-origin="modalFocusOrigin"
         :snapshot="rewriteSnapshot"
         :groups="rewriteGroups"
         :busy="addSubmitting || capturePreparing"
@@ -126,6 +128,7 @@
 
       <CapturedAddModal
         :show="batchOpen || pickGroupOpen"
+        :focus-origin="modalFocusOrigin"
         :snapshots="batchOpen ? batchSnapshots : pendingRule ? [pendingRule] : []"
         :groups="batchOpen ? batchGroups : pickGroups"
         :retryable-capture-ids="retryableCaptureIds"
@@ -639,6 +642,25 @@ const addSubmitting = ref(false);
 const capturePreparing = ref(false);
 const retryingCaptureId = ref('');
 const addError = ref('');
+const modalFocusOrigin = ref<HTMLElement | null>(null);
+function rememberModalFocusOrigin(event?: Event): void {
+  if (event) {
+    const eventTarget = event.target;
+    const trigger =
+      eventTarget instanceof Element
+        ? eventTarget.closest<HTMLElement>(
+            '[data-testid="add-rule"], [data-testid="add-rule-menu"], [data-testid="batch"]',
+          )
+        : null;
+    if (trigger) {
+      modalFocusOrigin.value = trigger;
+    }
+    return;
+  }
+  if (modalFocusOrigin.value?.isConnected) return;
+  const active = document.activeElement;
+  modalFocusOrigin.value = active instanceof HTMLElement && active !== document.body ? active : null;
+}
 const retryableCaptureIds = computed(() =>
   uNetwork.value.filter((row) => typeof row.getContent === 'function').map((row) => row.key),
 );
@@ -669,6 +691,7 @@ async function refreshCapturedTargets(): Promise<void> {
 
 async function openBatchPicker(): Promise<void> {
   if (!batchKeys.value.length || capturePreparing.value || addSubmitting.value) return;
+  rememberModalFocusOrigin();
   capturePreparing.value = true;
   addError.value = '';
   try {
@@ -741,6 +764,7 @@ const pickGroups = ref<AjaxDataListObject[]>([]);
 
 async function onAddInterceptorClick(record: NetworkRecord): Promise<void> {
   if (capturePreparing.value || addSubmitting.value) return;
+  rememberModalFocusOrigin();
   capturePreparing.value = true;
   addError.value = '';
   const captureId = 'key' in record && typeof record.key === 'string' ? record.key : undefined;
@@ -762,6 +786,7 @@ const rewriteGroups = ref<AjaxDataListObject[]>([]);
 /** 详情抽屉「添加规则 → 请求改写」：带着这条捕获样本打开方案编辑器 */
 async function onAddRequestRewriteClick(record: NetworkRecord): Promise<void> {
   if (capturePreparing.value || addSubmitting.value) return;
+  rememberModalFocusOrigin();
   capturePreparing.value = true;
   addError.value = '';
   const captureId = 'key' in record && typeof record.key === 'string' ? record.key : undefined;
@@ -799,6 +824,7 @@ async function addStreamInterceptor(
   pageUrl?: string,
 ): Promise<void> {
   if (capturePreparing.value || addSubmitting.value) return;
+  rememberModalFocusOrigin();
   // 有 connectionId 时只取该连接的帧：同一 URL 的多条连接不该混进同一条规则
   const lines =
     kind === 'ws'

@@ -7,9 +7,11 @@
     :style="{ width: snapshots.length === 1 ? '760px' : '1000px', maxWidth: '96vw', maxHeight: '90dvh' }"
     :mask-closable="false"
     :close-on-esc="false"
+    :auto-focus="false"
     :closable="!busy"
     :on-esc="requestClose"
     :on-close="onModalClose"
+    @after-leave="restoreFocus"
   >
     <div class="at-captured-add-scroll">
       <div v-if="snapshots.length === 1 && snapshots[0]" class="at-captured-single-intro">
@@ -294,6 +296,7 @@ import { readinessDescription, readinessLabel, readinessNeedsAction, snapshotRea
 
 const props = defineProps<{
   show: boolean;
+  focusOrigin?: HTMLElement | null;
   snapshots: CapturedExchangeSnapshot[];
   groups: AjaxDataListObject[];
   retryableCaptureIds: string[];
@@ -319,6 +322,7 @@ const conditionOrigins = ref<Record<string, string>>({});
 const templateNotice = ref('');
 const discardOpen = ref(false);
 const baseline = ref('');
+let focusReturnTarget: HTMLElement | null = null;
 const candidates = computed(() => props.snapshots.map((snapshot) => capturedConditionCandidates(snapshot).candidates));
 const suggestions = computed(() => capturedSuggestions(props.snapshots));
 const primaryId = computed(
@@ -415,7 +419,25 @@ function initializeDrafts(ids: string[]): void {
     }
   }
 }
+watch(
+  () => props.show,
+  (show) => {
+    if (show) {
+      const active = document.activeElement;
+      focusReturnTarget =
+        props.focusOrigin ?? (active instanceof HTMLElement && active !== document.body ? active : null);
+    }
+  },
+  { immediate: true, flush: 'sync' },
+);
 watch(destinationIds, initializeDrafts, { immediate: true, flush: 'sync' });
+
+function restoreFocus(): void {
+  const target = focusReturnTarget;
+  focusReturnTarget = null;
+  if (!target?.isConnected || target.matches(':disabled') || target.getClientRects().length === 0) return;
+  target.focus({ preventScroll: true });
+}
 
 function requestClose(): void {
   if (props.busy) return;
