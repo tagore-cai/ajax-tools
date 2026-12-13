@@ -1035,7 +1035,9 @@ async function runSuite() {
               '.ajax-tools-iframe-body',
               '[data-rule-key="layout"]',
               '.at-rule-header',
+              '.at-rule-alias-row',
               '.at-rule-chips',
+              '.at-rule-filter',
               '.at-lane',
             ];
             const boxes = selectors.flatMap((selector) =>
@@ -1071,9 +1073,10 @@ async function runSuite() {
               chips,
               actions: { left: actions.left, right: actions.right, top: actions.top, bottom: actions.bottom },
               wrap: getComputedStyle(document.querySelector('.at-rule-chips')).flexWrap,
+              display: getComputedStyle(document.querySelector('.at-rule-chips')).display,
             };
           });
-          assert.equal(measured.wrap, 'wrap');
+          assert.ok(measured.wrap === 'wrap' || measured.display === 'grid');
           assert.equal(measured.chips.length, 2);
           for (const box of measured.boxes) {
             assert.ok(box.scroll <= box.client + 2, `内部溢出 ${JSON.stringify(box)}`);

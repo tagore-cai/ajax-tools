@@ -314,11 +314,20 @@
   background-color: var(--at-hover);
 }
 .ajax-tools-devtools-text-btn {
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--at-text-2);
+  font: inherit;
   cursor: pointer;
 }
 .ajax-tools-devtools-text-btn:hover {
   color: var(--at-accent);
+}
+.ajax-tools-devtools-text-btn:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: var(--at-ring);
 }
 .un-name-cell {
   display: inline-flex;

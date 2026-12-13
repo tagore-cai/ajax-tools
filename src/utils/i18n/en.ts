@@ -162,6 +162,8 @@ export const en = {
   captureSkipProblems: 'Explicitly skip records needing attention',
   captureRetryRead: 'Retry reading',
   captureSubmitCounts: 'Confirm',
+  captureResolveBeforeSubmit: '{count} records need attention',
+  captureResolveFirst: 'Go to first item',
   captureWillUpdate: 'Will update the selected response',
   captureWillCreate: 'Will create a rule',
   captureWillAdd: 'Will add a response variant',

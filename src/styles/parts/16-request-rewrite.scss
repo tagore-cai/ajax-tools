@@ -9,21 +9,22 @@
   flex: 0 1 auto;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 3px 4px;
+  gap: 4px 5px;
   min-width: 0;
   max-width: 62%;
 }
 .at-lane-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  height: 18px;
-  padding: 0 5px;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
   border: 1px solid var(--at-border);
-  border-radius: 4px;
+  border-radius: 5px;
   background: var(--at-surface-2);
   color: var(--at-text-2);
-  font-size: 9.5px;
+  font-size: 10.5px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
   white-space: nowrap;
@@ -38,12 +39,22 @@
   border-color: var(--at-green-border);
   background: var(--at-green-soft);
 }
-/* 没有方案 / 分区停用：退成中性描边，文字里已经写明“未配置 / 已停用” */
-.at-lane-chip.is-empty,
+/* 未配置仍保留所属分区色，避免它与空白标签或普通次要信息混在一起。 */
+.at-lane-chip.is-empty.lane-request {
+  border-color: var(--at-blue-border);
+  background: color-mix(in srgb, var(--at-blue-soft) 52%, var(--at-surface));
+  color: var(--at-blue-text);
+}
+.at-lane-chip.is-empty.lane-response {
+  border-color: var(--at-green-border);
+  background: color-mix(in srgb, var(--at-green-soft) 52%, var(--at-surface));
+  color: var(--at-green);
+}
 .at-lane-chip.is-off {
-  border-color: var(--at-border-strong);
-  background: var(--at-surface-2);
-  color: var(--at-muted);
+  border-color: var(--at-amber-border);
+  background: var(--at-amber-soft);
+  color: var(--at-amber);
+  font-weight: 700;
 }
 .at-rule-state {
   display: inline-flex;
@@ -732,409 +743,4 @@
 }
 .at-ve-editor .at-rw-error {
   margin-top: 8px;
-}
-
-/* ==========================================================================
-   捕获创建（U-Network）
-   ========================================================================== */
-.at-rw-capture-sample {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  color: var(--at-text-2);
-  font-size: 11px;
-}
-.at-rw-candidates {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.at-rw-candidate {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid var(--at-border);
-  border-radius: 6px;
-  background: var(--at-surface);
-  cursor: pointer;
-}
-.at-rw-candidate.is-selected {
-  border-color: var(--at-accent);
-  box-shadow: var(--at-ring);
-}
-.at-rw-candidate-main {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-.at-rw-candidate-title {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-  font-size: 11.5px;
-  font-weight: 600;
-}
-.at-rw-candidate-title code {
-  overflow: hidden;
-  font-family: var(--at-mono);
-  font-size: 11px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.at-rw-candidate-desc {
-  color: var(--at-muted);
-  font-size: 10.5px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.at-rw-badge {
-  flex: none;
-  height: 16px;
-  padding: 0 5px;
-  border: 1px solid var(--at-border-strong);
-  border-radius: 999px;
-  color: var(--at-text-2);
-  font-size: 9.5px;
-  line-height: 14px;
-  white-space: nowrap;
-}
-.at-rw-badge.is-winner {
-  border-color: var(--at-green-border);
-  background: var(--at-green-soft);
-  color: var(--at-green);
-}
-.at-rw-badge.is-warn {
-  border-color: var(--at-amber-border);
-  background: var(--at-amber-soft);
-  color: var(--at-amber);
-}
-.at-rw-branch {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--at-border-strong);
-  border-radius: 8px;
-  background: var(--at-surface-2);
-}
-.at-rw-branch-line {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 11.5px;
-  font-weight: 600;
-}
-.at-rw-branch-line .at-rw-badge {
-  height: 18px;
-  line-height: 16px;
-}
-.at-rw-warn {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--at-amber);
-  font-size: 10.5px;
-  font-weight: 400;
-  line-height: 1.5;
-}
-
-/* ==========================================================================
-   窄屏：行头摘要换行、不横向溢出
-   ========================================================================== */
-/* 320px 级窄侧栏：分区头与方案头放不下时换行，而不是让内容内部横向溢出 */
-@media (max-width: 420px) {
-  .at-lane-head {
-    flex-wrap: wrap;
-    row-gap: 4px;
-  }
-  .at-lane-add {
-    padding: 0 6px;
-  }
-  .at-lane-add span {
-    display: none;
-  }
-  .at-variant-head {
-    flex-wrap: wrap;
-    row-gap: 4px;
-  }
-  .at-variant-name {
-    flex: 1 1 72px;
-  }
-}
-@media (max-width: 520px) {
-  .at-rule-chips {
-    max-width: 100%;
-    justify-content: flex-start;
-  }
-  .at-rule-header {
-    flex-wrap: wrap;
-  }
-  .at-lane-hint,
-  .at-stage-hint {
-    display: none;
-  }
-  .at-rw-trial-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .at-rw-row {
-    grid-template-columns: 68px minmax(0, 1fr) 24px;
-  }
-  .at-rw-row .at-rw-row-value {
-    grid-column: 2;
-  }
-  .at-rw-row .at-rw-row-remove {
-    grid-row: 1;
-    grid-column: 3;
-  }
-  .at-scheme-toggle span {
-    display: none;
-  }
-}
-
-/* 规则收起态按“接口身份 / 配置摘要”两行展示，路径在窄侧栏中优先占宽。 */
-.at-rule-header {
-  display: grid;
-  grid-template-columns: 14px minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  align-items: center;
-  gap: 3px 7px;
-  min-height: 42px;
-}
-.at-rule-header > .at-drag-handle {
-  grid-column: 1;
-  grid-row: 1 / span 2;
-}
-.at-rule-primary,
-.at-rule-secondary {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 6px;
-}
-.at-rule-primary {
-  grid-column: 2;
-}
-.at-rule-secondary {
-  grid-column: 2;
-}
-.at-rule-primary .at-rule-path {
-  flex: 1 1 0;
-  max-width: none;
-}
-.at-rule-primary .at-rule-alias {
-  flex: 0 1 28%;
-  max-width: 28%;
-}
-.at-rule-secondary > .at-rule-spacer {
-  display: none;
-}
-.at-rule-header .at-rule-chips {
-  flex: 1 1 auto;
-  justify-content: flex-start;
-  max-width: none;
-}
-.at-lane.at-lane-request:not(:has(.at-scheme)) .at-lane-empty {
-  padding: 0;
-  border: 0;
-}
-.at-captured-add-content,
-.at-rw-capture-content {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-}
-.at-captured-add-content .n-card-header,
-.at-rw-capture-content .n-card-header,
-.at-captured-add-content .n-card__footer,
-.at-rw-capture-content .n-card__footer {
-  flex: 0 0 auto;
-}
-.at-captured-add-scroll,
-.at-rw-capture-scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-@media (max-width: 520px) {
-  .at-rule-header {
-    flex-wrap: initial;
-  }
-  .at-rule-primary .at-rule-alias {
-    display: none;
-  }
-  .at-rule-header .at-lane-chip {
-    gap: 2px;
-    padding: 0 3px;
-    font-size: 8.5px;
-  }
-}
-
-/* U-Network：Mock 标记与规则执行失败记录 */
-.un-mock-badge {
-  margin-left: 6px;
-  padding: 0 4px;
-  border: 1px solid var(--at-green-border);
-  border-radius: 3px;
-  background: var(--at-green-soft);
-  color: var(--at-green);
-  font-size: 9.5px;
-  font-weight: 650;
-  line-height: 14px;
-}
-.un-toolbar-btn.is-failure {
-  border-color: var(--at-red-border);
-  background: var(--at-red-soft);
-  color: var(--at-red);
-}
-.un-toolbar-btn.is-failure:hover {
-  border-color: var(--at-red);
-}
-.un-failure-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-height: 320px;
-  overflow: auto;
-}
-.un-failure-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.un-failure-head .at-link-btn {
-  margin-left: auto;
-}
-.un-failure-hint {
-  margin: 0;
-  color: var(--at-muted);
-  font-size: 10.5px;
-  line-height: 1.5;
-}
-.un-failure-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 8px;
-  padding: 6px 8px;
-  border: 1px solid var(--at-border);
-  border-radius: 6px;
-  background: var(--at-surface-2);
-}
-.un-failure-url {
-  overflow: hidden;
-  font-family: var(--at-mono);
-  font-size: 10.5px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.un-failure-meta {
-  color: var(--at-amber);
-  font-size: 10.5px;
-  white-space: nowrap;
-}
-.un-failure-message {
-  grid-column: 1 / -1;
-  color: var(--at-text-2);
-  font-size: 10.5px;
-  overflow-wrap: anywhere;
-}
-
-/* 候选条件：每条一行，勾选框 / 文本 / 说明依次排开 */
-.at-rw-suggest {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
-  border: 1px dashed var(--at-border-strong);
-  border-radius: var(--at-radius-sm);
-  background: var(--at-surface);
-}
-.at-rw-suggest-item {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  font-family: var(--at-mono);
-  font-size: 10.5px;
-  line-height: 1.6;
-}
-.at-rw-suggest-item.is-unusable {
-  color: var(--at-muted);
-}
-.at-rw-suggest-item small {
-  color: var(--at-amber);
-  font-family: inherit;
-  font-size: 10px;
-}
-/* 捕获创建：匹配范围一行排开（分组 / 方法 / URL） */
-.at-rw-capture-scope {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 140px;
-  gap: 10px;
-}
-.at-rw-capture-scope .at-rw-capture-url {
-  grid-column: 1 / -1;
-}
-/* 追加到已有规则：匹配范围只读，和规则行头的展示一致 */
-.at-rw-capture-readonly {
-  grid-column: 1 / -1;
-}
-.at-rw-capture-scope-view {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding: 5px 8px;
-  border: 1px solid var(--at-border);
-  border-radius: 5px;
-  background: var(--at-surface-2);
-}
-.at-rw-capture-scope-view code {
-  overflow: hidden;
-  color: var(--at-text-2);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.at-rw-capture-subtitle {
-  margin: -4px 0 12px;
-}
-.at-rw-capture-modal .at-rw-editor {
-  max-height: none;
-}
-.at-rw-assume {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.at-rw-assume-status {
-  width: 96px;
-}
-@media (max-width: 520px) {
-  .at-rw-capture-scope {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-@media (max-height: 560px) {
-  .at-rw-capture-modal {
-    position: fixed !important;
-    inset: 0 !important;
-    box-sizing: border-box !important;
-    width: 100vw !important;
-    max-width: none !important;
-    height: 100dvh !important;
-    max-height: 100dvh !important;
-    margin: 0 !important;
-    transform: none !important;
-    border-radius: 0 !important;
-  }
 }

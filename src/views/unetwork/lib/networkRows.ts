@@ -1,10 +1,109 @@
 import type { NetworkRecord } from '../../../utils/capture/types';
+import type { NetObservedRecord } from '../../../utils/capture/types';
+import { isSseNetworkRequest } from '@ajax-tools/interceptor-core';
+import type { HttpCapture, SseGroup, WsGroup } from '../composables/useCapture';
 
 export interface NetworkRow extends NetworkRecord {
   key: string;
   index: number;
   source: 'devtools' | 'webrequest' | 'capture';
   at: number;
+}
+
+export function queryPairsOf(url: string): { name: string; value: string }[] {
+  try {
+    return Array.from(new URL(url).searchParams, ([name, value]) => ({ name, value }));
+  } catch {
+    return [];
+  }
+}
+
+export function captureToRow(capture: HttpCapture): NetworkRow {
+  return {
+    key: capture.id,
+    index: 0,
+    source: 'capture',
+    at: capture.timestamp,
+    pageUrl: capture.pageUrl,
+    request: {
+      url: capture.url,
+      method: capture.method,
+      headers: [],
+      queryString: queryPairsOf(capture.url),
+    },
+    response: {
+      status: capture.status,
+      headers: capture.mime ? [{ name: 'content-type', value: capture.mime }] : [],
+    },
+    _resourceType: capture.transport || 'fetch',
+    mock: capture.mock === true,
+    cachedContent: capture.bodyAvailability === 'unavailable' ? undefined : capture.body,
+    cachedEncoding: capture.isBase64 ? 'base64' : undefined,
+    responseBodyAvailability: capture.bodyAvailability,
+    requestHeadersKnown: false,
+    requestBodyAvailability: 'unavailable',
+    responseBodySource: 'capture',
+    bodyAssociation: 'own',
+  };
+}
+
+export function netToRow(record: NetObservedRecord): NetworkRow | null {
+  const responseHeaders = record.responseHeaders ?? [];
+  if (isSseNetworkRequest({ resourceType: record.type, requestHeaders: record.requestHeaders, responseHeaders })) {
+    return null;
+  }
+  if (record.error && !record.status) return null;
+
+  const requestHeaders = record.requestHeaders ?? [];
+  return {
+    key: `net:${record.requestId}`,
+    index: 0,
+    source: 'webrequest',
+    at: record.endAt ?? record.startAt,
+    request: {
+      url: record.url,
+      method: record.method,
+      headers: requestHeaders.map(([name, value]) => ({ name, value })),
+      queryString: queryPairsOf(record.url),
+      postData:
+        record.requestBody !== undefined ? { mimeType: record.requestBodyMime, text: record.requestBody } : undefined,
+    },
+    response: {
+      status: record.status ?? 0,
+      headers: responseHeaders.map(([name, value]) => ({ name, value })),
+    },
+    _resourceType: 'fetch/xhr',
+    time: record.endAt ? Math.max(0, record.endAt - record.startAt) : undefined,
+    serverIPAddress: record.ip,
+    requestHeadersKnown: record.requestHeaders !== undefined,
+    requestBodyAvailability:
+      record.requestBody !== undefined ? (record.requestBody.length ? 'available' : 'empty') : 'unavailable',
+  };
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+}
+
+export function networkDomainsOf(rows: NetworkRow[], wsGroups: WsGroup[], sseGroups: SseGroup[]) {
+  const hosts = new Set<string>();
+  for (const row of rows) {
+    const host = hostOf(row.request.url);
+    if (host) {
+      hosts.add(host);
+    }
+  }
+  for (const group of [...wsGroups, ...sseGroups]) {
+    const host = hostOf(group.url);
+    if (host) {
+      hosts.add(host);
+    }
+  }
+  return [...hosts].sort().map((host) => ({ label: host, value: host }));
 }
 
 function cloneRow(row: NetworkRow): NetworkRow {

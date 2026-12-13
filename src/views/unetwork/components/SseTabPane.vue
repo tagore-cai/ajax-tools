@@ -8,9 +8,9 @@
     <template v-else>
       <div class="un-stream-meta">
         <span>{{ t('connections') }}: {{ filteredGroups.length }} · {{ t('frames') }}: {{ eventCount }}</span>
-        <span class="ajax-tools-devtools-text-btn" @click="toggleAll">
+        <button type="button" class="ajax-tools-devtools-text-btn" :aria-expanded="allExpanded" @click="toggleAll">
           {{ t(allExpanded ? 'collapseAll' : 'expandAll') }}
-        </span>
+        </button>
       </div>
       <n-collapse v-model:expanded-names="expandedNames">
         <n-collapse-item
@@ -39,22 +39,26 @@
                           : 'sseObserved',
                 )
               }}</span>
-              <span
+              <button
+                type="button"
                 v-if="group.events.length"
                 class="ajax-tools-devtools-text-btn un-group-add"
                 :title="t('sseConcatOpen')"
+                :aria-label="t('sseConcatOpen')"
                 @click.stop="openConcat(group)"
               >
                 <AppIcon name="eye" :size="14" />
-              </span>
-              <span
+              </button>
+              <button
+                type="button"
                 v-if="group.events.length"
                 class="ajax-tools-devtools-text-btn un-group-add"
                 :title="t('addToIntercept')"
+                :aria-label="t('addToIntercept')"
                 @click.stop="emit('add', group)"
               >
                 <AppIcon name="plus" :size="14" />
-              </span>
+              </button>
             </div>
           </template>
           <n-virtual-list

@@ -22,6 +22,7 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
 const SUITES = [
+  { name: 'e2e-result', file: 'mock/verify-e2e-result.mjs', pure: true },
   { name: 'sse-parser', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-sse-parser.mjs'], pure: true },
   { name: 'xhr-request', file: 'mock/verify-xhr-request.mjs' },
   {

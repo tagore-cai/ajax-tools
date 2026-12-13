@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.25.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm exec playwright install --with-deps chromium
+
+      - name: Set Playwright Chromium path
+        run: |
+          browser_bin="$(pnpm exec node -e 'import("playwright").then(({ chromium }) => console.log(chromium.executablePath()))')"
+          echo "BROWSER_BIN=$browser_bin" >> "$GITHUB_ENV"
+
+      - run: pnpm lint
+      - run: pnpm compile
+      - run: pnpm build
+      - run: pnpm build:firefox
+      - run: pnpm test:all

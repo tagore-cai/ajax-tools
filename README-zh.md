@@ -4,16 +4,15 @@
 <img src="./public/icons/ajax-tools.png" width="350" alt="Ajax Interceptor Tools">
 
 [![](https://img.shields.io/chrome-web-store/v/kphegobalneikdjnboeiheiklpbbhncm.svg?logo=Google%20Chrome&logoColor=white&color=blue&style=flat-square)](https://chrome.google.com/webstore/detail/ajax-interceptor-tools/kphegobalneikdjnboeiheiklpbbhncm)
-[![](https://img.shields.io/chrome-web-store/users/kphegobalneikdjnboeiheiklpbbhncm.svg?logo=Google%20Chrome&logoColor=white&color=blue&style=flat-square)](https://chrome.google.com/webstore/detail/ajax-interceptor-tools/kphegobalneikdjnboeiheiklpbbhncm)   
-一个修改Ajax请求响应结果的Chrome扩展插件。  
+[![](https://img.shields.io/chrome-web-store/users/kphegobalneikdjnboeiheiklpbbhncm.svg?logo=Google%20Chrome&logoColor=white&color=blue&style=flat-square)](https://chrome.google.com/webstore/detail/ajax-interceptor-tools/kphegobalneikdjnboeiheiklpbbhncm)
+一个用于浏览器接口调试的 Chrome 扩展，可配置请求改写、静态响应 Mock 和真实响应转换。
 
-**主要功能：**   
-- [x] 支持拦截并修改XMLHttpRequest和fetch请求的响应结果，包括404状态的请求
-- [x] 支持基于正则表达式和HTTP请求方法匹配请求
-- [x] 支持以JSON或JavaScript格式编辑响应结果（支持使用Mock.js语法）
-- [x] 支持在JavaScript编程中从arguments参数获取原始请求信息，轻松创建mock场景
-- [x] 在DevTools中新增U-Network面板，快速实现请求拦截和响应结果修改
-- [x] 支持更改请求的URL、请求头和请求体
+**主要功能：**
+- [x] 为 fetch 和 XMLHttpRequest 配置匹配规则
+- [x] 改写出站 URL、方法、查询参数、请求头和请求体
+- [x] 使用 JSON、文本、SSE、WebSocket 或二进制内容创建静态 Mock
+- [x] 使用 JavaScript 基于真实响应进行转换
+- [x] 在 DevTools 的 U-Network 面板查看 HTTP、SSE 与 WebSocket 流量，并从捕获记录创建规则
 - [x] 支持导入/导出规则配置
 - [x] 支持调整分组及规则顺序
 - [x] 支持画中画打开配置页面
@@ -24,111 +23,30 @@
 谷歌商店：https://chrome.google.com/webstore/detail/ajax-interceptor-tools/kphegobalneikdjnboeiheiklpbbhncm  
 直接下载：https://raw.githubusercontent.com/PengChen96/ajax-tools/master/kphegobalneikdjnboeiheiklpbbhncm.crx
 
+扩展需要访问 HTTP 和 HTTPS 网站，才能在网页上下文中匹配并处理请求。规则与设置保存在扩展本地存储。U-Network 捕获内容保留在打开的面板会话中，清空按钮可立即清除当前记录。
+
+页面拦截开关控制规则改写，U-Network 的录制开关单独控制捕获。请求正文可用于本地匹配、改写和捕获。保存为规则后，保存的内容会随规则保留。已保存的 DNR 动态规则由浏览器独立执行，暂停页面拦截后仍然生效。需要停用时，在 DNR 页面移除对应规则并保存。
+
 ## 使用
 <img src="https://p9-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/a88c304eadc54915bd7a75ea2fe3ee86~tplv-k3u1fbpfcp-watermark.image?">
 <!-- <img src="https://user-images.githubusercontent.com/16712630/224017778-c52aaa26-95ac-47b7-b653-c4c1a1975e99.png"> -->
 
 视频: [https://www.youtube.com/watch?v=HPtQO0Fyb7I](https://www.youtube.com/watch?v=HPtQO0Fyb7I)
 
-### 一、修改Response响应结果
-在Response编辑器中，您可以选择：  
-1、使用JSON/JavaScript格式编辑响应结果  
-2、转发原始响应结果（如果清空Response编辑器，将会把原始响应结果转发给应用程序）
-<img width="500" src="https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/4912b1318dbc4266a8a0781567ed0676~tplv-k3u1fbpfcp-watermark.image?"/>
+### 规则与请求处理
 
-#### 1、 使用JSON格式编辑响应结果
-示例：
-```
-{
-  "status": 200,
-  "response": "OK"
-}
+一条规则包含匹配范围、请求改写方案和响应处理方案。规则按全局可见顺序选择，规则内部的请求改写、静态 Mock 和 JavaScript 转换方案按各自列表顺序选择首个启用且满足条件的方案。
 
-```
+在筛选器中可用页面范围限制规则生效的网页。要同时改请求和响应，可在同一条规则中配置请求改写和 JavaScript 转换。先检查静态 Mock，未命中时才发送改写后的请求，再对服务端返回的真实响应执行转换。
 
-#### 2、 使用JavaScript格式编辑响应结果
-使用JS方式编辑响应结果时，通过`new Function(responseText)`生成函数并执行，响应结果即为函数的返回值。
+- **静态 Mock** 使用编辑器中的 JSON、文本、SSE、WebSocket 或二进制内容直接构造响应。命中后不会发送真实网络请求。空正文表示返回空正文，不表示透传。
+- **JavaScript 转换** 会先发送真实请求，再把真实响应交给脚本处理。未命中转换方案时，原始响应正常返回。
+- **请求改写** 支持改 URL、方法、查询参数、请求头和请求体。改为 GET 或 HEAD 时不会发送请求体。
+- **U-Network** 可观察 HTTP 请求、SSE 事件和 WebSocket 帧，也可以从捕获记录创建响应规则或请求改写方案。保存规则不会重放当前请求。
 
-##### 2.1. 简单JavaScript片段
+HTTP Mock 用于 POST、PUT、PATCH 等请求时，服务端不会收到请求，因此也不会产生原有服务端副作用。旧版扁平规则不兼容当前双分区规则结构，需要重新创建。
 
-示例：
-```js
-const data = [];
-for (let i = 0; i < 10; i++) {
-  data.push({ id: i });
-}
-return {
-  "status": 200,
-  "response": data
-}
-```
-##### 2.2. 使用 [mock.js](https://github.com/nuysoft/Mock/wiki/Getting-Started) 生成随机数据
-示例：
-```js
-const data = Mock.mock({
-    // 属性 list 的值是一个数组，其中含有 1 到 10 个元素
-    'list|1-10': [{
-        // 属性 id 是一个自增数，起始值为 1，每次增 1
-        'id|+1': 1
-    }]
-});
-return {
-  "status": 200,
-  "response": data
-}
-```
-将生成类似以下数据：
-```
-// ==>
-{
-    "list": [
-        {
-            "id": 1
-        },
-        {
-            "id": 2
-        },
-        {
-            "id": 3
-        }
-    ]
-}
-```
-
-##### 2.3. 从arguments获取原始数据，简单编程创建场景 
-<img width="500" src="https://user-images.githubusercontent.com/16712630/224018668-be15df22-17f8-419b-83cb-99e553972589.png" />   
-
-示例： 
-```js
-let { method, payload, originalResponse } = arguments[0];
-if (method === 'get') { // 请求方式
-  // do something
-}
-if (payload) { // 入参 { queryStringParameters，requestPayload }
-  // do something
-}
-return {
-  "status": 200,
-  "response": originalResponse
-};
-```
-
-### 二、修改Request请求信息
-在Request面板中，您可以选择修改请求URL、method、headers和payload。
-<img width="500" src="https://p1-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/6ecb0b5fa7f240198940ae6274ffba93~tplv-k3u1fbpfcp-watermark.image?" />
-#### 1. 修改请求URL和method
-例下图中，将会把匹配到的`/auth/login`请求路径替换为`/auth/login2`，并把请求方法改为POST，您可以打开devtools在Network面板中看到替换后的请求。  
-<img width="500" src="https://p1-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/03960d6f0fb245a8b3c02357857f8322~tplv-k3u1fbpfcp-watermark.image?" />  
-
-#### 2. 修改请求headers
-例下图中，将会把请求headers中的`Content-Type`替换为`application/json`。
-<img width="500" src="https://p6-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/63750565f4b04d38b1f3bdb5b1b75bdd~tplv-k3u1fbpfcp-watermark.image?" />  
-
-#### 3. 修改请求payload
-例下图中，将会在入参中新增`test: test123`，您可以打开devtools在Network面板中看到请求体的修改。  
-<img width="500" src="https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/fd3322e0367b44b799c3a4ad745eb6e8~tplv-k3u1fbpfcp-watermark.image?" />  
-
-### 三、支持通过chrome.declarativeNetRequest使用指定声明性规则来阻止或修改网络请求  
+### 使用 declarativeNetRequest 配置网络规则
 <img width="500" src="./assets/DeclareNetRequestHtml.png" />  
 
 #### 1. 阻止请求规则示例：

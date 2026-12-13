@@ -4,16 +4,15 @@ English | [简体中文](./README-zh.md)
 <img src="./public/icons/ajax-tools.png" width="350" alt="Ajax Interceptor Tools">
 
 [![](https://img.shields.io/chrome-web-store/v/kphegobalneikdjnboeiheiklpbbhncm.svg?logo=Google%20Chrome&logoColor=white&color=blue&style=flat-square)](https://chrome.google.com/webstore/detail/ajax-interceptor-tools/kphegobalneikdjnboeiheiklpbbhncm)
-[![](https://img.shields.io/chrome-web-store/users/kphegobalneikdjnboeiheiklpbbhncm.svg?logo=Google%20Chrome&logoColor=white&color=blue&style=flat-square)](https://chrome.google.com/webstore/detail/ajax-interceptor-tools/kphegobalneikdjnboeiheiklpbbhncm)   
-An extension plugin for Chrome that modifies the response of AJAX requests. 
+[![](https://img.shields.io/chrome-web-store/users/kphegobalneikdjnboeiheiklpbbhncm.svg?logo=Google%20Chrome&logoColor=white&color=blue&style=flat-square)](https://chrome.google.com/webstore/detail/ajax-interceptor-tools/kphegobalneikdjnboeiheiklpbbhncm)
+A Chrome extension for API debugging with request rewriting, static response mocks, and real-response transforms.
 
-**Main features:**   
-- [x] Intercept and modify the response of XMLHttpRequest and fetch requests, including 404 status requests.
-- [x] Match requests based on regular expressions and HTTP request methods.
-- [x] Edit response results in JSON or JavaScript format, with support for mock.js syntax.
-- [x] Easily create mock scenarios in JavaScript programming by accessing original request information from the arguments parameter.
-- [x] New U-Network panel in DevTools for quickly intercepting requests and modifying response results.
-- [x] Support change the request URL, request headers and body.
+**Main features:**
+- [x] Configure match rules for fetch and XMLHttpRequest
+- [x] Rewrite outgoing URLs, methods, query parameters, headers, and bodies
+- [x] Create static mocks with JSON, text, SSE, WebSocket, or binary content
+- [x] Transform real responses with JavaScript
+- [x] Inspect HTTP, SSE, and WebSocket traffic in the U-Network DevTools panel and create rules from captured requests
 - [x] Support importing/exporting rule configurations.
 - [x] Support adjusting the order of groups and rules.
 - [x] Support picture-in-picture option for opening the configuration page.
@@ -22,104 +21,28 @@ An extension plugin for Chrome that modifies the response of AJAX requests.
 ## Install
 https://chrome.google.com/webstore/detail/ajax-interceptor-tools/kphegobalneikdjnboeiheiklpbbhncm  
 
+The extension needs access to HTTP and HTTPS sites to match and handle requests in page contexts. Rules and settings are stored locally by the extension. U-Network capture records stay in the open panel session and can be removed with Clear.
+
+Page interception and U-Network recording have separate switches. Request bodies can be used locally for matching, rewriting, and capture. Content saved as a rule persists with that rule. The browser continues to apply saved dynamic DNR rules when page interception is paused. To disable a DNR rule, remove it in the DNR editor and save.
+
 ## Usage
 <img src="https://p9-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/a88c304eadc54915bd7a75ea2fe3ee86~tplv-k3u1fbpfcp-watermark.image?">
 <!-- <img src="https://user-images.githubusercontent.com/16712630/224017778-c52aaa26-95ac-47b7-b653-c4c1a1975e99.png"> -->
 
 Video: [https://www.youtube.com/watch?v=HPtQO0Fyb7I](https://www.youtube.com/watch?v=HPtQO0Fyb7I)
 
-### Modify Response Results
-In the Response editor, you have the following options:  
-1. Edit the response results using JSON/JavaScript format.   
-2. Forward the original response results if the Response editor is cleared.  
-<img width="500" src="https://p3-juejin.byteimg.com/tos-cn-i-k3u1fbpfcp/4912b1318dbc4266a8a0781567ed0676~tplv-k3u1fbpfcp-watermark.image?"/>
+### Rules and request handling
 
-#### 1. Edit Response Results in JSON Format
-Example:
-```
-{
-  "status": 200,
-  "response": "OK"
-}
+A rule has a match scope, request rewrite schemes, and response handling schemes. The page scope filter limits which pages a rule applies to. Rules follow their visible order. Within the selected rule, each stage uses its first enabled matching scheme.
 
-```
+To modify both sides of an exchange, configure a request rewrite and a JavaScript transform in the same rule. If no static mock matches, the extension sends the rewritten request and applies the transform to the server response.
 
-#### 2. Edit Response Results in JavaScript Format
-When using the JavaScript approach to edit response results, you can generate and execute a function using `new Function(responseText)`, and the response results will be the return value of the function.
+- **Static Mock** returns configured JSON, text, SSE, WebSocket, or binary content directly. A match short-circuits the request, so the server is not contacted. An empty body is an explicit empty response, not pass-through.
+- **JavaScript transform** sends the real request first, then gives the real response to the script. If no transform matches, the original response is returned.
+- **Request rewrite** can change the URL, method, query parameters, headers, and body. GET and HEAD requests do not send a body.
+- **U-Network** observes HTTP requests, SSE events, and WebSocket frames. You can create response rules or request rewrite schemes from captured traffic. Saving a rule does not replay the captured request.
 
-##### 2.1. Simple JavaScript Snippet
-
-Example：
-```js
-const data = [];
-for (let i = 0; i < 10; i++) {
-  data.push({ id: i });
-}
-return {
-  "status": 200,
-  "response": data
-}
-```
-##### 2.2. Generate Random Data using [mock.js](https://github.com/nuysoft/Mock/wiki/Getting-Started)  
-Example：
-```js
-const data = Mock.mock({
-    'list|1-10': [{
-        'id|+1': 1
-    }]
-});
-return {
-  "status": 200,
-  "response": data
-}
-```
-This will generate data similar to the following:
-```
-// ==>
-{
-    "list": [
-        {
-            "id": 1
-        },
-        {
-            "id": 2
-        },
-        {
-            "id": 3
-        }
-    ]
-}
-```
-
-##### 2.3. Create Scenarios by Accessing Original Data from arguments
-<img width="500" src="https://user-images.githubusercontent.com/16712630/224018668-be15df22-17f8-419b-83cb-99e553972589.png" />   
-
-Example： 
-```js
-let { method, payload, originalResponse } = arguments[0];
-if (method === 'get') {
-  // do something
-}
-if (payload) { // { queryStringParameters，requestPayload }
-  // do something
-}
-return {
-  "status": 200,
-  "response": originalResponse
-};
-```
-
-### Modify Request
-Since v0.0.17 a rule has two lanes: **Request rewrite** and **Response handling**. Both live on the same matched rule, so one endpoint is configured once instead of creating parallel rules.
-
-- Request rewrite supports target URL (choose whether to keep the original query when the target URL carries one), method, query set/remove, header set/remove, JSON body field/whole-body/raw replacement, and an advanced script mode using the legacy semantics (full URL, header script, body script). Changing the method to GET/HEAD drops the body and its derived headers.
-- Response handling keeps one ordered scheme list. A scheme is either a **static Mock** (JSON / text / HTML / SSE / WebSocket / binary: the request is short-circuited and never sent) or a **JavaScript transform** (the real request is sent first, then the response is rewritten). The execution stage is decided by the content type only; there is no separate mode switch.
-- Schemes run in order (first enabled, matching scheme wins). There is no implicit fallback: an unconditional scheme is an explicit “match everything”.
-- Failures are isolated: a broken request rewrite rolls back to the original request, a broken transform passes the real response through, and the rule row plus U-Network capture show the failing phase and reason. The page itself never receives the exception.
-- The main panel rule row shows compact summaries (`request rewrite N/N`, `response Mock N · JS N`) even when collapsed. Expand it to edit schemes, reorder them, or inspect conditions.
-- From U-Network request details, **Add rule → Request rewrite** opens the same editor with the captured sample, a global candidate list (which existing rule would win), a read-only match scope when appending to an existing rule, and a pre-save branch preview. Saving never replays the request.
-
-> Breaking change: rules saved by older versions have no `lanes` marker. They are treated as “no rule” and are not executed or migrated; the panel shows a one-time notice. Recreate the rules you still need under the two-lane model.
+When an HTTP Mock matches a POST, PUT, or PATCH request, the server does not receive it and its usual server-side effects do not happen. Rules from older flat configurations are incompatible with the current two-lane model and need to be recreated.
 
 ### Support blocking or modifying network requests using specified declarative rules through `chrome.declarativeNetRequest`
 <img width="500" src="./assets/DeclareNetRequestHtml.png" />  

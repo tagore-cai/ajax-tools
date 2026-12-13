@@ -1,0 +1,644 @@
+/* ==========================================================================
+   响应变体列表（1 条 URL → N 个响应）
+   ========================================================================== */
+.at-variants {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* 响应顺序表头：左侧标签说「从上往下」，右侧副标说真实语义「命中即停」。
+   整个列表只出现一次，不比每张卡都解释一遍。 */
+.at-variant-order {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 4px 0;
+  color: var(--at-text-2);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+/* 副标：弱化 + 不加粗。实际 DOM 是「两个 span」，这里用结构选择器而不是绑死内部类名，
+   副标叫什么、或者将来多包一层都能被收掉（只渲染单个标签时不会误伤）。 */
+.at-variant-order-sub,
+.at-variant-order > :not(:first-child) {
+  flex: none;
+  color: var(--at-muted);
+  font-weight: 400;
+}
+
+/* 条件行与兜底行之间的「否则」：两侧 1px 虚线，只做语义分隔，不画箭头。
+   padding-left 让虚线从序号左轨右侧起；轨道本身用 background 在这一行补一段，
+   否则序列线会在「否则」这行断成一截一截的。 */
+.at-else-connector {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 12px;
+  color: var(--at-muted);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.at-else-connector::before,
+.at-else-connector::after {
+  content: '';
+  flex: 1 1 auto;
+  height: 0;
+  border-top: 1px dashed var(--at-border-strong);
+}
+
+/*
+ * 「无条件却被更靠后的兜底占了位」的琥珀提示条：一行、总高 22px
+ * （本项目没有全局 border-box 重置，height:20px + 上下 1px 描边 = 22px）、字号 11px。
+ * 它是 .at-variant 的直接子元素（head 之后、conds 之前），块级撑满卡片宽，
+ * 右对齐由内部的 .at-rule-spacer 负责。
+ */
+.at-variant-warn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  margin: 6px 8px 0;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 1px solid var(--at-amber-border);
+  border-radius: var(--at-radius-sm);
+  background: var(--at-amber-soft);
+  color: var(--at-amber);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.at-variant {
+  position: relative;
+  border: 1px solid var(--at-border);
+  border-radius: 8px;
+  background: var(--at-surface);
+  overflow: hidden;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.at-variant:hover {
+  border-color: var(--at-border-strong);
+}
+/* 兜底行的唯一左边标记：中性虚线左框。
+   去绿是因为「绿色左条 + 绿色序号圈 + 绿色兜底胶囊」三处绿读起来像 stepper；
+   左侧竖线也到此为止一条 —— 之前它还叠了一条 1px 序号轨线，左边框 + 轨线 = 双边框错觉。 */
+.at-variant.is-fallback {
+  border-left: 2px dashed var(--at-border-strong);
+}
+
+/* 关停的变体：整体 opacity: 0.62 会把 4.5:1 压到 2.7:1，
+   改成「文字降档 + 左侧 2px 灰条 + 彩色徽标转灰」。
+   灰条用 inset 阴影而不是 border，避免 1px 的横向位移抖动。 */
+.at-variant.is-off {
+  box-shadow: inset 2px 0 0 var(--at-border-strong);
+}
+.at-variant.is-off .at-variant-name {
+  color: var(--at-text-2);
+}
+.at-variant.is-off .at-variant-index {
+  color: var(--at-muted);
+}
+.at-variant.is-off .at-type-chip,
+.at-variant.is-off .at-variant-tag,
+.at-variant.is-off .at-fallback-chip {
+  border-color: var(--at-border-strong);
+  background: var(--at-surface-3);
+  color: var(--at-muted);
+}
+
+.at-variant-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: var(--at-surface-2);
+  border-bottom: 1px solid var(--at-border);
+  min-width: 0;
+  /* 卡片不再用 overflow: hidden 裁圆角，头部的底色自己收圆角，否则会顶成直角 */
+  border-radius: 7px 7px 0 0;
+}
+.at-variant-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 13px;
+  color: var(--at-muted);
+  font-family: var(--at-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.at-variant.is-fallback .at-variant-index {
+  color: var(--at-muted);
+  background: transparent;
+}
+
+/* 兜底标签：中性描边胶囊 + lock 图标。
+   绿色在这里是错的：旧版「绿色左条 + 绿色序号圈 + 绿色兜底胶囊」读起来像 stepper。
+   取代的是已退役的 .at-variant-tag（它就是那颗绿色兜底胶囊，不是「优先」徽标）。 */
+.at-fallback-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  height: 19px;
+  padding: 0 7px;
+  border: 1px solid var(--at-border-strong);
+  border-radius: 999px;
+  background: var(--at-surface-2);
+  color: var(--at-text-2);
+  font-size: 9.5px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* 兜底行的「始终返回」：虚线空心胶囊，静态文字（不可点，别和按钮长得一样）。
+   文案有长短两种（有响应体 / 空响应体），窄档下靠 ellipsis 收——
+   注意这里必须是 inline-block + line-height 居中：flex 容器上的 text-overflow
+   对匿名 flex item（裸文本节点）不生效。 */
+.at-cond-static {
+  display: inline-block;
+  max-width: 100%;
+  height: 19px;
+  padding: 0 6px;
+  overflow: hidden;
+  border: 1px dashed var(--at-border-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--at-muted);
+  font-size: 10px;
+  line-height: 19px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+/* SSE「保持长连接」开关容器：标签 10px muted，和开关同一基线 */
+.at-variant-sse-keep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--at-muted);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.at-variant-name {
+  flex: 0 1 auto;
+  min-width: 60px;
+  max-width: 200px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--at-text);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.at-variant-name:hover {
+  border-color: var(--at-border-strong);
+}
+.at-variant-name:focus {
+  outline: none;
+  border-color: var(--at-accent);
+  background: var(--at-surface);
+  box-shadow: var(--at-ring);
+}
+.at-variant-name::placeholder {
+  color: var(--at-muted);
+  font-weight: 400;
+}
+.at-variant-tag {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--at-green-border);
+  border-radius: 3px;
+  background: var(--at-green-soft);
+  color: var(--at-green);
+  font-size: 9.5px;
+  line-height: 16px;
+}
+.at-variant-type {
+  width: 92px;
+  flex: none;
+}
+/* 下拉是 22px 高：伪元素把命中区补到 24px，视觉高度不变。
+   伪元素挂在 .n-base-selection 上（naive 的点击处理器就在它上面），事件目标就是它本身。 */
+.at-variant-type .n-base-selection {
+  position: relative;
+}
+.at-variant-type .n-base-selection::after {
+  content: '';
+  position: absolute;
+  inset: -1px 0;
+}
+
+.at-variant-conds {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 6px 8px 0;
+}
+.at-cond-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 6px;
+  border: 1px solid var(--at-accent-soft-border);
+  border-radius: 4px;
+  background: var(--at-accent-soft);
+  color: var(--at-accent);
+  font-family: var(--at-mono);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.at-cond-mode {
+  color: var(--at-muted);
+  font-size: 10px;
+}
+/* 两个已退役的类名，vue 侧零引用（.at-variant-tag = 旧绿色兜底胶囊 → .at-fallback-chip；
+   .at-variant-fallback-hint = 旧兜底提示 → .at-cond-static），按纪律不删。
+   .at-variant-fallback-hint 顺手改成和 .at-cond-static 同款中性虚线：
+   万一被引用回来，也不会把「兜底」染回绿色。.at-variant-tag 保持原样（绿色），
+   因为它已经没有任何 DOM 挂上去，改它等于改一个不存在的界面。 */
+.at-variant-fallback-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 19px;
+  padding: 0 6px;
+  border: 1px dashed var(--at-border-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--at-muted);
+  font-size: 10px;
+}
+.at-cond-edit {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 19px;
+  padding: 0 6px;
+  border: 1px dashed var(--at-border-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--at-muted);
+  font-size: 10px;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    border-color 0.15s;
+}
+/* 19px 高 → 命中区撑到 25px（视觉尺寸不变） */
+.at-cond-edit::after {
+  content: '';
+  position: absolute;
+  inset: -3px -2px;
+  border-radius: var(--at-radius-sm);
+}
+.at-cond-edit:hover {
+  color: var(--at-accent);
+  border-color: var(--at-accent-soft-border);
+}
+.at-cond-edit:focus-visible {
+  outline: none;
+  box-shadow: var(--at-ring);
+}
+.at-cond-anchor {
+  display: none;
+}
+/*
+ * 变体条件浮层的内容区。外框 / 阴影 / 圆角由 naive popover 提供，这里只管排版：
+ * 它是「这一行响应」的一个属性面板，视觉权重必须低于被它盖住的内容 ——
+ * 控件走 naive 最小档（tiny，24px 高）、标题 11px 不加粗标题感、说明 10.5px 弱化。
+ * 宽度由 VariantList 按触发点位置实测后传给 popover（naive 2.45 没有 x-offset）。
+ */
+.at-cond-popover {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  padding: 0;
+}
+.at-cond-panel {
+  padding: 8px 10px;
+}
+.at-cond-panel-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  margin-bottom: 2px;
+}
+.at-cond-panel-title {
+  flex: none;
+  color: var(--at-text-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+.at-cond-panel-hint {
+  margin: 0 0 6px;
+  color: var(--at-muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+/* .at-code 是 width:100%，再给左右 margin 就会 100% + 16px 溢出容器。
+   这里改成 auto 让 flex 自己收缩，宽度由父级 padding 决定。 */
+.at-variant .at-code {
+  width: auto;
+  margin: 6px 8px 0;
+}
+.at-variant .at-frames {
+  width: auto;
+  margin: 6px 8px 0;
+}
+.at-variant .at-binary-editor {
+  width: auto;
+  padding: 6px 8px 0;
+}
+
+.at-variant-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 8px;
+  min-width: 0;
+}
+.at-variant-foot-label {
+  flex: none;
+  color: var(--at-muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+/*
+ * foot 的两个 wrap：标签必须在字段**上方**。
+ * 它们原本没有样式，于是 label 与多行 textarea 走基线对齐 —— 而多行 textarea 的基线
+ * 是它的最后一行，结果「响应头」三个字被顶到输入框下沿外侧，看起来像漏排版。
+ */
+.at-variant-headers-wrap,
+.at-variant-status-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+.at-variant-headers-wrap {
+  flex: 1 1 auto;
+}
+.at-variant-status-wrap {
+  flex: none;
+}
+.at-variant-headers {
+  flex: 1 1 auto;
+  min-width: 60px;
+  /* 不给固定 height：响应头是多行 textarea，高度由 field-sizing 按内容决定 */
+  padding: 2px 6px;
+  /* 可输入的框用 border-strong，和「装饰性」细线区分开 */
+  border: 1px solid var(--at-border-strong);
+  border-radius: 4px;
+  background: var(--at-surface-2);
+  color: var(--at-text-2);
+  font-family: var(--at-mono);
+  font-size: 10px;
+}
+.at-variant-headers:focus {
+  outline: none;
+  border-color: var(--at-accent);
+  box-shadow: var(--at-ring);
+}
+.at-variant-status {
+  flex: none;
+  width: 52px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--at-border-strong);
+  border-radius: 4px;
+  background: var(--at-surface-2);
+  color: var(--at-text-2);
+  font-family: var(--at-mono);
+  font-size: 10px;
+  text-align: center;
+}
+.at-variant-status:focus {
+  outline: none;
+  border-color: var(--at-accent);
+  box-shadow: var(--at-ring);
+}
+/* 非法状态码：填了但不是 200–599（引擎会按「不改」处理），必须当场标出来 */
+.at-variant-status.is-invalid {
+  border-color: var(--at-red);
+  background: var(--at-red-soft);
+  color: var(--at-red);
+}
+.at-variant-status.is-invalid:focus {
+  border-color: var(--at-red);
+  box-shadow: var(--at-ring-danger);
+}
+
+.at-variant-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px;
+  border: 1px dashed var(--at-border-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--at-text-2);
+  font-size: 11px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background-color 0.15s,
+    color 0.15s;
+}
+.at-variant-add:hover {
+  border-color: var(--at-accent);
+  background: var(--at-accent-soft);
+  color: var(--at-accent);
+}
+.at-variant-add:focus-visible {
+  outline: none;
+  box-shadow: var(--at-ring);
+}
+
+/* 行头的变体数胶囊 */
+.at-variant-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  height: 19px;
+  padding: 0 5px;
+  border: 1px solid var(--at-border);
+  border-radius: 4px;
+  color: var(--at-muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.at-type-chip.type-mixed {
+  color: var(--at-amber);
+  border-color: var(--at-amber-border);
+  background: var(--at-amber-soft);
+}
+
+@media (max-width: 520px) {
+  .at-variant-name {
+    max-width: 110px;
+  }
+  .at-variant-type {
+    width: 76px;
+  }
+  .at-variant-foot {
+    flex-wrap: wrap;
+  }
+  .at-variant-headers {
+    flex: 1 1 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .at-variant,
+  .at-cond-edit,
+  .at-variant-add {
+    transition: none;
+  }
+}
+
+/* 行头就地编辑：视觉上仍是文本，聚焦后才显出输入框边框 */
+.at-inline-edit {
+  min-width: 0;
+  padding: 1px 5px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+.at-inline-edit:hover {
+  /* 路径 / 别名是行里最主要的「能打字」的框，hover 描边加深到 border-strong */
+  border-color: var(--at-border-strong);
+  background: var(--at-surface);
+}
+.at-inline-edit:focus {
+  outline: none;
+  border-color: var(--at-accent);
+  background: var(--at-surface);
+  box-shadow: var(--at-ring);
+}
+.at-inline-edit::placeholder {
+  color: var(--at-muted);
+}
+input.at-rule-path {
+  flex: 0 1 auto;
+  max-width: 46%;
+}
+input.at-rule-alias {
+  flex: 0 1 auto;
+  max-width: 26%;
+}
+/*
+ * 折叠行的就地编辑框：必须在这里盖掉 .at-inline-edit 的 `font: inherit`
+ * （它靠后且同特异性，会把 .at-rule-path 的等宽字体顶掉，导致「只读等宽、
+ * 一进框就变比例字体」→ 宽度跳动、和右侧徽标不在一条基线上）。
+ * 用 .at-rule-header 前缀提到更高特异性稳定覆盖，并给两框统一固定盒高，
+ * focus 时不再因 padding/border 涨缩。
+ */
+.at-rule-header .at-inline-edit {
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 5px;
+  line-height: 20px;
+}
+/*
+ * 整行的方框控件统一到 22px：方法徽标、路径框、别名框、筛选入口、变体数、类型徽标
+ * 过去各用各的高度（17 / 18 / 19），并排就是一排高矮不一的框——这就是「大小还不一样」。
+ * 用 border-box 让描边不额外撑高；靠 flex 居中或 line-height 保证内容垂直居中。
+ * 仅作用于 .at-rule-header（.at-filter-chip 还被编辑弹窗复用，不能全局改）。
+ */
+.at-rule-header .at-rule-method {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 22px;
+}
+.at-rule-header .at-filter-chip,
+.at-rule-header .at-variant-count,
+.at-rule-header .at-type-chip,
+.at-rule-header .at-bin-dot {
+  box-sizing: border-box;
+  height: 22px;
+}
+.at-rule-header input.at-rule-path {
+  font-family: var(--at-mono);
+  font-size: 11.5px;
+}
+.at-rule-header input.at-rule-alias {
+  font-size: 11px;
+}
+@media (max-width: 560px) {
+  input.at-rule-path {
+    max-width: 40%;
+  }
+  input.at-rule-alias {
+    max-width: 22%;
+  }
+}
+
+/* 变体头里的「大编辑器」按钮：不能复用规则行那个绝对定位的浮动按钮，
+   否则它会脱离 flex 流、压在 ⋯ 上面（第二个变体直接被盖住看不见） */
+.at-variant-head .ajax-tools-textarea-edit {
+  position: static;
+  top: auto;
+  right: auto;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  opacity: 1;
+  border-color: transparent;
+  background: transparent;
+  color: var(--at-muted);
+}
+.at-variant-head .ajax-tools-textarea-edit:hover {
+  color: var(--at-accent);
+  border-color: var(--at-accent-soft-border);
+  background: var(--at-surface);
+}
+.at-variant-head .ajax-tools-textarea-edit:focus-visible {
+  outline: none;
+  box-shadow: var(--at-ring);
+}
+/* 响应头多行输入：field-sizing 让 textarea 按内容自动撑高（含初始渲染），
+   不必等第一次 input 事件才算高度。Chromium 123+ / Firefox 118+ 支持，Safari 尚未落地。 */
+.at-variant-headers {
+  field-sizing: content;
+  min-height: 22px;
+  max-height: 108px;
+  line-height: 16px;
+  resize: vertical;
+  overflow-y: auto;
+  font-family: var(--at-mono);
+  font-size: 10px;
+}
+/* 不支持时的兜底：给一行多一点的默认高度，内容仍可滚动 + 手动拖高，
+   不至于缩成一行把已配好的响应头藏起来。 */
+@supports not (field-sizing: content) {
+  .at-variant-headers {
+    min-height: 54px;
+  }
+}

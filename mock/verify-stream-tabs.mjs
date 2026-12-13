@@ -139,6 +139,32 @@ try {
     await toggleGroup(first === 'SSE' ? 'sse-1' : 'ws-1');
   }
 
+  for (const name of ['SSE', 'WebSocket']) {
+    await selectTab(name);
+    const expandAll = panel.locator('.un-tabs > .n-tab-pane:visible .un-stream-meta button');
+    await expandAll.focus();
+    check(`${name} 展开全部入口是可聚焦按钮`, await expandAll.evaluate((element) => element.tagName === 'BUTTON'));
+    const initiallyExpanded = (await expandAll.getAttribute('aria-expanded')) === 'true';
+    await expandAll.press('Enter');
+    const toggledState = String(!initiallyExpanded);
+    await panel.waitForFunction(
+      (expectedState) =>
+        [...document.querySelectorAll('.un-stream-meta button')].some(
+          (button) => button.getClientRects().length > 0 && button.getAttribute('aria-expanded') === expectedState,
+        ),
+      toggledState,
+    );
+    check(`${name} 展开全部支持键盘 Enter`, (await expandAll.getAttribute('aria-expanded')) === toggledState);
+    await expandAll.press('Enter');
+    await panel.waitForFunction(
+      (expectedState) =>
+        [...document.querySelectorAll('.un-stream-meta button')].some(
+          (button) => button.getClientRects().length > 0 && button.getAttribute('aria-expanded') === expectedState,
+        ),
+      String(initiallyExpanded),
+    );
+  }
+
   const filterInput = panel.locator('.un-filter-key input');
   await selectTab('HTTP');
   await panel.waitForFunction(() => document.querySelectorAll('.n-data-table-tbody tr').length === 2);

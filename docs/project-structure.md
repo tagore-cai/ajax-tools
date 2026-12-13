@@ -21,7 +21,8 @@ src/                         扩展应用：WXT 入口、面板 UI、storage、�
 src/
   entrypoints/        入口（WXT 约定，不可挪动）
     main/ unetwork/ dnr/ devtools/   ← 每个入口一个目录：index.html + index.ts
-    background.ts content.ts pageScript.ts   ← 无 UI 的注入脚本
+    background.ts content.ts pageScript.ts                    ← 无 UI 的注入脚本
+  utils/contentStyles.ts                                     ← 宿主页面运行时注入样式
   views/              页面级视图：每个入口一套，入口私有的组件 / 弹窗 / composable / 视图模型分目录放
     main/             App.vue + components/（TopBar / GroupCard / PanelBanners / PanelEmptyState /
                       RuleItem / VariantList / RequestSchemeList / BinaryRuleEditor / CodeEditor / ToastHost）
@@ -40,7 +41,7 @@ src/
   utils/             纯逻辑（无 Vue 组件，可被测试直接 import）
     storage/          持久化：storage 门面 / IDB 缓存 / 导入导出 / 备份 / zip
     rules/            应用侧规则逻辑：textKind / binaryKind / har / captured* / responsePlan / ruleCopyPlan /
-                      ruleImportPlan / requestSummary / ruleFailures / search / ruleEdits（模型与选择在 packages/rule-engine）
+                      ruleImportPlan / requestSummary / requestSchemeTrial / ruleFailures / search / ruleEdits（模型与选择在 packages/rule-engine）
     capture/          捕获链路：bus / types（含 devtools NetworkRecord）/ capturedExchange / networkCapture / netObserver / capabilities
     ui/               UI 支撑：skin / theme / toast / sidePanel / pictureInPicture / legacyNotice
     pageMessaging.ts  content ↔ pageScript 的状态与录制消息
@@ -48,7 +49,7 @@ src/
     i18n.ts           入口；文案在 i18n/en.ts 与 i18n/zh.ts
   styles/
     global.scss       入口（SCSS），只做 @use 汇总，新增分片要同步加一行
-    parts/01..16.scss 按域拆分的样式（tokens / main-panel / rules / binary / request-rewrite / ...）
+    parts/01..17.scss 按域拆分的样式（rules 与 rule-schemes、request-rewrite 与 capture-workflows 分开）
 ```
 
 ## 2. 四条规则

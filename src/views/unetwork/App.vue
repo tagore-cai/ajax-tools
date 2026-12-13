@@ -151,14 +151,13 @@
 <script setup lang="ts">
 import { ref, computed, watch, onBeforeUnmount, onMounted, reactive } from 'vue';
 import type { NetworkRecord } from '../../utils/capture/types';
-import { mergeNetworkRows, type NetworkRow } from './lib/networkRows';
+import { captureToRow, mergeNetworkRows, netToRow, networkDomainsOf, type NetworkRow } from './lib/networkRows';
 import { readCapturedResponse, snapshotCapturedExchange } from '../../utils/capture/capturedExchange';
 import type { AjaxDataListObject } from '../../types';
 import type { CapturedAddDestination } from '../../utils/rules/capturedAddPlan';
 import { readinessLabel } from './lib/captureReadiness';
 import CapturedAddModal from './modals/CapturedAddModal.vue';
-import type { HttpCapture, SseGroup, WsGroup } from './composables/useCapture';
-import type { NetObservedRecord } from '../../utils/capture/types';
+import type { SseGroup, WsGroup } from './composables/useCapture';
 import { getState, setState } from '../../utils/storage';
 import { isEventStreamMime, isSseNetworkRequest } from '@ajax-tools/interceptor-core';
 import { nextIframeVisible } from '../../utils/ui/sidePanel';
@@ -319,85 +318,9 @@ function onMergeWindowChange(value: number): void {
   void setState({ unetworkMergeWindow: value });
 }
 
-function queryPairsOf(url: string): { name: string; value: string }[] {
-  try {
-    return Array.from(new URL(url).searchParams, ([name, value]) => ({ name, value }));
-  } catch {
-    return [];
-  }
-}
-
-/** 把页面捕获事件适配成和 devtools 记录同构的行 */
-function captureToRow(capture: HttpCapture): Row {
-  return {
-    key: capture.id,
-    index: 0,
-    source: 'capture',
-    at: capture.timestamp,
-    pageUrl: capture.pageUrl,
-    request: {
-      url: capture.url,
-      method: capture.method,
-      headers: [],
-      queryString: queryPairsOf(capture.url),
-    },
-    response: {
-      status: capture.status,
-      headers: capture.mime ? [{ name: 'content-type', value: capture.mime }] : [],
-    },
-    _resourceType: capture.transport || 'fetch',
-    mock: capture.mock === true,
-    cachedContent: capture.bodyAvailability === 'unavailable' ? undefined : capture.body,
-    cachedEncoding: capture.isBase64 ? 'base64' : undefined,
-    responseBodyAvailability: capture.bodyAvailability,
-    requestHeadersKnown: false,
-    requestBodyAvailability: 'unavailable',
-    responseBodySource: 'capture',
-    bodyAssociation: 'own',
-  };
-}
-
 const captureRows = computed<Row[]>(() =>
   httpCaptures.value.filter((capture) => !isEventStreamMime(capture.mime)).map((capture) => captureToRow(capture)),
 );
-
-/** webRequest 记录 → 行（面板不在 DevTools 时，元数据就靠它） */
-function netToRow(record: NetObservedRecord): Row | null {
-  const responseHeaders = record.responseHeaders ?? [];
-  // webRequest 把 EventSource 也报告为 xmlhttprequest；优先看响应 MIME，缺失时看请求 Accept。
-  if (isSseNetworkRequest({ resourceType: record.type, requestHeaders: record.requestHeaders, responseHeaders })) {
-    return null;
-  }
-  // 失败且没有状态码的请求：devtools 也不列，避免表格里出现 status 0 的行
-  if (record.error && !record.status) return null;
-
-  const requestHeaders = record.requestHeaders ?? [];
-  return {
-    key: `net:${record.requestId}`,
-    index: 0,
-    source: 'webrequest',
-    at: record.endAt ?? record.startAt,
-    request: {
-      url: record.url,
-      method: record.method,
-      headers: requestHeaders.map(([name, value]) => ({ name, value })),
-      queryString: queryPairsOf(record.url),
-      postData:
-        record.requestBody !== undefined ? { mimeType: record.requestBodyMime, text: record.requestBody } : undefined,
-    },
-    response: {
-      status: record.status ?? 0,
-      headers: responseHeaders.map(([name, value]) => ({ name, value })),
-    },
-    // webRequest 只知道是 xmlhttprequest；与捕获行合并后会替换成 fetch / xhr
-    _resourceType: 'fetch/xhr',
-    time: record.endAt ? Math.max(0, record.endAt - record.startAt) : undefined,
-    serverIPAddress: record.ip,
-    requestHeadersKnown: record.requestHeaders !== undefined,
-    requestBodyAvailability:
-      record.requestBody !== undefined ? (record.requestBody.length ? 'available' : 'empty') : 'unavailable',
-  };
-}
 
 const netRows = computed<Row[]>(() =>
   netRecords.value.map((record) => netToRow(record)).filter((row): row is Row => row !== null),
@@ -559,39 +482,7 @@ onBeforeUnmount(() => {
   }
 });
 
-/** 从 URL 提取域名 */
-function hostOf(url: string): string {
-  try {
-    return new URL(url, location.href).hostname;
-  } catch {
-    return '';
-  }
-}
-/** 域名选项（从所有来源汇总） */
-const domainOptions = computed(() => {
-  const set = new Set<string>();
-  uNetwork.value.forEach((v) => {
-    const h = hostOf(v.request.url);
-    if (h) {
-      set.add(h);
-    }
-  });
-  // WS 按连接取域名即可：组内所有帧 URL 相同，无需遍历帧
-  wsGroups.value.forEach((g) => {
-    const h = hostOf(g.url);
-    if (h) {
-      set.add(h);
-    }
-  });
-  // SSE 按连接取域名即可：组内所有事件 URL 相同，无需遍历事件
-  sseGroups.value.forEach((g) => {
-    const h = hostOf(g.url);
-    if (h) {
-      set.add(h);
-    }
-  });
-  return [...set].sort().map((h) => ({ label: h, value: h }));
-});
+const domainOptions = computed(() => networkDomainsOf(uNetwork.value, wsGroups.value, sseGroups.value));
 const typeOptions = [
   { label: 'XHR', value: 'xhr' },
   { label: 'Fetch', value: 'fetch' },

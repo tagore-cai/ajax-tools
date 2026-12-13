@@ -563,18 +563,16 @@ import { HTTP_METHOD_MAP } from '@ajax-tools/rule-engine';
 import { VARIANT_FILTER_FIELDS } from '@ajax-tools/rule-engine';
 import { hasInvalidRegex } from '@ajax-tools/rule-engine';
 import {
-  applyRequestActions,
   isRestrictedRequestHeader,
   validateRequestActions,
-  type EffectiveRequestInput,
   type RequestActionIssue,
   type RequestActionIssueCode,
-  type RequestActionResult,
 } from '@ajax-tools/rule-engine';
 import { hasScriptActions } from '@ajax-tools/rule-engine';
 import { displayHeaderValue, isSensitiveHeader, operationRowComplete } from '../../utils/rules/requestSummary';
 import type { SampleRequest } from '@ajax-tools/rule-engine';
 import { conditionFromCandidate, type CapturedConditionCandidate } from '../../utils/rules/capturedConditions';
+import { previewRequestActions, requestTrialLines } from '../../utils/rules/requestSchemeTrial';
 
 /** 方案条件只允许发送前可知的请求字段（没有 status） */
 const REQUEST_FILTER_FIELDS = VARIANT_FILTER_FIELDS;
@@ -913,16 +911,6 @@ function incompleteRows(): Array<{ section: string; index: number }> {
   return result;
 }
 
-function sampleInput(): EffectiveRequestInput | undefined {
-  if (!props.sample) return undefined;
-  return {
-    url: props.sample.url,
-    method: props.sample.method,
-    headers: props.sample.headers ?? {},
-    body: props.sample.body,
-  };
-}
-
 /** 动作本身的问题（与样本无关） */
 function staticIssues(): RequestActionIssue[] {
   return validateRequestActions(buildActions());
@@ -1002,14 +990,6 @@ const issueLines = computed(() =>
 );
 
 /* ---------------- 样本试算 ---------------- */
-interface TrialLine {
-  mark: string;
-  key: string;
-  value: string;
-  tone: 'add' | 'remove' | 'change';
-  flag?: string;
-}
-
 function bodyTextOf(body: unknown): string {
   if (body === undefined || body === null) return '';
   return typeof body === 'string' ? body : JSON.stringify(body, null, 2);
@@ -1021,72 +1001,14 @@ function urlWithoutQuery(value: string): string {
 }
 
 /** 按引擎同一套算法试算；返回 error 表示这组动作在样本上算不下去 */
-const trial = computed((): { result: RequestActionResult; error?: RequestActionIssueCode } | undefined => {
+const trial = computed(() => {
   if (!props.sample || scriptMode.value) return undefined;
-  const input = sampleInput()!;
-  try {
-    return { result: applyRequestActions(input, buildActions()) };
-  } catch (error) {
-    const code = (error as { code?: RequestActionIssueCode }).code;
-    return {
-      error: code,
-      result: {
-        url: input.url,
-        method: input.method.toUpperCase(),
-        headers: { ...input.headers },
-        body: input.body,
-        bodyRemoved: false,
-        restrictedHeaders: [],
-        changes: [],
-      },
-    };
-  }
+  return previewRequestActions(props.sample, buildActions());
 });
 
-const trialLines = computed<TrialLine[]>(() => {
-  if (!trial.value) return [];
-  const restricted = new Set(trial.value.result.restrictedHeaders.map((header) => header.toLowerCase()));
-  const lines: TrialLine[] = [];
-  for (const change of trial.value.result.changes) {
-    // URL 与 method 的变化直接体现在上方的方法徽标与地址上
-    if (change.type === 'url' || change.type === 'method' || change.type === 'body-removed') continue;
-    if (change.type === 'query') {
-      lines.push(
-        change.op === 'remove'
-          ? { mark: '−', key: `query.${change.key}`, value: `(${change.before.join(', ')})`, tone: 'remove' }
-          : {
-              mark: '±',
-              key: `query.${change.key}`,
-              value: `${change.before.join(', ') || '—'} → ${change.after.join(', ')}`,
-              tone: 'change',
-            },
-      );
-    } else if (change.type === 'header') {
-      const flag = restricted.has(change.key) ? ` · ${t('rwRestricted')}` : '';
-      lines.push(
-        change.op === 'set'
-          ? { mark: '+', key: change.key, value: `${change.after ?? ''}${flag}`, tone: 'add' }
-          : { mark: '−', key: change.key, value: flag.replace(' · ', ''), tone: 'remove' },
-      );
-    } else if (change.op === 'remove') {
-      lines.push({ mark: '−', key: change.key, value: '', tone: 'remove' });
-    } else if (change.op === 'replace') {
-      lines.push({
-        mark: '±',
-        key: 'body',
-        value: `${bodyTextOf(props.sample?.body).slice(0, 120) || '—'} → ${change.after.slice(0, 120)}`,
-        tone: 'change',
-      });
-    } else {
-      lines.push({
-        mark: change.before === undefined ? '+' : '±',
-        key: change.key,
-        value: `${change.before ?? '—'} → ${change.after}`,
-        tone: change.before === undefined ? 'add' : 'change',
-      });
-    }
-  }
-  return lines;
+const trialLines = computed(() => {
+  if (!trial.value || !props.sample) return [];
+  return requestTrialLines(trial.value.result, props.sample, t('rwRestricted'));
 });
 
 defineExpose({ build, validate, currentScheme, focusFirstProblem, snapshot: () => JSON.stringify(currentScheme()) });

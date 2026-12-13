@@ -56,6 +56,16 @@ await worker.evaluate(
             responseText: '',
             language: 'text',
           },
+          {
+            key: 'legacy-regex',
+            open: true,
+            matchType: 'regex',
+            matchMethod: 'GET',
+            request: '^https://openminds\\.one/api/v1/auth/me(?:\\?[^#]+)?$',
+            requestDes: 'GET + ^https://openminds\\.one/api/v1/auth/me(?:\\?[^#]+)?$',
+            responseText: '',
+            language: 'text',
+          },
         ],
       },
     ]),
@@ -78,6 +88,14 @@ check('路径是可编辑输入框', (await pathInput.count()) === 1);
 check('别名是可编辑输入框', (await aliasInput.count()) === 1);
 check('路径回显 /collect', (await pathInput.inputValue()) === '/collect', await pathInput.inputValue());
 check('别名回显 POST /collect', (await aliasInput.inputValue()) === 'POST /collect', await aliasInput.inputValue());
+
+const legacyRow = page.locator('[data-rule-key="legacy-regex"]');
+check(
+  '旧格式别名仍保留且可编辑',
+  (await legacyRow.locator('input.at-rule-alias').inputValue()) ===
+    'GET + ^https://openminds\\.one/api/v1/auth/me(?:\\?[^#]+)?$',
+);
+check('旧格式别名旁路径仍可编辑', (await legacyRow.locator('input.at-rule-path').count()) === 1);
 
 console.log('\n[2] 改路径');
 await pathInput.fill('/collect/v2');

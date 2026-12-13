@@ -8,9 +8,9 @@
     <template v-else>
       <div class="un-stream-meta">
         <span>{{ t('connections') }}: {{ filteredGroups.length }} · {{ t('frames') }}: {{ frameCount }}</span>
-        <span class="ajax-tools-devtools-text-btn" @click="toggleAll">
+        <button type="button" class="ajax-tools-devtools-text-btn" :aria-expanded="allExpanded" @click="toggleAll">
           {{ t(allExpanded ? 'collapseAll' : 'expandAll') }}
-        </span>
+        </button>
       </div>
       <n-collapse v-model:expanded-names="expandedNames">
         <n-collapse-item v-for="group in filteredGroups" :key="group.id" :name="group.id">
@@ -20,13 +20,15 @@
               <span class="un-group-url" :title="group.url">{{ group.url }}</span>
               <span class="un-group-badge">↑{{ group.sent }} ↓{{ group.received }}</span>
               <span v-if="group.mock" class="un-group-mock" :title="t('mockTagTip')">MOCK</span>
-              <span
+              <button
+                type="button"
                 class="ajax-tools-devtools-text-btn un-group-add"
                 :title="t('addToIntercept')"
+                :aria-label="t('addToIntercept')"
                 @click.stop="emit('add', group)"
               >
                 <AppIcon name="plus" :size="14" />
-              </span>
+              </button>
             </div>
           </template>
           <div v-if="group.mock" class="un-mock-send" @click.stop>

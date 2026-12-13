@@ -43,6 +43,7 @@ import { coveringMockOf, listParentCandidates, simulate } from '@ajax-tools/rule
 import { diffRules, ensureRuleIdentities } from '../src/utils/storage/ruleMutations.ts';
 import { planRuleImport } from '../src/utils/rules/ruleImportPlan.ts';
 import { planResponseAddition } from '../src/utils/rules/responsePlan.ts';
+import { previewRequestActions, requestTrialLines } from '../src/utils/rules/requestSchemeTrial.ts';
 import { planRuleCopy } from '../src/utils/rules/ruleCopyPlan.ts';
 import { capturedLanguageOf } from '../src/utils/rules/textKind.ts';
 import { languageOfMime } from '../src/utils/rules/har.ts';
@@ -519,6 +520,27 @@ const input = (patch = {}) => ({
   ...patch,
 });
 const pairs = (url) => [...new URL(url).searchParams.entries()];
+
+test('请求方案样本试算沿用引擎结果并生成可读字段差异', () => {
+  const request = sample(SAMPLE_URL, { method: 'POST', body: { count: 1 } });
+  const actions = {
+    method: 'GET',
+    query: [{ op: 'set', name: 'source', value: 'qa' }],
+    headers: [{ op: 'set', name: 'x-token', value: 'new' }],
+  };
+  const preview = previewRequestActions(request, actions);
+
+  assert.equal(preview.result.method, 'GET');
+  assert.equal(preview.result.url, 'https://api.test/api/orders?source=qa&tag=a&tag=b');
+  assert.equal(preview.result.bodyRemoved, true);
+  assert.deepEqual(
+    requestTrialLines(preview.result, request, 'restricted header').map(({ key, tone }) => ({ key, tone })),
+    [
+      { key: 'query.source', tone: 'change' },
+      { key: 'x-token', tone: 'add' },
+    ],
+  );
+});
 
 test('D1 只改 URL（不含 query）：原 query 全部保留，query 操作不把参数追加到 hash 后面', () => {
   const result = applyRequestActions(input(), { url: 'https://qa.test/v2/orders' });

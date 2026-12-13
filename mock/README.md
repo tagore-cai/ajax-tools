@@ -1,6 +1,15 @@
 # Mock 测试台
 
-给扩展做完整回归的一套「服务 + 页面」：**84 个用例、51 条规则**，每个用例都按 `fetch` / `XHR`（部分含 `EventSource` / `WebSocket`）各跑一遍。
+主 E2E 测试台包含 **85 个场景、52 条规则**。按各场景支持的传输方式展开，共 142 项检查。默认使用 Fetch 和 XHR，部分场景指定单一传输方式或使用 EventSource、WebSocket。
+
+| 规则配置 | 场景数 | 按传输方式展开 |
+| --- | ---: | ---: |
+| 仅请求改写 | 6 | 11 |
+| 仅响应处理 | 45 | 74 |
+| 请求改写与真实响应转换 | 1 | 2 |
+| 无规则的真实链路 | 33 | 55 |
+
+`pnpm test:e2e --only rewrite-request-and-response` 可单独验证高级联合改写。规则依次替换 URL 与重复查询参数、删除调试参数、设置请求头、移除另一个请求头、改写请求方法，并设置、删除嵌套 JSON 字段。响应脚本读取 `/api/echo` 回显并生成带标记的新响应，页面同时核对服务端实际收到的请求和转换结果。Fetch、XHR 各执行一遍。静态 Mock 命中时跳过真实请求，专项套件 [C14](verify-request-rewrite-e2e.mjs#L487) 用服务端日志核对这条路径。
 
 ## 快速开始
 
@@ -152,4 +161,6 @@ BROWSER_BIN=/path/to/chrome node mock/e2e.mjs
 PORT=6000 node mock/e2e.mjs
 ```
 
-脚本会自动起服务、加载 `.output/chrome-mv3`、把 `buildRuleConfig()` 直接写进 `chrome.storage`，等 pageScript 就绪后逐条执行。失败时退出码为 1，明细见 `mock/report.json`。
+脚本会自动起服务、加载 `.output/chrome-mv3`、把 `buildRuleConfig()` 直接写进 `chrome.storage`，等 pageScript 就绪后逐条执行。断言失败、异常、配置规则未命中或页面未捕获异常都会返回非零退出码。没有配置规则的 `miss` 仍单独报告，不会被误判为规则错误。明细见 `mock/report.json`。
+
+`pnpm test:all` 会串行运行纯逻辑与 Chromium 扩展浏览器套件。GitHub Actions 在每次 push 和 pull request 上运行 lint、TypeScript 编译、Chrome/Firefox 构建和全量 Chromium 回归。浏览器回归使用当前 Playwright Chromium，最低 Chrome 版本和 Firefox 运行时仍需另行验证。

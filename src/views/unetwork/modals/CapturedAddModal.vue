@@ -13,7 +13,7 @@
     :on-close="onModalClose"
     @after-leave="restoreFocus"
   >
-    <div class="at-captured-add-scroll">
+    <div ref="scrollContainer" class="at-captured-add-scroll">
       <div v-if="snapshots.length === 1 && snapshots[0]" class="at-captured-single-intro">
         <div class="at-captured-single-path">
           <strong>{{ snapshots[0].request.method || snapshots[0].request.family }}</strong>
@@ -79,12 +79,14 @@
           v-show="
             !onlyProblems ||
             readinessNeedsAction(snapshotReadiness(snapshot)) ||
-            itemResult(destination, snapshot)?.issues.length ||
+            needsResolution(destination, snapshot) ||
             destination.choices[index]!.resolution === 'skip'
           "
           :key="snapshot.captureId"
           class="at-captured-item"
           :class="'is-' + snapshotReadiness(snapshot)"
+          :data-capture-unresolved="needsResolution(destination, snapshot) ? '' : undefined"
+          :tabindex="needsResolution(destination, snapshot) ? -1 : undefined"
         >
           <div v-if="snapshots.length > 1" class="at-captured-item-head">
             <b v-if="snapshots.length > 1">#{{ index + 1 }} · </b>
@@ -238,7 +240,11 @@
     </div>
     <template #footer>
       <div class="ajax-tools-modal-footer">
-        <span aria-live="polite">{{ totals }}</span>
+        <span v-if="!problemCount" aria-live="polite">{{ totals }}</span>
+        <span v-else class="at-captured-footer-blocked" role="status">
+          {{ tf('captureResolveBeforeSubmit', { count: problemCount }) }} · {{ firstProblemReason }}
+          <button type="button" class="at-link-btn" @click="focusFirstProblem">{{ t('captureResolveFirst') }}</button>
+        </span>
         <n-button size="small" :disabled="busy" @click="requestClose">{{ t('cancel') }}</n-button>
         <n-button
           size="small"
@@ -291,7 +297,7 @@ import { capturedRuleDraft } from '../../../utils/rules/capturedRuleDraft';
 import { conditionSignature } from '../../../utils/rules/responsePlan';
 import { executionModeOf, normalizeRule } from '@ajax-tools/rule-engine';
 import { cloneRules } from '../../../utils/storage/ruleMutations';
-import { t } from '../../../utils/i18n';
+import { t, tf } from '../../../utils/i18n';
 import { readinessDescription, readinessLabel, readinessNeedsAction, snapshotReadiness } from '../lib/captureReadiness';
 
 const props = defineProps<{
@@ -322,6 +328,7 @@ const conditionOrigins = ref<Record<string, string>>({});
 const templateNotice = ref('');
 const discardOpen = ref(false);
 const baseline = ref('');
+const scrollContainer = ref<HTMLElement | null>(null);
 let focusReturnTarget: HTMLElement | null = null;
 const candidates = computed(() => props.snapshots.map((snapshot) => capturedConditionCandidates(snapshot).candidates));
 const suggestions = computed(() => capturedSuggestions(props.snapshots));
@@ -343,14 +350,19 @@ const destinations = computed<CapturedAddDestination[]>(() =>
 );
 const draftSignature = computed(() => JSON.stringify([primary.value, multi.value, additionalIds.value, drafts.value]));
 const preview = computed(() => planCapturedAdd(props.groups, props.snapshots, destinations.value));
-const totals = computed(
-  () =>
-    `${destinations.value.length} ${t('captureDestinationCount')} · ${preview.value.items.filter((item) => !item.issues.length && !['skipped', 'duplicate'].includes(item.action)).length} ${t('captureChanges')} · ${skippedCount.value} ${t('captureSkippedCount')} · ${preview.value.items.filter((item) => item.issues.length).length} ${t('captureUnresolved')}`,
-);
 const onlyProblems = ref(false);
-const problemCount = computed(
-  () => preview.value.items.filter((item) => item.issues.length || item.action === 'unresolved').length,
+const problems = computed(() =>
+  preview.value.items.filter((item) => item.issues.length || item.action === 'unresolved'),
 );
+const problemCount = computed(() => problems.value.length);
+const firstProblemReason = computed(() => issueLabel(problems.value[0]?.issues[0] ?? ''));
+function focusFirstProblem(): void {
+  const firstProblem = scrollContainer.value?.querySelector<HTMLElement>('[data-capture-unresolved]');
+  if (!firstProblem) return;
+  firstProblem.focus({ preventScroll: true });
+  const details = firstProblem.querySelector('.at-captured-resolution') ?? firstProblem;
+  details.scrollIntoView({ block: 'center' });
+}
 const readyCount = computed(
   () => preview.value.items.filter((item) => !item.issues.length && item.action !== 'skipped').length,
 );
@@ -358,6 +370,10 @@ const skippedCount = computed(() => preview.value.items.filter((item) => item.ac
 const changeCount = computed(
   () =>
     preview.value.items.filter((item) => !item.issues.length && !['skipped', 'duplicate'].includes(item.action)).length,
+);
+const totals = computed(
+  () =>
+    `${destinations.value.length} ${t('captureDestinationCount')} · ${changeCount.value} ${t('captureChanges')} · ${skippedCount.value} ${t('captureSkippedCount')}`,
 );
 const resolutionOptions = computed(() => [
   { label: t('captureResolveAuto'), value: 'append' },
@@ -546,7 +562,8 @@ function resultIssues(destination: CapturedAddDestination, snapshot: CapturedExc
 }
 
 function needsResolution(destination: CapturedAddDestination, snapshot: CapturedExchangeSnapshot): boolean {
-  return resultIssues(destination, snapshot).length > 0;
+  const result = itemResult(destination, snapshot);
+  return !!result?.issues.length || result?.action === 'unresolved';
 }
 
 function resolutionOptionsFor(destination: CapturedAddDestination, snapshot: CapturedExchangeSnapshot) {
@@ -591,11 +608,7 @@ function hasUnknownIssue(destination: CapturedAddDestination, snapshot: Captured
 }
 
 function skipProblems(): void {
-  const problemIds = new Set(
-    preview.value.items
-      .filter((item) => item.issues.length || item.action === 'unresolved')
-      .map((item) => `${item.groupId}:${item.captureId}`),
-  );
+  const problemIds = new Set(problems.value.map((item) => `${item.groupId}:${item.captureId}`));
   for (const destination of destinations.value) {
     const groupId =
       destination.groupId ??

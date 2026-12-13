@@ -146,6 +146,8 @@ export const zh = {
   captureSkipProblems: '明确跳过当前待处理记录',
   captureRetryRead: '重试读取',
   captureSubmitCounts: '确认提交',
+  captureResolveBeforeSubmit: '还有 {count} 条记录需要处理',
+  captureResolveFirst: '定位第一条',
   captureWillUpdate: '将更新所选响应',
   captureWillCreate: '将新建规则',
   captureWillAdd: '将追加响应变体',

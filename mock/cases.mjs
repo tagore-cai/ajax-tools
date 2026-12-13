@@ -916,6 +916,81 @@ return requestUrl.replace('x=1', 'x=2');`,
     },
   },
   {
+    id: 'rewrite-request-and-response',
+    group: 'rewrite',
+    title: '高级请求动作与响应转换',
+    desc: '按顺序替换 URL 与查询参数、移除和设置请求头、改方法并修改 JSON 字段，再转换真实响应',
+    method: 'POST',
+    path: '/api/echo/rewrite-both?case=rewrite-request-and-response&tag=old-a&tag=old-b&debug=1&keep=yes',
+    headers: { 'x-mock-header': 'old-value', 'x-remove-me': 'old-value' },
+    body: { removeMe: 'remove this', retained: true },
+    rule: (() => {
+      const rule = makeRule(
+        'rewrite-request-and-response',
+        '/api/echo/rewrite-both?case=rewrite-request-and-response',
+        `const echo = JSON.parse(args.originalResponse);
+const body = typeof echo.body === 'string' ? JSON.parse(echo.body) : echo.body;
+return {
+  __mock: 'rewrite-request-and-response',
+  method: echo.method,
+  path: echo.path,
+  queryPairs: echo.queryPairs,
+  header: echo.headers['x-mock-header'],
+  removedHeader: echo.headers['x-remove-me'] ?? null,
+  body,
+};`,
+        { language: 'javascript' },
+      );
+      rule.lanes.request.schemes = [
+        {
+          id: `${rule.key}-advanced-request`,
+          enabled: true,
+          conditions: [],
+          conditionMode: 'all',
+          actions: {
+            url: '{{BASE}}/api/echo/rewrite-both-target',
+            querySource: 'original',
+            query: [
+              { op: 'set', name: 'tag', value: 'final' },
+              { op: 'remove', name: 'debug' },
+              { op: 'set', name: 'added', value: 'yes' },
+            ],
+            headers: [
+              { op: 'remove', name: 'x-mock-header' },
+              { op: 'set', name: 'x-mock-header', value: 'rewritten-request' },
+              { op: 'remove', name: 'x-remove-me' },
+            ],
+            method: 'PUT',
+            body: {
+              mode: 'fields',
+              fields: [
+                { op: 'set', path: 'details.total', value: '42' },
+                { op: 'remove', path: 'removeMe' },
+              ],
+            },
+          },
+        },
+      ];
+      return rule;
+    })(),
+    verify: (result) => {
+      const response = result.parsed;
+      if (response?.__mock !== 'rewrite-request-and-response') return miss('请求改写或响应转换未命中');
+      if (response.method !== 'PUT') return fail(`请求方法未改写：${response.method}`);
+      if (response.path !== '/api/echo/rewrite-both-target') return fail(`请求 URL 未改写：${response.path}`);
+      const query = response.queryPairs ?? [];
+      if (JSON.stringify(query) !== JSON.stringify([['case', 'rewrite-request-and-response'], ['tag', 'final'], ['keep', 'yes'], ['added', 'yes']])) {
+        return fail(`查询参数操作顺序或结果错误：${JSON.stringify(query)}`);
+      }
+      if (response.header !== 'rewritten-request') return fail(`请求头未改写：${response.header}`);
+      if (response.removedHeader !== null) return fail(`请求头未移除：${response.removedHeader}`);
+      if (response.body?.retained !== true || response.body?.removeMe !== undefined || response.body?.details?.total !== 42) {
+        return fail(`请求体未改写：${JSON.stringify(response.body)}`);
+      }
+      return pass('有序请求动作已发送，响应转换返回服务端收到的改写请求');
+    },
+  },
+  {
     id: 'rewrite-args-original',
     group: 'rewrite',
     title: '规则读原始响应 arguments',

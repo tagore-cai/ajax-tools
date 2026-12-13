@@ -859,6 +859,34 @@ async function main() {
     detail: `POST status ${replay.postStatus} · raw ${replay.postBody === copiedRaw} · GET status ${replay.getStatus}`,
   });
 
+  await clearButton.click();
+  await feedRecords(panel, [
+    {
+      url: copyUrl,
+      resourceType: 'fetch',
+      method: 'POST',
+      status: 404,
+      contentType: 'application/json',
+      body: '{"different":true}',
+    },
+  ]);
+  await pickRowAddRule(panel);
+  const blockedStatus = panel.locator('.at-captured-footer-blocked');
+  const unresolvedItem = panel.locator('[data-capture-unresolved]').first();
+  const blockedMessage = await blockedStatus.innerText();
+  await blockedStatus.getByRole('button').click();
+  const focusedProblem = await unresolvedItem.evaluate((element) => document.activeElement === element);
+  settingsChecks.push({
+    id: 'capture-unresolved-submit-guidance',
+    ok:
+      /需要处理|need attention/.test(blockedMessage) &&
+      (await panel.locator('.n-modal .n-card__footer button').last().isDisabled()) &&
+      focusedProblem,
+    detail: `禁用提交旁提示处理数量，跳转后焦点落在待处理记录。${blockedMessage} · 焦点 ${focusedProblem}`,
+  });
+  await panel.locator('.n-modal .n-card__footer .n-button').first().click();
+  await panel.locator('.n-modal').waitFor({ state: 'hidden' });
+
   // 7) 扩展图标入口：background 的 action.onClicked 就是「service worker 向当前 tab 发 iframeToggle」，
   //    这里打不到工具栏图标，但可以验证同一条链路（worker 侧 sendMessage）确实能开合侧栏
   await worker.evaluate((id) => chrome.tabs.sendMessage(id, { type: 'iframeToggle', iframeVisible: false }), tabId);

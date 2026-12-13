@@ -36,7 +36,8 @@
             v-if="!readOnly"
             class="at-rule-path at-inline-edit"
             :value="pathText"
-            :title="t('matchingUrl')"
+            :title="item.sourceUrl || item.request"
+            :aria-label="`${t('matchingUrl')}: ${item.sourceUrl || item.request}`"
             :placeholder="t('matchingUrl')"
             spellcheck="false"
             @click.stop
@@ -45,11 +46,14 @@
             @change="onPathCommit"
           />
           <span v-else class="at-rule-path" :title="item.sourceUrl || item.request">{{ pathText || '—' }}</span>
+        </div>
+        <div class="at-rule-alias-row">
           <input
             v-if="!readOnly"
             class="at-rule-alias at-inline-edit"
             :value="alias"
-            :title="t('aliasLabel')"
+            :title="alias || t('aliasLabel')"
+            :aria-label="`${t('aliasLabel')}: ${alias}`"
             :placeholder="t('aliasPlaceholder')"
             spellcheck="false"
             @click.stop
@@ -57,13 +61,35 @@
             @keydown.esc="onAliasEscape"
             @change="onAliasCommit"
           />
-          <span v-else class="at-rule-alias" :title="alias || ''">{{ alias }}</span>
+          <span v-else class="at-rule-alias" :title="alias">{{ alias }}</span>
         </div>
-        <div class="at-rule-secondary">
-          <!--
-          筛选入口：规则的「什么时候管」全在这里。必须 @click.stop——
-          它在 n-collapse 的 header 里，不阻止冒泡就会顺带折叠/展开整行。
-        -->
+        <!-- 两个分区的摘要常驻显示，折叠时也能区分请求与响应配置状态。 -->
+        <span class="at-rule-chips">
+          <span
+            class="at-lane-chip lane-request"
+            :class="{ 'is-off': !summary.request.laneEnabled, 'is-empty': summary.request.total === 0 }"
+            :title="requestSummaryTitle"
+            data-lane-chip="request"
+          >
+            <AppIcon name="code" :size="11" />
+            <span>{{ requestSummaryText }}</span>
+          </span>
+          <span
+            class="at-lane-chip lane-response"
+            :class="{ 'is-off': !summary.response.laneEnabled, 'is-empty': responseEmpty }"
+            :title="responseSummaryTitle"
+            data-lane-chip="response"
+          >
+            <AppIcon name="layers" :size="11" />
+            <span>{{ responseSummaryText }}</span>
+          </span>
+          <span v-if="failure" class="at-rule-state is-failed" :title="failureTitle" data-rule-failed>
+            <AppIcon name="alert" :size="11" />
+            <span>{{ t('ruleFailed') }}</span>
+          </span>
+        </span>
+        <!-- 筛选入口独立成列，避免和请求/响应配置摘要挤在一起。 -->
+        <div class="at-rule-filter">
           <n-popover
             trigger="click"
             placement="bottom-start"
@@ -115,34 +141,6 @@
               </details>
             </div>
           </n-popover>
-          <!--
-          两个分区的摘要常驻行头：折叠着也能一眼看出这条规则“改不改请求、返不返回 Mock”。
-          分区停用要明确标字；规则停用 / 最近执行失败也给文字，不只靠颜色。
-        -->
-          <span class="at-rule-chips">
-            <span
-              class="at-lane-chip lane-request"
-              :class="{ 'is-off': !summary.request.laneEnabled, 'is-empty': summary.request.total === 0 }"
-              :title="requestSummaryTitle"
-              data-lane-chip="request"
-            >
-              <AppIcon name="code" :size="11" />
-              <span>{{ requestSummaryText }}</span>
-            </span>
-            <span
-              class="at-lane-chip lane-response"
-              :class="{ 'is-off': !summary.response.laneEnabled, 'is-empty': responseEmpty }"
-              :title="responseSummaryTitle"
-              data-lane-chip="response"
-            >
-              <AppIcon name="layers" :size="11" />
-              <span>{{ responseSummaryText }}</span>
-            </span>
-            <span v-if="failure" class="at-rule-state is-failed" :title="failureTitle" data-rule-failed>
-              <AppIcon name="alert" :size="11" />
-              <span>{{ t('ruleFailed') }}</span>
-            </span>
-          </span>
         </div>
       </div>
     </template>
@@ -273,7 +271,11 @@ const responseSummaryText = computed(() => {
   const { response } = summary.value;
   if (!response.laneEnabled) return `${t('laneResponse')} · ${t('laneDisabled')}`;
   if (responseEmpty.value) return t('laneResponseUnconfigured');
-  return `${t('laneResponse')} ${t('mockBadge')} ${response.mocks} · ${t('transformBadge')} ${response.transforms}`;
+  const modes = [`${t('mockBadge')} ${response.mocks}`];
+  if (response.transforms) {
+    modes.push(`${t('transformBadge')} ${response.transforms}`);
+  }
+  return `${t('laneResponse')} ${modes.join(' · ')}`;
 });
 const responseSummaryTitle = computed(() => {
   const { response } = summary.value;
@@ -357,7 +359,6 @@ const pathText = computed(() => {
     return raw;
   }
 });
-
 /** 输入框失焦/回车提交；提交的是用户在框里看到的那个值（可能是路径，也可能是完整 URL） */
 function setRuleOpen(value: boolean): void {
   if (props.readOnly) return;
