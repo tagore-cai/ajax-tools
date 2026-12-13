@@ -3,160 +3,173 @@
     :show="show"
     preset="card"
     :title="snapshots.length > 1 ? t('batchAddTitle') : t('addToIntercept')"
-    style="width: 760px; max-width: 96vw"
-    :mask-closable="!busy"
-    :close-on-esc="!busy"
+    content-class="at-captured-add-content"
+    style="width: 900px; max-width: 96vw; max-height: 90dvh"
+    :mask-closable="false"
+    :close-on-esc="false"
     :closable="!busy"
-    @update:show="(value: boolean) => !value && emit('close')"
+    :on-esc="requestClose"
+    :on-close="onModalClose"
   >
-    <div class="un-batch-row">
-      <span>{{ t('chooseGroup') }}</span>
-      <GroupPicker v-model="primary" :groups="groups" :disabled="busy" />
-    </div>
-    <div v-if="snapshots.length === 1" class="at-captured-distribute">
-      <label><input v-model="multi" type="checkbox" :disabled="busy" /> {{ t('captureMultiEnable') }}</label>
-      <div v-if="multi" class="at-captured-additional">
-        <label v-for="group in additionalGroups" :key="group.id"
-          ><input v-model="additionalIds" type="checkbox" :value="group.id" :disabled="busy" />
-          {{ group.summaryText }}</label
+    <div class="at-captured-add-scroll">
+      <div class="un-batch-row">
+        <span>{{ t('chooseGroup') }}</span>
+        <GroupPicker v-model="primary" :groups="groups" :disabled="busy" />
+      </div>
+      <div v-if="snapshots.length === 1" class="at-captured-distribute">
+        <label><input v-model="multi" type="checkbox" :disabled="busy" /> {{ t('captureMultiEnable') }}</label>
+        <div v-if="multi" class="at-captured-additional">
+          <label v-for="group in additionalGroups" :key="group.id"
+            ><input v-model="additionalIds" type="checkbox" :value="group.id" :disabled="busy" />
+            {{ group.summaryText }}</label
+          >
+        </div>
+      </div>
+      <section v-if="suggestions.length" class="at-captured-suggestions">
+        <b>{{ t('captureSuggestions') }}</b>
+        <p>{{ t('captureSuggestionsHint') }} · {{ Math.min(snapshots.length, 100) }}/{{ snapshots.length }}</p>
+        <n-button
+          v-for="suggestion in suggestions"
+          :key="suggestion.fields.join()"
+          size="small"
+          :disabled="busy"
+          @click="applyTemplate(suggestion.fields)"
+          >{{ suggestion.fields.join(' + ') }} · {{ suggestion.coverage }}</n-button
+        >
+        <n-button v-if="templateBackup" size="small" :disabled="busy" @click="undoTemplate">{{
+          t('captureUndoTemplate')
+        }}</n-button>
+      </section>
+      <p v-if="templateNotice" role="status">{{ templateNotice }}</p>
+      <div class="at-captured-summary" aria-live="polite">
+        {{ snapshots.length }} {{ t('captureSummarySelected') }} · {{ readyCount }} {{ t('captureSummaryReady') }} ·
+        {{ problemCount }} {{ t('captureUnresolved') }}
+        <label><input v-model="onlyProblems" type="checkbox" /> {{ t('captureOnlyProblems') }}</label>
+        <n-button v-if="problemCount" size="tiny" :disabled="busy" @click="skipProblems"
+          >{{ t('captureSkipProblems') }} · {{ problemCount }}</n-button
         >
       </div>
-    </div>
-    <section v-if="suggestions.length" class="at-captured-suggestions">
-      <b>{{ t('captureSuggestions') }}</b>
-      <p>{{ t('captureSuggestionsHint') }} · {{ Math.min(snapshots.length, 100) }}/{{ snapshots.length }}</p>
-      <n-button
-        v-for="suggestion in suggestions"
-        :key="suggestion.fields.join()"
-        size="small"
-        :disabled="busy"
-        @click="applyTemplate(suggestion.fields)"
-        >{{ suggestion.fields.join(' + ') }} · {{ suggestion.coverage }}</n-button
+      <section
+        v-for="destination in destinations"
+        :key="destination.groupId || destination.newGroupId"
+        class="at-captured-destination"
       >
-      <n-button v-if="templateBackup" size="small" :disabled="busy" @click="undoTemplate">{{
-        t('captureUndoTemplate')
-      }}</n-button>
-    </section>
-    <p v-if="templateNotice" role="status">{{ templateNotice }}</p>
-    <div class="at-captured-summary" aria-live="polite">
-      {{ snapshots.length }} {{ t('captureSummarySelected') }} · {{ readyCount }} {{ t('captureSummaryReady') }} ·
-      {{ problemCount }} {{ t('captureUnresolved') }}
-      <label><input v-model="onlyProblems" type="checkbox" /> {{ t('captureOnlyProblems') }}</label>
-      <n-button v-if="problemCount" size="tiny" :disabled="busy" @click="skipProblems"
-        >{{ t('captureSkipProblems') }} · {{ problemCount }}</n-button
-      >
-    </div>
-    <section
-      v-for="destination in destinations"
-      :key="destination.groupId || destination.newGroupId"
-      class="at-captured-destination"
-    >
-      <h3>
-        {{ groups.find((group) => group.id === destination.groupId)?.summaryText || primary.name || t('newGroupName') }}
-      </h3>
-      <article
-        v-for="(snapshot, index) in snapshots"
-        v-show="
-          !onlyProblems ||
-          readinessNeedsAction(snapshotReadiness(snapshot)) ||
-          itemResult(destination, snapshot)?.issues.length ||
-          destination.choices[index]!.resolution === 'skip'
-        "
-        :key="snapshot.captureId"
-        class="at-captured-item"
-        :class="'is-' + snapshotReadiness(snapshot)"
-      >
-        <b>#{{ index + 1 }} · {{ snapshot.request.method || snapshot.request.family }} · {{ snapshot.request.url }}</b>
-        <small>{{ snapshot.response.status }} · {{ snapshot.response.mime }}</small>
-        <div
-          class="at-capture-status"
-          :class="{ 'needs-action': readinessNeedsAction(snapshotReadiness(snapshot)) }"
-          :title="readinessDescription(snapshotReadiness(snapshot))"
-          role="status"
-        >
-          {{ readinessNeedsAction(snapshotReadiness(snapshot)) ? '△' : '✓' }}
-          {{ readinessLabel(snapshotReadiness(snapshot)) }} · {{ readinessDescription(snapshotReadiness(snapshot)) }}
-        </div>
-        <small v-if="!snapshot.pageUrl" class="at-captured-page-unknown" role="status">{{
-          t('capturePageContextUnknown')
-        }}</small>
-        <n-button
-          v-if="
-            retryableCaptureIds.includes(snapshot.captureId) &&
-            ['timeout', 'read-failed', 'unavailable'].includes(snapshotReadiness(snapshot))
-          "
-          size="tiny"
-          :loading="retryingCaptureId === snapshot.captureId"
-          :disabled="busy || !!retryingCaptureId"
-          @click="emit('retry', snapshot.captureId)"
-          >{{ t('captureRetryRead') }}</n-button
-        >
-        <n-select
-          v-model:value="destination.choices[index]!.targetRuleKey"
-          :options="ruleOptions(destination.groupId, snapshot)"
-          size="small"
-          :disabled="busy"
-        />
-        <label class="at-captured-independent"
-          ><input v-model="destination.choices[index]!.createIndependent" type="checkbox" :disabled="busy" />
-          {{ t('captureIndependent') }}</label
-        >
-        <details>
-          <summary>{{ t('variantConditions') }} · {{ destination.choices[index]!.conditions.length }}</summary>
-          <label v-for="candidate in candidates[index]" :key="candidate.id" class="at-captured-candidate">
-            <input
-              type="checkbox"
-              :checked="hasCondition(destination.choices[index]!, candidate)"
-              :disabled="busy || !candidate.op"
-              @change="toggleCondition(destination.choices[index]!, candidate)"
-            />
-            <span
-              >{{ candidate.field }}.{{ candidate.key }} =
-              {{ candidate.sensitive ? '••••••' : String(candidate.value) }}</span
-            >
-            <small v-if="candidate.sensitive">{{ t('captureSensitive') }}</small>
-            <small v-else-if="candidate.volatile">{{ t('captureVolatile') }}</small>
-            <small v-else-if="!candidate.op">{{ t('captureUnsupportedField') }}</small>
-          </label>
-        </details>
-        <details>
-          <summary>{{ t('captureEditConditions') }}</summary>
-          <FilterListEditor
-            v-model="destination.choices[index]!.conditions"
-            v-model:mode="destination.choices[index]!.conditionMode"
-            :fields="conditionFields"
-            :readonly="busy"
-            compact
-          />
-        </details>
-        <n-select
-          v-if="needsResolution(destination, snapshot) || destination.choices[index]!.resolution !== 'append'"
-          v-model:value="destination.choices[index]!.resolution"
-          :options="resolutionOptionsFor(destination, snapshot)"
-          size="small"
-          :disabled="busy"
-        />
-        <label v-if="hasUnknownIssue(destination, snapshot)"
-          ><input v-model="destination.choices[index]!.acknowledgeUnknown" type="checkbox" :disabled="busy" />
-          {{ t('captureAcknowledgeUnknown') }}</label
-        >
-        <div
-          class="at-captured-preview"
-          :class="{ 'has-issues': itemResult(destination, snapshot)?.issues.length }"
-          role="status"
-        >
+        <h3>
           {{
-            itemResult(destination, snapshot)?.issues.map(issueLabel).join(' · ') ||
-            actionLabel(itemResult(destination, snapshot)?.action)
+            groups.find((group) => group.id === destination.groupId)?.summaryText || primary.name || t('newGroupName')
           }}
-        </div>
-      </article>
-    </section>
-    <p v-if="error" role="alert">{{ error }}</p>
+        </h3>
+        <article
+          v-for="(snapshot, index) in snapshots"
+          v-show="
+            !onlyProblems ||
+            readinessNeedsAction(snapshotReadiness(snapshot)) ||
+            itemResult(destination, snapshot)?.issues.length ||
+            destination.choices[index]!.resolution === 'skip'
+          "
+          :key="snapshot.captureId"
+          class="at-captured-item"
+          :class="'is-' + snapshotReadiness(snapshot)"
+        >
+          <b
+            >#{{ index + 1 }} · {{ snapshot.request.method || snapshot.request.family }} · {{ snapshot.request.url }}</b
+          >
+          <small>{{ snapshot.response.status }} · {{ snapshot.response.mime }}</small>
+          <div
+            class="at-capture-status"
+            :class="{ 'needs-action': readinessNeedsAction(snapshotReadiness(snapshot)) }"
+            :title="readinessDescription(snapshotReadiness(snapshot))"
+            role="status"
+          >
+            {{ readinessNeedsAction(snapshotReadiness(snapshot)) ? '△' : '✓' }}
+            {{ readinessLabel(snapshotReadiness(snapshot)) }} · {{ readinessDescription(snapshotReadiness(snapshot)) }}
+          </div>
+          <small v-if="!snapshot.pageUrl" class="at-captured-page-unknown" role="status">{{
+            t('capturePageContextUnknown')
+          }}</small>
+          <n-button
+            v-if="
+              retryableCaptureIds.includes(snapshot.captureId) &&
+              ['timeout', 'read-failed', 'unavailable'].includes(snapshotReadiness(snapshot))
+            "
+            size="tiny"
+            :loading="retryingCaptureId === snapshot.captureId"
+            :disabled="busy || !!retryingCaptureId"
+            @click="emit('retry', snapshot.captureId)"
+            >{{ t('captureRetryRead') }}</n-button
+          >
+          <n-select
+            v-model:value="destination.choices[index]!.targetRuleKey"
+            :options="ruleOptions(destination.groupId, snapshot)"
+            size="small"
+            :disabled="busy || destination.choices[index]!.createIndependent"
+          />
+          <label class="at-captured-independent"
+            ><input
+              :checked="!!destination.choices[index]!.createIndependent"
+              type="checkbox"
+              :disabled="busy"
+              @change="onIndependentChange(destination.choices[index]!, ($event.target as HTMLInputElement).checked)"
+            />
+            {{ t('captureIndependent') }}</label
+          >
+          <details>
+            <summary>{{ t('variantConditions') }} · {{ destination.choices[index]!.conditions.length }}</summary>
+            <label v-for="candidate in candidates[index]" :key="candidate.id" class="at-captured-candidate">
+              <input
+                type="checkbox"
+                :checked="hasCondition(destination.choices[index]!, candidate)"
+                :disabled="busy || !candidate.op"
+                @change="toggleCondition(destination.choices[index]!, candidate)"
+              />
+              <span
+                >{{ candidate.field }}.{{ candidate.key }} =
+                {{ candidate.sensitive ? '••••••' : String(candidate.value) }}</span
+              >
+              <small v-if="candidate.sensitive">{{ t('captureSensitive') }}</small>
+              <small v-else-if="candidate.volatile">{{ t('captureVolatile') }}</small>
+              <small v-else-if="!candidate.op">{{ t('captureUnsupportedField') }}</small>
+            </label>
+          </details>
+          <details>
+            <summary>{{ t('captureEditConditions') }}</summary>
+            <FilterListEditor
+              v-model="destination.choices[index]!.conditions"
+              v-model:mode="destination.choices[index]!.conditionMode"
+              :fields="conditionFields"
+              :readonly="busy"
+              compact
+            />
+          </details>
+          <n-select
+            v-if="needsResolution(destination, snapshot) || destination.choices[index]!.resolution !== 'append'"
+            v-model:value="destination.choices[index]!.resolution"
+            :options="resolutionOptionsFor(destination, snapshot)"
+            size="small"
+            :disabled="busy"
+          />
+          <label v-if="hasUnknownIssue(destination, snapshot)"
+            ><input v-model="destination.choices[index]!.acknowledgeUnknown" type="checkbox" :disabled="busy" />
+            {{ t('captureAcknowledgeUnknown') }}</label
+          >
+          <div
+            class="at-captured-preview"
+            :class="{ 'has-issues': itemResult(destination, snapshot)?.issues.length }"
+            role="status"
+          >
+            {{
+              itemResult(destination, snapshot)?.issues.map(issueLabel).join(' · ') ||
+              actionLabel(itemResult(destination, snapshot)?.action)
+            }}
+          </div>
+        </article>
+      </section>
+      <p v-if="error" role="alert">{{ error }}</p>
+    </div>
     <template #footer>
       <div class="ajax-tools-modal-footer">
         <span aria-live="polite">{{ totals }}</span>
-        <n-button size="small" :disabled="busy" @click="emit('close')">{{ t('cancel') }}</n-button>
+        <n-button size="small" :disabled="busy" @click="requestClose">{{ t('cancel') }}</n-button>
         <n-button
           size="small"
           type="primary"
@@ -165,6 +178,21 @@
           @click="emit('confirm', destinations)"
           >{{ t('captureSubmitCounts') }} · {{ changeCount }}</n-button
         >
+      </div>
+    </template>
+  </n-modal>
+  <n-modal
+    v-model:show="discardOpen"
+    preset="card"
+    :title="t('rwDiscardTitle')"
+    style="width: 420px; max-width: calc(100vw - 32px)"
+    :bordered="false"
+  >
+    <p class="at-ve-discard-text">{{ t('rwDiscardMessage') }}</p>
+    <template #footer>
+      <div class="ajax-tools-modal-footer">
+        <n-button size="small" @click="discardOpen = false">{{ t('keepEditing') }}</n-button>
+        <n-button size="small" type="error" @click="discardAndClose">{{ t('discardChanges') }}</n-button>
       </div>
     </template>
   </n-modal>
@@ -214,7 +242,10 @@ const additionalIds = ref<string[]>([]);
 const drafts = ref<Record<string, CapturedAddChoice[]>>({});
 const templateBackup = ref<Record<string, CapturedAddChoice[]> | null>(null);
 const templateAdded = ref<Record<string, RuleFilter>>({});
+const conditionOrigins = ref<Record<string, string>>({});
 const templateNotice = ref('');
+const discardOpen = ref(false);
+const baseline = ref('');
 const candidates = computed(() => props.snapshots.map((snapshot) => capturedConditionCandidates(snapshot).candidates));
 const suggestions = computed(() => capturedSuggestions(props.snapshots));
 const primaryId = computed(() =>
@@ -233,6 +264,7 @@ const destinations = computed<CapturedAddDestination[]>(() =>
     choices: drafts.value[id] ?? [],
   })),
 );
+const draftSignature = computed(() => JSON.stringify([primary.value, multi.value, additionalIds.value, drafts.value]));
 const preview = computed(() => planCapturedAdd(props.groups, props.snapshots, destinations.value));
 const totals = computed(
   () =>
@@ -264,8 +296,10 @@ watch(
     drafts.value = {};
     templateBackup.value = null;
     templateAdded.value = {};
+    conditionOrigins.value = {};
     templateNotice.value = '';
     onlyProblems.value = false;
+    discardOpen.value = false;
     multi.value = false;
     additionalIds.value = [];
     newGroupId.value = crypto.randomUUID();
@@ -278,6 +312,7 @@ watch(
       name: t('newGroupName'),
     };
     initializeDrafts(destinationIds.value);
+    baseline.value = draftSignature.value;
   },
   { immediate: true },
 );
@@ -309,6 +344,25 @@ function initializeDrafts(ids: string[]): void {
 }
 watch(destinationIds, initializeDrafts, { immediate: true, flush: 'sync' });
 
+function requestClose(): void {
+  if (props.busy) return;
+  if (draftSignature.value !== baseline.value) {
+    discardOpen.value = true;
+    return;
+  }
+  emit('close');
+}
+
+function onModalClose(): boolean {
+  requestClose();
+  return false;
+}
+
+function discardAndClose(): void {
+  discardOpen.value = false;
+  emit('close');
+}
+
 function ruleOptions(groupId: string | undefined, snapshot: CapturedExchangeSnapshot) {
   return [
     { label: t('captureAutoRule'), value: '' },
@@ -324,14 +378,33 @@ function hasCondition(choice: CapturedAddChoice, candidate: CapturedConditionCan
 
 function toggleCondition(choice: CapturedAddChoice, candidate: CapturedConditionCandidate): void {
   if (hasCondition(choice, candidate)) {
-    choice.conditions = choice.conditions.filter(
-      (condition) => condition.field !== candidate.field || condition.key !== candidate.key,
+    const generated = choice.conditions.find(
+      (condition) => condition.id && conditionOrigins.value[condition.id] === candidate.id,
     );
+    if (!generated) return;
+    const original = conditionFromCandidate(candidate);
+    const wasCustomized =
+      !original ||
+      ['field', 'key', 'op', 'value'].some(
+        (key) => generated[key as keyof RuleFilter] !== original[key as keyof RuleFilter],
+      );
+    if (wasCustomized) return;
+    choice.conditions = choice.conditions.filter((condition) => condition.id !== generated.id);
+    delete conditionOrigins.value[generated.id!];
   } else {
     const condition = conditionFromCandidate(candidate);
     if (condition) {
-      choice.conditions.push({ ...condition, id: crypto.randomUUID() });
+      const id = crypto.randomUUID();
+      choice.conditions.push({ ...condition, id });
+      conditionOrigins.value[id] = candidate.id;
     }
+  }
+}
+
+function onIndependentChange(choice: CapturedAddChoice, enabled: boolean): void {
+  choice.createIndependent = enabled;
+  if (enabled) {
+    choice.targetRuleKey = '';
   }
 }
 
@@ -385,9 +458,9 @@ function resolutionOptionsFor(destination: CapturedAddDestination, snapshot: Cap
   const issues = resultIssues(destination, snapshot);
   // 同条件（含两条都无条件）的方案按顺序只会命中前一条：必须明确更新目标方案，或把新方案存为停用
   const hasConflict = issues.includes('same-conditions');
-  const permitted = hasConflict
-    ? resolutionOptions.value
-    : resolutionOptions.value.filter((option) => option.value === 'skip' || option.value === 'append');
+  const permitted = resolutionOptions.value.filter(
+    (option) => ['skip', 'append', 'disabled'].includes(option.value) || (hasConflict && option.value === 'update'),
+  );
   return permitted;
 }
 

@@ -188,8 +188,12 @@ export function planResponseAddition(input: {
   }
   if (result.issues.length) return result;
   const signature = conditionSignature(draft.conditions, draft.conditionMode);
+  const draftStage = executionModeOf(draft);
+  // 静态 Mock 在发请求前选择，JS 转换在真实响应后选择；同条件跨阶段不是同一冲突槽位。
   const same = variants.filter(
-    (variant) => conditionSignature(variant.conditions, variant.conditionMode) === signature,
+    (variant) =>
+      executionModeOf(variant) === draftStage &&
+      conditionSignature(variant.conditions, variant.conditionMode) === signature,
   );
   const duplicate = same.find((variant) => responseSignature(variant) === responseSignature(draft));
   if (duplicate) return { ...result, action: 'duplicate', variantId: duplicate.id };
@@ -202,8 +206,23 @@ export function planResponseAddition(input: {
         ? same[0]
         : undefined;
     if (!target) return { ...result, issues: ['missing-target'] };
+    // 更新捕获内容时保留用户已有的名称、条件、启停状态和列表位置。
+    // 捕获导入只拥有响应执行字段，不应覆盖方案的身份与管理设置。
+    const replacement: ResponseVariant = {
+      ...target,
+      responseText: draft.responseText,
+      bodyMode: draft.bodyMode,
+      language: draft.language,
+      executionMode: draft.executionMode,
+      responseHeaders: draft.responseHeaders,
+      statusCode: draft.statusCode,
+      sseKeepOpen: draft.sseKeepOpen,
+      streamKind: draft.streamKind,
+      binaryKey: draft.binaryKey,
+      binaryMeta: draft.binaryMeta,
+    };
     draft.id = target.id;
-    variants[variants.findIndex((variant) => variant.id === target.id)] = draft;
+    variants[variants.findIndex((variant) => variant.id === target.id)] = replacement;
   } else {
     // 追加到末尾：不改动、不重排父规则已有的方案
     variants.push(draft);

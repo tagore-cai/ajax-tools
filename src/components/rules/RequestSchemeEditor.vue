@@ -18,6 +18,9 @@
         <span>{{ t('rwSchemeConditions') }}</span>
         <span class="at-rw-hint">{{ t('rwSchemeConditionsHint') }}</span>
       </div>
+      <p v-if="conditionInvalid" class="at-rw-error" role="alert" data-rw-condition-invalid>
+        {{ t('rwIssueConditionInvalid') }}
+      </p>
       <!--
         候选条件（来自捕获样本）：默认都不勾选，敏感值遮蔽。
         只有用户明确选中，采样值才会进入方案 —— 不把一次请求的 query / body 自动写成条件。
@@ -59,7 +62,7 @@
 
     <template v-if="!scriptMode">
       <!-- URL -->
-      <section class="at-rw-section" :class="{ 'has-issue': issueAt('url') }" data-rw-section="url">
+      <section class="at-rw-section" :class="{ 'has-issue': issueAt('url') || urlIncomplete }" data-rw-section="url">
         <div class="at-rw-label">
           <n-checkbox
             :checked="useUrl"
@@ -77,12 +80,13 @@
             size="small"
             :placeholder="sample?.url ? urlWithoutQuery(sample.url) : 'https://api.example.com/v2/orders'"
             :disabled="readonly"
-            :status="issueAt('url') ? 'error' : undefined"
+            :status="issueAt('url') || urlIncomplete ? 'error' : undefined"
             spellcheck="false"
             data-rw-input="url"
             @update:value="(v: string) => (url = v)"
           />
           <p class="at-rw-hint">{{ t('rwTargetUrlHint') }}</p>
+          <p v-if="urlIncomplete" class="at-rw-error" data-rw-url-incomplete>{{ t('rwNeedTargetUrl') }}</p>
           <div
             v-if="targetHasQuery"
             class="at-rw-query-choice"
@@ -380,6 +384,7 @@
             data-rw-input="body"
             @update:value="(v: string) => (bodyText = v)"
           />
+          <p v-if="bodyMode === 'raw' && !bodyText" class="at-rw-hint">{{ t('rwBodyClearHint') }}</p>
         </div>
       </section>
     </template>
@@ -556,6 +561,7 @@ import FilterListEditor from '../rules/FilterListEditor.vue';
 import { t, type MessageKey } from '../../utils/i18n';
 import { HTTP_METHOD_MAP } from '@ajax-tools/rule-engine';
 import { VARIANT_FILTER_FIELDS } from '@ajax-tools/rule-engine';
+import { hasInvalidRegex } from '@ajax-tools/rule-engine';
 import {
   applyRequestActions,
   isRestrictedRequestHeader,
@@ -629,6 +635,11 @@ const fieldRows = ref<FieldRow[]>([]);
 const bodyText = ref('');
 const scriptMode = ref(false);
 const script = ref<RequestScriptActions>({ url: '', method: '', headers: '', body: '' });
+const urlIncomplete = computed(() => useUrl.value && !url.value.trim());
+const bodyIncomplete = computed(() => bodyMode.value === 'replace' && !bodyText.value.trim());
+const conditionInvalid = computed(
+  () => hasInvalidRegex(conditions.value) || conditions.value.some((row) => !REQUEST_FILTER_FIELDS.includes(row.field)),
+);
 
 /** 从方案装载草稿（打开与重置时调用） */
 function load(scheme: RequestScheme): void {
@@ -731,7 +742,20 @@ function hasSuggestion(candidate: CapturedConditionCandidate): boolean {
 function toggleSuggestion(candidate: CapturedConditionCandidate): void {
   if (props.readonly) return;
   if (hasSuggestion(candidate)) {
-    conditions.value = conditions.value.filter((row) => row.field !== candidate.field || row.key !== candidate.key);
+    const original = conditionFromCandidate(candidate);
+    const matching = original
+      ? conditions.value.find(
+          (row) =>
+            row.field === original.field &&
+            row.key === original.key &&
+            row.op === original.op &&
+            row.value === original.value,
+        )
+      : undefined;
+    // 取消候选只移除仍与样本值相同的条件。用户改过字段/值后保留手工条件。
+    if (matching) {
+      conditions.value = conditions.value.filter((row) => row.id !== matching.id);
+    }
     return;
   }
   const condition = conditionFromCandidate(candidate);
@@ -778,7 +802,7 @@ const targetHasQuery = computed(() => {
 const methodDropsBody = computed(() => useMethod.value && ['GET', 'HEAD'].includes(method.value.toUpperCase()));
 const bodyConfigured = computed(() =>
   bodyMode.value === 'replace' || bodyMode.value === 'raw'
-    ? !!bodyText.value.trim()
+    ? bodyMode.value === 'raw' || !!bodyText.value.trim()
     : bodyMode.value === 'fields' && fieldRows.value.some((row) => operationRowComplete(row)),
 );
 
@@ -906,7 +930,8 @@ function staticIssues(): RequestActionIssue[] {
 
 function validate(): RequestSchemeValidationResult {
   const issues = staticIssues();
-  if (issues.length) return { status: 'invalid', issues };
+  if (issues.length || conditionInvalid.value) return { status: 'invalid', issues };
+  if (urlIncomplete.value || bodyIncomplete.value) return { status: 'incomplete', issues };
   if (incompleteRows().length) return { status: 'incomplete', issues };
   return { status: hasRequestActions(buildActions()) ? 'ok' : 'empty', issues };
 }
@@ -923,8 +948,14 @@ function focusFirstProblem(): void {
   if (!root || status === 'ok' || status === 'empty') return;
   const target =
     (status === 'invalid'
-      ? root.querySelector<HTMLElement>('[data-rw-section].has-issue')
-      : root.querySelector<HTMLElement>('.at-rw-row.is-incomplete')) ?? root;
+      ? conditionInvalid.value
+        ? root.querySelector<HTMLElement>('[data-rw-condition-invalid]')
+        : root.querySelector<HTMLElement>('[data-rw-section].has-issue')
+      : urlIncomplete.value
+        ? root.querySelector<HTMLElement>('[data-rw-section="url"]')
+        : bodyIncomplete.value
+          ? root.querySelector<HTMLElement>('[data-rw-section="body"]')
+          : root.querySelector<HTMLElement>('.at-rw-row.is-incomplete')) ?? root;
   target.scrollIntoView({ block: 'center' });
   // 优先聚焦可见的文本输入：n-select 内部的隐藏 input 无法接收焦点，focus() 会静默失败
   // 按优先级逐个查询：querySelector 的多选择器返回的是文档顺序第一个，

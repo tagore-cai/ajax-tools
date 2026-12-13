@@ -134,6 +134,42 @@ test('new group draft identity remains stable across preview passes', () => {
   assert.equal(second.list[0].id, 'draft-group');
 });
 
+test('explicit independent target overrides an old exact target selection', () => {
+  const sample = snapshot('independent', '{"id":1}');
+  const existing = {
+    ...group(),
+    interfaceList: [
+      {
+        key: 'exact-rule',
+        matchType: 'regex',
+        matchMethod: 'GET',
+        request: '^https://api\\.test/orders(?:\\?[^#]*)?(?:#.*)?$',
+        responses: [],
+      },
+    ],
+  };
+  const result = planCapturedAdd(
+    [existing],
+    [sample],
+    [
+      {
+        groupId: 'target',
+        choices: [
+          {
+            captureId: sample.captureId,
+            targetRuleKey: 'exact-rule',
+            createIndependent: true,
+            conditions: [],
+          },
+        ],
+      },
+    ],
+  );
+  assert.equal(result.ready, true);
+  assert.equal(result.items[0].action, 'created');
+  assert.equal(result.list[0].interfaceList.length, 2);
+});
+
 test('same URL existing rules: auto target first exact instead of creating another parent', () => {
   const exactRequest = '^https://api\\.test/orders(?:\\?[^#]*)?(?:#.*)?$';
   const first = {

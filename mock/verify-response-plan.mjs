@@ -67,6 +67,55 @@ test('same conditions with different content needs explicit update or disabled a
   assert.equal(disabled.rule.responses.find((item) => item.id === 'copy').open, false);
 });
 
+test('updating captured content preserves the existing variant name, conditions and enabled state', () => {
+  const source = rule();
+  source.responses = [
+    {
+      ...variant('keep-settings', 'old'),
+      name: 'User response name',
+      open: false,
+      statusCode: '202',
+      responseHeaders: 'x-old: yes',
+      conditions: [filter('8')],
+    },
+  ];
+  const draft = {
+    ...variant('captured', 'new', [filter('8')]),
+    name: '',
+    open: true,
+    statusCode: '200',
+    responseHeaders: 'content-type: application/json',
+  };
+  const result = planResponseAddition(input(draft, { rule: source, resolution: 'update' }));
+  assert.equal(result.action, 'updated');
+  assert.deepEqual(
+    Object.fromEntries(
+      ['id', 'name', 'open', 'statusCode', 'responseHeaders'].map((key) => [key, result.rule.responses[0][key]]),
+    ),
+    {
+      id: 'keep-settings',
+      name: 'User response name',
+      open: false,
+      statusCode: '200',
+      responseHeaders: 'content-type: application/json',
+    },
+  );
+  assert.equal(result.rule.responses[0].conditions[0].value, '8');
+});
+
+test('same conditions in static mock and transform stages do not count as the same conflict', () => {
+  const source = rule();
+  source.responses = [{ ...variant('transform', 'return args.originalResponse;'), language: 'javascript' }];
+  const draft = { ...variant('mock', 'static mock'), conditions: [] };
+  const result = planResponseAddition(input(draft, { rule: source }));
+  assert.equal(result.action, 'added');
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(
+    result.rule.responses.map((item) => item.id),
+    ['transform', 'mock'],
+  );
+});
+
 test('unconditional response next to an existing unconditional scheme needs an explicit choice', () => {
   const draft = variant('copy', 'different');
   assert.deepEqual(planResponseAddition(input(draft)).issues, ['same-conditions']);

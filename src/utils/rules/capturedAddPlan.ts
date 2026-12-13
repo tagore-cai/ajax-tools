@@ -114,12 +114,16 @@ export function planCapturedAdd(
         (rule) => classifyCapturedTarget(rule, snapshot.request, snapshot.request.url) === 'exact',
       );
       // 没有显式目标时，同 URL 的精确规则直接取第一条：不因已有重复规则而再新建一条
-      const target = choice.targetRuleKey
-        ? group.interfaceList.find((rule) => rule.key === choice.targetRuleKey)
-        : !choice.createIndependent && exact.length
-          ? exact[0]
-          : undefined;
-      if (choice.targetRuleKey && !target) {
+      // 独立规则与追加已有规则互斥。即使旧 UI 草稿同时带有 targetRuleKey，
+      // 也必须以显式的 createIndependent 选择为准。
+      const target = choice.createIndependent
+        ? undefined
+        : choice.targetRuleKey
+          ? group.interfaceList.find((rule) => rule.key === choice.targetRuleKey)
+          : exact.length
+            ? exact[0]
+            : undefined;
+      if (!choice.createIndependent && choice.targetRuleKey && !target) {
         result.issues.push('stale-target');
         continue;
       }

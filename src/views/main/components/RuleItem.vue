@@ -26,120 +26,124 @@
         >
           <AppIcon name="grip" :size="12" />
         </span>
-        <span class="at-rule-method" :class="methodClass" :title="methodTip">{{ method }}</span>
-        <!--
+        <div class="at-rule-primary">
+          <span class="at-rule-method" :class="methodClass" :title="methodTip">{{ method }}</span>
+          <!--
           路径与别名就地可编辑：它们是最常改的两个字段，过去只有只读文本，
           要改必须打开弹窗再翻到「筛选」页，实际用起来就像「不能改」。
         -->
-        <input
-          v-if="!readOnly"
-          class="at-rule-path at-inline-edit"
-          :value="pathText"
-          :title="t('matchingUrl')"
-          :placeholder="t('matchingUrl')"
-          spellcheck="false"
-          @click.stop
-          @keydown.enter="($event.target as HTMLInputElement).blur()"
-          @keydown.esc="onPathEscape"
-          @change="onPathCommit"
-        />
-        <span v-else class="at-rule-path" :title="item.sourceUrl || item.request">{{ pathText || '—' }}</span>
-        <input
-          v-if="!readOnly"
-          class="at-rule-alias at-inline-edit"
-          :value="alias"
-          :title="t('aliasLabel')"
-          :placeholder="t('aliasPlaceholder')"
-          spellcheck="false"
-          @click.stop
-          @keydown.enter="($event.target as HTMLInputElement).blur()"
-          @keydown.esc="onAliasEscape"
-          @change="onAliasCommit"
-        />
-        <span class="at-rule-spacer"></span>
-        <!--
+          <input
+            v-if="!readOnly"
+            class="at-rule-path at-inline-edit"
+            :value="pathText"
+            :title="t('matchingUrl')"
+            :placeholder="t('matchingUrl')"
+            spellcheck="false"
+            @click.stop
+            @keydown.enter="($event.target as HTMLInputElement).blur()"
+            @keydown.esc="onPathEscape"
+            @change="onPathCommit"
+          />
+          <span v-else class="at-rule-path" :title="item.sourceUrl || item.request">{{ pathText || '—' }}</span>
+          <input
+            v-if="!readOnly"
+            class="at-rule-alias at-inline-edit"
+            :value="alias"
+            :title="t('aliasLabel')"
+            :placeholder="t('aliasPlaceholder')"
+            spellcheck="false"
+            @click.stop
+            @keydown.enter="($event.target as HTMLInputElement).blur()"
+            @keydown.esc="onAliasEscape"
+            @change="onAliasCommit"
+          />
+          <span v-else class="at-rule-alias" :title="alias || ''">{{ alias }}</span>
+        </div>
+        <div class="at-rule-secondary">
+          <!--
           筛选入口：规则的「什么时候管」全在这里。必须 @click.stop——
           它在 n-collapse 的 header 里，不阻止冒泡就会顺带折叠/展开整行。
         -->
-        <n-popover
-          trigger="click"
-          placement="bottom-start"
-          :style="{ width: `${filterPopoverWidth}px`, boxSizing: 'border-box' }"
-          :show-arrow="false"
-          :disabled="readOnly"
-          content-class="at-rule-filter-popover"
-        >
-          <template #trigger>
-            <button
-              type="button"
-              class="at-filter-chip"
-              :class="{ 'is-on': filterCount > 0 }"
-              :title="filterTip"
-              :aria-label="filterTip"
-              @click.stop="measureFilterPopover"
-            >
-              <AppIcon name="filter" :size="11" />
-              <span v-if="filterCount">{{ filterCount }}</span>
-            </button>
-          </template>
-          <div class="at-scope-panel at-rule-filter-panel">
-            <div class="at-scope-head">
-              <AppIcon name="filter" :size="14" />
-              <strong>{{ t('whenActive') }}</strong>
-            </div>
-            <p class="at-scope-hint">{{ t('gateHint') }}</p>
-            <FilterListEditor
-              :model-value="item.filters ?? []"
-              :mode="item.filterMode ?? 'all'"
-              :readonly="readOnly"
-              compact
-              :page-scope="false"
-              @update:model-value="onFilterRows"
-              @update:mode="onFilterMode"
-            />
-            <details class="at-scope-advanced" :open="!!item.pageUrlFilter">
-              <summary>{{ t('pageScopeAdvanced') }}</summary>
-              <p class="at-scope-hint">{{ t('pageScopeAdvancedHint') }}</p>
-              <n-input
-                size="small"
-                :value="item.pageUrlFilter ?? ''"
-                :placeholder="t('pageFilterPlaceholder')"
-                :status="pageFilterInvalid ? 'error' : undefined"
-                :disabled="readOnly"
-                @update:value="onPageScope"
+          <n-popover
+            trigger="click"
+            placement="bottom-start"
+            :style="{ width: `${filterPopoverWidth}px`, boxSizing: 'border-box' }"
+            :show-arrow="false"
+            :disabled="readOnly"
+            content-class="at-rule-filter-popover"
+          >
+            <template #trigger>
+              <button
+                type="button"
+                class="at-filter-chip"
+                :class="{ 'is-on': filterCount > 0 }"
+                :title="filterTip"
+                :aria-label="filterTip"
+                @click.stop="measureFilterPopover"
+              >
+                <AppIcon name="filter" :size="11" />
+                <span v-if="filterCount">{{ filterCount }}</span>
+              </button>
+            </template>
+            <div class="at-scope-panel at-rule-filter-panel">
+              <div class="at-scope-head">
+                <AppIcon name="filter" :size="14" />
+                <strong>{{ t('whenActive') }}</strong>
+              </div>
+              <p class="at-scope-hint">{{ t('gateHint') }}</p>
+              <FilterListEditor
+                :model-value="item.filters ?? []"
+                :mode="item.filterMode ?? 'all'"
+                :readonly="readOnly"
+                compact
+                :page-scope="false"
+                @update:model-value="onFilterRows"
+                @update:mode="onFilterMode"
               />
-              <p v-if="pageFilterInvalid" class="at-scope-error">{{ t('scopeInvalid') }}</p>
-            </details>
-          </div>
-        </n-popover>
-        <!--
+              <details class="at-scope-advanced" :open="!!item.pageUrlFilter">
+                <summary>{{ t('pageScopeAdvanced') }}</summary>
+                <p class="at-scope-hint">{{ t('pageScopeAdvancedHint') }}</p>
+                <n-input
+                  size="small"
+                  :value="item.pageUrlFilter ?? ''"
+                  :placeholder="t('pageFilterPlaceholder')"
+                  :status="pageFilterInvalid ? 'error' : undefined"
+                  :disabled="readOnly"
+                  @update:value="onPageScope"
+                />
+                <p v-if="pageFilterInvalid" class="at-scope-error">{{ t('scopeInvalid') }}</p>
+              </details>
+            </div>
+          </n-popover>
+          <!--
           两个分区的摘要常驻行头：折叠着也能一眼看出这条规则“改不改请求、返不返回 Mock”。
           分区停用要明确标字；规则停用 / 最近执行失败也给文字，不只靠颜色。
         -->
-        <span class="at-rule-chips">
-          <span
-            class="at-lane-chip lane-request"
-            :class="{ 'is-off': !summary.request.laneEnabled, 'is-empty': summary.request.total === 0 }"
-            :title="requestSummaryTitle"
-            data-lane-chip="request"
-          >
-            <AppIcon name="code" :size="11" />
-            <span>{{ requestSummaryText }}</span>
+          <span class="at-rule-chips">
+            <span
+              class="at-lane-chip lane-request"
+              :class="{ 'is-off': !summary.request.laneEnabled, 'is-empty': summary.request.total === 0 }"
+              :title="requestSummaryTitle"
+              data-lane-chip="request"
+            >
+              <AppIcon name="code" :size="11" />
+              <span>{{ requestSummaryText }}</span>
+            </span>
+            <span
+              class="at-lane-chip lane-response"
+              :class="{ 'is-off': !summary.response.laneEnabled, 'is-empty': responseEmpty }"
+              :title="responseSummaryTitle"
+              data-lane-chip="response"
+            >
+              <AppIcon name="layers" :size="11" />
+              <span>{{ responseSummaryText }}</span>
+            </span>
+            <span v-if="failure" class="at-rule-state is-failed" :title="failureTitle" data-rule-failed>
+              <AppIcon name="alert" :size="11" />
+              <span>{{ t('ruleFailed') }}</span>
+            </span>
           </span>
-          <span
-            class="at-lane-chip lane-response"
-            :class="{ 'is-off': !summary.response.laneEnabled, 'is-empty': responseEmpty }"
-            :title="responseSummaryTitle"
-            data-lane-chip="response"
-          >
-            <AppIcon name="layers" :size="11" />
-            <span>{{ responseSummaryText }}</span>
-          </span>
-          <span v-if="failure" class="at-rule-state is-failed" :title="failureTitle" data-rule-failed>
-            <AppIcon name="alert" :size="11" />
-            <span>{{ t('ruleFailed') }}</span>
-          </span>
-        </span>
+        </div>
       </div>
     </template>
 

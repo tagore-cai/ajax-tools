@@ -565,6 +565,14 @@ async function runSuite() {
       assert.match(await modal.locator('[data-rw-error]').innerText(), /至少配置一项/);
       assert.deepEqual(await requestSchemes('editor'), []);
     });
+    await modal.locator('[data-rw-toggle="url"]').click();
+    await modal.locator('[data-rw-save]').click();
+    await verify('已启用但未填写的目标 URL 会阻止保存并定位原因', async () => {
+      assert.match(await modal.locator('[data-rw-url-incomplete]').innerText(), /填写目标 URL/);
+      assert.match(await modal.locator('[data-rw-error]').innerText(), /空的操作行/);
+      assert.deepEqual(await requestSchemes('editor'), []);
+    });
+    await modal.locator('[data-rw-toggle="url"]').click();
     for (const section of ['query', 'header']) {
       await modal.locator(`[data-rw-toggle="${section}"]`).click();
       await modal.locator(`[data-rw-add="${section}"]`).click();
@@ -1462,16 +1470,8 @@ async function runSuite() {
         '只读范围应显示所选父规则而不是新建草稿',
       );
       // 目标分组也固定为父规则所在分组
-      assert.equal(
-        await modal
-          .locator('.at-group-picker-select .n-base-selection')
-          .evaluate(
-            (node) =>
-              node.classList.contains('n-base-selection--disabled') || node.getAttribute('aria-disabled') === 'true',
-          ),
-        true,
-        '追加时目标分组不应可改',
-      );
+      assert.equal(await modal.locator('.at-group-picker-select').count(), 0, '追加时不显示可编辑分组选择器');
+      assert.match(await modal.locator('.at-rw-field-readonly').innerText(), /UI 回归分组/);
     });
     await modal.locator('[data-rw-input="name"] input').fill('只追加请求方案');
     await addOperation(modal, 'query', 'ui', 'append', network);

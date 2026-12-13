@@ -4,158 +4,184 @@
     preset="card"
     :title="t('rwCaptureTitle')"
     class="at-rw-modal at-rw-capture-modal"
-    style="width: 880px; max-width: 96vw"
+    content-class="at-rw-capture-content"
+    style="width: 960px; max-width: 96vw; max-height: 90dvh"
     :bordered="false"
     :mask-closable="false"
     :auto-focus="false"
     @update:show="(value: boolean) => !value && requestClose()"
   >
-    <p class="at-rw-hint at-rw-capture-subtitle">{{ t('rwCaptureSubtitle') }}</p>
+    <div class="at-rw-capture-scroll">
+      <p class="at-rw-hint at-rw-capture-subtitle">{{ t('rwCaptureSubtitle') }}</p>
 
-    <!-- 捕获样本：与捕获记录一致，只读 -->
-    <div v-if="snapshot" class="at-rw-capture-sample" data-rw-sample>
-      <span class="at-rule-method" :class="'method-' + (sample?.method || 'any').toLowerCase()">{{
-        sample?.method || '*'
-      }}</span>
-      <code class="at-rw-url" :title="sample?.url">{{ sample?.url }}</code>
-      <span class="at-rw-hint">{{ snapshot.response.status ?? '—' }} · {{ snapshot.response.mime || '—' }}</span>
-    </div>
-
-    <!-- 父规则匹配范围 -->
-    <section class="at-rw-section" data-rw-capture="scope">
-      <div class="at-rw-label">
-        <span>{{ t('rwParentScope') }}</span>
-        <span class="at-rw-hint">{{ t('rwParentScopeHint') }}</span>
+      <!-- 捕获样本：与捕获记录一致，只读 -->
+      <div v-if="snapshot" class="at-rw-capture-sample" data-rw-sample>
+        <span class="at-rule-method" :class="'method-' + (sample?.method || 'any').toLowerCase()">{{
+          sample?.method || '*'
+        }}</span>
+        <code class="at-rw-url" :title="sample?.url">{{ sample?.url }}</code>
+        <span class="at-rw-hint">{{ snapshot.response.status ?? '—' }} · {{ snapshot.response.mime || '—' }}</span>
       </div>
-      <div class="at-rw-capture-scope">
-        <label class="at-rw-field">
-          <span class="at-rw-field-label">{{ t('rwTargetGroup') }}</span>
-          <GroupPicker
-            :model-value="groupTarget"
-            :groups="groups"
-            :disabled="busy || !isNewTarget"
-            @update:model-value="onGroupChange"
-          />
-        </label>
-        <!-- 追加到已有父规则：匹配范围属于那条规则，只读展示；新建父规则时才可编辑 -->
-        <template v-if="isNewTarget">
-          <label class="at-rw-field at-rw-capture-method">
-            <span class="at-rw-field-label">{{ t('rwMethod') }}</span>
-            <n-select
-              :value="matchMethod"
-              size="small"
-              :options="methodOptions"
-              :disabled="busy"
-              data-rw-match-method
-              @update:value="(v: string) => (matchMethod = v)"
+
+      <!-- 父规则匹配范围 -->
+      <section class="at-rw-section" data-rw-capture="scope">
+        <div class="at-rw-label">
+          <span>{{ t('rwParentScope') }}</span>
+          <span class="at-rw-hint">{{ t('rwParentScopeHint') }}</span>
+        </div>
+        <div class="at-rw-capture-scope">
+          <label v-if="isNewTarget" class="at-rw-field">
+            <span class="at-rw-field-label">{{ t('rwTargetGroup') }}</span>
+            <GroupPicker
+              :model-value="groupTarget"
+              :groups="groups"
+              :disabled="effectiveBusy"
+              @update:model-value="onGroupChange"
             />
           </label>
-          <label class="at-rw-field at-rw-capture-url">
-            <span class="at-rw-field-label">{{ t('matchingUrl') }}</span>
-            <n-input
-              :value="matchRequest"
-              size="small"
-              spellcheck="false"
-              :disabled="busy"
-              data-rw-match-url
-              @update:value="(v: string) => (matchRequest = v)"
-            />
-          </label>
-        </template>
-        <div v-else class="at-rw-field at-rw-capture-readonly" data-rw-match-readonly>
-          <span class="at-rw-field-label">{{ t('rwParentScope') }}</span>
-          <div class="at-rw-capture-scope-view">
-            <span class="at-rule-method" :class="'method-' + (existingRule?.matchMethod || 'any').toLowerCase()">{{
-              existingRule?.matchMethod || '*'
-            }}</span>
-            <code :title="existingRule?.request">{{ existingRule?.request || '—' }}</code>
+          <div v-else class="at-rw-field at-rw-field-readonly">
+            <span class="at-rw-field-label">{{ t('rwTargetGroup') }}</span>
+            <span>{{ existingGroup?.summaryText || '—' }}</span>
+          </div>
+          <!-- 追加到已有父规则：匹配范围属于那条规则，只读展示；新建父规则时才可编辑 -->
+          <template v-if="isNewTarget">
+            <label class="at-rw-field at-rw-capture-method">
+              <span class="at-rw-field-label">{{ t('rwMatchMethod') }}</span>
+              <n-select
+                :value="matchMethod"
+                size="small"
+                :options="methodOptions"
+                :disabled="effectiveBusy"
+                data-rw-match-method
+                @update:value="(v: string) => (matchMethod = v)"
+              />
+            </label>
+            <label class="at-rw-field at-rw-capture-url">
+              <span class="at-rw-field-label">{{ t('matchingUrl') }}</span>
+              <n-input
+                :value="matchRequest"
+                size="small"
+                spellcheck="false"
+                :status="matchRequestInvalid ? 'error' : undefined"
+                :disabled="effectiveBusy"
+                data-rw-match-url
+                @update:value="(v: string) => (matchRequest = v)"
+              />
+              <span v-if="matchRequestInvalid" class="at-rw-error">{{ t('scopeInvalid') }}</span>
+            </label>
+          </template>
+          <div v-else class="at-rw-field at-rw-capture-readonly" data-rw-match-readonly>
+            <span class="at-rw-field-label">{{ t('rwParentScope') }}</span>
+            <div class="at-rw-capture-scope-view">
+              <span class="at-rule-method" :class="'method-' + (existingRule?.matchMethod || 'any').toLowerCase()">{{
+                existingRule?.matchMethod || '*'
+              }}</span>
+              <code :title="existingRule?.request">{{ existingRule?.request || '—' }}</code>
+            </div>
           </div>
         </div>
-      </div>
 
-      <!-- 已有规则检查：组内可能命中的父规则按侧栏顺序列出，标出赢家 -->
-      <div v-if="candidates.length" class="at-rw-candidates" data-rw-candidates>
-        <div class="at-rw-label">{{ t('rwExistingCheck') }} · {{ candidates.length }} {{ t('rwCandidatesFound') }}</div>
-        <label
-          v-for="option in targetOptions"
-          :key="option.key"
-          class="at-rw-candidate"
-          :class="{ 'is-selected': targetKey === option.key }"
-          :data-rw-target="option.key"
-        >
-          <n-radio
-            :checked="targetKey === option.key"
-            :value="option.key"
-            :disabled="busy"
-            @update:checked="(v: boolean) => v && selectTarget(option.key)"
-          />
-          <span class="at-rw-candidate-main">
-            <span class="at-rw-candidate-title">
-              <span class="at-rule-method" :class="'method-' + (option.method || 'any').toLowerCase()">{{
-                option.method || '*'
-              }}</span>
-              <code :title="option.request">{{ option.title }}</code>
-              <span v-if="option.badge" class="at-rw-badge" :class="option.badgeTone">{{ option.badge }}</span>
+        <!-- 已有规则检查：组内可能命中的父规则按侧栏顺序列出，标出赢家 -->
+        <div v-if="candidates.length" class="at-rw-candidates" data-rw-candidates>
+          <div class="at-rw-label">
+            {{ t('rwExistingCheck') }} · {{ candidates.length }} {{ t('rwCandidatesFound') }}
+          </div>
+          <label
+            v-for="option in targetOptions"
+            :key="option.key"
+            class="at-rw-candidate"
+            :class="{ 'is-selected': targetKey === option.key }"
+            :data-rw-target="option.key"
+          >
+            <n-radio
+              :checked="targetKey === option.key"
+              :value="option.key"
+              :disabled="busy"
+              @update:checked="(v: boolean) => v && selectTarget(option.key)"
+            />
+            <span class="at-rw-candidate-main">
+              <span class="at-rw-candidate-title">
+                <span class="at-rule-method" :class="'method-' + (option.method || 'any').toLowerCase()">{{
+                  option.method || '*'
+                }}</span>
+                <code :title="option.request">{{ option.title }}</code>
+                <span v-if="option.badge" class="at-rw-badge" :class="option.badgeTone">{{ option.badge }}</span>
+              </span>
+              <span class="at-rw-candidate-desc">{{ option.desc }}</span>
             </span>
-            <span class="at-rw-candidate-desc">{{ option.desc }}</span>
-          </span>
-        </label>
-        <p class="at-rw-hint">{{ t('rwExistingParentHint') }}</p>
-      </div>
-      <p v-else-if="!isNewTarget" class="at-rw-hint">{{ t('rwNoCandidates') }}</p>
-      <p v-if="!isNewTarget" class="at-rw-note" data-rw-scope-readonly>{{ t('rwScopeReadonly') }}</p>
-    </section>
+          </label>
+          <p class="at-rw-hint">{{ t('rwExistingParentHint') }}</p>
+        </div>
+        <p v-else-if="!isNewTarget" class="at-rw-hint">{{ t('rwNoCandidates') }}</p>
+        <p v-if="!isNewTarget" class="at-rw-note" data-rw-scope-readonly>{{ t('rwScopeReadonly') }}</p>
+      </section>
 
-    <!-- 方案本体：条件、动作、样本试算 -->
-    <RequestSchemeEditor
-      ref="editorRef"
-      :scheme="initialScheme"
-      :sample="sample"
-      :suggestions="suggestions"
-      :suggestion-issue="suggestionIssue"
-      :readonly="busy"
-      @change="onDraftChange"
-    />
+      <!-- 方案本体：条件、动作、样本试算 -->
+      <RequestSchemeEditor
+        ref="editorRef"
+        :scheme="initialScheme"
+        :sample="sample"
+        :suggestions="suggestions"
+        :suggestion-issue="suggestionIssue"
+        :readonly="effectiveBusy"
+        @change="onDraftChange"
+      />
 
-    <!-- 样本执行分支常驻：保存后这条样本会怎么走 -->
-    <section class="at-rw-branch" :class="'is-' + branch" data-rw-branch-section>
-      <div class="at-rw-label">
-        <span>{{ t('rwBranch') }}</span>
-        <span v-if="selectedRule" class="at-rw-hint">{{ selectedRule.method || '*' }} {{ selectedRule.title }}</span>
-        <span class="at-rule-spacer"></span>
-        <label v-if="branch === 'real'" class="at-rw-assume">
-          <span class="at-rw-hint">{{ t('rwAssumeStatus') }}</span>
-          <n-select
-            :value="statusAssume ?? null"
-            size="tiny"
-            class="at-rw-assume-status"
-            :options="statusOptions"
-            clearable
-            data-rw-assume-status
-            @update:value="(v: number | null) => (statusAssume = v ?? undefined)"
-          />
-        </label>
-      </div>
-      <div class="at-rw-branch-line" data-rw-branch>
-        <span class="at-rw-badge" :class="branchTone">{{ branchText }}</span>
-        <span v-if="branch === 'real' && simulation.transform" class="at-rw-hint">{{ t('rwBranchTransform') }}</span>
-        <span v-else-if="branch === 'real'" class="at-rw-hint">{{ t('rwBranchNoTransform') }}</span>
-      </div>
-      <div v-for="warning in simulation.warnings" :key="warning" class="at-rw-warn" :data-rw-warning="warning">
-        <AppIcon name="alert" :size="11" />
-        <span>{{ warningText(warning) }}</span>
-      </div>
-    </section>
+      <!-- 样本执行分支常驻：保存后这条样本会怎么走 -->
+      <section class="at-rw-branch" :class="'is-' + branch" data-rw-branch-section>
+        <div class="at-rw-label">
+          <span>{{ t('rwBranch') }}</span>
+          <span v-if="selectedRule" class="at-rw-hint">{{ selectedRule.method || '*' }} {{ selectedRule.title }}</span>
+          <span class="at-rule-spacer"></span>
+          <label v-if="branch === 'real'" class="at-rw-assume">
+            <span class="at-rw-hint">{{ t('rwAssumeStatus') }}</span>
+            <n-select
+              :value="statusAssume ?? null"
+              size="tiny"
+              class="at-rw-assume-status"
+              :options="statusOptions"
+              clearable
+              data-rw-assume-status
+              @update:value="(v: number | null) => (statusAssume = v ?? undefined)"
+            />
+          </label>
+        </div>
+        <div class="at-rw-branch-line" data-rw-branch>
+          <span class="at-rw-badge" :class="branchTone">{{ branchText }}</span>
+          <span v-if="branch === 'real' && simulation.transform" class="at-rw-hint">{{ t('rwBranchTransform') }}</span>
+          <span v-else-if="branch === 'real'" class="at-rw-hint">{{ t('rwBranchNoTransform') }}</span>
+        </div>
+        <div
+          v-if="simulation.request && !draftRequestSelected && branch !== 'mock'"
+          class="at-rw-warn"
+          role="status"
+          data-rw-draft-shadowed
+        >
+          <AppIcon name="alert" :size="11" />
+          <span>{{ tf('rwRequestSchemeShadowed', { name: simulation.request.name || t('rwSchemeName') }) }}</span>
+        </div>
+        <div v-for="warning in simulation.warnings" :key="warning" class="at-rw-warn" :data-rw-warning="warning">
+          <AppIcon name="alert" :size="11" />
+          <span>{{ warningText(warning) }}</span>
+        </div>
+      </section>
 
-    <p class="at-rw-hint">{{ t('rwScope') }} {{ t('rwTrialDisclaimer') }}</p>
+      <p class="at-rw-hint">{{ t('rwScope') }} {{ t('rwTrialDisclaimer') }}</p>
+    </div>
     <p v-if="error" class="at-rw-error" role="alert" data-rw-capture-error>{{ error }}</p>
 
     <template #footer>
       <div class="ajax-tools-modal-footer">
-        <n-button size="small" :disabled="busy" @click="requestClose">{{ t('cancel') }}</n-button>
-        <n-button size="small" type="primary" :loading="busy" data-rw-capture-save @click="save">{{
-          t('rwSaveScheme')
-        }}</n-button>
+        <n-button size="small" :disabled="effectiveBusy" @click="requestClose">{{ t('cancel') }}</n-button>
+        <n-button
+          size="small"
+          type="primary"
+          :loading="effectiveBusy"
+          :disabled="effectiveBusy"
+          data-rw-capture-save
+          @click="save"
+          >{{ t('rwSaveScheme') }}</n-button
+        >
       </div>
     </template>
   </n-modal>
@@ -195,7 +221,7 @@ import RequestSchemeEditor, { type RequestSchemeValidation } from '../../../comp
 import type { CapturedExchangeSnapshot } from '../../../utils/capture/capturedExchange';
 import { commitRequestScheme } from '../lib/ruleBuilder';
 import { t, tf, type MessageKey } from '../../../utils/i18n';
-import { HTTP_METHOD_MAP, defaultRequestScheme } from '@ajax-tools/rule-engine';
+import { HTTP_METHOD_MAP, defaultRequestScheme, isValidRegex } from '@ajax-tools/rule-engine';
 import { capturedConditionCandidates, type CapturedConditionCandidate } from '../../../utils/rules/capturedConditions';
 import { capturedMatchFields, capturedIdentity, classifyCapturedTarget } from '../../../utils/rules/capturedIdentity';
 import { requestSchemeLines, requestSchemeCountOf } from '../../../utils/rules/requestSummary';
@@ -289,12 +315,25 @@ const isNewTarget = computed(() => targetKey.value === NEW_TARGET);
 const selectedGroupId = computed(() =>
   groupTarget.value.target >= 0 ? (groupTarget.value.groupId ?? props.groups[groupTarget.value.target]?.id) : undefined,
 );
+const effectiveBusy = computed(() => !!props.busy || submitting.value);
+const matchRequestInvalid = computed(() => !matchRequest.value.trim() || !isValidRegex(matchRequest.value.trim()));
+const existingGroup = computed(() =>
+  props.groups.find((group) => group.interfaceList?.some((rule) => rule.key === targetKey.value)),
+);
 
 /** 全局可能命中这条样本的父规则（分组与规则顺序都决定先后；目标分组只影响新规则落点） */
 const candidates = computed<ParentCandidate[]>(() =>
   props.snapshot && groupTarget.value.target >= 0
     ? listParentCandidates(props.groups, props.snapshot.pageUrl, sample.value!)
     : [],
+);
+const actualWinner = computed(() =>
+  props.snapshot && sample.value
+    ? simulate({ groups: props.groups, pageUrl: props.snapshot.pageUrl, sample: sample.value }).parent
+    : undefined,
+);
+const actualWinnerOrder = computed(
+  () => candidates.value.find((candidate) => candidate.rule.key === actualWinner.value?.rule.key)?.order,
 );
 /** 同 URL / 同方法的父规则：默认追加到第一条，避免又新建一条重复规则 */
 const exactCandidate = computed<ParentCandidate | undefined>(() => {
@@ -353,30 +392,32 @@ function describeRule(rule: DefaultInterfaceObject): string {
 
 const targetOptions = computed<TargetOption[]>(() => {
   const options: TargetOption[] = [];
-  const first = candidates.value[0];
+  const winner = actualWinner.value;
   // 没有同 URL 的已有规则时新建；有精确候选时默认追加到第一条（targetKey 由 exactCandidate 设置）
   options.push({
     key: NEW_TARGET,
     method: matchMethod.value,
     title: t('rwNewParent') + (matchRequest.value ? `：${matchMethod.value || '*'} ${matchRequest.value}` : ''),
     request: matchRequest.value,
-    desc: first?.active ? tf('rwWarnShadowedBy', { n: first.order }) : t('rwCaptureNewRuleDesc'),
-    badge: first?.active ? t('rwWarnParentShadowed') : undefined,
-    badgeTone: 'is-warn',
+    desc: winner ? tf('rwWarnShadowedBy', { n: actualWinnerOrder.value ?? 1 }) : t('rwCaptureNewRuleDesc'),
+    badge: winner ? t('rwWarnParentShadowed') : undefined,
+    badgeTone: winner ? 'is-warn' : undefined,
   });
   for (const candidate of candidates.value) {
     const rule = candidate.rule;
-    const isWinner = candidate === first && candidate.active;
+    const isWinner = candidate.rule.key === winner?.rule.key;
     options.push({
       key: rule.key,
       method: rule.matchMethod || '*',
-      title: rule.alias || rule.requestDes || rule.request,
+      title: `${candidate.group.summaryText} · ${rule.alias || rule.requestDes || rule.request}`,
       request: rule.request,
-      desc: describeRule(rule),
+      desc: `${tf('rwCandidateOrder', { n: candidate.order })} · ${describeRule(rule)}`,
       badge: isWinner
         ? t('rwCandidateWinner')
         : candidate.active
-          ? tf('rwWarnShadowedBy', { n: first?.order ?? 0 })
+          ? winner
+            ? tf('rwWarnShadowedBy', { n: actualWinnerOrder.value ?? 1 })
+            : t('rwCandidateMayNotWin')
           : t('rwCandidateInactive'),
       badgeTone: isWinner ? 'is-winner' : 'is-warn',
     });
@@ -422,10 +463,33 @@ const simulation = computed(() => {
 });
 
 const branch = computed(() => simulation.value.branch);
+const draftRequestSelected = computed(() => {
+  const expected = draftScheme.value ?? initialScheme.value;
+  return !!simulation.value.request && simulation.value.request.id === expected.id;
+});
+let baseline = '';
+watch(
+  () => ({
+    targetKey: targetKey.value,
+    group: groupTarget.value,
+    method: matchMethod.value,
+    request: matchRequest.value,
+    scheme: draftScheme.value ?? initialScheme.value,
+  }),
+  (draft) => {
+    if (props.show) {
+      dirty.value = JSON.stringify(draft) !== baseline;
+    }
+  },
+  { deep: true },
+);
 /** 一句话结论：这条样本保存后怎么走。遮挡 / 停用优先于分支本身 */
 const branchText = computed(() => {
   const result = simulation.value;
   if (result.winner && result.winner !== result.parent) return t('rwWarnParentShadowed');
+  if (result.request && !draftRequestSelected.value && result.branch !== 'mock') {
+    return tf('rwRequestSchemeShadowed', { name: result.request.name || t('rwSchemeName') });
+  }
   if (!result.parent || result.warnings.includes('parent-disabled') || result.warnings.includes('parent-inactive')) {
     return t('rwBranchInactive');
   }
@@ -457,7 +521,7 @@ function reset(): void {
   const snapshot = props.snapshot;
   initialScheme.value = {
     ...defaultRequestScheme(),
-    id: '',
+    id: crypto.randomUUID(),
     name: '',
     conditions: [],
     conditionMode: 'all',
@@ -482,6 +546,22 @@ function reset(): void {
   groupTouched = false;
   groupTarget.value = firstGroupTarget();
   targetKey.value = exactCandidate.value?.rule.key ?? NEW_TARGET;
+  if (targetKey.value !== NEW_TARGET) {
+    const targetIndex = props.groups.findIndex((group) =>
+      group.interfaceList?.some((rule) => rule.key === targetKey.value),
+    );
+    const targetGroup = props.groups[targetIndex];
+    if (targetGroup) {
+      groupTarget.value = { target: targetIndex, groupId: targetGroup.id, name: targetGroup.summaryText };
+    }
+  }
+  baseline = JSON.stringify({
+    targetKey: targetKey.value,
+    group: groupTarget.value,
+    method: matchMethod.value,
+    request: matchRequest.value,
+    scheme: initialScheme.value,
+  });
 }
 
 function firstGroupTarget(): GroupTarget {
@@ -499,6 +579,13 @@ function onGroupChange(value: GroupTarget): void {
 function selectTarget(key: string): void {
   targetTouched = true;
   targetKey.value = key;
+  if (key === NEW_TARGET) return;
+  const groupIndex = props.groups.findIndex((group) => group.interfaceList?.some((rule) => rule.key === key));
+  const group = props.groups[groupIndex];
+  if (group) {
+    groupTouched = true;
+    groupTarget.value = { target: groupIndex, groupId: group.id, name: group.summaryText };
+  }
 }
 
 // 快照先到、规则列表后到：等列表可用后再把默认分组落下去，已有规则检查才有内容
@@ -523,7 +610,6 @@ watch(
 );
 
 function onDraftChange(): void {
-  dirty.value = true;
   draftScheme.value = editorRef.value?.currentScheme() ?? null;
 }
 
@@ -551,14 +637,14 @@ const VALIDATION_TEXT: Record<Exclude<RequestSchemeValidation, 'ok'>, MessageKey
 
 async function save(): Promise<void> {
   const editor = editorRef.value;
-  if (!editor || !props.snapshot || submitting.value) return;
+  if (!editor || !props.snapshot || effectiveBusy.value) return;
   const { status } = editor.validate();
   if (status !== 'ok') {
     submitError.value = t(VALIDATION_TEXT[status]);
     editor.focusFirstProblem();
     return;
   }
-  if (isNewTarget.value && !matchRequest.value.trim()) {
+  if (isNewTarget.value && matchRequestInvalid.value) {
     submitError.value = t('rwIssueUrlInvalid');
     return;
   }
@@ -569,6 +655,7 @@ async function save(): Promise<void> {
     const result = await commitRequestScheme({
       targetRuleKey: isNewTarget.value ? undefined : targetKey.value,
       groupId: selectedGroupId.value,
+      expectedGroup: existingGroup.value ?? props.groups.find((group) => group.id === selectedGroupId.value),
       newGroupName: groupTarget.value.name,
       match: {
         matchMethod: matchMethod.value,

@@ -114,6 +114,8 @@ export interface RequestSchemeCommit {
   targetRuleKey?: string;
   /** 新建父规则时放进哪个分组；找不到就按 newGroupName 新建 */
   groupId?: string;
+  /** 目标分组打开时的快照；提交前检查它是否已被其它面板修改 */
+  expectedGroup?: AjaxDataListObject;
   newGroupName?: string;
   /** 新建父规则的匹配范围 */
   match: Pick<DefaultInterfaceObject, 'matchMethod' | 'matchType' | 'request' | 'pageUrlFilter'>;
@@ -139,6 +141,14 @@ export async function commitRequestScheme(commit: RequestSchemeCommit): Promise<
     for (const group of list) {
       const rule = group.interfaceList.find((entry) => entry.key === commit.targetRuleKey);
       if (!rule) continue;
+      const expectedGroup = commit.expectedGroup;
+      if (
+        !expectedGroup ||
+        expectedGroup.id !== group.id ||
+        JSON.stringify(expectedGroup) !== JSON.stringify(base.list.find((entry) => entry.id === group.id))
+      ) {
+        throw new Error('stale-target');
+      }
       rule.lanes = rule.lanes ?? createLanes();
       rule.lanes.request.schemes = [
         ...(Array.isArray(rule.lanes.request.schemes) ? rule.lanes.request.schemes : []),
@@ -159,6 +169,14 @@ export async function commitRequestScheme(commit: RequestSchemeCommit): Promise<
     throw new Error('stale-target');
   }
   let group = list.find((entry) => entry.id === commit.groupId);
+  if (
+    commit.groupId &&
+    (!group ||
+      !commit.expectedGroup ||
+      JSON.stringify(commit.expectedGroup) !== JSON.stringify(base.list.find((entry) => entry.id === group?.id)))
+  ) {
+    throw new Error('stale-target');
+  }
   if (!group) {
     group = {
       id: crypto.randomUUID(),
