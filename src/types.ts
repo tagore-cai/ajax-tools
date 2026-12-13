@@ -28,6 +28,7 @@ import type {
   BinaryMetaInfo,
   FilterMode,
   RequestScheme,
+  ResponseVariant,
   RuleFilter,
   SchemeExecutionMode,
 } from '@ajax-tools/rule-engine';
@@ -44,6 +45,8 @@ export interface VariantEditorSave {
   ruleKey: string;
   /** 空 = 新建一个响应方案 */
   variantId: string;
+  /** 编辑时打开的原始方案快照，用于并发编辑的三方合并；新建时不传。 */
+  baseVariant?: Partial<ResponseVariant>;
   responseText: string;
   language: string;
   responseHeaders: string;

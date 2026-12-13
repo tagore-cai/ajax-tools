@@ -110,6 +110,65 @@ await page.goto('chrome-extension://' + extId + '/main.html', { waitUntil: 'domc
 await seed([rule('r1', [v('v-base', '{"code":0}')])]);
 await reload();
 
+console.log('\n[0] 并发修改保护');
+await row(0).locator('.ajax-tools-textarea-edit').click();
+await page.waitForTimeout(600);
+await page.locator('.at-ve-meta-bar').click();
+await page.locator('.at-ve-status input').fill('202');
+await worker.evaluate(async () => {
+  const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
+  ajaxDataList[0].interfaceList[0].responses[0].name = 'remote rename';
+  await chrome.storage.local.set({ ajaxDataList });
+});
+await page.locator('[data-variant-save]').click();
+await page.waitForTimeout(600);
+check(
+  '不同字段组的远端修改与本地草稿自动合并',
+  (await page.locator('.at-ve-modal').count()) === 0 &&
+    (await readRule()).responses[0].name === 'remote rename' &&
+    (await readRule()).responses[0].statusCode === '202',
+  JSON.stringify((await readRule()).responses[0]),
+);
+await worker.evaluate(async () => {
+  const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
+  ajaxDataList[0].interfaceList[0].responses[0].name = 'v-base';
+  delete ajaxDataList[0].interfaceList[0].responses[0].statusCode;
+  await chrome.storage.local.set({ ajaxDataList });
+});
+await reload();
+
+await row(0).locator('.ajax-tools-textarea-edit').click();
+await page.waitForTimeout(600);
+await page.locator('.at-ve-meta-bar').click();
+await page.locator('.at-ve-status input').fill('202');
+await worker.evaluate(async () => {
+  const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
+  ajaxDataList[0].interfaceList[0].responses[0].statusCode = '201';
+  await chrome.storage.local.set({ ajaxDataList });
+});
+await page.locator('[data-variant-save]').click();
+await page.waitForTimeout(500);
+check(
+  '同一方案状态码发生并发修改时阻止覆盖并保留草稿',
+  (await page.locator('.at-ve-modal').count()) === 1 &&
+    (await page.locator('.at-ve-status input').inputValue()) === '202' &&
+    (await page.locator('[data-variant-error]').innerText()).includes('在其他位置修改'),
+  await page.locator('[data-variant-error]').innerText(),
+);
+check('并发冲突时存储值保持远端更新', (await readRule()).responses[0].statusCode === '201');
+await page.locator('.at-ve-footer button').first().click();
+await page
+  .locator('.n-modal:visible')
+  .filter({ hasText: '放弃未保存的修改' })
+  .locator('button', { hasText: '放弃修改' })
+  .click();
+await worker.evaluate(async () => {
+  const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
+  delete ajaxDataList[0].interfaceList[0].responses[0].statusCode;
+  await chrome.storage.local.set({ ajaxDataList });
+});
+await reload();
+
 console.log('\n[1] 规则行：两个分区与行头摘要');
 check('渲染出 1 个响应方案', (await page.locator('.at-variant').count()) === 1);
 const head = page.locator('.at-rule-item').first();

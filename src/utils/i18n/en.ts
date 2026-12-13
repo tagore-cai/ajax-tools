@@ -183,6 +183,8 @@ export const en = {
   statusCodeHint: 'Leave empty to keep the original status',
   statusCodeInvalid: 'Status code must be 200-599',
   variantConditionRegexInvalid: 'A condition contains an invalid regular expression. Fix it before saving.',
+  variantConcurrentConflict:
+    'This response scheme changed elsewhere. Your draft is preserved; reopen the scheme to reconcile the changes.',
   chooseLocalFile: 'Choose local file',
   binaryMissingHint: 'Binary is selected but no file was chosen — this rule will be treated as a normal HTTP rule.',
   sseBehavior: 'SSE connection',

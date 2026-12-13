@@ -780,7 +780,44 @@ async function onVariantSave(p: VariantEditorSave): Promise<void> {
   if (!target || (p.variantId && !normalizeRule(target).responses.some((variant) => variant.id === p.variantId))) {
     throw new Error(t('captureTargetChanged'));
   }
-  applyVariantSave(target, p);
+  let payload = p;
+  if (p.variantId && p.baseVariant) {
+    const current = normalizeRule(target).responses.find((variant) => variant.id === p.variantId)!;
+    const fields = {
+      management: ['name'],
+      conditions: ['conditions', 'conditionMode'],
+      execution: [
+        'responseText',
+        'bodyMode',
+        'language',
+        'executionMode',
+        'responseHeaders',
+        'statusCode',
+        'sseKeepOpen',
+        'streamKind',
+        'binaryKey',
+        'binaryMeta',
+      ],
+    } as const;
+    const merged = { ...p };
+    for (const groupFields of Object.values(fields)) {
+      const read = (source: Record<string, unknown>) =>
+        Object.fromEntries(groupFields.map((key) => [key, source[key]]));
+      const baseValues = read(p.baseVariant as Record<string, unknown>);
+      const draftValues = read(p as unknown as Record<string, unknown>);
+      const currentValues = read(current as unknown as Record<string, unknown>);
+      const draftChanged = JSON.stringify(draftValues) !== JSON.stringify(baseValues);
+      const remoteChanged = JSON.stringify(currentValues) !== JSON.stringify(baseValues);
+      if (draftChanged && remoteChanged && JSON.stringify(draftValues) !== JSON.stringify(currentValues)) {
+        throw new Error(t('variantConcurrentConflict'));
+      }
+      if (!draftChanged) {
+        Object.assign(merged, currentValues);
+      }
+    }
+    payload = merged;
+  }
+  applyVariantSave(target, payload);
   const savedVariantId = p.variantId ?? normalizeRule(target).responses.at(-1)?.id;
   if (found) {
     found.group.collapsed = false;

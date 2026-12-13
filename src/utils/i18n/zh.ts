@@ -167,6 +167,7 @@ export const zh = {
   statusCodeHint: '留空表示不修改状态码',
   statusCodeInvalid: '状态码需为 200–599',
   variantConditionRegexInvalid: '条件包含无效正则表达式，请修正后再保存。',
+  variantConcurrentConflict: '该响应方案已在其他位置修改。你的草稿仍保留；请重新打开方案后合并修改。',
   chooseLocalFile: '选择本地文件',
   binaryMissingHint: '响应类型选了 binary，但还没选择文件 —— 保存后该规则会按普通 HTTP 规则处理。',
   sseBehavior: 'SSE 连接',

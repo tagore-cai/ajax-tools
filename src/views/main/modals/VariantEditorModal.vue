@@ -207,6 +207,7 @@ import type {
   FilterField,
   FilterMode,
   RuleFilter,
+  ResponseVariant,
   SchemeExecutionMode,
   VariantEditorSave,
 } from '../../../types';
@@ -238,6 +239,7 @@ interface OpenProps {
   sseKeepOpen?: boolean;
   conditions?: RuleFilter[];
   conditionMode?: FilterMode;
+  baseVariant?: ResponseVariant;
 }
 
 const props = defineProps<{ saveVariant: (payload: VariantEditorSave) => Promise<void> }>();
@@ -266,6 +268,7 @@ const baseline = ref('');
 const explicitEmpty = ref(false);
 /** 保存被拦住时的原因（脚本编译不过、内容全空） */
 const saveError = ref('');
+const baseVariant = ref<ResponseVariant | undefined>();
 
 /** 当前方案属于哪种形态：决定展示二进制上传区还是文本编辑器 */
 const currentRuleKind = computed(() =>
@@ -399,12 +402,14 @@ function openForRule(rule: DefaultInterfaceObject, variantId: string): void {
     sseKeepOpen: variant.sseKeepOpen ?? false,
     conditions: variant.conditions ?? [],
     conditionMode: variant.conditionMode ?? 'all',
+    baseVariant: variant,
   });
 }
 
 function openModal(props: OpenProps): void {
   ruleKey.value = props.ruleKey;
   variantId.value = props.variantId ?? '';
+  baseVariant.value = props.baseVariant;
   request.value = props.request;
   matchMethod.value = props.matchMethod ?? '';
   variantName.value = props.name ?? '';
@@ -542,6 +547,7 @@ async function onSave(): Promise<void> {
   const payload: VariantEditorSave = {
     ruleKey: ruleKey.value,
     variantId: variantId.value,
+    baseVariant: baseVariant.value,
     responseText: text,
     // 正文为空且（勾选“明确返回空响应”或配了状态码 / 响应头）= 参与匹配并返回空正文；否则是占位行（没有 bodyMode）
     bodyMode:
