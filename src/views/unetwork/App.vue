@@ -138,6 +138,7 @@
           pendingRule = null;
         "
         @retry="retryCaptureBody"
+        @refresh="refreshCapturedTargets"
         @confirm="confirmCapturedAdd"
       />
     </div>
@@ -645,6 +646,25 @@ const retryableCaptureIds = computed(() =>
 function reportAddError(error: unknown): void {
   addError.value =
     error instanceof Error && error.message === 'stale-target' ? t('captureTargetChanged') : t('captureAddFailed');
+}
+
+/** Re-read destinations without replacing modal drafts or silently selecting another rule. */
+async function refreshCapturedTargets(): Promise<void> {
+  if (capturePreparing.value || addSubmitting.value) return;
+  capturePreparing.value = true;
+  try {
+    const state = await getState(['ajaxDataList']);
+    if (batchOpen.value) {
+      batchGroups.value = state.ajaxDataList;
+    } else {
+      pickGroups.value = state.ajaxDataList;
+    }
+    addError.value = '';
+  } catch (error) {
+    reportAddError(error);
+  } finally {
+    capturePreparing.value = false;
+  }
 }
 
 async function openBatchPicker(): Promise<void> {

@@ -67,6 +67,23 @@ test('same conditions with different content needs explicit update or disabled a
   assert.equal(disabled.rule.responses.find((item) => item.id === 'copy').open, false);
 });
 
+test('duplicate same-condition responses require an explicit update target', () => {
+  const source = rule();
+  source.responses = [
+    { ...variant('first', 'old one', [filter('8')]), name: 'Variant one' },
+    { ...variant('second', 'old two', [filter('8')]), name: 'Variant two' },
+  ];
+  const draft = variant('capture', 'new body', [filter('8')]);
+  assert.deepEqual(planResponseAddition(input(draft, { rule: source, resolution: 'update' })).issues, [
+    'missing-target',
+  ]);
+  const result = planResponseAddition(input(draft, { rule: source, resolution: 'update', updateVariantId: 'second' }));
+  assert.equal(result.action, 'updated');
+  assert.equal(result.variantId, 'second');
+  assert.equal(result.rule.responses[0].responseText, 'old one');
+  assert.equal(result.rule.responses[1].responseText, 'new body');
+});
+
 test('updating captured content preserves the existing variant name, conditions and enabled state', () => {
   const source = rule();
   source.responses = [

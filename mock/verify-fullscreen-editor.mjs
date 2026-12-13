@@ -134,16 +134,18 @@ try {
   const monacoText = await page.evaluate(() => window.__ajaxToolsMonaco?.getValue() ?? '');
   check('放大后保留内联编辑器当前正文', monacoText === '{"inline":"kept"}', JSON.stringify(monacoText));
 
-  console.log('\n[2] 真全屏与编辑区高度');
+  console.log('\n[2] 自适应弹窗与编辑区高度');
   const modalBox = await fullModal.boundingBox();
   const viewport = page.viewportSize();
   check(
-    '弹窗铺满视口',
+    '宽屏弹窗居中且保留编辑区高度',
     Boolean(
       modalBox &&
       viewport &&
-      Math.abs(modalBox.width - viewport.width) <= 1 &&
-      Math.abs(modalBox.height - viewport.height) <= 1,
+      modalBox.width < viewport.width &&
+      modalBox.width >= 1000 &&
+      modalBox.height < viewport.height &&
+      modalBox.height >= 780,
     ),
     JSON.stringify(modalBox),
   );

@@ -147,7 +147,7 @@
       />
       <RuleOperationHistory ref="operationHistoryRef" :show-trigger="false" />
       <ModifyDataModal ref="modifyModalRef" @save="onInterfaceListSave" @open-filters="onModalOpenFilters" />
-      <VariantEditorModal ref="variantModalRef" @save="onVariantSave" />
+      <VariantEditorModal ref="variantModalRef" :save-variant="onVariantSave" />
       <RequestSchemeModal ref="requestSchemeModalRef" @save="onRequestSchemeSave" />
       <CopyToGroupModal
         :show="copyModalOpen"
@@ -176,7 +176,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue';
+import { ref, onMounted, computed, nextTick } from 'vue';
 import type {
   AjaxDataListObject,
   DefaultInterfaceObject,
@@ -186,7 +186,7 @@ import type {
   UpdatePageMessage,
   VariantEditorSave,
 } from '../../types';
-import { defaultAjaxDataList, defaultInterface, COLOR_MAP } from '@ajax-tools/rule-engine';
+import { defaultAjaxDataList, defaultInterface, COLOR_MAP, normalizeRule } from '@ajax-tools/rule-engine';
 import { getState, setState, StorageKey, normalizeAjaxDataList } from '../../utils/storage';
 import { readRules, writeRules } from '../../utils/storage/ruleClient';
 import { cloneRules } from '../../utils/storage/ruleMutations';
@@ -769,11 +769,34 @@ function openVariantEditor(_groupIndex: number, item: DefaultInterfaceObject, va
 }
 
 /** 响应编辑器保存：新建就往响应分区追加，编辑只写这个方案自己的字段，规则级字段一概不碰 */
-function onVariantSave(p: VariantEditorSave) {
-  const target = findRule(p.ruleKey);
-  if (!target) return;
+async function onVariantSave(p: VariantEditorSave): Promise<void> {
+  // Finish pending inline edits before using a fresh storage snapshot for this explicit save.
+  await persist();
+  if (ruleSaveError.value) throw new Error(ruleSaveError.value);
+  const base = await readRules();
+  const list = cloneRules(base.list);
+  const found = findRuleByKey(list, p.ruleKey);
+  const target = found?.item;
+  if (!target || (p.variantId && !normalizeRule(target).responses.some((variant) => variant.id === p.variantId))) {
+    throw new Error(t('captureTargetChanged'));
+  }
   applyVariantSave(target, p);
-  void persist();
+  const savedVariantId = p.variantId ?? normalizeRule(target).responses.at(-1)?.id;
+  if (found) {
+    found.group.collapsed = false;
+    found.group.collapseActiveKeys = [...new Set([...found.group.collapseActiveKeys, target.key])];
+  }
+  const snapshot = await writeRules(list, { base });
+  replaceDraft(snapshot);
+  await nextTick();
+  if (savedVariantId) {
+    document
+      .querySelector<HTMLElement>(
+        `.at-rule-item[data-rule-key="${CSS.escape(target.key)}"] [data-variant-id="${CSS.escape(savedVariantId)}"]`,
+      )
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  showToast(t('ruleSaved'), 'success');
 }
 
 function openEdit(groupIndex: number, interfaceIndex: number, v: DefaultInterfaceObject) {

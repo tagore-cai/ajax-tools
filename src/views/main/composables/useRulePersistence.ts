@@ -75,6 +75,9 @@ export function useRulePersistence(list: Ref<AjaxDataListObject[]>) {
   function persist(): Promise<void> {
     if (ruleSaveError.value) return Promise.resolve();
     if (persistPromise) return persistPromise;
+    // Explicit editors sometimes await persist() before their own atomic write.
+    // Avoid creating a redundant storage mutation when this view has no pending draft.
+    if (diffRules(viewBase.list, list.value).length === 0) return Promise.resolve();
     localPersistCount += 1;
     persistPromise = new Promise<void>((resolve, reject) => {
       persistSettle = (write) => write.then(resolve, reject);

@@ -153,8 +153,41 @@ check(
 // 只填状态码：方案照样参与匹配，命中后返回空正文
 await page.locator('.at-ve-meta-bar').click();
 await page.waitForTimeout(250);
+await page.locator('.at-ve-status input').fill('99');
+await page.locator('[data-variant-save]').click();
+await page.waitForTimeout(250);
+check(
+  '非法状态码阻止保存且保留编辑器和输入值',
+  (await page.locator('.at-ve-modal').count()) === 1 &&
+    (await page.locator('.at-ve-status input').inputValue()) === '99' &&
+    (await page.locator('[data-variant-error]').count()) === 1,
+  await page.locator('[data-variant-error]').innerText(),
+);
 await page.locator('.at-ve-status input').fill('204');
 check('正文为空且配了状态码：提示返回空正文', (await page.locator('[data-variant-empty-note]').count()) === 1);
+await page.evaluate(() => {
+  const runtime = globalThis.browser.runtime;
+  const original = runtime.sendMessage.bind(runtime);
+  window.__restoreRuleMessages = () => {
+    runtime.sendMessage = original;
+  };
+  runtime.sendMessage = (message, ...args) => {
+    if (message?.type === 'ajaxTools_rules' && message.action === 'mutate') {
+      return Promise.reject(new Error('fixture-save-failure'));
+    }
+    return original(message, ...args);
+  };
+});
+await page.locator('[data-variant-save]').click();
+await page.waitForTimeout(450);
+check(
+  '存储失败时编辑器保留，重试内容仍在',
+  (await page.locator('.at-ve-modal').count()) === 1 &&
+    (await page.locator('.at-ve-status input').inputValue()) === '204' &&
+    (await page.locator('[data-variant-error]').innerText()).includes('fixture-save-failure'),
+  await page.locator('[data-variant-error]').innerText(),
+);
+await page.evaluate(() => window.__restoreRuleMessages?.());
 await page.locator('[data-variant-save]').click();
 await page.waitForTimeout(900);
 check('方案数变成 2', (await page.locator('.at-variant').count()) === 2);
@@ -304,12 +337,12 @@ const headerGeometry = await page
     const main = ['.at-rule-method', 'input.at-rule-path', 'input.at-rule-alias', '.at-filter-chip'].map((selector) =>
       Math.round(box(selector)?.height ?? 0),
     );
-    const pathMiddle = (box('input.at-rule-path')?.top ?? 0) + (box('input.at-rule-path')?.height ?? 0) / 2;
+    const summaryMiddle = (box('.at-rule-secondary')?.top ?? 0) + (box('.at-rule-secondary')?.height ?? 0) / 2;
     const chips = ['[data-lane-chip="request"]', '[data-lane-chip="response"]'].map((selector) => {
       const rect = box(selector);
       return {
         height: Math.round(rect?.height ?? 0),
-        offset: Math.round(((rect?.top ?? 0) + (rect?.height ?? 0) / 2 - pathMiddle) * 10) / 10,
+        offset: Math.round(((rect?.top ?? 0) + (rect?.height ?? 0) / 2 - summaryMiddle) * 10) / 10,
       };
     });
     return { main, chips };
@@ -320,7 +353,7 @@ check(
   JSON.stringify(headerGeometry.main),
 );
 check(
-  '两个分区摘要等高且与输入框垂直居中对齐',
+  '两个分区摘要等高且与配置摘要行垂直居中对齐',
   headerGeometry.chips[0]?.height === headerGeometry.chips[1]?.height &&
     headerGeometry.chips.every((chip) => Math.abs(chip.offset) <= 1),
   JSON.stringify(headerGeometry.chips),

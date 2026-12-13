@@ -8,158 +8,162 @@
     :bordered="false"
     :mask-closable="false"
     :close-on-esc="false"
+    :closable="!saving"
     :on-esc="requestClose"
     :on-close="onModalClose"
-    style="width: 100%; max-width: none; height: 100vh; margin: 0; border-radius: 0"
   >
-    <div class="at-ve-shell">
-      <!-- 只展示这条方案所属规则的 URL，只读：改 URL 是规则级操作，不在响应编辑器里做 -->
-      <div class="ajax-tools-modal-identity is-readonly at-ve-identity">
-        <n-input
-          v-model:value="variantName"
-          class="at-identity-alias"
-          size="small"
-          :placeholder="t('variantNamePlaceholder')"
-        />
-        <code class="at-identity-request" :title="request">{{ request }}</code>
-      </div>
+    <fieldset class="at-ve-save-fields" :disabled="saving">
+      <div class="at-ve-shell" :inert="saving || undefined">
+        <!-- 只展示这条方案所属规则的 URL，只读：改 URL 是规则级操作，不在响应编辑器里做 -->
+        <div class="ajax-tools-modal-identity is-readonly at-ve-identity">
+          <n-input
+            v-model:value="variantName"
+            class="at-identity-alias"
+            size="small"
+            :placeholder="t('variantNamePlaceholder')"
+          />
+          <code class="at-identity-request" :title="request">{{ request }}</code>
+        </div>
 
-      <!--
+        <!--
         执行结果常驻：由内容形态决定，不要求用户先理解“Mock / 修改真实响应”两个内部概念。
         静态内容 = 完全 Mock、不发网络；JavaScript = 先请求真实服务再转换。
       -->
-      <div
-        class="at-ve-execution"
-        :class="executionMode === 'transform' ? 'is-transform' : 'is-mock'"
-        role="status"
-        data-variant-execution
-      >
-        <AppIcon :name="executionMode === 'transform' ? 'code' : 'layers'" :size="13" />
-        <div class="at-ve-execution-text">
-          <strong>{{
-            executionMode === 'transform' ? t('executionResultTransform') : t('executionResultMock')
-          }}</strong>
-          <span v-if="showSideEffect" class="at-ve-side-effect" data-variant-side-effect>{{
-            t('mockSideEffect')
-          }}</span>
-        </div>
-      </div>
-
-      <button type="button" class="at-ve-meta-bar" :aria-expanded="metaOpen" @click="toggleMeta">
-        <AppIcon name="settings" :size="12" />
-        <span class="at-ve-meta-title">{{ t('variantSettings') }}</span>
-        <span class="at-ve-meta-summary">{{ metaSummary }}</span>
-        <AppIcon :name="metaOpen ? 'chevron-up' : 'chevron-down'" :size="12" />
-      </button>
-
-      <div v-show="metaOpen" class="at-ve-meta-panel">
-        <div class="at-ve-section">
-          <div class="at-ve-label">
-            {{ t('variantConditions') }}
-            <span class="at-ve-hint">{{ t('variantConditionsHint2') }}</span>
-          </div>
-          <FilterListEditor
-            v-model="conditions"
-            v-model:mode="conditionMode"
-            :fields="conditionFields"
-            :empty-text="t('variantCondEmpty2')"
-          />
-          <p v-if="executionMode === 'mock'" class="at-modal-hint" style="margin: 6px 0 0" data-variant-status-note>
-            {{ t('statusFieldJsOnly') }}
-          </p>
-        </div>
-
-        <div class="at-ve-section at-ve-row">
-          <div class="at-ve-headers">
-            <div class="at-ve-label">{{ t('responseHeaders') }}</div>
-            <textarea
-              v-model="responseHeaders"
-              class="at-ve-headers-input"
-              :placeholder="'content-type: application/json'"
-              spellcheck="false"
-              rows="2"
-            ></textarea>
-          </div>
-          <div class="at-ve-status">
-            <div class="at-ve-label">{{ t('statusCode') }}</div>
-            <n-input
-              v-model:value="statusCode"
-              size="small"
-              maxlength="3"
-              inputmode="numeric"
-              :placeholder="executionMode === 'mock' ? '200' : t('rwKeepOriginal')"
-              :status="statusInvalid ? 'error' : undefined"
-              :title="statusInvalid ? t('statusCodeInvalid') : t('statusCodeHint')"
-            />
-          </div>
-          <div v-if="currentRuleKind === 'sse'" class="at-modal-behavior at-ve-sse-keep">
-            <span>{{ t('sseBehavior') }}</span>
-            <n-switch v-model:value="sseKeepOpen" size="small" />
-            <span class="at-modal-hint" style="margin: 0">{{
-              sseKeepOpen ? t('sseKeepOpenHint') : t('sseCloseHint')
+        <div
+          class="at-ve-execution"
+          :class="executionMode === 'transform' ? 'is-transform' : 'is-mock'"
+          role="status"
+          data-variant-execution
+        >
+          <AppIcon :name="executionMode === 'transform' ? 'code' : 'layers'" :size="13" />
+          <div class="at-ve-execution-text">
+            <strong>{{
+              executionMode === 'transform' ? t('executionResultTransform') : t('executionResultMock')
+            }}</strong>
+            <span v-if="showSideEffect" class="at-ve-side-effect" data-variant-side-effect>{{
+              t('mockSideEffect')
             }}</span>
           </div>
         </div>
-      </div>
 
-      <div class="at-ve-editor">
-        <div class="at-ve-editor-head">
-          <div class="at-ve-label at-ve-editor-label">
-            {{ t('responseTab') }}
-            <span class="at-ve-hint">{{ typeHint }}</span>
+        <button type="button" class="at-ve-meta-bar" :aria-expanded="metaOpen" @click="toggleMeta">
+          <AppIcon name="settings" :size="12" />
+          <span class="at-ve-meta-title">{{ t('variantSettings') }}</span>
+          <span class="at-ve-meta-summary">{{ metaSummary }}</span>
+          <AppIcon :name="metaOpen ? 'chevron-up' : 'chevron-down'" :size="12" />
+        </button>
+
+        <div v-show="metaOpen" class="at-ve-meta-panel">
+          <div class="at-ve-section">
+            <div class="at-ve-label">
+              {{ t('variantConditions') }}
+              <span class="at-ve-hint">{{ t('variantConditionsHint2') }}</span>
+            </div>
+            <FilterListEditor
+              v-model="conditions"
+              v-model:mode="conditionMode"
+              :fields="conditionFields"
+              :empty-text="t('variantCondEmpty2')"
+            />
+            <p v-if="executionMode === 'mock'" class="at-modal-hint" style="margin: 6px 0 0" data-variant-status-note>
+              {{ t('statusFieldJsOnly') }}
+            </p>
           </div>
-          <button
-            v-if="!isBinaryMode && (isSseRule || isWsRule || responseLanguage === 'json')"
-            type="button"
-            class="at-ve-format"
-            @click="onFormat"
-          >
-            {{ isSseRule || isWsRule ? t('formatStream') : t('formatJson') }}
-          </button>
+
+          <div class="at-ve-section at-ve-row">
+            <div class="at-ve-headers">
+              <div class="at-ve-label">{{ t('responseHeaders') }}</div>
+              <textarea
+                v-model="responseHeaders"
+                class="at-ve-headers-input"
+                :placeholder="'content-type: application/json'"
+                spellcheck="false"
+                rows="2"
+              ></textarea>
+            </div>
+            <div class="at-ve-status">
+              <div class="at-ve-label">{{ t('statusCode') }}</div>
+              <n-input
+                v-model:value="statusCode"
+                size="small"
+                maxlength="3"
+                inputmode="numeric"
+                :placeholder="executionMode === 'mock' ? '200' : t('rwKeepOriginal')"
+                :status="statusInvalid ? 'error' : undefined"
+                :title="statusInvalid ? t('statusCodeInvalid') : t('statusCodeHint')"
+              />
+            </div>
+            <div v-if="currentRuleKind === 'sse'" class="at-modal-behavior at-ve-sse-keep">
+              <span>{{ t('sseBehavior') }}</span>
+              <n-switch v-model:value="sseKeepOpen" size="small" />
+              <span class="at-modal-hint" style="margin: 0">{{
+                sseKeepOpen ? t('sseKeepOpenHint') : t('sseCloseHint')
+              }}</span>
+            </div>
+          </div>
         </div>
-        <!--
+
+        <div class="at-ve-editor">
+          <div class="at-ve-editor-head">
+            <div class="at-ve-label at-ve-editor-label">
+              {{ t('responseTab') }}
+              <span class="at-ve-hint">{{ typeHint }}</span>
+            </div>
+            <button
+              v-if="!isBinaryMode && (isSseRule || isWsRule || responseLanguage === 'json')"
+              type="button"
+              class="at-ve-format"
+              @click="onFormat"
+            >
+              {{ isSseRule || isWsRule ? t('formatStream') : t('formatJson') }}
+            </button>
+          </div>
+          <!--
           正文留空时的两种含义必须分开：占位（不参与匹配）与“明确返回空响应”（参与匹配）。
           只有用户勾选才写成后者，系统不替用户决定。
         -->
-        <label v-if="showExplicitEmpty && !emptyImplied" class="at-ve-explicit-empty">
-          <input v-model="explicitEmpty" type="checkbox" data-variant-explicit-empty />
-          <span>{{ t('explicitEmptyResponse') }}</span>
-          <span class="at-ve-hint">{{ t('explicitEmptyResponseHint') }}</span>
-        </label>
-        <!-- 正文为空但配了状态码 / 响应头：方案照样命中并返回空正文，“明确返回空响应”已经成立，不用再勾 -->
-        <p v-else-if="showExplicitEmpty" class="at-modal-hint" style="margin: 0" data-variant-empty-note>
-          {{ t('emptyBodyWithStatusHint') }}
-        </p>
-        <p v-if="saveError" class="at-rw-error" role="alert" data-variant-error>{{ saveError }}</p>
-        <BinaryRuleEditor
-          v-if="isBinaryMode"
-          class="at-ve-binary"
-          :item="binaryItem"
-          @update="onBinaryUpdate"
-          @clear="onBinaryClear"
-        />
-        <MonacoEditor
-          v-else
-          ref="editorRef"
-          class="at-ve-monaco"
-          fill
-          :language="responseLanguage"
-          :language-select-options="responseLanguageOptions"
-          :show-format="showNativeFormat"
-          :text="responseText"
-          :examples="responseExamples"
-          @did-change-content="(v: string) => (responseText = v)"
-          @update:language="onLanguageChange"
-          @save="onSave"
-        />
+          <label v-if="showExplicitEmpty && !emptyImplied" class="at-ve-explicit-empty">
+            <input v-model="explicitEmpty" type="checkbox" data-variant-explicit-empty />
+            <span>{{ t('explicitEmptyResponse') }}</span>
+            <span class="at-ve-hint">{{ t('explicitEmptyResponseHint') }}</span>
+          </label>
+          <!-- 正文为空但配了状态码 / 响应头：方案照样命中并返回空正文，“明确返回空响应”已经成立，不用再勾 -->
+          <p v-else-if="showExplicitEmpty" class="at-modal-hint" style="margin: 0" data-variant-empty-note>
+            {{ t('emptyBodyWithStatusHint') }}
+          </p>
+          <p v-if="saveError" class="at-rw-error" role="alert" data-variant-error>{{ saveError }}</p>
+          <BinaryRuleEditor
+            v-if="isBinaryMode"
+            class="at-ve-binary"
+            :item="binaryItem"
+            @update="onBinaryUpdate"
+            @clear="onBinaryClear"
+          />
+          <MonacoEditor
+            v-else
+            ref="editorRef"
+            class="at-ve-monaco"
+            fill
+            :language="responseLanguage"
+            :language-select-options="responseLanguageOptions"
+            :show-format="showNativeFormat"
+            :text="responseText"
+            :examples="responseExamples"
+            @did-change-content="(v: string) => (responseText = v)"
+            @update:language="onLanguageChange"
+            @save="onSave"
+          />
+        </div>
       </div>
-    </div>
+    </fieldset>
 
     <template #footer>
       <div class="ajax-tools-modal-footer at-ve-footer">
         <span class="at-ve-shortcut">{{ t('editorShortcutHint') }}</span>
-        <n-button size="small" @click="requestClose">{{ t('cancel') }}</n-button>
-        <n-button size="small" type="primary" data-variant-save @click="onSave">{{ t('save') }}</n-button>
+        <n-button size="small" :disabled="saving" @click="requestClose">{{ t('cancel') }}</n-button>
+        <n-button size="small" type="primary" :loading="saving" data-variant-save @click="onSave">{{
+          t('save')
+        }}</n-button>
       </div>
     </template>
   </n-modal>
@@ -209,7 +213,7 @@ import type {
 import { textKindOf, formatTextByKind } from '../../../utils/rules/textKind';
 import { executionModeForLanguage, normalizeRule, ruleKindOf } from '@ajax-tools/rule-engine';
 import { statusCodeState } from '@ajax-tools/rule-engine';
-import { FILTER_FIELDS, VARIANT_FILTER_FIELDS } from '@ajax-tools/rule-engine';
+import { FILTER_FIELDS, VARIANT_FILTER_FIELDS, hasInvalidRegex } from '@ajax-tools/rule-engine';
 import { JSON_RESPONSE_EXAMPLES, JS_RESPONSE_EXAMPLES, SSE_EXAMPLES, WS_EXAMPLES } from '../../../utils/rules/examples';
 import { t } from '../../../utils/i18n';
 
@@ -236,6 +240,9 @@ interface OpenProps {
   conditionMode?: FilterMode;
 }
 
+const props = defineProps<{ saveVariant: (payload: VariantEditorSave) => Promise<void> }>();
+const saving = ref(false);
+
 const visible = ref(false);
 const ruleKey = ref('');
 const variantId = ref('');
@@ -259,11 +266,6 @@ const baseline = ref('');
 const explicitEmpty = ref(false);
 /** 保存被拦住时的原因（脚本编译不过、内容全空） */
 const saveError = ref('');
-
-const emit = defineEmits<{
-  (e: 'save', payload: VariantEditorSave): void;
-  (e: 'close'): void;
-}>();
 
 /** 当前方案属于哪种形态：决定展示二进制上传区还是文本编辑器 */
 const currentRuleKind = computed(() =>
@@ -432,7 +434,7 @@ function toggleMeta(): void {
 }
 
 function requestClose(): void {
-  if (discardOpen.value) return;
+  if (saving.value || discardOpen.value) return;
   if (!dirty.value) {
     visible.value = false;
     return;
@@ -502,7 +504,14 @@ function onLanguageChange(language: string): void {
   responseLanguage.value = language;
 }
 
-function onSave(): void {
+async function onSave(): Promise<void> {
+  if (saving.value) return;
+  if (statusInvalid.value || hasInvalidRegex(conditions.value)) {
+    metaOpen.value = true;
+    saveError.value = t(statusInvalid.value ? 'statusCodeInvalid' : 'variantConditionRegexInvalid');
+    relayoutEditor();
+    return;
+  }
   // 二进制变体不写文本，避免把上传区内容覆盖成空串
   const text = isBinaryMode.value ? '' : responseText.value;
   // JavaScript 是函数体：编译不过的脚本保存后每次请求都会失败，必须在保存前拦住
@@ -530,7 +539,7 @@ function onSave(): void {
     saveError.value = t('schemeEmptyBlocked');
     return;
   }
-  emit('save', {
+  const payload: VariantEditorSave = {
     ruleKey: ruleKey.value,
     variantId: variantId.value,
     responseText: text,
@@ -552,9 +561,29 @@ function onSave(): void {
     conditions: conditions.value.map((c) => ({ ...c })),
     conditionMode: conditionMode.value,
     name: variantName.value,
-  });
-  visible.value = false;
+  };
+  saving.value = true;
+  saveError.value = '';
+  try {
+    await props.saveVariant(payload);
+    baseline.value = snapshot();
+    visible.value = false;
+  } catch (error) {
+    saveError.value = error instanceof Error ? error.message : t('ruleSaveFailed');
+  } finally {
+    saving.value = false;
+  }
 }
 
 defineExpose({ openModal, openForRule });
 </script>
+
+<style scoped lang="scss">
+.at-ve-save-fields {
+  display: contents;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+</style>

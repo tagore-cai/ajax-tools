@@ -548,13 +548,14 @@
   min-width: 80px;
 }
 
-/* 真全屏变体编辑器：面板内铺满，正文编辑器吃满剩余高度 */
+/* 响应编辑器：宽屏居中、移动和窄侧栏全屏，正文编辑器吃满剩余高度。 */
 .at-ve-modal {
-  width: 100% !important;
-  max-width: none !important;
-  height: 100vh !important;
-  margin: 0 !important;
-  border-radius: 0 !important;
+  width: min(1080px, 94vw) !important;
+  max-width: 94vw !important;
+  height: min(900px, 90dvh) !important;
+  max-height: 90dvh !important;
+  margin: 0 auto !important;
+  border-radius: var(--at-radius-lg) !important;
 }
 .at-ve-modal .n-card-header {
   flex: 0 0 auto;
@@ -696,5 +697,15 @@
 @media (max-width: 560px) {
   .at-ve-shortcut {
     display: none;
+  }
+}
+@media (max-width: 700px) {
+  .at-ve-modal {
+    width: 100vw !important;
+    max-width: none !important;
+    height: 100dvh !important;
+    max-height: none !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
   }
 }
