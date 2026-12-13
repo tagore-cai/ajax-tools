@@ -199,6 +199,72 @@ try {
   );
   await filterInput.fill('');
 
+  const oversizedBody = 'x'.repeat(8 * 1024 * 1024);
+  await panel.evaluate((body) => {
+    const listeners = window.__streamListeners;
+    for (let index = 1; index <= 5; index += 1) {
+      const event = {
+        type: 'ajaxTools_capture',
+        kind: 'http',
+        url: `http://stream-tabs.test/api/large-${index}`,
+        method: 'GET',
+        status: 200,
+        mime: 'text/plain',
+        transport: 'fetch',
+        body,
+        timestamp: Date.now() + index,
+      };
+      listeners.forEach((callback) => callback(event));
+    }
+  }, oversizedBody);
+  await selectTab('HTTP');
+  await panel.locator('.un-readiness[data-readiness="truncated"]').first().waitFor();
+  check(
+    'HTTP 捕获正文总预算超限后标记最早正文截断',
+    (await panel.locator('.un-readiness[data-readiness="truncated"]').count()) >= 1,
+  );
+
+  await panel.evaluate(() => {
+    const streamBody = 's'.repeat(33 * 1024 * 1024);
+    const events = [
+      {
+        type: 'ajaxTools_capture',
+        kind: 'ws',
+        direction: 'recv',
+        url: 'ws://stream-tabs.test/ws-large',
+        connectionId: 'ws-large',
+        body: streamBody,
+        timestamp: Date.now(),
+      },
+      {
+        type: 'ajaxTools_capture',
+        kind: 'sse',
+        url: 'http://stream-tabs.test/sse-large',
+        connectionId: 'sse-large',
+        eventName: 'message',
+        body: streamBody,
+        timestamp: Date.now() + 1,
+      },
+    ];
+    for (const event of events) window.__streamListeners.forEach((callback) => callback(event));
+  });
+  await selectTab('SSE');
+  const oversizedSse = panel.locator('.n-collapse-item').filter({
+    has: panel.locator('.un-group-url[title$="/sse-large"]'),
+  });
+  await oversizedSse.locator('.un-group-url').waitFor();
+  await oversizedSse.locator('.n-collapse-item__header-main').click();
+  await oversizedSse.locator('.un-stream-hint').filter({ hasText: '较早事件已超出保留上限' }).waitFor();
+  check('SSE 正文裁剪后保留连接累计计数与截断提示', true);
+  await selectTab('WebSocket');
+  const oversizedWs = panel.locator('.un-group-url[title$="/ws-large"]');
+  await oversizedWs.waitFor();
+  const oversizedWsGroup = panel.locator('.n-collapse-item').filter({ has: oversizedWs });
+  check(
+    'WebSocket 单帧超出正文预算后释放帧且保留收帧计数',
+    (await oversizedWsGroup.locator('.un-group-badge').textContent())?.includes('↓1'),
+  );
+
   assert.deepEqual(errors, [], '切换流面板不应产生运行错误');
   console.log(`全部通过（${checks} 项折叠与面板筛选，停止连接 SSE ↔ WS ↔ HTTP）`);
 } finally {

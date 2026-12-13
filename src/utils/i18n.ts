@@ -35,17 +35,25 @@ export function tf(key: MessageKey, params: Record<string, string | number>): st
 /** 切换语言并持久化 */
 export function setLocale(next: Locale): void {
   current.value = next;
-  void browser.storage.local.set({ [STORAGE_KEY_LOCALE]: next });
+  try {
+    void browser.storage.local.set({ [STORAGE_KEY_LOCALE]: next }).catch(() => {});
+  } catch {
+    // Extension reload may invalidate the API after the UI has already changed.
+  }
 }
 
 /** 从 storage 初始化语言（默认跟随浏览器语言） */
 export async function initLocale(): Promise<void> {
-  const result = (await browser.storage.local.get(STORAGE_KEY_LOCALE)) as Record<string, unknown>;
-  const saved = result[STORAGE_KEY_LOCALE];
-  if (saved === 'zh' || saved === 'en') {
-    current.value = saved;
-  } else {
-    const navLang = (navigator.language || 'en').toLowerCase();
-    current.value = navLang.startsWith('zh') ? 'zh' : 'en';
+  try {
+    const result = (await browser.storage.local.get(STORAGE_KEY_LOCALE)) as Record<string, unknown>;
+    const saved = result[STORAGE_KEY_LOCALE];
+    if (saved === 'zh' || saved === 'en') {
+      current.value = saved;
+      return;
+    }
+  } catch {
+    // Extension reload can invalidate storage while a panel is mounting.
   }
+  const navLang = (navigator.language || 'en').toLowerCase();
+  current.value = navLang.startsWith('zh') ? 'zh' : 'en';
 }

@@ -26,10 +26,11 @@
 
 ## 本轮性能与资源回收复核
 
-- 2026-12-14 抽取 U-Network DevTools 行队列，并将主面板导入、备份恢复和设置导出流程从 `App.vue` 移出。`main/App.vue` 当前 902 行，`unetwork/App.vue` 当前 787 行，`content.ts` 当前 770 行。
+- 2026-12-14 抽取 U-Network DevTools 行队列、主面板导入/备份和分组操作。`main/App.vue` 当前 860 行，`unetwork/App.vue` 当前 787 行，`content.ts` 当前 794 行。独立页面拦截脚本 `pageScript.ts` 保持 895 行，仍是最大源文件。
 - 长时间捕获的行数和正文预算已在上表记录。正文被裁剪时行状态同步为 `truncated`，避免显示为完整可回放正文。SSE 累计事件数与 WebSocket 方向计数继续表示连接全生命周期数量。
 - 面板卸载清除 DevTools listener、浏览器消息/storage listener、捕获 Port、重连和批量 flush 计时器及面板内存队列。content script 在页面离开时统一清理浮层 DOM、MutationObserver、window/runtime/storage 监听、拖拽和 resize 计时器，并还原 history 方法。
-- 本轮 `pnpm compile`、Chrome MV3 `pnpm build`、`pnpm test:unetwork` 与 `pnpm test:stream-tabs` 通过。`pnpm test:backup` 在沙箱内因无法监听 `127.0.0.1:5195` 未运行，沙箱外运行请求被用户中断。长时间大流量正文预算尚无专门的自动化压力用例。
+- 定向浏览器回归注入 40 Mi 字符 HTTP 正文，验证累计预算会裁剪最旧正文并保留截断状态；另用 33 Mi 字符单帧分别验证 WebSocket 和 SSE 的正文淘汰与累计计数。侧栏回归验证 pagehide 后 DOM/observer/history 清理、关闭标签页清除背景上下文，并执行 Chrome 扩展重载检查。
+- `pnpm test:backup` 通过，覆盖主面板导入、备份导出/恢复与坏包拒绝。`pnpm compile`、Chrome MV3 `pnpm build`、全量 `pnpm lint`、`pnpm test:unetwork`、`pnpm test:stream-tabs` 和侧栏生命周期回归通过；没有重跑全量测试套件。
 
 ## 初始发现（修复前快照）
 
@@ -117,8 +118,6 @@ README 仍把产品描述成“修改响应结果”，写明清空响应编辑�
 ## 待补验证
 
 - 新增规则和响应的首次使用流程，包括空状态、没有捕获数据、捕获正文不可用、冲突待处理和保存失败后的恢复。
-- 长时间大流量压力下的正文预算与列表响应性自动化压力用例。
-- Chrome 扩展重载对旧 content script 的宿主 listener 自动回收行为，以及浏览器真实 tab 关闭时的生命周期复核。
 - 英文界面的长文案、窄宽度和状态消息，检查中英文语义一致与布局溢出。
 - Chrome 97 与目标 Firefox 版本的真实浏览器能力差异，尤其扩展权限、DevTools APIs、Document PiP 和 DNR。
 - 回归脚本自身的失败路径，包括服务启动失败、浏览器找不到、扩展未加载、页面异常、超时及资源清理。

@@ -50,8 +50,13 @@ function forwardRuleFailure(failure: RuleFailure): void {
 
 /** 读取"仅顶层注入"开关 */
 async function isTopLevelOnly(): Promise<boolean> {
-  const result = (await browser.storage.local.get(StorageKey.ajaxToolsTopLevelOnly)) as Record<string, unknown>;
-  return (result[StorageKey.ajaxToolsTopLevelOnly] as boolean) ?? true;
+  if (!isRuntimeAlive()) return true;
+  try {
+    const result = (await browser.storage.local.get(StorageKey.ajaxToolsTopLevelOnly)) as Record<string, unknown>;
+    return (result[StorageKey.ajaxToolsTopLevelOnly] as boolean) ?? true;
+  } catch {
+    return true;
+  }
 }
 
 /** 注入 <script src>；返回节点以便监听 load。root 可指定注入到某个 iframe 内 */
@@ -60,7 +65,9 @@ async function injectScript(
   root: Document = document,
   win: Window = window,
 ): Promise<HTMLScriptElement | undefined> {
+  if (!isRuntimeAlive()) return;
   if (win.self !== win.top && (await isTopLevelOnly())) return;
+  if (!isRuntimeAlive()) return;
   const script = root.createElement('script');
   script.src = assetUrl(path);
   (root.head ?? root.documentElement).appendChild(script);
@@ -359,12 +366,14 @@ export default defineContentScript({
     // 与容器实际状态相反，任何读取方都会被误导）。
 
     async function injectContent(): Promise<void> {
+      if (!isRuntimeAlive()) return;
       injectStyle(ACTION_BAR_CSS);
       await injectScript('mock.js');
+      if (!isRuntimeAlive()) return;
       const pageScript = await injectScript('pageScript.js');
       onPageScriptLoaded(pageScript, window);
     }
-    void injectContent();
+    void injectContent().catch(() => undefined);
     const stopWatchingPageUrl = watchPageUrl();
     if (stopWatchingPageUrl) {
       addCleanup(stopWatchingPageUrl);
@@ -409,7 +418,7 @@ export default defineContentScript({
       const previousReadyStateHandler = document.onreadystatechange;
       const onReadyStateChange = () => {
         if (document.readyState !== 'complete') return;
-        void mountPanel();
+        void mountPanel().catch(() => undefined);
       };
       document.onreadystatechange = onReadyStateChange;
       addCleanup(() => {
@@ -421,8 +430,8 @@ export default defineContentScript({
 
     /** 按当前标签页恢复侧栏；新标签页默认收起，不继承全局状态。 */
     async function mountPanel(): Promise<void> {
-      if (disposed) return;
-      const context = (await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get' })) as
+      if (disposed || !isRuntimeAlive()) return;
+      let context:
         | {
             tabId?: number;
             visible?: boolean;
@@ -433,6 +442,21 @@ export default defineContentScript({
             miniY?: number;
           }
         | undefined;
+      try {
+        context = (await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get' })) as
+          | {
+              tabId?: number;
+              visible?: boolean;
+              pageUrl?: string;
+              mini?: boolean;
+              width?: number;
+              miniX?: number;
+              miniY?: number;
+            }
+          | undefined;
+      } catch {
+        return;
+      }
       if (disposed) return;
       const layout: PanelLayout = {
         mini: context?.mini === true,

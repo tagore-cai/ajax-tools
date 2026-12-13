@@ -186,7 +186,7 @@ import type {
   UpdatePageMessage,
   VariantEditorSave,
 } from '../../types';
-import { defaultAjaxDataList, defaultInterface, COLOR_MAP, normalizeRule } from '@ajax-tools/rule-engine';
+import { defaultAjaxDataList, defaultInterface, normalizeRule } from '@ajax-tools/rule-engine';
 import { getState, setState, StorageKey, normalizeAjaxDataList } from '../../utils/storage';
 import { readRules, writeRules } from '../../utils/storage/ruleClient';
 import { cloneRules } from '../../utils/storage/ruleMutations';
@@ -225,6 +225,7 @@ import { themeOverrides } from '../../utils/ui/theme';
 import { initSkin, setSkin, isDark } from '../../utils/ui/skin';
 import { darkTheme } from 'naive-ui';
 import { useMainImportFlows } from './composables/useMainImportFlows';
+import { useMainGroupActions } from './composables/useMainGroupActions';
 
 const ajaxDataList = ref<AjaxDataListObject[]>(defaultAjaxDataList());
 let panelContextTabId: number | null = null;
@@ -238,6 +239,11 @@ const {
   retryRuleSave,
   reloadRuleDraft,
 } = useRulePersistence(ajaxDataList);
+const { findRule, applyRuleChange, applyGroupChange, onGroupAdd, onGroupDelete, onGroupMove } = useMainGroupActions({
+  groups: ajaxDataList,
+  persist,
+  showToast,
+});
 const ajaxToolsSwitchOn = ref(true);
 const ajaxToolsSwitchOnNot200 = ref(true);
 const ajaxToolsTopLevelOnly = ref(true);
@@ -366,24 +372,6 @@ const {
  * 取规则并保证有 responses 数组。normalizeRule 只保证结构、把结果写回原对象，
  * 不生成任何方案：新模型没有兜底，空数组就是“响应处理区没有方案”。
  */
-/** 子组件改规则 / 分组的统一入口：按 key / id 找当前对象，再持久化 */
-function applyRuleChange(rule: DefaultInterfaceObject, change: (target: DefaultInterfaceObject) => void): void {
-  const target = findRule(rule.key);
-  if (!target) return;
-  change(target);
-  void persist();
-}
-function applyGroupChange(group: AjaxDataListObject, change: (target: AjaxDataListObject) => void): void {
-  const target = ajaxDataList.value.find((entry) => entry.id === group.id);
-  if (!target) return;
-  change(target);
-  void persist();
-}
-
-function findRule(ruleKey: string): DefaultInterfaceObject | undefined {
-  return findRuleByKey(ajaxDataList.value, ruleKey)?.item;
-}
-
 /* ---------- 请求改写方案 ---------- */
 
 function onRequestSchemeAdd(item: DefaultInterfaceObject): void {
@@ -709,36 +697,6 @@ function toggleSkin(): void {
   void setSkin(isDark.value ? 'light' : 'dark');
 }
 
-function onGroupAdd() {
-  const list = ajaxDataList.value;
-  ajaxDataList.value = [
-    ...list,
-    {
-      summaryText: t('newGroupName'),
-      collapseActiveKeys: [],
-      headerClass: COLOR_MAP[list.length % COLOR_MAP.length],
-      interfaceList: [{ ...defaultInterface() }],
-    },
-  ];
-  persist();
-  showToast(t('groupAdded'), 'success');
-}
-function onGroupDelete(index: number) {
-  ajaxDataList.value = ajaxDataList.value.filter((_, i) => i !== index);
-  persist();
-  showToast(t('groupDeleted'), 'info');
-}
-function onGroupMove(index: number, placement: 'top' | 'bottom') {
-  const list = ajaxDataList.value.slice();
-  const [item] = list.splice(index, 1);
-  if (placement === 'top') {
-    list.unshift(item);
-  } else {
-    list.push(item);
-  }
-  ajaxDataList.value = list;
-  persist();
-}
 /** 组级页面正则：只在这些页面上生效（空 = 不限站点） */
 /**
  * 写字段：**原样保存**，不做任何压缩或重排。

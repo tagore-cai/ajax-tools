@@ -46,10 +46,15 @@ export async function initSkin(): Promise<void> {
   }
   // refreshFromStorage / 多个入口都会调用 initSkin：监听只挂一次，避免重复回调
   if (!listening) {
-    listening = true;
-    browser.storage.onChanged.addListener((changes, namespace) => {
-      if (namespace !== 'local' || !changes[STORAGE_KEY]) return;
-      apply((changes[STORAGE_KEY].newValue as Skin) ?? 'light');
-    });
+    try {
+      if (!browser.storage?.onChanged?.addListener) return;
+      browser.storage.onChanged.addListener((changes, namespace) => {
+        if (namespace !== 'local' || !changes[STORAGE_KEY]) return;
+        apply((changes[STORAGE_KEY].newValue as Skin) ?? 'light');
+      });
+      listening = true;
+    } catch {
+      // Extension reload may invalidate the API between reading and subscribing.
+    }
   }
 }

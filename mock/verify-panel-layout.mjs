@@ -43,6 +43,10 @@ try {
 
   const page = await ctx.newPage();
   await page.setViewportSize({ width: 1100, height: 800 });
+  await page.addInitScript(() => {
+    window.__originalPushState = history.pushState;
+    window.__originalReplaceState = history.replaceState;
+  });
   await page.goto(`http://127.0.0.1:${port}/page`);
   await page.locator('.ajax-interceptor-container').waitFor();
   const tabId = await worker.evaluate(
@@ -298,7 +302,51 @@ try {
   check('新标签页不继承布局', !secondState.mini && secondState.width === 500, JSON.stringify(secondState));
 
   await second.close();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false })));
+  await page.waitForFunction(() => !document.querySelector('.ajax-interceptor-container'));
+  check(
+    'pagehide 回收面板 DOM 并还原 history 包装',
+    await page.evaluate(
+      () => history.pushState === window.__originalPushState && history.replaceState === window.__originalReplaceState,
+    ),
+  );
+  const lateIframe = await page.evaluate(() => {
+    const iframe = document.createElement('iframe');
+    document.body.append(iframe);
+    return new Promise((resolve) =>
+      setTimeout(() => resolve(iframe.contentDocument?.querySelectorAll('script').length ?? -1), 250),
+    );
+  });
+  check('pagehide 后 MutationObserver 不再向新 iframe 注入', lateIframe === 0, String(lateIframe));
   await page.close();
+  const tabContextRemoved = await worker.evaluate(async (id) => {
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      const contexts = (await chrome.storage.session.get('ajaxToolsPanelContext')).ajaxToolsPanelContext ?? {};
+      if (contexts[String(id)] === undefined) return true;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    return false;
+  }, tabId);
+  check('关闭标签页后 background 清除侧栏上下文', tabContextRemoved);
+
+  const reloadPage = await ctx.newPage();
+  const reloadPageErrors = [];
+  reloadPage.on('pageerror', (error) => reloadPageErrors.push(error.stack ?? error.message));
+  await reloadPage.goto(`http://127.0.0.1:${port}/extension-reload`);
+  await reloadPage.locator('.ajax-interceptor-container').waitFor();
+  await worker.evaluate(() => chrome.runtime.reload());
+  await reloadPage.waitForTimeout(1200);
+  await reloadPage.evaluate(() =>
+    window.dispatchEvent(
+      new MessageEvent('message', {
+        data: { type: 'ajaxTools_capture', kind: 'http', url: '/reload-check', timestamp: Date.now() },
+        origin: location.origin,
+      }),
+    ),
+  );
+  await reloadPage.waitForTimeout(200);
+  check('扩展重载后旧 content script 不抛上下文失效异常', reloadPageErrors.length === 0, reloadPageErrors.join('; '));
+  await reloadPage.close();
 } finally {
   await ctx.close();
   await new Promise((resolve) => server.close(resolve));

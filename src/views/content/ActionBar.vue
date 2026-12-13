@@ -151,9 +151,17 @@ const codeNetNew = ref(true);
 const interceptionOn = ref(true);
 let onStorageChanged: ((changes: Record<string, { newValue?: unknown }>, namespace: string) => void) | null = null;
 
+function persistSetting(values: Record<string, unknown>): void {
+  try {
+    void browser.storage?.local?.set(values).catch(() => undefined);
+  } catch {
+    // The current action bar remains usable when the extension is reloaded.
+  }
+}
+
 function toggleInterception(): void {
   interceptionOn.value = !interceptionOn.value;
-  void browser.storage.local.set({ ajaxToolsSwitchOn: interceptionOn.value });
+  persistSetting({ ajaxToolsSwitchOn: interceptionOn.value });
 }
 function onZoom(): void {
   mini.value = !mini.value;
@@ -166,19 +174,19 @@ function onDock(): void {
 function onTheme(): void {
   mode.value = mode.value === 'dark' ? 'light' : 'dark';
   emit('theme', mode.value);
-  void browser.storage.local.set({ ajaxToolsSkin: mode.value });
+  persistSetting({ ajaxToolsSkin: mode.value });
 }
 function onPip(): void {
   if (pipNew.value) {
     pipNew.value = false; // 点击后移除"新功能"红点
-    void browser.storage.local.set({ ajaxToolsPipBtnNewHideFlag: true });
+    persistSetting({ ajaxToolsPipBtnNewHideFlag: true });
   }
   emit('pip');
 }
 function onCodeNet(): void {
   if (codeNetNew.value) {
     codeNetNew.value = false;
-    void browser.storage.local.set({ ajaxToolsCodeNetBtnNewHideFlag: true });
+    persistSetting({ ajaxToolsCodeNetBtnNewHideFlag: true });
   }
   emit('codenet');
 }
@@ -196,16 +204,21 @@ onMounted(() => {
     anchorObserver = new MutationObserver(sync);
     anchorObserver.observe(container, { attributes: true, attributeFilter: ['class'] });
   }
-  browser.storage.local
-    .get(['ajaxToolsSkin', 'ajaxToolsPipBtnNewHideFlag', 'ajaxToolsCodeNetBtnNewHideFlag', 'ajaxToolsSwitchOn'])
-    .then((raw) => {
-      const result = raw as Record<string, unknown>;
-      mode.value = (result.ajaxToolsSkin as ThemeMode) ?? 'light';
-      emit('theme', mode.value); // 同步初始主题到容器
-      pipNew.value = !result.ajaxToolsPipBtnNewHideFlag;
-      codeNetNew.value = !result.ajaxToolsCodeNetBtnNewHideFlag;
-      interceptionOn.value = result.ajaxToolsSwitchOn !== false;
-    });
+  try {
+    void browser.storage.local
+      .get(['ajaxToolsSkin', 'ajaxToolsPipBtnNewHideFlag', 'ajaxToolsCodeNetBtnNewHideFlag', 'ajaxToolsSwitchOn'])
+      .then((raw) => {
+        const result = raw as Record<string, unknown>;
+        mode.value = (result.ajaxToolsSkin as ThemeMode) ?? 'light';
+        emit('theme', mode.value); // 同步初始主题到容器
+        pipNew.value = !result.ajaxToolsPipBtnNewHideFlag;
+        codeNetNew.value = !result.ajaxToolsCodeNetBtnNewHideFlag;
+        interceptionOn.value = result.ajaxToolsSwitchOn !== false;
+      })
+      .catch(() => undefined);
+  } catch {
+    // Extension reload may remove storage before the action bar finishes mounting.
+  }
   onStorageChanged = (changes, namespace) => {
     if (namespace !== 'local') return;
     if (changes.ajaxToolsSwitchOn) {
@@ -220,12 +233,20 @@ onMounted(() => {
       }
     }
   };
-  browser.storage.onChanged.addListener(onStorageChanged);
+  try {
+    browser.storage.onChanged.addListener(onStorageChanged);
+  } catch {
+    // The existing action bar becomes inert until the host page is reloaded.
+  }
 });
 
 onBeforeUnmount(() => {
   if (onStorageChanged) {
-    browser.storage.onChanged.removeListener(onStorageChanged);
+    try {
+      browser.storage?.onChanged?.removeListener(onStorageChanged);
+    } catch {
+      // The extension context may already be invalid.
+    }
   }
   anchorObserver?.disconnect();
 });
