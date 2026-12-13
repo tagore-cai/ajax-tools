@@ -979,12 +979,24 @@ return {
       if (response.method !== 'PUT') return fail(`请求方法未改写：${response.method}`);
       if (response.path !== '/api/echo/rewrite-both-target') return fail(`请求 URL 未改写：${response.path}`);
       const query = response.queryPairs ?? [];
-      if (JSON.stringify(query) !== JSON.stringify([['case', 'rewrite-request-and-response'], ['tag', 'final'], ['keep', 'yes'], ['added', 'yes']])) {
+      if (
+        JSON.stringify(query) !==
+        JSON.stringify([
+          ['case', 'rewrite-request-and-response'],
+          ['tag', 'final'],
+          ['keep', 'yes'],
+          ['added', 'yes'],
+        ])
+      ) {
         return fail(`查询参数操作顺序或结果错误：${JSON.stringify(query)}`);
       }
       if (response.header !== 'rewritten-request') return fail(`请求头未改写：${response.header}`);
       if (response.removedHeader !== null) return fail(`请求头未移除：${response.removedHeader}`);
-      if (response.body?.retained !== true || response.body?.removeMe !== undefined || response.body?.details?.total !== 42) {
+      if (
+        response.body?.retained !== true ||
+        response.body?.removeMe !== undefined ||
+        response.body?.details?.total !== 42
+      ) {
         return fail(`请求体未改写：${JSON.stringify(response.body)}`);
       }
       return pass('有序请求动作已发送，响应转换返回服务端收到的改写请求');

@@ -149,17 +149,17 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onBeforeUnmount, onMounted, reactive } from 'vue';
+import { ref, computed, watch, onBeforeUnmount, onMounted } from 'vue';
 import type { NetworkRecord } from '../../utils/capture/types';
 import { captureToRow, mergeNetworkRows, netToRow, networkDomainsOf, type NetworkRow } from './lib/networkRows';
-import { readCapturedResponse, snapshotCapturedExchange } from '../../utils/capture/capturedExchange';
+import { snapshotCapturedExchange } from '../../utils/capture/capturedExchange';
 import type { AjaxDataListObject } from '../../types';
 import type { CapturedAddDestination } from '../../utils/rules/capturedAddPlan';
 import { readinessLabel } from './lib/captureReadiness';
 import CapturedAddModal from './modals/CapturedAddModal.vue';
 import type { SseGroup, WsGroup } from './composables/useCapture';
 import { getState, setState } from '../../utils/storage';
-import { isEventStreamMime, isSseNetworkRequest } from '@ajax-tools/interceptor-core';
+import { isEventStreamMime } from '@ajax-tools/interceptor-core';
 import { nextIframeVisible } from '../../utils/ui/sidePanel';
 import RequestDrawer from './components/RequestDrawer.vue';
 import RequestRewriteModal from './modals/RequestRewriteModal.vue';
@@ -173,6 +173,7 @@ import { useCapture } from './composables/useCapture';
 import { themeOverrides } from '../../utils/ui/theme';
 import { initSkin, isDark } from '../../utils/ui/skin';
 import { darkTheme } from 'naive-ui';
+import { useDevtoolsCapture } from './composables/useDevtoolsCapture';
 
 const {
   sseGroups,
@@ -195,68 +196,14 @@ const activeView = ref('http');
 const recording = ref(false);
 /** 被检查页右侧栏当前是否可见：由 storage.iframeVisible 驱动（content 每次开合都会写） */
 const sidePanelVisible = ref(false);
-/**
- * devtools 记录保留上限。此前完全无上限：长时间录制会让 uNetwork 的全量合并
- * 累计到 O(n³)（2000 条实测主线程 40s），且内存持续增长。
- */
-const DEVTOOLS_ROW_LIMIT = 1000;
-
-/** devtools 记录（onRequestFinished 推入）与页面捕获合并后的列表 */
-const devtoolsRows = ref<Row[]>([]);
-/** devtools 预取的响应体：异步到达，放 reactive Map 里才能让合并结果重算 */
-const prefetchedBodies = reactive(new Map<string, { text: string; encoding?: string }>());
-
-/**
- * 批量 flush：把同一时间窗内到达的记录攒起来，一次性推进响应式容器。
- *
- * 病因：每个捕获事件都是独立宏任务，Vue 在每个任务后各 flush 一次，
- * 而 `uNetwork` 是全量合并（cloneRow 全量 + associate + sort），
- * 于是「每来一条记录 → 一次全量重算」→ 累计 O(n²)~O(n³)。
- * 实测 1000 条逐条重算累计 1894ms，16ms 合批后 112ms。
- *
- * 不用 requestAnimationFrame：DevTools 面板不可见时 rAF 不触发，捕获会无限期停摆。
- */
-const FLUSH_DELAY_MS = 16;
-/** 待 flush 记录数超过它就立即 flush，防止定时器被节流时内存无限增长 */
-const FLUSH_BATCH_LIMIT = 200;
-const pendingRows: Row[] = [];
-const pendingBodies = new Map<string, { text: string; encoding?: string }>();
-let flushTimer: ReturnType<typeof setTimeout> | undefined;
-
-function flushPending(): void {
-  if (flushTimer !== undefined) {
-    clearTimeout(flushTimer);
-    flushTimer = undefined;
-  }
-  if (pendingRows.length) {
-    for (const row of pendingRows) devtoolsRows.value.push(row);
-    pendingRows.length = 0;
-    if (devtoolsRows.value.length > DEVTOOLS_ROW_LIMIT) {
-      const dropped = devtoolsRows.value.splice(0, devtoolsRows.value.length - DEVTOOLS_ROW_LIMIT);
-      for (const entry of dropped) prefetchedBodies.delete(entry.key);
-    }
-  }
-  if (pendingBodies.size) {
-    // 行已在上方裁剪过，这里按实际存活的 key 落库，丢掉已被裁掉的 body。
-    // 用 Set 判存活：逐个 body 做 some() 会退化成 O(n²)。
-    const alive = new Set(devtoolsRows.value.map((entry) => entry.key));
-    for (const [key, body] of pendingBodies) {
-      if (alive.has(key)) {
-        prefetchedBodies.set(key, body);
-      }
-    }
-    pendingBodies.clear();
-  }
-}
-
-function scheduleFlush(): void {
-  if (pendingRows.length + pendingBodies.size >= FLUSH_BATCH_LIMIT) {
-    flushPending();
-    return;
-  }
-  if (flushTimer !== undefined) return;
-  flushTimer = setTimeout(flushPending, FLUSH_DELAY_MS);
-}
+const {
+  rows: devtoolsRows,
+  prefetchedBodies,
+  available: hasDevtoolsNetwork,
+  attach: attachListener,
+  detach: detachListener,
+  clear: clearDevtoolsRows,
+} = useDevtoolsCapture();
 const filterKey = ref('');
 const filterDomain = ref<string | null>(null);
 const filterType = ref<string | null>(null); // 默认全部类型，不过滤
@@ -283,7 +230,6 @@ const readinessOptions = computed(() => [
 ]);
 const drawerOpen = ref(false);
 const currRecord = ref<NetworkRecord | null>(null);
-let seq = 0;
 
 /** 网络元数据来源：auto=devtools>webRequest>捕获；capture=主动关掉 webRequest 观察 */
 const metaSource = ref<'auto' | 'capture'>('auto');
@@ -336,53 +282,12 @@ const uNetwork = computed<Row[]>(() => {
   return mergeNetworkRows(rows, netRows.value, captureRows.value, mergeWindow.value);
 });
 
-function onRequestFinished(raw: unknown) {
-  const request = raw as NetworkRecord;
-  if (
-    isSseNetworkRequest({
-      resourceType: request._resourceType,
-      requestHeaders: request.request.headers,
-      responseHeaders: request.response?.headers,
-    })
-  ) {
-    return;
-  }
-  if (!['fetch', 'xhr'].includes(request._resourceType || '')) return;
-  // SSE 的拦截/事件内容全由 pageScript 负责；devtools 这里只做显示归类：
-  // 靠响应头识别 SSE 请求，不塞进 HTTP 列表（避免和 SSE tab 重复），不尝试拿 body
-  const row: Row = { ...request, key: String(++seq), index: seq, source: 'devtools', at: Date.now() };
-  pendingRows.push(row);
-  scheduleFlush();
-  // 立即预取响应体：DevTools 只短暂保留 body，等点开抽屉时再 getContent 往往已为空
-  void readCapturedResponse(request).then((body) => {
-    if (typeof body.text !== 'string') return;
-    // 行可能还在 pending 队列里，也可能已被裁掉；flush 时统一按存活情况落库
-    if (
-      pendingRows.some((entry) => entry.key === row.key) ||
-      devtoolsRows.value.some((entry) => entry.key === row.key)
-    ) {
-      pendingBodies.set(row.key, { text: body.text, encoding: body.isBase64 ? 'base64' : undefined });
-      scheduleFlush();
-    }
-  });
-}
-
-// WXT 将 devtools network 请求标注为 DOM Request，实际是 chrome.devtools.network.Request
-const devtoolsNetwork = browser.devtools?.network as unknown as
-  | {
-      onRequestFinished: {
-        addListener: (cb: (r: unknown) => void) => void;
-        removeListener: (cb: (r: unknown) => void) => void;
-      };
-    }
-  | undefined;
-
 /** 当前环境实际可用的数据源（优雅降级的表现层：谁有数据就用谁，缺什么要能说清楚） */
 /** 设置里关掉 webRequest 观察后，它就不再是活跃数据源（能力还在，只是不用） */
 const webRequestActive = computed(() => capabilities.value.webRequest && metaSource.value !== 'capture');
 const dataSources = computed<string[]>(() => {
   const list: string[] = [];
-  if (devtoolsNetwork) {
+  if (hasDevtoolsNetwork) {
     list.push(t('capDevtools'));
   }
   if (webRequestActive.value) {
@@ -408,19 +313,6 @@ const missingSources = computed<string[]>(() => {
   return list;
 });
 const sourceTip = computed(() => [`${t('dataSource')}: ${sourceLabel.value}`, ...missingSources.value].join('\n'));
-
-/** 监听器挂载状态：保证 add/remove 幂等，避免重复注册导致关不掉 */
-let listenerAttached = false;
-function attachListener() {
-  if (listenerAttached || !devtoolsNetwork) return;
-  devtoolsNetwork.onRequestFinished.addListener(onRequestFinished);
-  listenerAttached = true;
-}
-function detachListener() {
-  if (!listenerAttached || !devtoolsNetwork) return;
-  devtoolsNetwork.onRequestFinished.removeListener(onRequestFinished);
-  listenerAttached = false;
-}
 
 watch(captureState, (on) => {
   if (on === undefined) return;
@@ -453,33 +345,37 @@ onMounted(() => {
     }
   });
   // 多个面板同时开着时保持一致
-  browser.storage.onChanged.addListener((changes, namespace) => {
-    if (namespace !== 'local') return;
-    if (changes.unetworkMetaSource) {
-      metaSource.value = changes.unetworkMetaSource.newValue === 'capture' ? 'capture' : 'auto';
-    }
-    if (changes.unetworkMergeWindow) {
-      const value = changes.unetworkMergeWindow.newValue;
-      mergeWindow.value = typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 1500;
-    }
-  });
-  browser.runtime.onMessage.addListener((message: unknown) => {
-    const data = message as { type?: string; context?: { tabId?: number; visible?: boolean } };
-    if (data.type === 'ajaxTools_panel_context_changed' && data.context?.tabId === inspectedTabId()) {
-      sidePanelVisible.value = data.context.visible === true;
-    }
-  });
+  browser.storage.onChanged.addListener(onStorageChanged);
+  browser.runtime.onMessage.addListener(onRuntimeMessage);
   // 录制状态不在打开面板时自动开启；但上次已录制会恢复（见 getState 分支）
 });
+
+function onStorageChanged(changes: Record<string, { newValue?: unknown }>, namespace: string): void {
+  if (namespace !== 'local') return;
+  if (changes.unetworkMetaSource) {
+    metaSource.value = changes.unetworkMetaSource.newValue === 'capture' ? 'capture' : 'auto';
+  }
+  if (changes.unetworkMergeWindow) {
+    const value = changes.unetworkMergeWindow.newValue;
+    mergeWindow.value = typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 1500;
+  }
+}
+
+function onRuntimeMessage(message: unknown): void {
+  const data = message as { type?: string; context?: { tabId?: number; visible?: boolean } };
+  if (data.type === 'ajaxTools_panel_context_changed' && data.context?.tabId === inspectedTabId()) {
+    sidePanelVisible.value = data.context.visible === true;
+  }
+}
+
 onBeforeUnmount(() => {
+  browser.storage.onChanged.removeListener(onStorageChanged);
+  browser.runtime.onMessage.removeListener(onRuntimeMessage);
   detachListener();
   if (sidePanelTimer) {
     clearTimeout(sidePanelTimer);
   }
-  if (flushTimer !== undefined) {
-    clearTimeout(flushTimer);
-    flushTimer = undefined;
-  }
+  clearDevtoolsRows();
 });
 
 const domainOptions = computed(() => networkDomainsOf(uNetwork.value, wsGroups.value, sseGroups.value));
@@ -513,14 +409,7 @@ function toggleRecording() {
 }
 function clearRows() {
   // uNetwork 是 devtools 行 + 捕获行的合并结果，清空要清两个来源
-  if (flushTimer !== undefined) {
-    clearTimeout(flushTimer);
-    flushTimer = undefined;
-  }
-  pendingRows.length = 0;
-  pendingBodies.clear();
-  devtoolsRows.value = [];
-  prefetchedBodies.clear();
+  clearDevtoolsRows();
 }
 
 /* ---------------- 批量添加 / 单条添加 ---------------- */

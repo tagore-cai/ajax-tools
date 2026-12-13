@@ -176,7 +176,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, nextTick } from 'vue';
+import { ref, onMounted, onBeforeUnmount, computed, nextTick } from 'vue';
 import type {
   AjaxDataListObject,
   DefaultInterfaceObject,
@@ -206,7 +206,6 @@ import RuleOperationHistory from '../../components/rules/RuleOperationHistory.vu
 import { groupMatchesPage } from '@ajax-tools/rule-engine';
 import { binaryKeysOf } from '@ajax-tools/rule-engine';
 import { planRuleCopy, type RuleCopyMode } from '../../utils/rules/ruleCopyPlan';
-import { planRuleImport, uniqueImportedRules } from '../../utils/rules/ruleImportPlan';
 import { getEntry, putEntry, removeUnreferencedRuleResources } from '../../utils/storage/responseCache';
 import AppIcon from '../../components/ui/AppIcon.vue';
 import TopBar from './components/TopBar.vue';
@@ -224,9 +223,8 @@ import ToastHost from './components/ToastHost.vue';
 import { showToast } from '../../utils/ui/toast';
 import { themeOverrides } from '../../utils/ui/theme';
 import { initSkin, setSkin, isDark } from '../../utils/ui/skin';
-import { collectSettings, buildSettingsFile } from '../../utils/storage/settingsFile';
-import { exportJSON } from '../../utils/storage/exportJson';
 import { darkTheme } from 'naive-ui';
+import { useMainImportFlows } from './composables/useMainImportFlows';
 
 const ajaxDataList = ref<AjaxDataListObject[]>(defaultAjaxDataList());
 let panelContextTabId: number | null = null;
@@ -258,6 +256,15 @@ const copySourceRuleKey = ref('');
 const copySourceVariantId = ref<string>();
 const copyPreferredTargetGroupId = ref<string>();
 const copySubmitting = ref(false);
+const { onImported, onImportedInto, onExportSettings, onBackupExported, onBackupRestored } = useMainImportFlows({
+  groups: ajaxDataList,
+  persist,
+  setBaseFromCached,
+  switchOn: ajaxToolsSwitchOn,
+  switchOnNot200: ajaxToolsSwitchOnNot200,
+  topLevelOnly: ajaxToolsTopLevelOnly,
+  showToast,
+});
 const copySourceRule = computed(() =>
   ajaxDataList.value
     .find((group) => group.id === copySourceGroupId.value)
@@ -590,10 +597,19 @@ const {
 /** 搜索/未匹配过滤时可见分组少于全量，拖动会重排错位，直接禁用。 */
 const groupDragDisabled = computed(() => hasSearch.value || visibleGroups.value.length !== ajaxDataList.value.length);
 
+let disposeBrowserListeners: (() => void) | undefined;
+let panelDisposed = false;
+
+onBeforeUnmount(() => {
+  panelDisposed = true;
+  disposeBrowserListeners?.();
+});
+
 onMounted(async () => {
   await initLocale();
   await initSkin();
   const state = await getState();
+  if (panelDisposed) return;
   // 只要 storage 里存在就用（包括用户主动清空的空数组），否则会错误回退到默认模板
   if (state.ajaxDataList) {
     ajaxDataList.value = state.ajaxDataList;
@@ -607,6 +623,7 @@ onMounted(async () => {
       action: 'get',
       tabId: panelContextTabId,
     })) as { pageUrl?: string } | undefined;
+    if (panelDisposed) return;
     pageUrl.value = context?.pageUrl ?? '';
   } else {
     pageUrl.value = '';
@@ -619,7 +636,7 @@ onMounted(async () => {
   ajaxToolsSwitchOnNot200.value = state.ajaxToolsSwitchOnNot200;
   ajaxToolsTopLevelOnly.value = state.ajaxToolsTopLevelOnly;
 
-  browser.runtime.onMessage.addListener((request: unknown) => {
+  const onRuntimeMessage = (request: unknown) => {
     const msg = request as UpdatePageMessage;
     const contextMessage = request as { type?: string; context?: { tabId?: number; pageUrl?: string } };
     if (
@@ -640,10 +657,10 @@ onMounted(async () => {
         replaceDraft(snapshot);
       });
     }
-  });
+  };
 
   // storage 变化实时同步：其他 main 标签页 / U-Network 面板改规则时，本页跟着更新
-  browser.storage.onChanged.addListener((changes, namespace) => {
+  const onStorageChanged = (changes: Record<string, { newValue?: unknown }>, namespace: string) => {
     if (namespace !== 'local') return;
     if (changes[StorageKey.ajaxToolsSwitchOn]) {
       ajaxToolsSwitchOn.value = changes[StorageKey.ajaxToolsSwitchOn].newValue !== false;
@@ -665,7 +682,13 @@ onMounted(async () => {
         Number(changes.ajaxToolsRuleRevision?.newValue) || undefined,
       );
     }
-  });
+  };
+  browser.runtime.onMessage.addListener(onRuntimeMessage);
+  browser.storage.onChanged.addListener(onStorageChanged);
+  disposeBrowserListeners = () => {
+    browser.runtime.onMessage.removeListener(onRuntimeMessage);
+    browser.storage.onChanged.removeListener(onStorageChanged);
+  };
 
   void notifyLegacyRulesOnce();
 });
@@ -839,62 +862,6 @@ async function onVariantSave(p: VariantEditorSave): Promise<void> {
 function openEdit(groupIndex: number, interfaceIndex: number, v: DefaultInterfaceObject) {
   modifyModalRef.value?.openForRule(v, groupIndex, interfaceIndex);
 }
-function onImported(data: AjaxDataListObject[]) {
-  if (!Array.isArray(data)) return;
-  const { list, added, dropped } = planRuleImport(ajaxDataList.value, data);
-  ajaxDataList.value = list;
-  persist();
-  // 旧结构的规则不解释、不迁移：明确告诉用户忽略了多少条
-  if (dropped > 0) {
-    showToast(`${dropped} ${t('legacyRulesIgnored')}`, 'info', 6000);
-  }
-  if (added === 0) {
-    showToast(t('allDuplicated'), 'info');
-  } else {
-    showToast(`${t('importDone')} · ${added}`, 'success');
-  }
-}
-/** 导入 / 批量添加的目标分组：已有分组追加，或按名称新建（groupIndex = -1） */
-function onImportedInto(payload: {
-  groupIndex: number;
-  groupId?: string;
-  newGroupName?: string;
-  rules: DefaultInterfaceObject[];
-}): void {
-  if (!Array.isArray(payload.rules) || !payload.rules.length) return;
-  let group = payload.groupId
-    ? ajaxDataList.value.find((entry) => entry.id === payload.groupId)
-    : payload.groupIndex >= 0
-      ? ajaxDataList.value[payload.groupIndex]
-      : undefined;
-  if (payload.groupIndex >= 0 && !group) {
-    showToast(t('captureTargetChanged'), 'error');
-    return;
-  }
-  if (!group) {
-    group = {
-      summaryText: payload.newGroupName?.trim() || t('newGroupName'),
-      collapsed: false,
-      collapseActiveKeys: [],
-      headerClass: COLOR_MAP[ajaxDataList.value.length % COLOR_MAP.length],
-      interfaceList: [],
-    };
-    ajaxDataList.value.push(group);
-  }
-  const { rules: fresh, dropped } = uniqueImportedRules(group.interfaceList ?? [], payload.rules);
-  if (dropped > 0) {
-    showToast(`${dropped} ${t('legacyRulesIgnored')}`, 'info', 6000);
-  }
-  if (!fresh.length) {
-    showToast(t('allDuplicated'), 'info');
-    return;
-  }
-  group.collapsed = false;
-  group.interfaceList = [...(group.interfaceList ?? []), ...fresh];
-  group.collapseActiveKeys = [...group.collapseActiveKeys, ...fresh.map((v) => v.key)];
-  persist();
-  showToast(`${t('importDone')} · ${fresh.length}`, 'success');
-}
 function runMenu(key: string) {
   if (key === 'import' || key === 'importSettings') {
     importModalRef.value?.open();
@@ -916,52 +883,8 @@ function runMenu(key: string) {
     window.open(assetUrl('main.html'), '_blank');
   }
 }
-async function onExportSettings(): Promise<void> {
-  const settings = await collectSettings();
-  const stamp = new Date().toISOString().slice(0, 10);
-  exportJSON(`AjaxInterceptorSettings_${stamp}`, buildSettingsFile(settings));
-  showToast(t('settingsExported'), 'success');
-}
 function onLocaleChange(next: Locale) {
   setLocale(next);
-}
-
-/** 备份导出完成：告诉用户包里都有什么 */
-function backupSummaryParts(summary: { rules: number; settings: boolean; binaries: number; bodies: number }): string[] {
-  return [
-    summary.rules ? `${t('backupRules')} ${summary.rules}` : '',
-    summary.settings ? t('backupSettings') : '',
-    summary.binaries ? `${t('backupBinaries')} ${summary.binaries}` : '',
-    summary.bodies ? `${t('backupBodies')} ${summary.bodies}` : '',
-  ].filter(Boolean);
-}
-function onBackupExported(summary: { rules: number; settings: boolean; binaries: number; bodies: number }): void {
-  showToast(`${t('backupExported')} ${backupSummaryParts(summary).join(' · ')}`, 'success', 4200);
-}
-
-/** 恢复备份 / 导入设置后，把界面状态重新对齐（否则会出现「导入了但开关没变」） */
-async function refreshFromStorage(): Promise<void> {
-  // 导入的设置可能包含语言：只在 storage 里改值不会更新内存里的 locale
-  await initLocale();
-  const state = await getState([
-    'ajaxToolsSwitchOn',
-    'ajaxToolsSwitchOnNot200',
-    'ajaxToolsTopLevelOnly',
-    'ajaxDataList',
-  ]);
-  ajaxToolsSwitchOn.value = state.ajaxToolsSwitchOn;
-  ajaxToolsSwitchOnNot200.value = state.ajaxToolsSwitchOnNot200;
-  ajaxToolsTopLevelOnly.value = state.ajaxToolsTopLevelOnly;
-  if (state.ajaxDataList) {
-    ajaxDataList.value = state.ajaxDataList;
-  }
-  setBaseFromCached(state.ajaxDataList ?? ajaxDataList.value);
-  await initSkin();
-}
-function onBackupRestored(summary: { rules: number; settings: boolean; binaries: number; bodies: number }): void {
-  void refreshFromStorage().then(() => {
-    showToast(`${t('restoreDone')} ${backupSummaryParts(summary).join(' · ')}`, 'success', 4200);
-  });
 }
 
 /** 分组级折叠：折叠后只保留组头，不再渲染规则行（否则组多时永远找不到下一组） */

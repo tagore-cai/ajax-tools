@@ -280,8 +280,10 @@ async function openPictureInPicture(
 }
 
 /** 在容器里挂载 Vue 操作栏；迷你态由顶栏自己维护，宿主只接收 zoom 事件调整几何 */
-function mountActionBar(header: HTMLElement, props: Record<string, unknown>): void {
-  createApp(ActionBar, props).mount(header);
+function mountActionBar(header: HTMLElement, props: Record<string, unknown>) {
+  const app = createApp(ActionBar, props);
+  app.mount(header);
+  return app;
 }
 
 /**
@@ -298,12 +300,14 @@ function syncPageUrl(): void {
 }
 
 /** 监听 SPA 路由（pushState / replaceState / popstate / hashchange） */
-function watchPageUrl(): void {
+function watchPageUrl(): (() => void) | undefined {
   if (window.self !== window.top) return;
   syncPageUrl();
+  const originals = new Map<'pushState' | 'replaceState', History['pushState']>();
   for (const method of ['pushState', 'replaceState'] as const) {
     const original = history[method];
     if (typeof original !== 'function') continue;
+    originals.set(method, original);
     history[method] = function patched(this: History, ...args: Parameters<History['pushState']>) {
       const result = original.apply(this, args);
       syncPageUrl();
@@ -312,6 +316,15 @@ function watchPageUrl(): void {
   }
   window.addEventListener('popstate', syncPageUrl);
   window.addEventListener('hashchange', syncPageUrl);
+  return () => {
+    window.removeEventListener('popstate', syncPageUrl);
+    window.removeEventListener('hashchange', syncPageUrl);
+    for (const [method, original] of originals) {
+      if (history[method] !== original) {
+        history[method] = original;
+      }
+    }
+  };
 }
 
 export default defineContentScript({
@@ -319,6 +332,28 @@ export default defineContentScript({
   runAt: 'document_start',
   allFrames: true,
   main() {
+    let disposed = false;
+    const cleanups: Array<() => void> = [];
+    const addCleanup = (cleanup: () => void) => cleanups.push(cleanup);
+    const onPageHide = (event: PageTransitionEvent) => {
+      if (event.persisted) return;
+      disposed = true;
+      window.removeEventListener('pagehide', onPageHide);
+      for (const cleanup of cleanups.splice(0).reverse()) {
+        try {
+          cleanup();
+        } catch {
+          // Extension reload can invalidate browser APIs before pagehide cleanup runs.
+        }
+      }
+      if (ruleFailureTimer) {
+        clearTimeout(ruleFailureTimer);
+        ruleFailureTimer = null;
+      }
+      pendingRuleFailures.clear();
+    };
+    window.addEventListener('pagehide', onPageHide);
+
     // 注意：iframeVisible 的语义是「右侧面板容器当前是否可见」，不是「是否已注入」。
     // 容器在下面创建时是隐藏的，所以这里不做无条件 true 写入（旧代码写 true，
     // 与容器实际状态相反，任何读取方都会被误导）。
@@ -330,10 +365,14 @@ export default defineContentScript({
       onPageScriptLoaded(pageScript, window);
     }
     void injectContent();
-    watchPageUrl();
+    const stopWatchingPageUrl = watchPageUrl();
+    if (stopWatchingPageUrl) {
+      addCleanup(stopWatchingPageUrl);
+    }
 
     // 监听动态插入的 iframe，向其中注入拦截脚本
     const observer = new MutationObserver((mutations) => {
+      if (disposed) return;
       for (const mutation of mutations) {
         for (const node of mutation.addedNodes) {
           if (node.nodeName !== 'IFRAME') continue;
@@ -363,17 +402,26 @@ export default defineContentScript({
       }
     });
     observer.observe(document, { childList: true, subtree: true });
+    addCleanup(() => observer.disconnect());
 
     // 仅在顶层页面渲染右侧面板容器
     if (window.self === window.top) {
-      document.onreadystatechange = () => {
+      const previousReadyStateHandler = document.onreadystatechange;
+      const onReadyStateChange = () => {
         if (document.readyState !== 'complete') return;
         void mountPanel();
       };
+      document.onreadystatechange = onReadyStateChange;
+      addCleanup(() => {
+        if (document.onreadystatechange === onReadyStateChange) {
+          document.onreadystatechange = previousReadyStateHandler;
+        }
+      });
     }
 
     /** 按当前标签页恢复侧栏；新标签页默认收起，不继承全局状态。 */
     async function mountPanel(): Promise<void> {
+      if (disposed) return;
       const context = (await browser.runtime.sendMessage({ type: 'ajaxTools_panel_context', action: 'get' })) as
         | {
             tabId?: number;
@@ -385,6 +433,7 @@ export default defineContentScript({
             miniY?: number;
           }
         | undefined;
+      if (disposed) return;
       const layout: PanelLayout = {
         mini: context?.mini === true,
         width: normalizeWidth(context?.width),
@@ -445,7 +494,7 @@ export default defineContentScript({
         },
         onNewtab: () => window.open(assetUrl('main.html')),
       };
-      mountActionBar(actionBarHost, barProps);
+      const actionBarApp = mountActionBar(actionBarHost, barProps);
 
       // 展开态：拖内边缘调整宽度；左贴边时内边缘在右侧
       resizeHandle.addEventListener('pointerdown', (event: PointerEvent) => {
@@ -574,7 +623,7 @@ export default defineContentScript({
 
       // 视口变化：宽度与迷你位置都必须收回可见区
       let viewportTimer: number | null = null;
-      window.addEventListener('resize', () => {
+      const onResize = () => {
         if (viewportTimer !== null) {
           window.clearTimeout(viewportTimer);
         }
@@ -590,9 +639,10 @@ export default defineContentScript({
             persistPanelContext({ width: layout.width, miniX: layout.miniX, miniY: layout.miniY });
           }
         }, 120);
-      });
+      };
+      window.addEventListener('resize', onResize);
 
-      browser.runtime.onMessage.addListener((request: unknown, _sender, sendResponse) => {
+      const onPanelMessage = (request: unknown, _sender: unknown, sendResponse: (response?: unknown) => void) => {
         const msg = request as { type?: string; iframeVisible?: boolean };
         if (msg.type === 'iframeToggle') {
           const visible = msg.iframeVisible ?? false;
@@ -603,11 +653,28 @@ export default defineContentScript({
           return true;
         }
         return undefined;
+      };
+      browser.runtime.onMessage.addListener(onPanelMessage);
+      addCleanup(() => {
+        browser.runtime.onMessage.removeListener(onPanelMessage);
+        window.removeEventListener('pointermove', onMiniPointerMove, true);
+        window.removeEventListener('pointerup', finishMiniDrag, true);
+        window.removeEventListener('pointercancel', finishMiniDrag, true);
+        window.removeEventListener('resize', onResize);
+        if (viewportTimer !== null) {
+          window.clearTimeout(viewportTimer);
+        }
+        actionBarApp.unmount();
+        container.remove();
       });
     }
 
     // 接收 background 的捕获开关指令（由 U-Network 面板连接状态驱动），转给 pageScript
-    browser.runtime.onMessage.addListener((request: unknown, _sender, sendResponse) => {
+    const onCaptureControlMessage = (
+      request: unknown,
+      _sender: unknown,
+      sendResponse: (response?: unknown) => void,
+    ) => {
       const msg = request as { type?: string; on?: boolean };
       // 面板握手：能收到这条说明本页 hook 已注入（页面类型不支持时这条消息根本到不了）。
       // 必须用 sendResponse 回包并 return true —— Chrome 里「返回值即响应」只在 Firefox 生效。
@@ -618,10 +685,12 @@ export default defineContentScript({
       if (msg?.type !== 'ajaxTools_capture_control') return undefined;
       postCaptureControl(!!msg.on);
       return undefined;
-    });
+    };
+    browser.runtime.onMessage.addListener(onCaptureControlMessage);
+    addCleanup(() => browser.runtime.onMessage.removeListener(onCaptureControlMessage));
 
     // 转发 pageScript 的捕获事件（SSE/WS/二进制 body）给 background → devtools 面板
-    window.addEventListener('message', (event: MessageEvent) => {
+    const onWindowMessage = (event: MessageEvent) => {
       // 扩展重载后 runtime 失效：直接忽略，避免 Extension context invalidated 报错
       if (!isRuntimeAlive()) return;
       const data = event.data;
@@ -683,15 +752,19 @@ export default defineContentScript({
       } catch {
         /* 扩展上下文已失效，忽略 */
       }
-    });
+    };
+    window.addEventListener('message', onWindowMessage);
+    addCleanup(() => window.removeEventListener('message', onWindowMessage));
 
-    browser.storage.onChanged.addListener((changes, namespace) => {
+    const onStorageChanged = (changes: Record<string, { newValue?: unknown }>, namespace: string) => {
       if (namespace !== 'local') return;
       for (const key of PAGE_SYNC_KEYS) {
         if (changes[key]) {
           postToPageScript(key, changes[key].newValue);
         }
       }
-    });
+    };
+    browser.storage.onChanged.addListener(onStorageChanged);
+    addCleanup(() => browser.storage.onChanged.removeListener(onStorageChanged));
   },
 });

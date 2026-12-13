@@ -13,7 +13,8 @@
 | P2 流面板交互 | SSE 和 WebSocket 展开及收起按钮提供键盘操作与展开状态，组内查看和新增改为原生按钮 | [流标签回归](../mock/verify-stream-tabs.mjs) |
 | P2 规则身份 | 580px 及以下的路径和别名分行显示，输入框提供完整地址说明 | 复核了 420px 和 580px 主面板新截图，示例中的创建订单与订单详情可直接区分 |
 | P2 捕获新增 | 提交旁显示待处理数量和首个原因，提供定位操作，隐藏重复统计 | [U-Network 回归](../mock/e2e-unetwork.mjs#L874) 检查禁用、提示与焦点。最后补充原因并调整滚动位置后复核了 420px 截图 |
-| P2 文件职责 | 拆出宿主样式、HTTP 行及域名转换、请求试算、方案和捕获流程样式。主面板与页面注入仍有较大的编排文件 | [项目结构](project-structure.md)、[请求试算](../src/utils/rules/requestSchemeTrial.ts) |
+| P2 文件职责与生命周期 | 主面板导入/备份流程、U-Network DevTools 捕获移入组合式函数。面板卸载移除 storage/runtime/DevTools listener 并清队列；页面卸载断开 observer、消息与存储监听、计时器、Vue 动作条，并恢复 SPA history 包装 | [项目结构](project-structure.md)、[主面板流程](../src/views/main/composables/useMainImportFlows.ts)、[DevTools 捕获](../src/views/unetwork/composables/useDevtoolsCapture.ts)、[页面入口](../src/entrypoints/content.ts) |
+| P2 长时间捕获 | HTTP、webRequest 与 DevTools 行各保留 1000 条；HTTP 和 DevTools 单条响应正文上限 8 Mi 字符，HTTP 捕获正文总预算 32 Mi 字符，DevTools 预取正文总预算 32 Mi 字符；WS 与 SSE 各按 32 Mi 字符正文裁剪。裁剪的正文标记为截断，连接累计计数独立保留 | [捕获队列](../src/views/unetwork/composables/useCapture.ts)、[DevTools 队列](../src/views/unetwork/composables/useDevtoolsCapture.ts) |
 | P2 浏览器矩阵 | 增加 CI 配置，修正 Firefox 图标复制目录为 `firefox-mv2`。本地运行覆盖 Brave，Chrome 97 和 Firefox 运行时待验证 | [CI 配置](../.github/workflows/ci.yml) 尚未在远端执行 |
 | P2 文档状态 | 标明 U-Network 原始发现所属阶段，评审历史与当前处理结果可分别查阅 | [历史评审](unetwork-visual-logic-review-2026-12-13.md) |
 
@@ -22,6 +23,13 @@
 - 真实浏览器完整执行了 42 个套件，41 个一次通过，包含主 E2E 原有 140 项与请求改写 UI 117 项。唯一失败的 `stream-tabs` 同时匹配了隐藏面板，且假设首次按键前所有组都已折叠。限定可见面板并按初始状态验证切换后，单独复测 16 项全部通过。
 - 新增 `rewrite-request-and-response` 后单独执行该场景，Fetch 与 XHR 均通过。主 E2E 合计 142 项，来自原有 140 项和新增 2 项的分次执行。`mock/report.json` 保存最近一次单项运行结果。
 - `pnpm lint`、`pnpm compile`、Chrome MV3 与 Firefox MV2 构建通过。最后调整窄屏和待处理原因后，重新核对变动文件 ESLint、Vue 类型、Chrome 构建和截图。Vite 提示部分分块超过 500 kB，Firefox 构建提示需关注数据收集声明与扩展 ID。
+
+## 本轮性能与资源回收复核
+
+- 2026-12-14 抽取 U-Network DevTools 行队列，并将主面板导入、备份恢复和设置导出流程从 `App.vue` 移出。`main/App.vue` 当前 902 行，`unetwork/App.vue` 当前 787 行，`content.ts` 当前 770 行。
+- 长时间捕获的行数和正文预算已在上表记录。正文被裁剪时行状态同步为 `truncated`，避免显示为完整可回放正文。SSE 累计事件数与 WebSocket 方向计数继续表示连接全生命周期数量。
+- 面板卸载清除 DevTools listener、浏览器消息/storage listener、捕获 Port、重连和批量 flush 计时器及面板内存队列。content script 在页面离开时统一清理浮层 DOM、MutationObserver、window/runtime/storage 监听、拖拽和 resize 计时器，并还原 history 方法。
+- 本轮 `pnpm compile`、Chrome MV3 `pnpm build`、`pnpm test:unetwork` 与 `pnpm test:stream-tabs` 通过。`pnpm test:backup` 在沙箱内因无法监听 `127.0.0.1:5195` 未运行，沙箱外运行请求被用户中断。长时间大流量正文预算尚无专门的自动化压力用例。
 
 ## 初始发现（修复前快照）
 
@@ -109,8 +117,8 @@ README 仍把产品描述成“修改响应结果”，写明清空响应编辑�
 ## 待补验证
 
 - 新增规则和响应的首次使用流程，包括空状态、没有捕获数据、捕获正文不可用、冲突待处理和保存失败后的恢复。
-- 长时间持续捕获后的内存上限与列表响应性，特别是 WebSocket 帧和 SSE 事件裁剪后的计数准确性。
-- 关闭或卸载 DevTools 面板、扩展重载、tab 关闭、页面跳转时的监听器与连接清理。
+- 长时间大流量压力下的正文预算与列表响应性自动化压力用例。
+- Chrome 扩展重载对旧 content script 的宿主 listener 自动回收行为，以及浏览器真实 tab 关闭时的生命周期复核。
 - 英文界面的长文案、窄宽度和状态消息，检查中英文语义一致与布局溢出。
 - Chrome 97 与目标 Firefox 版本的真实浏览器能力差异，尤其扩展权限、DevTools APIs、Document PiP 和 DNR。
 - 回归脚本自身的失败路径，包括服务启动失败、浏览器找不到、扩展未加载、页面异常、超时及资源清理。

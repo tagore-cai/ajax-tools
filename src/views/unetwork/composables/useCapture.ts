@@ -41,7 +41,7 @@ export interface HttpCapture {
   mime: string;
   timestamp: number;
   pageUrl?: string;
-  bodyAvailability: 'available' | 'empty' | 'unavailable';
+  bodyAvailability: 'available' | 'empty' | 'unavailable' | 'truncated';
   /** 这条响应来自规则引擎的静态 Mock：没有经过真实网络 */
   mock?: boolean;
 }
@@ -124,6 +124,8 @@ const WS_GROUP_LIMIT = 100;
 /** HTTP 捕获保留上限：devtoolsRows / netRecords / httpCaptures 三者共用 */
 const HTTP_ROW_LIMIT = 1000;
 const NET_RECORD_LIMIT = 1000;
+const HTTP_BODY_CHAR_LIMIT = 8 * 1024 * 1024;
+const HTTP_BODY_TOTAL_CHAR_LIMIT = 32 * 1024 * 1024;
 /** 规则执行失败记录保留上限：一个出错的选择器脚本可能每个请求失败一次 */
 const RULE_FAILURE_LIMIT = 50;
 
@@ -165,6 +167,7 @@ export function useCapture() {
   const FLUSH_BATCH_LIMIT = 200;
   const pendingHttp: HttpCapture[] = [];
   const pendingNet: NetObservedRecord[] = [];
+  let httpBodyChars = 0;
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
 
   function flushPending(): void {
@@ -183,7 +186,8 @@ export function useCapture() {
       for (const capture of pendingHttp) httpCaptures.value.push(capture);
       pendingHttp.length = 0;
       if (httpCaptures.value.length > HTTP_ROW_LIMIT) {
-        httpCaptures.value.splice(0, httpCaptures.value.length - HTTP_ROW_LIMIT);
+        const dropped = httpCaptures.value.splice(0, httpCaptures.value.length - HTTP_ROW_LIMIT);
+        for (const capture of dropped) httpBodyChars -= capture.body.length;
       }
     }
   }
@@ -196,15 +200,29 @@ export function useCapture() {
     if (flushTimer !== undefined) return;
     flushTimer = setTimeout(flushPending, FLUSH_DELAY_MS);
   }
+
+  function trimHttpBodies(): void {
+    while (httpBodyChars > HTTP_BODY_TOTAL_CHAR_LIMIT) {
+      const stored = httpCaptures.value.find((capture) => capture.body.length > 0);
+      const pending = pendingHttp.find((capture) => capture.body.length > 0);
+      if (!stored && !pending) break;
+      const oldest = !stored ? pending! : !pending || stored.timestamp <= pending.timestamp ? stored : pending;
+      httpBodyChars -= oldest.body.length;
+      oldest.body = '';
+      oldest.bodyAvailability = 'truncated';
+    }
+  }
   const capabilities = ref<PanelCapabilities>({ webRequest: false, capture: false });
   const connected = ref(false);
   const captureState = ref<boolean>();
   let port: ReturnType<typeof browser.runtime.connect> | null = null;
+  let portDisconnectHandler: (() => void) | undefined;
   let captureWanted: boolean | undefined;
   let disposed = false;
   let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
   function onMessage(event: unknown) {
+    if (disposed) return;
     const control = event as { type?: string; on?: boolean };
     if (control?.type === 'ajaxTools_capture_state') {
       captureWanted = control.on === true;
@@ -299,6 +317,7 @@ export function useCapture() {
       } else if (e.direction === 'close') {
         group.closed = true;
       }
+      // 往返计数表示连接生命周期累计帧数，不随历史正文裁剪回退。
       // 按字节数裁剪：从最早的连接开始丢最旧的帧
       while (wsBytes > WS_BYTE_LIMIT) {
         const target = wsGroups.value.find((g) => g.frames.length > 0);
@@ -339,6 +358,7 @@ export function useCapture() {
       if (e.sseState) {
         group.state = e.sseState;
       } else {
+        // totalEvents 是连接累计事件数，events 只保留当前窗口内的正文。
         group.totalEvents += 1;
         if (!group.state || group.state === 'connecting') {
           group.state = 'open';
@@ -363,20 +383,31 @@ export function useCapture() {
         }
       }
     } else if (e.kind === 'http') {
+      const receivedBody = e.body ?? '';
+      const body = receivedBody.slice(0, HTTP_BODY_CHAR_LIMIT);
       pendingHttp.push({
         id: `h-${++seq}`,
         url: e.url,
         method: (e.method ?? 'GET').toUpperCase(),
         transport: e.transport ?? '',
         status: e.status ?? 0,
-        body: e.body ?? '',
+        body,
         isBase64: e.isBase64 ?? false,
         mime: e.mime ?? '',
         timestamp: e.timestamp,
         pageUrl: e.pageUrl,
-        bodyAvailability: typeof e.body === 'string' ? (e.body.length ? 'available' : 'empty') : 'unavailable',
+        bodyAvailability:
+          typeof e.body !== 'string'
+            ? 'unavailable'
+            : receivedBody.length > HTTP_BODY_CHAR_LIMIT
+              ? 'truncated'
+              : receivedBody.length
+                ? 'available'
+                : 'empty',
         mock: e.mock === true,
       });
+      httpBodyChars += body.length;
+      trimHttpBodies();
       scheduleFlush();
     }
   }
@@ -404,15 +435,20 @@ export function useCapture() {
       const nextPort = browser.runtime.connect({ name: 'ajax-tools-devtools' });
       port = nextPort;
       nextPort.onMessage.addListener(onMessage);
-      nextPort.onDisconnect.addListener(() => {
+      const onDisconnect = () => {
         if (port !== nextPort) return;
+        nextPort.onMessage.removeListener(onMessage);
+        nextPort.onDisconnect.removeListener(onDisconnect);
+        portDisconnectHandler = undefined;
         connected.value = false;
         port = null;
         clearTimeout(reconnectTimer);
         if (!disposed) {
           reconnectTimer = setTimeout(connect, 500);
         }
-      });
+      };
+      portDisconnectHandler = onDisconnect;
+      nextPort.onDisconnect.addListener(onDisconnect);
       if (captureWanted !== undefined) {
         nextPort.postMessage({ type: 'ajaxTools_capture_toggle', on: captureWanted });
       }
@@ -439,11 +475,30 @@ export function useCapture() {
       clearTimeout(flushTimer);
       flushTimer = undefined;
     }
+    pendingHttp.length = 0;
+    pendingNet.length = 0;
+    httpCaptures.value = [];
+    netRecords.value = [];
+    ruleFailures.value = [];
+    wsGroups.value = [];
+    wsIndex.clear();
+    wsBytes = 0;
+    sseGroups.value = [];
+    sseIndex.clear();
+    sseBytes = 0;
+    if (port) {
+      port.onMessage.removeListener(onMessage);
+      if (portDisconnectHandler) {
+        port.onDisconnect.removeListener(portDisconnectHandler);
+      }
+    }
     try {
       port?.disconnect();
     } catch {
       /* noop */
     }
+    port = null;
+    portDisconnectHandler = undefined;
   });
 
   /**
@@ -472,6 +527,7 @@ export function useCapture() {
     }
     pendingHttp.length = 0;
     pendingNet.length = 0;
+    httpBodyChars = 0;
     wsGroups.value = [];
     wsIndex.clear();
     wsBytes = 0;

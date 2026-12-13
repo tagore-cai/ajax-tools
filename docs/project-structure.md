@@ -27,10 +27,10 @@ src/
     main/             App.vue + components/（TopBar / GroupCard / PanelBanners / PanelEmptyState /
                       RuleItem / VariantList / RequestSchemeList / BinaryRuleEditor / CodeEditor / ToastHost）
                       + modals/（规则设置 / 响应方案 / 请求方案 / 筛选 / 复制 / 导入导出）
-                      + composables/（useRulePersistence / useRuleSearch / useRuleFailures / usePanelShortcuts / useRuleDrag）
+                      + composables/（useRulePersistence / useRuleSearch / useRuleFailures / usePanelShortcuts / useRuleDrag / useMainImportFlows）
                       + lib/（ruleMutation 契约）
     unetwork/         App.vue + components/（CaptureToolbar / NetworkCharts / RequestDrawer / 三个 TabPane）
-                      + modals/（CapturedAdd / RequestRewrite / SseConcat）+ composables/（useCapture）
+                      + modals/（CapturedAdd / RequestRewrite / SseConcat）+ composables/（useCapture / useDevtoolsCapture）
                       + lib/（ruleBuilder / networkRows / captureReadiness）
     dnr/              DNR 页面：App
     content/          内容脚本浮层：ActionBar
@@ -85,8 +85,9 @@ src/
 | 原文件 | 行数 | 拆分结果 |
 | --- | --- | --- |
 | `styles/global.css` | 2228 | → `styles/parts/01..15`（tokens / 主面板 / 编辑器 / 弹窗 / DNR / U-Network / 导入导出 / 滚动条 / 规则行 / 筛选 / 二进制 / 分组选择器 / 代码 token / 窄屏 / 打磨），入口只剩 `@import`。拆分后用脚本比对去注释去空白的字符数：62104 = 62104，零差异 |
-| `views/main/App.vue` | 1242 | → 924 + `TopBar.vue`(213) + `GroupCard.vue`(256) + `useRuleDrag.ts`(190) |
-| `views/unetwork/App.vue` | 1080 | → 866 + `CaptureToolbar.vue`(150) + `ruleBuilder.ts`(212) |
+| `views/main/App.vue` | 1242 | → 902 + `TopBar.vue` + `GroupCard.vue` + `useRuleDrag.ts` + `useMainImportFlows.ts`(129)；主面板导入、备份恢复与设置导出状态移入组合式函数 |
+| `views/unetwork/App.vue` | 1080 | → 787 + `CaptureToolbar.vue` + `ruleBuilder.ts` + `useDevtoolsCapture.ts`(178)；DevTools 记录合批、响应体预取与淘汰集中管理 |
+| `entrypoints/content.ts` | 697 | 页面注入、浮层与消息转发仍由同一入口编排；增加 pagehide disposer，卸载 observer、动作条应用、窗口和扩展监听器、计时器，并恢复 SPA history 包装 |
 | `utils/i18n.ts` | 849 | → 入口 40 行 + `i18n/en.ts`(405) + `i18n/zh.ts`(405)；两侧 key 数量与集合完全一致（399/399），类型检查保证新增文案不会只写一边 |
 | `utils/` 26 个平铺文件 | — | → `storage/`(8) + `rules/`(10) + `capture/`(4) + `ui/`(5) + `i18n.ts` |
 
@@ -95,7 +96,7 @@ src/
 拆太碎同样是负担。以下保持原样：
 
 - `packages/interceptor-core/` 不动：它是注入页面的独立引擎，有自己的 core / interceptors / utils 分层，与扩展 UI 无耦合，按自身职责组织更合理。
-- `entrypoints/pageScript.ts`(579) / `content.ts`(462) 不拆：单个注入脚本的生命周期是一体的（安装 hook → 监听消息 → 清理），拆成多文件反而要在模块间传一堆状态。
+- `entrypoints/pageScript.ts`(895) 与 `content.ts`(770) 保持入口内编排：各自集中管理注入脚本和宿主浮层的生命周期。`content.ts` 通过 disposer 明确回收资源；进一步拆分前应有独立可测的宿主功能边界。
 - `xhrInterceptor.ts`(458) / `streamInterceptor.ts`(378) 不拆：拦截器各自处理一种请求类型，内部是线性的 patch 流程。
 - `utils/rules/filter.ts`(278) 不拆：筛选条件解析、取值、匹配是一个整体概念。
 
@@ -112,9 +113,9 @@ src/
 
 | 指标 | 拆分前 | 拆分后 |
 | --- | --- | --- |
-| 最大源文件 | 2228 行（global.css） | 702 行（views/main/App.vue） |
-| 超 800 行的文件 | 4 个 | 0 个 |
+| 最大源文件 | 2228 行（global.css） | 902 行（views/main/App.vue） |
+| 超 800 行的文件 | 4 个 | 2 个 |
 | 页面私有组件位置 | 混在 `components/` | `views/<入口>/` |
 | `components/` 顶层散落文件 | 9 个 | 0 个（只留共享子目录） |
 | `utils/` 顶层平铺文件 | 26 个 | 1 个（i18n 入口） |
-| 回归 | 10 套件通过 | 41 套件全量 runner 通过 |
+| 回归 | 10 套件通过 | 相关 U-Network 与流标签浏览器回归通过；全量 runner 未重跑 |
