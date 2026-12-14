@@ -26,14 +26,20 @@ export function capturedRuleDraft(snapshot: CapturedExchangeSnapshot, key: strin
   const response = snapshot.response;
   if (response.status !== undefined && response.status < 200) throw new CapturedDraftError('informational-status');
   const protocolNoBody = snapshot.request.method === 'HEAD' || [204, 205, 304].includes(response.status ?? 0);
-  if (!protocolNoBody && response.availability === 'truncated') throw new CapturedDraftError('body-truncated');
-  if (!protocolNoBody && (response.availability === 'unavailable' || typeof response.text !== 'string')) {
-    throw new CapturedDraftError(
-      response.issue === 'unsupported-encoding' ? 'unsupported-encoding' : 'body-unavailable',
-    );
-  }
-  const bodyText = protocolNoBody ? '' : response.text!;
-  const isBase64 = !protocolNoBody && response.isBase64;
+  /*
+   * 正文读不到 / 截断 / 编码不支持，不再阻止建规则。
+   * 这类请求（典型是 500 错误页、跨域响应）恰恰是最需要拦截的：原始正文根本不重要，
+   * 用户要的是先按 URL + method 建好规则，再手动填入期望的响应内容。
+   * 因此统一降级为「空内容的静态 Mock」，bodyMode=replace 表示明确返回空正文，用户随后在编辑器里填写。
+   */
+  const bodyMissing =
+    !protocolNoBody &&
+    (response.availability === 'truncated' ||
+      response.availability === 'unavailable' ||
+      response.issue === 'unsupported-encoding' ||
+      typeof response.text !== 'string');
+  const bodyText = protocolNoBody || bodyMissing ? '' : response.text!;
+  const isBase64 = !protocolNoBody && !bodyMissing && response.isBase64;
   const kind = detectTextKind(bodyText, response.mime);
   const family = snapshot.request.family;
   const language =

@@ -57,19 +57,25 @@ test('new independent rules reject invalid regex and response-only conditions', 
   }
 });
 
-test('batch preview identifies unavailable body per item without blocking valid items', () => {
+test('batch preview adds unavailable-body samples as editable rules without blocking', () => {
   const samples = [snapshot('1', '{"id":1}'), snapshot('2', ''), snapshot('3', undefined)];
   const choices = samples.map((sample, index) => ({
     captureId: sample.captureId,
     conditions: [{ id: `c${index}`, field: 'query', key: 'id', op: 'eq', value: sample.captureId }],
     resolution: 'append',
   }));
-  const unresolved = planCapturedAdd([group()], samples, [{ groupId: 'target', choices }]);
-  assert.equal(unresolved.ready, false);
+  const plan = planCapturedAdd([group()], samples, [{ groupId: 'target', choices }]);
+  assert.equal(plan.ready, true);
   assert.deepEqual(
-    unresolved.items.map((item) => item.issues[0] ?? item.action),
-    ['created', 'added', 'body-unavailable'],
+    plan.items.map((item) => item.action),
+    ['created', 'added', 'added'],
   );
+  // 正文读不到的样本生成空内容规则，保留状态码，用户可随后手动填写
+  const unreadable = plan.list[0].interfaceList[0].responses.find((variant) =>
+    variant.conditions.some((condition) => condition.value === '3'),
+  );
+  assert.equal(unreadable?.responseText, '');
+  assert.equal(unreadable?.bodyMode, 'replace');
   choices[2].resolution = 'skip';
   const approved = planCapturedAdd([group()], samples, [{ groupId: 'target', choices }]);
   assert.equal(approved.ready, true);

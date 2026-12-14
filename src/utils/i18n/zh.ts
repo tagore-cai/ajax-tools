@@ -131,8 +131,9 @@ export const zh = {
   captureEmptyDescription: '该响应正文已确认为空（0 字节），将明确返回空正文，不透传真实正文。',
   captureBodylessDescription: 'HEAD / 204 / 205 按协议不包含正文，将保存状态码和适用的响应头。',
   captureCacheDescription: '304 是缓存校验响应，不是缓存的资源正文；这里只保存状态和响应头，不能视为已保存完整资源。',
-  captureUnavailableDescription: '此来源未提供响应正文，无法判断内容是否为空。请重新捕获，或明确跳过此条。',
-  captureTruncatedDescription: '只捕获到部分正文，直接回放可能不完整。请重新捕获完整响应，或明确跳过此条。',
+  captureUnavailableDescription:
+    '此来源未提供响应正文。仍会按 URL + 方法建好规则，先填入空内容，保存后可在编辑器里手动填写你想要的响应。',
+  captureTruncatedDescription: '只捕获到部分正文。仍会建好规则并填入空内容，保存后可在编辑器里手动填写完整响应。',
   captureAmbiguousDescription: '存在多个相同请求候选，无法确认正文属于哪次请求。请重新捕获以建立可靠关联。',
   captureTimeoutDescription: '读取响应正文超时，暂时无法确认内容。可重新打开预览再次读取，或重新捕获。',
   captureReadFailedDescription: '浏览器未能读取响应正文。可重新打开预览再次读取，或重新捕获。',
@@ -266,6 +267,10 @@ export const zh = {
   anyMethod: '*',
   methodAnyTip: '任意方法：匹配所有请求方法（GET / POST / …）',
   matchingUrl: '匹配 URL / 模式',
+  matchingUrlPlaceholder: '包含匹配：填 URL 片段即可，如 /api/user',
+  matchUrlTip:
+    '默认「包含」匹配：只需填 URL 中任意一段（路径或关键词都行），不必写完整域名 + path。要精确控制可切换「等于 / 正则」。',
+  matchTypeContains: '包含',
   remark: '添加备注...',
   groupName: '分组名称',
   responsePlaceholder: '响应，例如 { "status": 200, "response": "OK" }',

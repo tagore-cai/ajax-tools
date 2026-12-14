@@ -29,13 +29,14 @@
           class="at-identity-url"
           size="small"
           spellcheck="false"
-          :placeholder="t('matchingUrl')"
+          :placeholder="t('matchingUrlPlaceholder')"
         >
           <template #prefix>
             <span class="at-identity-kicker">{{ t('matchedUrl') }}</span>
           </template>
         </n-input>
       </div>
+      <p class="at-modal-hint at-match-url-hint">{{ t('matchUrlTip') }}</p>
       <div class="at-identity-secondary">
         <label class="at-identity-alias-field">
           <span class="at-identity-field-label">{{ t('aliasLabel') }}</span>
@@ -149,14 +150,14 @@ const matchMethodTitle = computed(() =>
 const matchTypeOptions = computed(() => [
   { label: t('filterOpEq'), key: 'eq' },
   { label: t('filterOpRegex'), key: 'regex' },
-  { label: t('normal'), key: 'normal' },
+  { label: t('matchTypeContains'), key: 'normal' },
   { label: t('filterOpNeq'), key: 'neq' },
   { label: t('filterOpNcontains'), key: 'ncontains' },
 ]);
 const matchTypeLabel = computed(
-  () => matchTypeOptions.value.find((option) => option.key === matchType.value)?.label ?? t('normal'),
+  () => matchTypeOptions.value.find((option) => option.key === matchType.value)?.label ?? t('matchTypeContains'),
 );
-/** 没有专门描述「匹配方式」的 i18n 键：用标签 + 「匹配 URL / 模式」兜底，说明 URL 框支持 /pattern/flags */
+/** 匹配方式的悬浮说明：标签 + 命中优先级规则，具体用法见输入框下方的 matchUrlTip */
 const matchTypeTitle = computed(() => `${t('matchTypeLabel')} · ${t('matchPriorityTip')}`);
 
 function onMatchTypeSelect(value: string): void {

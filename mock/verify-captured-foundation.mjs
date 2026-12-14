@@ -115,17 +115,28 @@ test('query parsing preserves duplicate keys, plus decoding and empty values', a
   ]);
 });
 
-test('empty, missing and truncated bodies remain distinct', async () => {
+test('empty, missing and truncated bodies all produce editable empty mocks', async () => {
   const empty = await snapshotCapturedExchange(record({ cachedContent: '' }));
   const missing = await snapshotCapturedExchange(record({ cachedContent: undefined }));
   const truncated = await snapshotCapturedExchange(record({ responseBodyAvailability: 'truncated' }));
   assert.equal(empty.response.availability, 'empty');
   assert.equal(missing.response.availability, 'unavailable');
   assert.equal(truncated.response.availability, 'truncated');
-  assert.equal(capturedRuleDraft(empty, 'key').responses[0].bodyMode, 'replace');
-  assert.equal(capturedRuleDraft(empty, 'key').responses[0].responseText, '');
-  assert.throws(() => capturedRuleDraft(missing, 'key'), /body-unavailable/);
-  assert.throws(() => capturedRuleDraft(truncated, 'key'), /body-truncated/);
+  for (const snapshot of [empty, missing, truncated]) {
+    const draft = capturedRuleDraft(snapshot, 'key');
+    assert.equal(draft.responses[0].bodyMode, 'replace');
+    assert.equal(draft.responses[0].responseText, '');
+  }
+});
+
+test('error responses with unreadable body still create a rule, keeping the status code', async () => {
+  const source = record({ cachedContent: undefined });
+  source.response.status = 500;
+  const snapshot = await snapshotCapturedExchange(source);
+  const draft = capturedRuleDraft(snapshot, 'rule');
+  assert.equal(draft.responses[0].statusCode, '500');
+  assert.equal(draft.responses[0].responseText, '');
+  assert.equal(draft.responses[0].bodyMode, 'replace');
 });
 
 test('missing request headers and body are not reported as known empty data', async () => {

@@ -139,9 +139,9 @@ export const en = {
   captureCacheDescription:
     '304 is a cache validation response, not the cached resource. Only its status and headers will be saved.',
   captureUnavailableDescription:
-    'This source did not provide a response body. Its content is unknown, not confirmed empty. Capture it again or skip this record.',
+    'This source did not provide a response body. A rule is still created by URL + method with empty content; fill in the response you want in the editor after saving.',
   captureTruncatedDescription:
-    'Only part of the response was captured. Capture the complete response again, or explicitly skip this record.',
+    'Only part of the response was captured. A rule is still created with empty content; fill in the complete response in the editor after saving.',
   captureAmbiguousDescription:
     'Several requests could own this body. Capture the request again to establish a reliable association.',
   captureTimeoutDescription:
@@ -284,6 +284,10 @@ export const en = {
   anyMethod: '*',
   methodAnyTip: 'Any method: matches all request methods (GET / POST / …)',
   matchingUrl: 'Matching URL / pattern',
+  matchingUrlPlaceholder: 'Contains match: a URL fragment is enough, e.g. /api/user',
+  matchUrlTip:
+    'Defaults to "Contains": just fill in any part of the URL (path or keyword) — no need for the full domain + path. Switch to Equals / Regex for precise control.',
+  matchTypeContains: 'Contains',
   remark: 'Add a remark...',
   groupName: 'Group Name',
   responsePlaceholder: 'Response  e.g. { "status": 200, "response": "OK" }',
