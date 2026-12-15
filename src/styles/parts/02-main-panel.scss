@@ -193,6 +193,112 @@
   margin-left: auto;
 }
 
+/* 视图切换独立成内容上下文栏：常驻可见，又不会挤压搜索框。 */
+.at-view-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 6px 12px 0;
+  background: var(--at-bg);
+}
+.at-view-bar-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.at-view-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  color: var(--at-muted);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.at-view-segments {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px;
+  border: 1px solid var(--at-border);
+  border-radius: 8px;
+  background: var(--at-surface-3);
+}
+.at-view-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--at-text-2);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+}
+.at-view-option:hover {
+  background: var(--at-hover);
+  color: var(--at-text);
+}
+.at-view-option.is-active {
+  background: var(--at-surface);
+  color: var(--at-accent);
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.1);
+}
+.at-view-option:focus-visible {
+  outline: none;
+  box-shadow: var(--at-ring);
+}
+.at-view-option-label-short {
+  display: none;
+}
+.at-view-note {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--at-muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.at-view-bar + .ajax-tools-iframe-body {
+  padding-top: 8px;
+}
+@media (max-width: 760px) {
+  .at-view-note {
+    display: none;
+  }
+}
+@media (max-width: 520px) {
+  .at-view-bar {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+  .at-view-option {
+    padding: 0 7px;
+  }
+  .at-view-option-label-full {
+    display: none;
+  }
+  .at-view-option-label-short {
+    display: inline;
+  }
+}
+
 /* --- 设置 popover --- */
 .at-settings {
   display: flex;

@@ -34,6 +34,7 @@ const A = {
   ajaxToolsSwitchOn: false,
   ajaxToolsSwitchOnNot200: false,
   ajaxToolsTopLevelOnly: false,
+  ajaxToolsLaneView: 'request',
   ajaxToolsSkin: 'dark',
   unetworkMergeWindow: 3000,
   ajaxToolsLocale: 'zh',
@@ -42,6 +43,7 @@ const B = {
   ajaxToolsSwitchOn: true,
   ajaxToolsSwitchOnNot200: true,
   ajaxToolsTopLevelOnly: true,
+  ajaxToolsLaneView: 'response',
   ajaxToolsSkin: 'light',
   unetworkMergeWindow: 1500,
   ajaxToolsLocale: 'en',
@@ -80,6 +82,7 @@ try {
         ajaxToolsSwitchOn: all.ajaxToolsSwitchOn,
         ajaxToolsSwitchOnNot200: all.ajaxToolsSwitchOnNot200,
         ajaxToolsTopLevelOnly: all.ajaxToolsTopLevelOnly,
+        ajaxToolsLaneView: all.ajaxToolsLaneView,
         ajaxToolsSkin: all.ajaxToolsSkin,
         unetworkMergeWindow: all.unetworkMergeWindow,
         ajaxToolsLocale: all.ajaxToolsLocale,
@@ -148,7 +151,12 @@ try {
     JSON.stringify({
       format: 'ajax-tools-settings',
       version: 1,
-      settings: { ajaxToolsSwitchOn: true, ajaxToolsSkin: 'dark', ajaxToolsLocale: 'en' },
+      settings: {
+        ajaxToolsSwitchOn: true,
+        ajaxToolsSkin: 'dark',
+        ajaxToolsLaneView: 'both',
+        ajaxToolsLocale: 'en',
+      },
     }),
   );
   await setSettings({ ...B, ajaxToolsSwitchOn: false, ajaxToolsSkin: 'light' });
@@ -162,7 +170,10 @@ try {
   const afterJson = await readSettings();
   check(
     '直接导入设置 json 生效',
-    afterJson.ajaxToolsSwitchOn === true && afterJson.ajaxToolsSkin === 'dark' && afterJson.ajaxToolsLocale === 'en',
+    afterJson.ajaxToolsSwitchOn === true &&
+      afterJson.ajaxToolsSkin === 'dark' &&
+      afterJson.ajaxToolsLaneView === 'both' &&
+      afterJson.ajaxToolsLocale === 'en',
     JSON.stringify(afterJson),
   );
 

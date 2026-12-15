@@ -49,7 +49,7 @@
           <span v-else class="at-rule-path" :title="item.sourceUrl || item.request">{{ pathText || '—' }}</span>
           <!-- 单阶段模式：把唯一展示的分区摘要并进 URL 行，URL 与请求/响应信息合并为一行 -->
           <span
-            v-if="inlineLane"
+            v-if="inlineLane && !expanded"
             class="at-lane-chip at-lane-chip-inline"
             :class="[inlineLane.cls, { 'is-off': inlineLane.off, 'is-empty': inlineLane.empty }]"
             :title="inlineLane.title"
@@ -177,8 +177,9 @@
     </template>
 
     <div class="at-rule-body" :class="{ 'is-single-lane': singleLane }">
+      <!-- 保留隐藏分区实例，切换显示模式时继续保留它自己的展开状态。 -->
       <RequestSchemeList
-        v-if="showRequest"
+        v-show="showRequest"
         :item="item"
         :schemes="requestSchemes"
         :lane-enabled="item.lanes?.request.enabled !== false"
@@ -189,7 +190,7 @@
         @edit="(id: string) => emit('open-request-scheme-editor', id)"
       />
       <VariantList
-        v-if="showResponse"
+        v-show="showResponse"
         :item="item"
         :variants="variants"
         :lane-enabled="item.lanes?.response.enabled !== false"
@@ -238,6 +239,7 @@ const props = withDefaults(
     index: number;
     /** 全局阶段视图：both 保持原样；request/response 只展示该维度并收紧布局 */
     laneView: LaneView;
+    expanded?: boolean;
     readOnly?: boolean;
     dragging?: boolean;
     /** 搜索时该行是否命中（父级统一判定） */
@@ -248,7 +250,7 @@ const props = withDefaults(
     /** 修改这条规则：由 App 按 key 定位并持久化 */
     mutate: RuleMutator;
   }>(),
-  { readOnly: false, dragging: false, dropIndicator: null, visible: true, failure: undefined },
+  { readOnly: false, dragging: false, dropIndicator: null, visible: true, expanded: false, failure: undefined },
 );
 
 const emit = defineEmits<{

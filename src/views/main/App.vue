@@ -8,7 +8,6 @@
         :switch-on="ajaxToolsSwitchOn"
         :top-level-only="ajaxToolsTopLevelOnly"
         :non200="ajaxToolsSwitchOnNot200"
-        :lane-view="laneView"
         :locale="locale"
         :search-text="searchText"
         :matched-count="matchedRuleCount"
@@ -24,12 +23,13 @@
         @toggle-unmatched="toggleUnmatched"
         @update:top-level-only="onTopLevelOnlyChange"
         @update:non200="onNon200Change"
-        @update:lane-view="onLaneViewChange"
         @update:locale="(v: Locale) => onLocaleChange(v)"
         @add-group="onGroupAdd"
         @menu="runMenu"
         @pip="popupWindow(assetUrl('main.html'))"
       />
+
+      <LaneViewSwitch v-if="ajaxDataList.length > 0" :value="laneView" @change="onLaneViewChange" />
 
       <main class="ajax-tools-iframe-body" :class="{ 'is-paused': !ajaxToolsSwitchOn }">
         <PanelBanners
@@ -213,6 +213,7 @@ import { planRuleCopy, type RuleCopyMode } from '../../utils/rules/ruleCopyPlan'
 import { getEntry, putEntry, removeUnreferencedRuleResources } from '../../utils/storage/responseCache';
 import AppIcon from '../../components/ui/AppIcon.vue';
 import TopBar from './components/TopBar.vue';
+import LaneViewSwitch from './components/LaneViewSwitch.vue';
 import PanelBanners from './components/PanelBanners.vue';
 import PanelEmptyState from './components/PanelEmptyState.vue';
 import { useRuleSearch } from './composables/useRuleSearch';

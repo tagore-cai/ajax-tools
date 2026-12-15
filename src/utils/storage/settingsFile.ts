@@ -16,6 +16,7 @@ export type ExportableSettings = Pick<
   | 'ajaxToolsSwitchOnNot200'
   | 'ajaxToolsTopLevelOnly'
   | 'ajaxToolsCaptureOn'
+  | 'ajaxToolsLaneView'
   | 'ajaxToolsSkin'
   | 'unetworkMetaSource'
   | 'unetworkMergeWindow'
@@ -33,6 +34,7 @@ const BOOLEAN_KEYS = [
 const ENUM_KEYS = {
   ajaxToolsSkin: ['light', 'dark'],
   unetworkMetaSource: ['auto', 'capture'],
+  ajaxToolsLaneView: ['both', 'request', 'response'],
   locale: ['en', 'zh'],
 } as const;
 
@@ -43,6 +45,7 @@ export async function collectSettings(): Promise<ExportableSettings> {
     'ajaxToolsSwitchOnNot200',
     'ajaxToolsTopLevelOnly',
     'ajaxToolsCaptureOn',
+    'ajaxToolsLaneView',
     'ajaxToolsSkin',
     'unetworkMetaSource',
     'unetworkMergeWindow',
@@ -54,6 +57,7 @@ export async function collectSettings(): Promise<ExportableSettings> {
     ajaxToolsSwitchOnNot200: state.ajaxToolsSwitchOnNot200,
     ajaxToolsTopLevelOnly: state.ajaxToolsTopLevelOnly,
     ajaxToolsCaptureOn: state.ajaxToolsCaptureOn,
+    ajaxToolsLaneView: state.ajaxToolsLaneView,
     ajaxToolsSkin: state.ajaxToolsSkin,
     unetworkMetaSource: state.unetworkMetaSource,
     unetworkMergeWindow: state.unetworkMergeWindow,

@@ -77,15 +77,6 @@
               </span>
               <n-switch size="small" :value="non200" @update:value="(v: boolean) => emit('update:non200', v)" />
             </label>
-            <div class="at-settings-sep"></div>
-            <div class="at-settings-title">{{ t('laneViewMode') }}</div>
-            <p class="at-settings-hint">{{ t('laneViewModeTip') }}</p>
-            <n-radio-group :value="laneView" size="small" @update:value="(v: LaneView) => emit('update:laneView', v)">
-              <n-radio-button value="both">{{ t('laneViewBoth') }}</n-radio-button>
-              <n-radio-button value="request">{{ t('laneViewRequest') }}</n-radio-button>
-              <n-radio-button value="response">{{ t('laneViewResponse') }}</n-radio-button>
-            </n-radio-group>
-            <div class="at-settings-sep"></div>
             <div class="at-settings-title">{{ t('language') }}</div>
             <n-radio-group
               :value="locale"
@@ -168,7 +159,6 @@
 
 <script setup lang="ts">
 import { computed, h, ref } from 'vue';
-import type { LaneView } from '../../../types';
 import AppIcon from '../../../components/ui/AppIcon.vue';
 import { t, type Locale } from '../../../utils/i18n';
 import { isDark } from '../../../utils/ui/skin';
@@ -186,7 +176,6 @@ const props = defineProps<{
   switchOn: boolean;
   topLevelOnly: boolean;
   non200: boolean;
-  laneView: LaneView;
   locale: Locale;
   searchText: string;
   matchedCount: number;
@@ -205,7 +194,6 @@ const emit = defineEmits<{
   (e: 'toggle-unmatched'): void;
   (e: 'update:topLevelOnly', value: boolean): void;
   (e: 'update:non200', value: boolean): void;
-  (e: 'update:laneView', value: LaneView): void;
   (e: 'update:locale', value: Locale): void;
   (e: 'add-group'): void;
   (e: 'menu', key: string): void;

@@ -130,6 +130,7 @@
           :group-index="index"
           :index="i"
           :lane-view="laneView"
+          :expanded="expandedNames.includes(item.key)"
           :read-only="readOnly"
           :visible="ruleVisible(item)"
           :drop-indicator="dropIndicator(i)"
