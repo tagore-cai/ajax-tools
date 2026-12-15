@@ -1,5 +1,6 @@
 import type { NetworkRecord } from './types';
 import { capturedIdentity, type CaptureFamily, type CapturedIdentity } from '../rules/capturedIdentity';
+import { searchEntriesOf } from '@ajax-tools/common-utils';
 
 export type CaptureAvailability = 'available' | 'empty' | 'unavailable' | 'truncated';
 export type CaptureBodyIssue =
@@ -109,7 +110,7 @@ export async function snapshotCapturedExchange(
     ...capturedIdentity(record.request.url, record.request.method, options.family),
     url: record.request.url,
     transport: record._resourceType === 'fetch' || record._resourceType === 'xhr' ? record._resourceType : undefined,
-    queryEntries: Array.from(new URL(record.request.url).searchParams, ([name, value]) => ({ name, value })),
+    queryEntries: searchEntriesOf(record.request.url),
     headers: record.requestHeadersKnown === false ? undefined : record.request.headers.map((header) => ({ ...header })),
     body: requestBody(record),
   };

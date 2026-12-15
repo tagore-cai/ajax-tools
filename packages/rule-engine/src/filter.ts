@@ -8,10 +8,14 @@
  * - 纯函数，不依赖浏览器 API（FormData / URLSearchParams 用 typeof 守卫），
  *   方便在 Node 里直接跑逻辑测试。
  * - jq 风格取值路径：a.b、a.b[0].c、a[0].b、["a.b"]、可选的 $. 前缀。
+ * - query 多值参数按数组求值：正向操作任一命中，负向操作要求全部不命中。
  * - 字段缺失时：eq / contains / gt / lt / regex 不命中；neq / ncontains 命中。
  */
+import { parseUrlParts, queryOf } from '@ajax-tools/common-utils';
 import type { FilterField, FilterMode, FilterOp, RuleFilter } from './types';
 import { strToRegExp, testRegExp } from './match';
+
+export { queryOf };
 
 /** 规则级条件可用的全部字段 */
 export const FILTER_FIELDS: FilterField[] = [
@@ -76,7 +80,7 @@ export interface FilterSubject {
   /** 已解析或原始请求体 */
   body?: unknown;
   bodyUnavailable?: boolean;
-  /** 查询参数（缺省时从 url 解析） */
+  /** 结构化查询参数（缺省时由共享 URL utils 从 url 解析） */
   query?: Record<string, unknown>;
 }
 
@@ -133,7 +137,8 @@ export function getByPath(value: unknown, path: string | undefined): unknown {
   for (const token of tokens) {
     if (current === null || current === undefined) return undefined;
     if (typeof current !== 'object') return undefined;
-    current = (current as Record<string | number, unknown>)[token as string];
+    if (!Object.hasOwn(current, token)) return undefined;
+    current = (current as Record<string | number, unknown>)[token];
   }
   return current;
 }
@@ -201,28 +206,6 @@ function parseBodyText(text: string): unknown {
   return text;
 }
 
-/** 从 URL 解析查询参数（同名参数取最后一个） */
-export function queryOf(url: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!url) return out;
-  let search = '';
-  try {
-    search = new URL(url, 'http://placeholder.local').search;
-  } catch {
-    const index = url.indexOf('?');
-    search = index >= 0 ? url.slice(index) : '';
-  }
-  if (!search) return out;
-  try {
-    new URLSearchParams(search).forEach((value, key) => {
-      out[key] = value;
-    });
-  } catch {
-    /* 忽略非法查询串 */
-  }
-  return out;
-}
-
 /** 请求头查找：大小写不敏感，兼容三种常见形状 */
 export function headerOf(subject: FilterSubject, name: string): string | undefined {
   const headers = subject.headers;
@@ -262,14 +245,27 @@ function missing(value: unknown): boolean {
   return value === null || value === undefined;
 }
 
-/** 取筛选字段的原始值；key 的语义按字段区分 */
-/** 安全解析 URL：非法串返回 null，调用方各自兜底 */
-function parseUrl(url: string): URL | null {
-  try {
-    return new URL(url);
-  } catch {
-    return null;
-  }
+function valuesOfQuery(value: unknown): unknown[] {
+  return Array.isArray(value) ? value : [value];
+}
+
+/** query 的数组值按“正向任一命中，负向全部不命中”求值 */
+function queryValuesMatch(actual: unknown, predicate: (value: unknown) => boolean): boolean {
+  return valuesOfQuery(actual).some(predicate);
+}
+
+function nonEmptyQueryValue(value: unknown): boolean {
+  return !missing(value) && value !== '';
+}
+
+function orderedResult(value: unknown, expected: string, op: 'gt' | 'lt'): boolean {
+  if (!nonEmptyQueryValue(value)) return false;
+  const text = textOf(value);
+  const left = Number(text);
+  const right = Number(expected);
+  const useNumber = Number.isFinite(left) && Number.isFinite(right);
+  const cmp = useNumber ? left - right : text.localeCompare(expected);
+  return op === 'gt' ? cmp > 0 : cmp < 0;
 }
 
 export function valueOfFilter(filter: RuleFilter, subject: FilterSubject): unknown {
@@ -277,19 +273,18 @@ export function valueOfFilter(filter: RuleFilter, subject: FilterSubject): unkno
     case 'url':
       return subject.url;
     case 'host':
-      return parseUrl(subject.url)?.host ?? '';
+      return parseUrlParts(subject.url)?.host ?? '';
     case 'path':
-      return parseUrl(subject.url)?.pathname ?? '';
+      return parseUrlParts(subject.url)?.pathname ?? '';
     case 'hash': {
-      const parsed = parseUrl(subject.url);
+      const parsed = parseUrlParts(subject.url);
       if (!parsed) return '';
-      // 兼容「#/route」与「#/route?x=1」两种写法：返回不含前导 #
-      return parsed.hash.replace(/^#/, '');
+      return parsed.hashPath;
     }
     case 'method':
       return subject.method ?? '';
     case 'protocol':
-      return subject.protocol ?? parseUrl(subject.url)?.protocol.replace(/:$/, '') ?? '';
+      return subject.protocol ?? parseUrlParts(subject.url)?.protocol.replace(/:$/, '') ?? '';
     case 'status':
       return subject.status;
     case 'header':
@@ -297,8 +292,7 @@ export function valueOfFilter(filter: RuleFilter, subject: FilterSubject): unkno
     case 'query': {
       const query = subject.query ?? queryOf(subject.url);
       if (!filter.key) return query;
-      const direct = query[filter.key];
-      if (direct !== undefined) return direct;
+      if (Object.hasOwn(query, filter.key)) return query[filter.key];
       return getByPath(query, filter.key);
     }
     case 'body': {
@@ -316,21 +310,43 @@ export function valueOfFilter(filter: RuleFilter, subject: FilterSubject): unkno
 export function matchesFilter(filter: RuleFilter, subject: FilterSubject): boolean {
   if (filter.field === 'body' && subject.bodyUnavailable) return false;
   const actual = valueOfFilter(filter, subject);
-  const isMissing = missing(actual) || actual === '';
   const expected = String(filter.value ?? '');
+  const matches = (op: 'eq' | 'contains' | 'starts' | 'ends' | 'regex'): boolean => {
+    const predicate = (value: unknown): boolean => {
+      if (!nonEmptyQueryValue(value)) return false;
+      const text = textOf(value);
+      switch (op) {
+        case 'eq':
+          return text === expected;
+        case 'contains':
+          return text.includes(expected);
+        case 'starts':
+          return text.startsWith(expected);
+        case 'ends':
+          return text.endsWith(expected);
+        case 'regex':
+          return testRegExp(strToRegExp(expected), text);
+      }
+    };
+    return filter.field === 'query' ? queryValuesMatch(actual, predicate) : predicate(actual);
+  };
+  const orderMatches = (op: 'gt' | 'lt'): boolean =>
+    filter.field === 'query'
+      ? queryValuesMatch(actual, (value) => orderedResult(value, expected, op))
+      : orderedResult(actual, expected, op);
   switch (filter.op) {
     case 'eq':
-      return !isMissing && textOf(actual) === expected;
+      return matches('eq');
     case 'neq':
-      return isMissing || textOf(actual) !== expected;
+      return !matches('eq');
     case 'contains':
-      return !isMissing && textOf(actual).includes(expected);
+      return matches('contains');
     case 'ncontains':
-      return isMissing || !textOf(actual).includes(expected);
+      return !matches('contains');
     case 'starts':
-      return !isMissing && textOf(actual).startsWith(expected);
+      return matches('starts');
     case 'ends':
-      return !isMissing && textOf(actual).endsWith(expected);
+      return matches('ends');
     // 存在性只看「key 取到没有」：?debug= 这种空值参数也应算存在
     case 'exists':
       return !missing(actual);
@@ -338,15 +354,10 @@ export function matchesFilter(filter: RuleFilter, subject: FilterSubject): boole
       return missing(actual);
     case 'gt':
     case 'lt': {
-      if (isMissing) return false;
-      const left = Number(textOf(actual));
-      const right = Number(expected);
-      const useNumber = Number.isFinite(left) && Number.isFinite(right);
-      const cmp = useNumber ? left - right : textOf(actual).localeCompare(expected);
-      return filter.op === 'gt' ? cmp > 0 : cmp < 0;
+      return orderMatches(filter.op);
     }
     case 'regex':
-      return !isMissing && testRegExp(strToRegExp(expected), textOf(actual));
+      return matches('regex');
     default:
       return false;
   }

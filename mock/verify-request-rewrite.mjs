@@ -559,6 +559,13 @@ test('D1 只改 URL（不含 query）：原 query 全部保留，query 操作不
   });
   assert.equal(hashed.url, 'https://api.test/a?keep=1&x=2#section');
   assert.equal(new URL(hashed.url).search, '?keep=1&x=2');
+
+  const hashRoute = applyRequestActions(input({ url: 'https://api.test/a#/route?foo=1&foo=2' }), {
+    query: [{ op: 'set', name: 'x', value: '2' }],
+  });
+  assert.equal(hashRoute.url, 'https://api.test/a?x=2#/route?foo=1&foo=2');
+  assert.equal(new URL(hashRoute.url).hash, '#/route?foo=1&foo=2');
+  assert.deepEqual(validateRequestActions({ url: 'https://qa.test/v2#/route?v=2' }), []);
 });
 
 test('D2 目标 URL 带 query + 保留原 query：目标里的 query 被忽略', () => {

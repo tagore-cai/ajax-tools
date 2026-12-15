@@ -3,14 +3,16 @@
  * 工作区包的公开 API 契约（运行期部分）。
  *
  * 类型契约在 packages/<pkg>/test/api.types.ts 由 `pnpm compile` 保证；
- * 这里保证两个包的入口确实导出这些运行时成员，且没有把应用层能力混进包。
+ * 这里保证三个包的入口确实导出这些运行时成员，且没有把应用层能力混进包。
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import * as common from '@ajax-tools/common-utils';
 import * as core from '@ajax-tools/interceptor-core';
 import * as rules from '@ajax-tools/rule-engine';
 
+const COMMON_EXPORTS = ['parseUrlParts', 'parseQueryString', 'queryOf', 'searchEntriesOf', 'hashQueryEntriesOf'];
 const CORE_EXPORTS = [
   'AjaxInterceptor',
   'XhrInterceptor',
@@ -95,6 +97,13 @@ const RULE_EXPORTS = [
   'coveringMockOf',
 ];
 
+test('common-utils 入口导出共享 URL/query 解析能力', () => {
+  for (const name of COMMON_EXPORTS) assert.equal(typeof common[name], 'function', `缺少导出 ${name}`);
+  assert.deepEqual(JSON.parse(JSON.stringify(common.queryOf('https://a.test/#/route?tag=a&tag=b'))), {
+    tag: ['a', 'b'],
+  });
+});
+
 test('interceptor-core 入口导出拦截链、Mock 协议与协议工具', () => {
   for (const name of CORE_EXPORTS) assert.equal(typeof core[name], 'function', `缺少导出 ${name}`);
   const engine = core.AjaxInterceptor.create();
@@ -114,6 +123,9 @@ test('rule-engine 入口导出模型默认值、选择、请求动作与推演',
 });
 
 test('包边界：不向内核泄漏捕获协议 / 规则存储 / i18n', () => {
+  for (const name of ['captureInterceptor', 'startNetworkCapture', 'emit', 'getState', 'writeRules', 't']) {
+    assert.equal(name in common, false, `common-utils 不应导出 ${name}`);
+  }
   for (const name of ['captureInterceptor', 'startNetworkCapture', 'emit', 'getState', 'writeRules', 't']) {
     assert.equal(name in core, false, `interceptor-core 不应导出 ${name}`);
   }

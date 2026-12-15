@@ -57,6 +57,11 @@ eq('取值 list[1]', getByPath(data, 'list[1]'), 20);
 eq('取值 ["x.y"]', getByPath(data, '["x.y"]'), 1);
 eq('缺失返回 undefined', getByPath(data, 'a.nope.c'), undefined);
 eq('根路径返回自身', getByPath(data, ''), data);
+const ownData = Object.create({ inherited: 'leak' });
+ownData.own = 'ok';
+eq('按路径读取 own 属性', getByPath(ownData, 'own'), 'ok');
+eq('按路径不读原型链属性', getByPath(ownData, 'inherited'), undefined);
+eq('空对象不读 constructor', getByPath({}, 'constructor'), undefined);
 
 /* ---------- 2. 请求体归一化 ---------- */
 console.log('\n[2] 请求体归一化');
@@ -70,6 +75,31 @@ eq('对象原样', normalizeBody({ z: 1 }), { z: 1 });
 console.log('\n[3] query / header');
 eq('query 解析', queryOf('https://a.com/x?page=2&q=hi'), { page: '2', q: 'hi' });
 eq('query 无问号', queryOf('https://a.com/x'), {});
+eq('query 重复裸键保留数组', queryOf('https://a.com/x?tag=alpha&tag=beta'), { tag: ['alpha', 'beta'] });
+eq('query 方括号数组', queryOf('https://a.com/x?tag[]=red&tag[]=blue'), { tag: ['red', 'blue'] });
+eq('query 数字下标数组', queryOf('https://a.com/x?ids[0]=7&ids[1]=8'), { ids: ['7', '8'] });
+eq('query 嵌套对象', queryOf('https://a.com/x?filter[user][id]=42&filter[user][name]=Ada'), {
+  filter: { user: { id: '42', name: 'Ada' } },
+});
+eq('hash route query', queryOf('https://a.com/x#/route?foo=1&tag=a&tag=b'), {
+  foo: '1',
+  tag: ['a', 'b'],
+});
+eq(
+  '普通 query 与 hash query 合并且 hash 同名覆盖',
+  queryOf('https://a.com/x?foo=old&keep=yes#/route?foo=new&extra=1'),
+  {
+    foo: 'new',
+    keep: 'yes',
+    extra: '1',
+  },
+);
+eq('非路由 fragment 不拆 query', queryOf('https://a.com/x#section?foo=1'), {});
+eq('相对 URL 仍可解析 query', queryOf('/api/items?page=2'), { page: '2' });
+const dangerous = queryOf('https://a.com/x?__proto__[polluted]=yes&constructor[prototype][polluted]=yes');
+check('query 解析结果使用 null prototype', Object.getPrototypeOf(dangerous) === null);
+check('query 解析不污染 Object.prototype', {}.polluted === undefined);
+eq('query 中普通 constructor 键仍可读取', queryOf('https://a.com/x?constructor=literal').constructor, 'literal');
 eq(
   'header 大小写不敏感',
   headerOf({ headers: { 'Content-Type': 'application/json' } }, 'content-type'),
@@ -104,6 +134,44 @@ check('header contains', matchesFilter(f('header', 'contains', 'abc', 'x-trace')
 check('header regex', matchesFilter(f('header', 'regex', '/^abc-\\d+$/', 'X-Trace'), subject));
 check('query eq', matchesFilter(f('query', 'eq', 'web', 'from'), subject));
 check('query 缺失 neq 命中', matchesFilter(f('query', 'neq', 'x', 'nope'), subject));
+const multi = {
+  url: 'https://api.example.com/items?tag=alpha&tag=beta&amount=5&amount=15&filter[user][id]=42',
+};
+check('query 数组 eq 任一命中', matchesFilter(f('query', 'eq', 'beta', 'tag'), multi));
+check('query 数组 eq 无值命中', !matchesFilter(f('query', 'eq', 'gamma', 'tag'), multi));
+check('query 数组 neq 有值相等不命中', !matchesFilter(f('query', 'neq', 'alpha', 'tag'), multi));
+check('query 数组 neq 全部不等才命中', matchesFilter(f('query', 'neq', 'gamma', 'tag'), multi));
+check('query 数组 contains 任一命中', matchesFilter(f('query', 'contains', 'et', 'tag'), multi));
+check('query 数组 ncontains 有值包含不命中', !matchesFilter(f('query', 'ncontains', 'et', 'tag'), multi));
+check('query 数组 ncontains 全部不包含才命中', matchesFilter(f('query', 'ncontains', 'zeta', 'tag'), multi));
+check('query 数组 gt 任一满足', matchesFilter(f('query', 'gt', '10', 'amount'), multi));
+check('query 数组 lt 任一满足', matchesFilter(f('query', 'lt', '10', 'amount'), multi));
+check('query 数组 regex 任一命中', matchesFilter(f('query', 'regex', '/^be/', 'tag'), multi));
+check('query 嵌套 bracket 路径', matchesFilter(f('query', 'eq', '42', 'filter[user][id]'), multi));
+check('query 嵌套点路径', matchesFilter(f('query', 'eq', '42', 'filter.user.id'), multi));
+check(
+  'hash route 路径与 query 分离',
+  matchesFilter(f('hash', 'eq', '/route'), { url: 'https://a.com/x#/route?foo=1' }) &&
+    !matchesFilter(f('hash', 'contains', 'foo=1'), { url: 'https://a.com/x#/route?foo=1' }) &&
+    matchesFilter(f('query', 'eq', '1', 'foo'), { url: 'https://a.com/x#/route?foo=1' }),
+);
+check(
+  '普通 fragment 完整保留',
+  matchesFilter(f('hash', 'eq', 'section?foo=1'), { url: 'https://a.com/x#section?foo=1' }),
+);
+check(
+  '普通 query 与 hash query 同名时 hash 优先',
+  matchesFilter(f('query', 'eq', 'route', 'source'), {
+    url: 'https://a.com/x?source=outer#/route?source=route',
+  }) &&
+    !matchesFilter(f('query', 'eq', 'outer', 'source'), {
+      url: 'https://a.com/x?source=outer#/route?source=route',
+    }),
+);
+check(
+  '空 query 参数也算存在',
+  matchesFilter(f('query', 'exists', '', 'debug'), { url: 'https://a.com/x#/route?debug=' }),
+);
 check('body 路径 eq 数字', matchesFilter(f('body', 'eq', '42', 'a.b[0].c'), subject));
 check('body 路径 contains', matchesFilter(f('body', 'contains', 'hello', 'name'), subject));
 check('body 路径 gt', matchesFilter(f('body', 'gt', '9', 'n'), subject));

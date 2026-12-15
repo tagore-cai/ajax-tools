@@ -50,6 +50,7 @@ const SUITES = [
   },
   { name: 'rule-copy-plan', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-rule-copy-plan.mjs'], pure: true },
   { name: 'rule-history', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-rule-history.mjs'], pure: true },
+  { name: 'common-utils', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-common-utils.mjs'], pure: true },
   { name: 'filters', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-filters.mjs'], pure: true },
   { name: 'filter', file: 'mock/verify-filter.mjs' },
   { name: 'json', file: 'mock/verify-json.mjs' },

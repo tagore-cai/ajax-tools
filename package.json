@@ -35,6 +35,7 @@
     "test:layout": "node mock/verify-layout.mjs",
     "test:lane-view": "node mock/verify-lane-view.mjs",
     "test:filters": "node --import ./mock/ts-loader.mjs mock/verify-filters.mjs",
+    "test:common-utils": "node --import ./mock/ts-loader.mjs mock/verify-common-utils.mjs",
     "test:sidebar": "node mock/verify-sidebar.mjs",
     "test:panel-layout": "node mock/verify-panel-layout.mjs",
     "test:all": "node mock/run-all.mjs",
@@ -48,9 +49,10 @@
     "test:rewrite": "node --import ./mock/ts-loader.mjs mock/verify-request-rewrite.mjs",
     "test:rewrite-e2e": "node mock/verify-request-rewrite-e2e.mjs",
     "test:rewrite-ui": "node mock/verify-request-rewrite-ui.mjs",
-    "compile:packages": "tsc -p packages/interceptor-core/tsconfig.json --noEmit && tsc -p packages/rule-engine/tsconfig.json --noEmit"
+    "compile:packages": "tsc -p packages/common-utils/tsconfig.json --noEmit && tsc -p packages/interceptor-core/tsconfig.json --noEmit && tsc -p packages/rule-engine/tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@ajax-tools/common-utils": "workspace:*",
     "@ajax-tools/interceptor-core": "workspace:*",
     "@ajax-tools/rule-engine": "workspace:*",
     "idb": "^8.0.4",

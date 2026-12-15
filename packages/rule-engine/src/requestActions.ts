@@ -8,6 +8,7 @@
  * 顺序：先确定 URL / query 基础，再按操作行顺序处理 query，然后是请求头、method、请求体。
  * 任何一步失败都抛 RequestActionError，由调用方决定回滚（引擎）还是标红（编辑器）。
  */
+import { parseUrlParts as parseSharedUrlParts } from '@ajax-tools/common-utils';
 import type { BodyFieldOperation, RequestActions } from './types';
 import { hasScriptActions } from './lanes';
 
@@ -101,17 +102,14 @@ interface UrlParts {
 }
 
 function parseUrlParts(url: string, httpOnly: boolean): UrlParts | null {
-  try {
-    const parsed = new URL(url);
-    if (httpOnly && parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
-    const base =
-      parsed.origin === 'null'
-        ? parsed.href.slice(0, parsed.href.length - parsed.search.length - parsed.hash.length)
-        : parsed.origin + parsed.pathname;
-    return { base, hash: parsed.hash, pairs: [...parsed.searchParams.entries()] };
-  } catch {
-    return null;
-  }
+  const parsed = parseSharedUrlParts(url);
+  if (!parsed) return null;
+  if (httpOnly && parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+  return {
+    base: parsed.base,
+    hash: parsed.hash,
+    pairs: parsed.searchEntries.map(({ name, value }) => [name, value]),
+  };
 }
 
 /** 重新序列化 query：解码后的键值对不变，编码写法可能与原文不同（属于已知差异） */

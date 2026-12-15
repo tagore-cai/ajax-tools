@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { snapshotCapturedExchange, readCapturedResponse } from '../src/utils/capture/capturedExchange.ts';
-import { mergeNetworkRows } from '../src/views/unetwork/lib/networkRows.ts';
+import { mergeNetworkRows, queryPairsOf } from '../src/views/unetwork/lib/networkRows.ts';
 import { capturedIdentity, capturedMatchFields, classifyCapturedTarget } from '../src/utils/rules/capturedIdentity.ts';
 import { capturedRuleDraft } from '../src/utils/rules/capturedRuleDraft.ts';
 import { capturedConditionCandidates, conditionFromCandidate } from '../src/utils/rules/capturedConditions.ts';
@@ -113,6 +113,8 @@ test('query parsing preserves duplicate keys, plus decoding and empty values', a
     { name: 'q', value: 'a b' },
     { name: 'debug', value: '' },
   ]);
+  assert.deepEqual(queryPairsOf(source.request.url), snapshot.request.queryEntries);
+  assert.deepEqual(queryPairsOf('https://a.test/path#/route?tag=ignored'), []);
 });
 
 test('empty, missing and truncated bodies all produce editable empty mocks', async () => {

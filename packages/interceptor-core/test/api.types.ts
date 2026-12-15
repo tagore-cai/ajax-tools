@@ -4,7 +4,7 @@
  * 不运行、只编译：`tsc -p packages/interceptor-core` 通过即说明
  * 泛型、MockData 与拦截器签名没有退化成 any / unknown。
  */
-import { AjaxInterceptor } from '../src/index';
+import { AjaxInterceptor, parseUrlParams } from '../src/index';
 import type {
   AjaxInterceptorConfig,
   AjaxRequest,
@@ -46,6 +46,7 @@ const trace: string = response.meta!.traceId;
 const replaced: boolean | undefined = response.meta?.bodyReplaced;
 const origin: AjaxRequest | undefined = response.meta?.request;
 const metaShape: AjaxResponseMeta = { bodyReplaced: false };
+const parsedParams: Record<string, unknown> = parseUrlParams('https://api.test/orders?tag=a&tag=b#/detail?step=2');
 
 const mockData: MockData = new Blob(['x'], { type: 'text/plain' });
 const mock: MockResponse = { kind: 'binary', data: mockData, status: 201, headers: { 'x-a': '1' } };
@@ -81,4 +82,4 @@ const wrongMock: MockResponse = { kind: 'text', data: { ok: true } };
 // @ts-expect-error MockKind 是固定集合
 const wrongKind: MockResponse = { kind: 'json' };
 
-void [trace, replaced, origin, metaShape, mock, wrongBody, wrongMeta, wrongMock, wrongKind];
+void [trace, replaced, origin, metaShape, parsedParams, mock, wrongBody, wrongMeta, wrongMock, wrongKind];

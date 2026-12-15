@@ -88,7 +88,7 @@ const runWith = async (body) => {
   await page.evaluate(() => {
     window.__r = null;
     const x = new XMLHttpRequest();
-    x.open('POST', '/api/echo?id=999&tab=2');
+    x.open('POST', '/api/echo?id=999&tab=2&tag=alpha&tag=beta&filter[user][id]=42');
     x.setRequestHeader('content-type', 'application/json');
     x.setRequestHeader('X-Token', 'abc123');
     x.onload = () => {
@@ -105,7 +105,7 @@ const runWith = async (body) => {
 
 console.log('\n[1] 请求上下文');
 const r1 = await runWith(
-  'return JSON.stringify({ url: args.url, method: args.method, token: args.headers && args.headers["x-token"], ct: args.headers && args.headers["content-type"], id: args.payload.queryStringParameters.id, amount: JSON.parse(args.payload.requestPayload).amount, orig: args.originalResponse })',
+  'return JSON.stringify({ url: args.url, method: args.method, token: args.headers && args.headers["x-token"], ct: args.headers && args.headers["content-type"], id: args.payload.queryStringParameters.id, tags: args.payload.queryStringParameters.tag, nested: args.payload.queryStringParameters.filter && args.payload.queryStringParameters.filter.user && args.payload.queryStringParameters.filter.user.id, amount: JSON.parse(args.payload.requestPayload).amount, orig: args.originalResponse })',
 );
 console.log('  ' + String(r1).slice(0, 200));
 const parsed = JSON.parse(String(r1));
@@ -114,6 +114,8 @@ check('能拿到 method', parsed.method === 'POST', String(parsed.method));
 check('能拿到请求头（小写键）', parsed.token === 'abc123', String(parsed.token));
 check('请求头大小写不敏感', parsed.ct === 'application/json', String(parsed.ct));
 check('能拿到 query', parsed.id === '999', String(parsed.id));
+check('query 重复参数以数组传给脚本', JSON.stringify(parsed.tags) === '["alpha","beta"]', JSON.stringify(parsed.tags));
+check('query 嵌套参数以对象传给脚本', parsed.nested === '42', String(parsed.nested));
 check('能拿到 body', parsed.amount === 500, String(parsed.amount));
 check('能拿到原始响应', parsed.orig === '{"from":"server"}', String(parsed.orig));
 

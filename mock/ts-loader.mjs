@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const WORKSPACE_PACKAGES = {
   '@ajax-tools/interceptor-core': '../packages/interceptor-core/src/index.ts',
   '@ajax-tools/rule-engine': '../packages/rule-engine/src/index.ts',
+  '@ajax-tools/common-utils': '../packages/common-utils/src/index.ts',
 };
 
 registerHooks({

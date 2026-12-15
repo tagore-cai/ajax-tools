@@ -5,25 +5,16 @@
  * 但唯一调用它们的是那条从未执行的异步拦截链，已随链一起删除。
  */
 
+import { queryOf } from '@ajax-tools/common-utils';
+
 /**
  * 解析 URL 查询参数。
  *
- * 用原生 URLSearchParams 逐段解析，**不依赖 new URL()**：
- * - 支持相对路径（`/api/x?a=1`）与绝对 URL，两条路径只有一份实现；
- * - 正确处理值里的 `=`、`+`、`%xx`（早期手写 split('=') 与占位符方案都会解析错）。
+ * 语义统一由 `@ajax-tools/common-utils` 维护：既包含标准 query，也包含
+ * hash 路由 `#/route?foo=1` 的查询，并把重复键、数组和嵌套参数解析成结构化值。
  */
-export function parseUrlParams(url: string): Record<string, string> {
-  const params: Record<string, string> = {};
-  const source = String(url ?? '');
-  const queryIndex = source.indexOf('?');
-  if (queryIndex < 0) return params;
-  const hashIndex = source.indexOf('#', queryIndex);
-  const query = source.slice(queryIndex + 1, hashIndex < 0 ? undefined : hashIndex);
-  if (!query) return params;
-  try {
-    new URLSearchParams(query).forEach((value, key) => { params[key] = value; });
-  } catch { /* 非法 query 串：返回已解析部分 */ }
-  return params;
+export function parseUrlParams(url: string): Record<string, unknown> {
+  return queryOf(String(url ?? ''));
 }
 
 /** 请求头归一化：Headers / Map / 普通对象 → 纯对象 */

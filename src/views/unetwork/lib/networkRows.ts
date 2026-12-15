@@ -1,6 +1,7 @@
 import type { NetworkRecord } from '../../../utils/capture/types';
 import type { NetObservedRecord } from '../../../utils/capture/types';
 import { isSseNetworkRequest } from '@ajax-tools/interceptor-core';
+import { searchEntriesOf } from '@ajax-tools/common-utils';
 import type { HttpCapture, SseGroup, WsGroup } from '../composables/useCapture';
 
 export interface NetworkRow extends NetworkRecord {
@@ -11,11 +12,7 @@ export interface NetworkRow extends NetworkRecord {
 }
 
 export function queryPairsOf(url: string): { name: string; value: string }[] {
-  try {
-    return Array.from(new URL(url).searchParams, ([name, value]) => ({ name, value }));
-  } catch {
-    return [];
-  }
+  return searchEntriesOf(url);
 }
 
 export function captureToRow(capture: HttpCapture): NetworkRow {

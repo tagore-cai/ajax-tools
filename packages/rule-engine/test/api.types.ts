@@ -6,6 +6,7 @@ import {
   executionModeOf,
   normalizeRule,
   parseStatusCode,
+  queryOf,
   selectParent,
   simulate,
 } from '../src/index';
@@ -60,6 +61,11 @@ const next = applyRequestActions(
 );
 
 const subject: FilterSubject = { url: 'https://api.test/orders', method: 'POST', protocol: 'fetch' };
+const structuredSubject: FilterSubject = {
+  url: 'https://app.test/#/orders?tag[]=a&tag[]=b',
+  query: queryOf('https://app.test/#/orders?tag[]=a&tag[]=b'),
+};
+const structuredQuery: Record<string, unknown> | undefined = structuredSubject.query;
 const candidate: RuleCandidate = { rule, group };
 const context: RuleMatchContext = { pageUrl: 'https://app.test/', requestUrl: subject.url, method: 'POST', subject };
 const hit = selectParent([candidate], context);
@@ -91,6 +97,7 @@ void [
   next,
   hit,
   simulation,
+  structuredQuery,
   wrongMode,
   wrongBodyMode,
   wrongQuery,

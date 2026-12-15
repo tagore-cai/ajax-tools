@@ -14,7 +14,6 @@ import {
   bytesToBase64,
   looksLikeStreamText,
   parseSseEvents,
-  parseUrlParams,
   toText,
   type AjaxRequest,
   type AjaxResponse,
@@ -38,7 +37,8 @@ import {
   startNetworkCapture,
   stopNetworkCapture,
 } from '../utils/capture/networkCapture';
-import { queryOf, type FilterSubject } from '@ajax-tools/rule-engine';
+import { queryOf } from '@ajax-tools/common-utils';
+import type { FilterSubject } from '@ajax-tools/rule-engine';
 import {
   pickRequestScheme,
   pickStaticMock,
@@ -61,7 +61,7 @@ interface FuncArgs {
   /** 原始请求头（大小写保留原样，另提供小写查找函数） */
   headers?: Record<string, string>;
   payload?: {
-    queryStringParameters: Record<string, string>;
+    queryStringParameters: Record<string, unknown>;
     requestPayload: unknown;
   };
   /** 真实响应原文（改写前），可用于「在真实数据上加工」 */
@@ -385,7 +385,7 @@ function renderStreamText(
   const args: FuncArgs = {
     method: kindToMethod(direction),
     payload: {
-      queryStringParameters: parseUrlParams(url),
+      queryStringParameters: queryOf(url),
       requestPayload: direction === 'send' ? (payload ?? null) : null,
     },
     originalResponse: text,
@@ -626,7 +626,7 @@ function applyScriptActions(request: AjaxRequest, script: RequestScriptActions):
     const override = runScriptOrJson(script.headers, {
       method: request.method,
       payload: {
-        queryStringParameters: { ...(request.params ?? parseUrlParams(request.url)) },
+        queryStringParameters: { ...(request.params ?? queryOf(request.url)) },
         requestPayload: request.body,
       },
     });
@@ -650,7 +650,7 @@ function applyScriptActions(request: AjaxRequest, script: RequestScriptActions):
     if (['GET', 'HEAD'].includes(method)) {
       const newUrl = runScript(script.body, {
         requestUrl: request.url,
-        queryStringParameters: parseUrlParams(request.url),
+        queryStringParameters: queryOf(request.url),
       });
       if (typeof newUrl === 'string') {
         request.url = newUrl;
