@@ -113,7 +113,6 @@ await reload();
 console.log('\n[0] 并发修改保护');
 await row(0).locator('.ajax-tools-textarea-edit').click();
 await page.waitForTimeout(600);
-await page.locator('.at-ve-meta-bar').click();
 await page.locator('.at-ve-status input').fill('202');
 await worker.evaluate(async () => {
   const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
@@ -139,7 +138,6 @@ await reload();
 
 await row(0).locator('.ajax-tools-textarea-edit').click();
 await page.waitForTimeout(600);
-await page.locator('.at-ve-meta-bar').click();
 await page.locator('.at-ve-status input').fill('202');
 await worker.evaluate(async () => {
   const { ajaxDataList } = await chrome.storage.local.get('ajaxDataList');
@@ -202,6 +200,13 @@ check(
   await page.locator('[data-variant-execution]').innerText(),
 );
 check('规则是 POST：提示服务端副作用不会发生', (await page.locator('[data-variant-side-effect]').count()) === 1);
+check(
+  '匹配条件与响应设置分别可见',
+  (await page.locator('[data-variant-conditions]').isVisible()) &&
+    (await page.locator('[data-variant-response-settings]').isVisible()) &&
+    (await page.locator('.at-ve-status input').isVisible()) &&
+    (await page.locator('.at-ve-headers-input textarea').isVisible()),
+);
 await page.locator('[data-variant-save]').click();
 await page.waitForTimeout(400);
 check(
@@ -210,8 +215,6 @@ check(
   await page.locator('[data-variant-error]').innerText(),
 );
 // 只填状态码：方案照样参与匹配，命中后返回空正文
-await page.locator('.at-ve-meta-bar').click();
-await page.waitForTimeout(250);
 await page.locator('.at-ve-status input').fill('99');
 await page.locator('[data-variant-save]').click();
 await page.waitForTimeout(250);
@@ -387,7 +390,7 @@ check(
 );
 await page.keyboard.press('Escape');
 await page.waitForTimeout(300);
-// 行头：输入框 / 方法 / 筛选入口仍是 22px 一排；两个分区摘要是 18px 的小胶囊，垂直居中在行里
+// 行头：左侧身份信息两行，右侧分区摘要列两行；摘要列整体与行头垂直居中
 const headerGeometry = await page
   .locator('.at-rule-item')
   .first()
@@ -396,15 +399,24 @@ const headerGeometry = await page
     const main = ['.at-rule-method', 'input.at-rule-path', 'input.at-rule-alias', '.at-filter-chip'].map((selector) =>
       Math.round(box(selector)?.height ?? 0),
     );
-    const summaryMiddle = (box('.at-rule-secondary')?.top ?? 0) + (box('.at-rule-secondary')?.height ?? 0) / 2;
+    const header = box('.at-rule-header');
+    const summary = box('.at-rule-chips');
+    const headerMiddle = (header?.top ?? 0) + (header?.height ?? 0) / 2;
+    const summaryMiddle = (summary?.top ?? 0) + (summary?.height ?? 0) / 2;
     const chips = ['[data-lane-chip="request"]', '[data-lane-chip="response"]'].map((selector) => {
       const rect = box(selector);
       return {
         height: Math.round(rect?.height ?? 0),
-        offset: Math.round(((rect?.top ?? 0) + (rect?.height ?? 0) / 2 - summaryMiddle) * 10) / 10,
+        top: Math.round((rect?.top ?? 0) * 10) / 10,
+        left: Math.round((rect?.left ?? 0) * 10) / 10,
+        right: Math.round((rect?.right ?? 0) * 10) / 10,
       };
     });
-    return { main, chips };
+    return {
+      main,
+      chips,
+      summaryOffset: Math.round((summaryMiddle - headerMiddle) * 10) / 10,
+    };
   });
 check(
   '折叠规则行的输入框与徽标高度统一为 22px',
@@ -412,10 +424,17 @@ check(
   JSON.stringify(headerGeometry.main),
 );
 check(
-  '两个分区摘要等高且与配置摘要行垂直居中对齐',
+  '两个分区摘要等高、左对齐且整组在行头内垂直居中',
   headerGeometry.chips[0]?.height === headerGeometry.chips[1]?.height &&
-    headerGeometry.chips.every((chip) => Math.abs(chip.offset) <= 1),
-  JSON.stringify(headerGeometry.chips),
+    headerGeometry.chips.every(
+      (chip) =>
+        Math.abs(chip.left - headerGeometry.chips[0].left) <= 1 &&
+        Math.abs(chip.right - headerGeometry.chips[0].right) <= 1,
+    ) &&
+    Math.abs(headerGeometry.summaryOffset) <= 1 &&
+    headerGeometry.chips[1].top - headerGeometry.chips[0].top >= headerGeometry.chips[0].height + 2 &&
+    headerGeometry.chips[1].top - headerGeometry.chips[0].top <= headerGeometry.chips[0].height + 4,
+  JSON.stringify(headerGeometry),
 );
 
 console.log('\n[5] 复制 / 删除 / 排序');

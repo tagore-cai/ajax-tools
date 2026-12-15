@@ -442,9 +442,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.at-ve-section {
-  margin-bottom: 14px;
-}
 .at-ve-label {
   display: flex;
   align-items: center;
@@ -475,77 +472,11 @@
   border-color: var(--at-accent);
   color: var(--at-accent);
 }
-.at-ve-row {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-}
-.at-ve-headers {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.at-ve-status {
-  flex: 0 0 96px;
-}
-.at-ve-headers-input {
-  width: 100%;
-  padding: 4px 8px;
-  border: 1px solid var(--at-border);
-  border-radius: var(--at-radius-sm);
-  background: var(--at-surface-2);
-  color: var(--at-text-2);
-  font-family: var(--at-mono);
-  font-size: 11px;
-  line-height: 16px;
-  resize: vertical;
-  field-sizing: content;
-  min-height: 34px;
-  max-height: 108px;
-}
-.at-ve-headers-input:focus {
-  outline: none;
-  border-color: var(--at-accent);
-  box-shadow: var(--at-ring);
-}
-@media (max-width: 560px) {
-  .at-ve-row {
-    flex-direction: column;
-  }
-  .at-ve-status {
-    flex: 1 1 100%;
-    width: 100%;
-  }
-}
-
-/* 变体编辑器布局修正：
-   1. textarea 默认 content-box，width:100% + padding 会横向溢出
-   2. 条件行在弹窗里需要完整三列（字段 / 键 / 值） */
 .at-ve-headers-input {
   box-sizing: border-box;
-}
-/* 条件行沿用 FilterListEditor 的单行 flex 布局（不要加 wrap，否则四列各占一行） */
-.at-ve-section .at-code {
-  margin-top: 0;
-}
-.at-ve-section .monaco-editor {
-  min-height: 160px;
-}
-/* 变体编辑器里的条件行：naive-ui 的 .n-input:not(.n-input--autosize){width:100%}
-   特异性 0,2,0 会压过 .at-filter-key{width:164px}（0,1,0），
-   导致 key 输入框撑满整行、把运算符和值挤出可视区。
-   这里用 .at-filter-row 前缀把特异性提到 0,2,0 以上。 */
-.at-ve-section .at-filter-row .at-filter-key {
-  width: 164px;
-}
-.at-ve-section .at-filter-row .at-filter-field {
-  width: 112px;
-}
-.at-ve-section .at-filter-row .at-filter-op {
-  width: 104px;
-}
-.at-ve-section .at-filter-row .at-filter-value {
-  flex: 1 1 auto;
-  min-width: 80px;
+  width: 100%;
+  font-family: var(--at-mono);
+  font-size: 11.5px;
 }
 
 /* 响应编辑器：宽屏居中、移动和窄侧栏全屏，正文编辑器吃满剩余高度。 */
@@ -582,68 +513,50 @@
   flex-direction: column;
   gap: 8px;
   min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 .at-ve-identity {
   flex: 0 0 auto;
   margin-bottom: 0;
   padding-bottom: 8px;
 }
-.at-ve-meta-bar {
+.at-ve-config {
   display: flex;
-  align-items: center;
   flex: 0 0 auto;
-  gap: 6px;
-  width: 100%;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--at-border);
-  border-radius: var(--at-radius-sm);
-  background: var(--at-surface-2);
-  color: var(--at-text-2);
-  font-size: 11px;
-  text-align: left;
-  cursor: pointer;
-}
-.at-ve-meta-bar:hover {
-  border-color: var(--at-accent);
-  color: var(--at-accent);
-}
-.at-ve-meta-bar:focus-visible {
-  outline: none;
-  box-shadow: var(--at-ring);
-}
-.at-ve-meta-title {
-  flex: none;
-  font-weight: 600;
-}
-.at-ve-meta-summary {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--at-muted);
-  font-size: 10.5px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.at-ve-meta-panel {
-  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 8px;
   min-height: 0;
-  max-height: 42vh;
-  overflow: auto;
-  padding: 10px 10px 0;
-  border: 1px solid var(--at-border);
-  border-radius: var(--at-radius-sm);
-  background: var(--at-surface);
 }
-.at-ve-meta-panel .at-ve-section:last-child {
-  margin-bottom: 10px;
+.at-ve-settings-section {
+  flex: 0 0 auto;
+}
+.at-ve-status-note {
+  margin: 0;
+}
+.at-ve-response-fields {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+.at-ve-status-field {
+  width: 100%;
+}
+.at-ve-headers-field {
+  min-width: 0;
+}
+.at-ve-sse-keep {
+  margin: 0;
+  padding: 6px 8px;
 }
 .at-ve-editor {
   display: flex;
-  flex: 1 1 auto;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: 6px;
-  min-height: 0;
+  min-height: 300px;
 }
 .at-ve-editor-head {
   display: flex;
@@ -697,6 +610,40 @@
 @media (max-width: 560px) {
   .at-ve-shortcut {
     display: none;
+  }
+}
+@media (max-width: 520px) {
+  .at-ve-config .at-filter-row {
+    display: grid;
+    grid-template-areas:
+      'field key remove'
+      'op value value';
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) 22px;
+    gap: 4px 6px;
+  }
+  .at-ve-config .at-filter-field {
+    grid-area: field;
+    width: 100%;
+  }
+  .at-ve-config .at-filter-field:not(:has(+ .at-filter-key)) {
+    grid-column: 1 / 3;
+  }
+  .at-ve-config .at-filter-key {
+    grid-area: key;
+    width: 100%;
+  }
+  .at-ve-config .at-filter-op {
+    grid-area: op;
+    width: 100%;
+  }
+  .at-ve-config .at-filter-value,
+  .at-ve-config .at-filter-novalue {
+    grid-area: value;
+    width: 100%;
+  }
+  .at-ve-config .at-filter-remove {
+    grid-area: remove;
+    align-self: center;
   }
 }
 @media (max-width: 700px) {

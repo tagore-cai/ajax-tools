@@ -3,7 +3,7 @@
  * 全屏变体编辑器：
  * - 内联编辑器的「放大编辑」入口能保留当前正文
  * - 弹窗真正铺满视口，Monaco 吃满剩余高度
- * - 条件/响应头摘要可展开收起
+ * - 匹配条件、响应设置直接展示并可编辑
  * - Esc / 标题栏 X / 快捷键保存 / 未保存确认
  * - 430px、360px 窄侧栏下无横向溢出，底部按钮可见
  *
@@ -150,7 +150,7 @@ try {
     JSON.stringify(modalBox),
   );
   const monacoBox = await fullModal.locator('.at-ve-monaco').boundingBox();
-  check('Monaco 吃满剩余高度', Boolean(monacoBox && monacoBox.height > 500), JSON.stringify(monacoBox));
+  check('Monaco 吃满剩余高度', Boolean(monacoBox && monacoBox.height > 300), JSON.stringify(monacoBox));
   check(
     '全屏编辑器没有横向溢出',
     await fullModal.locator('.at-ve-modal-content').evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
@@ -161,16 +161,22 @@ try {
       (await fullModal.locator('.at-editor-btn', { hasText: '格式化' }).count()) === 0,
   );
 
-  console.log('\n[3] 条件与响应头摘要');
-  const metaPanel = fullModal.locator('.at-ve-meta-panel');
-  check('默认折叠', !(await metaPanel.isVisible()));
-  await fullModal.locator('.at-ve-meta-bar').click();
-  await page.waitForTimeout(300);
-  check('点击后展开', await metaPanel.isVisible());
-  check('展开后条件可编辑', await fullModal.locator('.at-filter-value input').first().isVisible());
-  await fullModal.locator('.at-ve-meta-bar').click();
-  await page.waitForTimeout(300);
-  check('再次点击收起', !(await metaPanel.isVisible()));
+  console.log('\n[3] 匹配条件与响应设置直接展示');
+  const conditionEditor = fullModal.locator('[data-variant-condition-editor]');
+  check(
+    '匹配条件与响应设置均直接可见',
+    (await fullModal.locator('[data-variant-conditions]').isVisible()) &&
+      (await fullModal.locator('[data-variant-response-settings]').isVisible()) &&
+      (await conditionEditor.isVisible()),
+  );
+  check(
+    '条件、状态码和响应头均可直接编辑',
+    (await fullModal.locator('.at-filter-value input').first().isVisible()) &&
+      (await fullModal.locator('.at-ve-status input').isVisible()) &&
+      (await fullModal.locator('.at-ve-status input').getAttribute('placeholder')) === '200（默认）' &&
+      (await fullModal.locator('.at-ve-headers-input textarea').isVisible()) &&
+      (await fullModal.locator('.at-ve-headers-input textarea').inputValue()) === 'content-type: application/json',
+  );
 
   console.log('\n[4] Esc 无改动直接关闭');
   await fullModal.locator('.at-identity-alias input').focus();
@@ -260,10 +266,22 @@ try {
       JSON.stringify(saveBox),
     );
     check(
-      `${size.width}px 摘要文案可见且被截断，不挤压操作区`,
-      await fullModal.locator('.at-ve-meta-summary').evaluate((el) => {
-        const style = getComputedStyle(el);
-        return style.display !== 'none' && style.textOverflow === 'ellipsis';
+      `${size.width}px 匹配条件与响应设置无横向溢出`,
+      await fullModal.locator('[data-variant-conditions]').evaluate((card) => {
+        return card.scrollWidth <= card.clientWidth + 1;
+      }),
+    );
+    check(
+      `${size.width}px 响应设置控件无横向溢出`,
+      await fullModal.locator('[data-variant-response-settings]').evaluate((card) => {
+        const cardBox = card.getBoundingClientRect();
+        return (
+          card.scrollWidth <= card.clientWidth + 1 &&
+          [...card.querySelectorAll('input, textarea')].every((control) => {
+            const box = control.getBoundingClientRect();
+            return box.width > 40 && box.left >= cardBox.left - 1 && box.right <= cardBox.right + 1;
+          })
+        );
       }),
     );
     await fullModal.locator('.at-identity-alias input').focus();

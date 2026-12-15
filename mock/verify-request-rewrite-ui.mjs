@@ -1128,7 +1128,6 @@ async function runSuite() {
       await verify(`H3 ${type} POST 显示服务端副作用提示`, async () =>
         assert.match(await modal.locator('[data-variant-side-effect]').innerText(), /副作用不会发生/),
       );
-      await modal.locator('.at-ve-meta-bar').click();
       await modal.locator('.at-filter-add').click();
       const fields = await selectOptions(main, modal.locator('.at-filter-field').first());
       // 关掉字段下拉：下拉菜单盖在条件行上，真实用户也是先收起再操作删除
@@ -1178,7 +1177,6 @@ async function runSuite() {
       assert.match(await modal.locator('[data-variant-execution]').innerText(), /真实响应转换 · 先发送真实请求/);
       assert.equal(await modal.locator('[data-variant-side-effect]').count(), 0);
     });
-    await modal.locator('.at-ve-meta-bar').click();
     await modal.locator('.at-filter-add').click();
     await selectOption(main, modal.locator('.at-filter-field'), '状态码');
     await modal.locator('.at-filter-value input').fill('500');

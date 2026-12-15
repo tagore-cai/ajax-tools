@@ -20,12 +20,38 @@
   background: transparent;
 }
 
+@media (max-width: 640px) {
+  .at-topbar {
+    gap: 6px;
+  }
+  .at-search .at-kbd {
+    display: none;
+  }
+  .at-search {
+    min-width: 72px;
+  }
+}
+
+@media (max-width: 860px) {
+  .at-view-switch {
+    width: 30px;
+    padding: 0;
+  }
+  .at-view-switch-label,
+  .at-view-switch-chevron {
+    display: none;
+  }
+}
+
 @media (max-width: 520px) {
   .ajax-tools-iframe-action {
     padding: 8px 8px;
   }
   .at-topbar {
     gap: 5px;
+  }
+  .at-search {
+    min-width: 48px;
   }
   .at-brand-name {
     display: none;

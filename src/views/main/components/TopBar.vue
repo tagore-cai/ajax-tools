@@ -51,6 +51,22 @@
       </div>
 
       <div class="at-topbar-actions">
+        <n-dropdown trigger="click" :options="laneViewItems" @select="onLaneViewSelect">
+          <button
+            type="button"
+            class="at-view-switch"
+            :class="{ 'is-active': laneView !== 'both' }"
+            :title="`${t('laneViewMode')}: ${laneViewLabel}`"
+            :aria-label="`${t('laneViewMode')}: ${laneViewLabel}`"
+            :data-lane-view-current="laneView"
+            data-testid="lane-view-switch"
+          >
+            <AppIcon :name="laneViewIconName" :size="16" />
+            <span class="at-view-switch-label">{{ laneViewLabel }}</span>
+            <AppIcon name="chevron-down" :size="11" class="at-view-switch-chevron" />
+          </button>
+        </n-dropdown>
+
         <n-popover trigger="click" placement="bottom-end" :show-arrow="false" style="width: 312px">
           <template #trigger>
             <button type="button" class="at-icon-btn" :title="t('settings')" :aria-label="t('settings')">
@@ -159,6 +175,7 @@
 
 <script setup lang="ts">
 import { computed, h, ref } from 'vue';
+import type { LaneView } from '../../../types';
 import AppIcon from '../../../components/ui/AppIcon.vue';
 import { t, type Locale } from '../../../utils/i18n';
 import { isDark } from '../../../utils/ui/skin';
@@ -176,6 +193,7 @@ const props = defineProps<{
   switchOn: boolean;
   topLevelOnly: boolean;
   non200: boolean;
+  laneView: LaneView;
   locale: Locale;
   searchText: string;
   matchedCount: number;
@@ -194,6 +212,7 @@ const emit = defineEmits<{
   (e: 'toggle-unmatched'): void;
   (e: 'update:topLevelOnly', value: boolean): void;
   (e: 'update:non200', value: boolean): void;
+  (e: 'update:laneView', value: LaneView): void;
   (e: 'update:locale', value: Locale): void;
   (e: 'add-group'): void;
   (e: 'menu', key: string): void;
@@ -202,6 +221,41 @@ const emit = defineEmits<{
 
 const searchRef = ref<HTMLInputElement | null>(null);
 const hasSearch = computed(() => props.searchText.trim().length > 0);
+const laneViewLabel = computed(() => {
+  if (props.laneView === 'request') return t('laneViewRequest');
+  if (props.laneView === 'response') return t('laneViewResponse');
+  return t('laneViewBoth');
+});
+const laneViewIconName = computed(() => {
+  if (props.laneView === 'request') return 'code';
+  if (props.laneView === 'response') return 'layers';
+  return 'split';
+});
+
+function onLaneViewSelect(value: string): void {
+  if (value === 'both' || value === 'request' || value === 'response') {
+    emit('update:laneView', value);
+  }
+}
+
+function laneViewIcon(name: string) {
+  return () => h(AppIcon, { name, size: 14 });
+}
+
+const laneViewItems = computed(() => [
+  { label: t('laneViewBoth'), key: 'both', icon: laneViewIcon(props.laneView === 'both' ? 'check' : 'split') },
+  {
+    label: t('laneViewRequest'),
+    key: 'request',
+    icon: laneViewIcon(props.laneView === 'request' ? 'check' : 'code'),
+  },
+  {
+    label: t('laneViewResponse'),
+    key: 'response',
+    icon: laneViewIcon(props.laneView === 'response' ? 'check' : 'layers'),
+  },
+]);
+
 /** 浏览器没有 Document PiP（Firefox / Safari）就别显示这个按钮：点了只会什么都没发生 */
 const pipSupported = supportsDocumentPip();
 

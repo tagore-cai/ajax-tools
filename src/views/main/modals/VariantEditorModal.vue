@@ -46,52 +46,51 @@
           </div>
         </div>
 
-        <button type="button" class="at-ve-meta-bar" :aria-expanded="metaOpen" @click="toggleMeta">
-          <AppIcon name="settings" :size="12" />
-          <span class="at-ve-meta-title">{{ t('variantSettings') }}</span>
-          <span class="at-ve-meta-summary">{{ metaSummary }}</span>
-          <AppIcon :name="metaOpen ? 'chevron-up' : 'chevron-down'" :size="12" />
-        </button>
-
-        <div v-show="metaOpen" class="at-ve-meta-panel">
-          <div class="at-ve-section">
-            <div class="at-ve-label">
-              {{ t('variantConditions') }}
-              <span class="at-ve-hint">{{ t('variantConditionsHint2') }}</span>
+        <div class="at-ve-config">
+          <section class="at-rw-section at-ve-settings-section" data-variant-conditions data-variant-condition-editor>
+            <div class="at-rw-label">
+              <span>{{ t('variantMatchConditions') }}</span>
+              <span class="at-rw-hint">{{ t('variantConditionsHint2') }}</span>
             </div>
             <FilterListEditor
               v-model="conditions"
               v-model:mode="conditionMode"
               :fields="conditionFields"
               :empty-text="t('variantCondEmpty2')"
+              compact
             />
-            <p v-if="executionMode === 'mock'" class="at-modal-hint" style="margin: 6px 0 0" data-variant-status-note>
+            <p v-if="executionMode === 'mock'" class="at-rw-hint at-ve-status-note" data-variant-status-note>
               {{ t('statusFieldJsOnly') }}
             </p>
-          </div>
+          </section>
 
-          <div class="at-ve-section at-ve-row">
-            <div class="at-ve-headers">
-              <div class="at-ve-label">{{ t('responseHeaders') }}</div>
-              <textarea
-                v-model="responseHeaders"
-                class="at-ve-headers-input"
-                :placeholder="'content-type: application/json'"
-                spellcheck="false"
-                rows="2"
-              ></textarea>
-            </div>
-            <div class="at-ve-status">
-              <div class="at-ve-label">{{ t('statusCode') }}</div>
-              <n-input
-                v-model:value="statusCode"
-                size="small"
-                maxlength="3"
-                inputmode="numeric"
-                :placeholder="executionMode === 'mock' ? '200' : t('rwKeepOriginal')"
-                :status="statusInvalid ? 'error' : undefined"
-                :title="statusInvalid ? t('statusCodeInvalid') : t('statusCodeHint')"
-              />
+          <section class="at-rw-section at-ve-settings-section" data-variant-response-settings>
+            <div class="at-rw-label">{{ t('variantResponseSettings') }}</div>
+            <div class="at-ve-response-fields">
+              <label class="at-rw-field at-ve-status at-ve-status-field">
+                <span class="at-rw-field-label">{{ t('statusCode') }}</span>
+                <n-input
+                  v-model:value="statusCode"
+                  size="small"
+                  maxlength="3"
+                  inputmode="numeric"
+                  :placeholder="executionMode === 'mock' ? t('statusDefaultPlaceholder') : t('rwKeepOriginal')"
+                  :status="statusInvalid ? 'error' : undefined"
+                  :title="statusInvalid ? t('statusCodeInvalid') : t('statusCodeHint')"
+                />
+              </label>
+              <label class="at-rw-field at-ve-headers-field">
+                <span class="at-rw-field-label">{{ t('responseHeaders') }}</span>
+                <n-input
+                  v-model:value="responseHeaders"
+                  size="small"
+                  type="textarea"
+                  class="at-ve-headers-input"
+                  placeholder="content-type: application/json"
+                  :autosize="{ minRows: 1, maxRows: 5 }"
+                  spellcheck="false"
+                />
+              </label>
             </div>
             <div v-if="currentRuleKind === 'sse'" class="at-modal-behavior at-ve-sse-keep">
               <span>{{ t('sseBehavior') }}</span>
@@ -100,7 +99,7 @@
                 sseKeepOpen ? t('sseKeepOpenHint') : t('sseCloseHint')
               }}</span>
             </div>
-          </div>
+          </section>
         </div>
 
         <div class="at-ve-editor">
@@ -261,7 +260,6 @@ const streamKind = ref<'ws' | 'sse' | undefined>();
 const sseKeepOpen = ref(false);
 const conditions = ref<RuleFilter[]>([]);
 const conditionMode = ref<FilterMode>('all');
-const metaOpen = ref(false);
 const discardOpen = ref(false);
 const baseline = ref('');
 /** 正文为空时：false = 占位；true = 明确返回空响应 */
@@ -342,16 +340,6 @@ const typeHint = computed(() => {
   if (kind === 'ws') return t('typeHintWs');
   return responseLanguage.value === 'javascript' ? t('typeHintJs') : t('typeHintJson');
 });
-const metaSummary = computed(() => {
-  const parts = [
-    conditions.value.length ? `${t('variantConditions')} ${conditions.value.length}` : t('noConditionsShort'),
-  ];
-  if (responseHeaders.value.trim()) {
-    parts.push(t('headersConfigured'));
-  }
-  parts.push(statusCode.value.trim() ? `${t('statusCode')} ${statusCode.value}` : t('statusDefault'));
-  return parts.join(' · ');
-});
 const dirty = computed(() => snapshot() !== baseline.value);
 
 /** 响应体多行编辑器（Monaco 单实例，避免多实例创建 worker 死锁） */
@@ -426,16 +414,10 @@ function openModal(props: OpenProps): void {
   // 正文为空且 bodyMode = replace = 用户明确要的空响应；否则只是占位
   explicitEmpty.value = !(props.responseText ?? '').length && props.bodyMode === 'replace';
   saveError.value = '';
-  metaOpen.value = false;
   discardOpen.value = false;
   baseline.value = snapshot();
   visible.value = true;
   window.setTimeout(relayoutEditor, 280);
-}
-
-function toggleMeta(): void {
-  metaOpen.value = !metaOpen.value;
-  relayoutEditor();
 }
 
 function requestClose(): void {
@@ -512,7 +494,6 @@ function onLanguageChange(language: string): void {
 async function onSave(): Promise<void> {
   if (saving.value) return;
   if (statusInvalid.value || hasInvalidRegex(conditions.value)) {
-    metaOpen.value = true;
     saveError.value = t(statusInvalid.value ? 'statusCodeInvalid' : 'variantConditionRegexInvalid');
     relayoutEditor();
     return;
