@@ -1,12 +1,12 @@
 <template>
   <section
     class="at-lane at-lane-request"
-    :class="{ 'is-off': !laneEnabled, 'is-collapsed': collapsed }"
+    :class="{ 'is-off': !laneEnabled, 'is-collapsed': collapsed && !merged, 'is-merged': merged }"
     data-lane="request"
   >
     <header class="at-lane-head">
       <button
-        v-if="schemes.length"
+        v-if="schemes.length && !merged"
         type="button"
         class="at-lane-collapse"
         data-lane-collapse="request"
@@ -47,7 +47,11 @@
         <span>{{ t('addRequestScheme') }}</span>
       </button>
     </header>
-    <div class="at-lane-body-wrap" :class="{ 'is-collapsed': collapsed }" :aria-hidden="collapsed">
+    <div
+      class="at-lane-body-wrap"
+      :class="{ 'is-collapsed': collapsed && !merged }"
+      :aria-hidden="collapsed && !merged"
+    >
       <div class="at-lane-body">
         <p v-if="!laneEnabled" class="at-lane-off-note">{{ t('laneOffNote') }}</p>
 
@@ -176,6 +180,11 @@ const props = defineProps<{
   item: DefaultInterfaceObject;
   schemes: RequestScheme[];
   laneEnabled: boolean;
+  /**
+   * 单阶段聚焦模式：去掉分区自己的折叠，始终展开；折叠交给规则层那一级。
+   * both 模式为 false，保留原有分区折叠。
+   */
+  merged?: boolean;
   readonly?: boolean;
   /** 修改规则 / 方案：由 App 按 key 定位并持久化，组件不直接碰 storage */
   mutate: RuleMutator;

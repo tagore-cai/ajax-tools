@@ -1,5 +1,5 @@
 import { browser } from 'wxt/browser';
-import type { AjaxDataListObject, PageSyncKey } from '../../types';
+import type { AjaxDataListObject, LaneView, PageSyncKey } from '../../types';
 import { readRules, writeRules } from './ruleClient';
 
 /**
@@ -21,6 +21,11 @@ export const StorageKey = {
   unetworkMergeWindow: 'unetworkMergeWindow',
   /** 主面板「显示未匹配分组」开关 */
   ajaxToolsShowUnmatchedGroups: 'ajaxToolsShowUnmatchedGroups',
+  /**
+   * 全局阶段视图（纯 UI）：侧栏聚焦请求改写 / 响应处理 / 两者都看。
+   * 不进 PAGE_SYNC_KEYS：只影响面板展示，不注入页面、不改引擎执行。
+   */
+  ajaxToolsLaneView: 'ajaxToolsLaneView',
   /** content script 写入的当前页面 URL：组规则 / 未匹配分组按它判定 */
   ajaxToolsPageUrl: 'ajaxToolsPageUrl',
   iframeVisible: 'iframeVisible',
@@ -39,6 +44,7 @@ export interface StoredState {
   unetworkMetaSource: 'auto' | 'capture';
   unetworkMergeWindow: number;
   ajaxToolsShowUnmatchedGroups: boolean;
+  ajaxToolsLaneView: LaneView;
   ajaxToolsPageUrl: string;
 }
 
@@ -65,6 +71,7 @@ export const DEFAULTS: StoredState = {
   unetworkMetaSource: 'auto',
   unetworkMergeWindow: 1500,
   ajaxToolsShowUnmatchedGroups: false,
+  ajaxToolsLaneView: 'both',
   ajaxToolsPageUrl: '',
 };
 

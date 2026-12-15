@@ -129,6 +129,7 @@
           :item="item"
           :group-index="index"
           :index="i"
+          :lane-view="laneView"
           :read-only="readOnly"
           :visible="ruleVisible(item)"
           :drop-indicator="dropIndicator(i)"
@@ -177,6 +178,7 @@ import type {
   AjaxDataListObject,
   DefaultInterfaceObject,
   FilterMode,
+  LaneView,
   RuleFailureRecord,
   RuleFilter,
 } from '../../../types';
@@ -197,6 +199,8 @@ import { defaultInterface, isValidRegex } from '@ajax-tools/rule-engine';
 const props = defineProps<{
   group: AjaxDataListObject;
   index: number;
+  /** 全局阶段视图（纯 UI）：决定规则行展示请求改写 / 响应处理 / 两者 */
+  laneView: LaneView;
   /**
    * 真正的只读（如未来加「锁定分组」）。注意与 unmatched 区分：
    * 未匹配只表示「不在当前页生效」，不是无权限，不禁用任何编辑。

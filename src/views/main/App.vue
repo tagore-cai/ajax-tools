@@ -8,6 +8,7 @@
         :switch-on="ajaxToolsSwitchOn"
         :top-level-only="ajaxToolsTopLevelOnly"
         :non200="ajaxToolsSwitchOnNot200"
+        :lane-view="laneView"
         :locale="locale"
         :search-text="searchText"
         :matched-count="matchedRuleCount"
@@ -23,6 +24,7 @@
         @toggle-unmatched="toggleUnmatched"
         @update:top-level-only="onTopLevelOnlyChange"
         @update:non200="onNon200Change"
+        @update:lane-view="onLaneViewChange"
         @update:locale="(v: Locale) => onLocaleChange(v)"
         @add-group="onGroupAdd"
         @menu="runMenu"
@@ -93,6 +95,7 @@
             v-show="groupHasMatches(view.group)"
             :group="view.group"
             :index="view.index"
+            :lane-view="laneView"
             :read-only="false"
             :unmatched="!view.matched"
             :collapsed="isGroupCollapsed(view.group)"
@@ -181,6 +184,7 @@ import type {
   AjaxDataListObject,
   DefaultInterfaceObject,
   FilterMode,
+  LaneView,
   RequestSchemeModalSave,
   RuleFilter,
   UpdatePageMessage,
@@ -247,6 +251,8 @@ const { findRule, applyRuleChange, applyGroupChange, onGroupAdd, onGroupDelete, 
 const ajaxToolsSwitchOn = ref(true);
 const ajaxToolsSwitchOnNot200 = ref(true);
 const ajaxToolsTopLevelOnly = ref(true);
+/** 全局阶段视图（纯 UI）：侧栏聚焦请求改写 / 响应处理 / 两者都看 */
+const laneView = ref<LaneView>('both');
 const modifyModalRef = ref<InstanceType<typeof ModifyDataModal> | null>(null);
 const variantModalRef = ref<InstanceType<typeof VariantEditorModal> | null>(null);
 const requestSchemeModalRef = ref<InstanceType<typeof RequestSchemeModal> | null>(null);
@@ -623,6 +629,7 @@ onMounted(async () => {
   ajaxToolsSwitchOn.value = state.ajaxToolsSwitchOn;
   ajaxToolsSwitchOnNot200.value = state.ajaxToolsSwitchOnNot200;
   ajaxToolsTopLevelOnly.value = state.ajaxToolsTopLevelOnly;
+  laneView.value = normalizeLaneView(state.ajaxToolsLaneView);
 
   const onRuntimeMessage = (request: unknown) => {
     const msg = request as UpdatePageMessage;
@@ -662,6 +669,9 @@ onMounted(async () => {
     if (changes[StorageKey.ajaxToolsShowUnmatchedGroups]) {
       showUnmatched.value = changes[StorageKey.ajaxToolsShowUnmatchedGroups].newValue === true;
     }
+    if (changes[StorageKey.ajaxToolsLaneView]) {
+      laneView.value = normalizeLaneView(changes[StorageKey.ajaxToolsLaneView].newValue);
+    }
     if (isLocalWrite() || ruleSaveError.value) return;
     const change = changes[StorageKey.ajaxDataList];
     if (change && Array.isArray(change.newValue)) {
@@ -681,6 +691,14 @@ onMounted(async () => {
   void notifyLegacyRulesOnce();
 });
 
+/** 只接受三种合法值，脏数据回落到 both（保证至少展示一个阶段） */
+function normalizeLaneView(value: unknown): LaneView {
+  return value === 'request' || value === 'response' ? value : 'both';
+}
+function onLaneViewChange(value: LaneView): void {
+  laneView.value = normalizeLaneView(value);
+  void setState({ ajaxToolsLaneView: laneView.value });
+}
 function toggleMaster(): void {
   ajaxToolsSwitchOn.value = !ajaxToolsSwitchOn.value;
   void setState({ ajaxToolsSwitchOn: ajaxToolsSwitchOn.value });

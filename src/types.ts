@@ -95,6 +95,14 @@ export interface PageScriptMessage {
 export type RulePhase = 'request' | 'mock' | 'transform';
 
 /**
+ * 全局阶段视图：侧栏聚焦展示哪个阶段（纯 UI 设置，不影响引擎执行与规则数据）。
+ * - both：请求改写 / 响应处理都展示（默认，保持原有布局）
+ * - request：只展示请求改写（联调阶段）
+ * - response：只展示响应处理（开发阶段）
+ */
+export type LaneView = 'both' | 'request' | 'response';
+
+/**
  * 一次规则执行失败：pageScript → content（节流合并）→ background（按规则汇总）→ 面板规则行。
  * 失败不会打断请求（已回滚为原始请求 / 响应，或跳过了该方案），所以走旁路异步上报。
  */

@@ -10,6 +10,7 @@
       'is-drop-after': dropIndicator === 'after',
       'is-readonly': readOnly,
       'is-disabled': item.open === false,
+      'is-single-lane': singleLane,
     }"
   >
     <template #header>
@@ -46,6 +47,17 @@
             @change="onPathCommit"
           />
           <span v-else class="at-rule-path" :title="item.sourceUrl || item.request">{{ pathText || '—' }}</span>
+          <!-- 单阶段模式：把唯一展示的分区摘要并进 URL 行，URL 与请求/响应信息合并为一行 -->
+          <span
+            v-if="inlineLane"
+            class="at-lane-chip at-lane-chip-inline"
+            :class="[inlineLane.cls, { 'is-off': inlineLane.off, 'is-empty': inlineLane.empty }]"
+            :title="inlineLane.title"
+            :data-lane-chip="inlineLane.kind"
+          >
+            <AppIcon :name="inlineLane.icon" :size="11" />
+            <span>{{ inlineLane.text }}</span>
+          </span>
         </div>
         <div class="at-rule-alias-row">
           <input
@@ -63,9 +75,10 @@
           />
           <span v-else class="at-rule-alias" :title="alias">{{ alias }}</span>
         </div>
-        <!-- 两个分区的摘要常驻显示，折叠时也能区分请求与响应配置状态。 -->
-        <span class="at-rule-chips">
+        <!-- both 态：两个分区摘要常驻；单一态：chip 已并入 URL 行，只留执行失败标记。 -->
+        <span class="at-rule-chips" :class="{ 'is-empty-single': singleLane && !failure }">
           <span
+            v-if="showRequest && !singleLane"
             class="at-lane-chip lane-request"
             :class="{ 'is-off': !summary.request.laneEnabled, 'is-empty': summary.request.total === 0 }"
             :title="requestSummaryTitle"
@@ -75,6 +88,7 @@
             <span>{{ requestSummaryText }}</span>
           </span>
           <span
+            v-if="showResponse && !singleLane"
             class="at-lane-chip lane-response"
             :class="{ 'is-off': !summary.response.laneEnabled, 'is-empty': responseEmpty }"
             :title="responseSummaryTitle"
@@ -162,20 +176,24 @@
       </div>
     </template>
 
-    <div class="at-rule-body">
+    <div class="at-rule-body" :class="{ 'is-single-lane': singleLane }">
       <RequestSchemeList
+        v-if="showRequest"
         :item="item"
         :schemes="requestSchemes"
         :lane-enabled="item.lanes?.request.enabled !== false"
+        :merged="singleLane"
         :readonly="readOnly"
         :mutate="mutate"
         @add="emit('add-request-scheme')"
         @edit="(id: string) => emit('open-request-scheme-editor', id)"
       />
       <VariantList
+        v-if="showResponse"
         :item="item"
         :variants="variants"
         :lane-enabled="item.lanes?.response.enabled !== false"
+        :merged="singleLane"
         :readonly="readOnly"
         :mutate="mutate"
         @add="emit('add-variant')"
@@ -191,6 +209,7 @@ import { computed, h, ref } from 'vue';
 import type {
   DefaultInterfaceObject,
   FilterMode,
+  LaneView,
   RequestScheme,
   ResponseVariant,
   RuleFailureRecord,
@@ -217,6 +236,8 @@ const props = withDefaults(
     item: DefaultInterfaceObject;
     groupIndex: number;
     index: number;
+    /** 全局阶段视图：both 保持原样；request/response 只展示该维度并收紧布局 */
+    laneView: LaneView;
     readOnly?: boolean;
     dragging?: boolean;
     /** 搜索时该行是否命中（父级统一判定） */
@@ -254,6 +275,12 @@ const requestSchemes = computed<RequestScheme[]>(() => requestSchemesOf(props.it
 /** 两个分区的计数：方案数、启用数、分区是否开着 */
 const summary = computed(() => laneSummaryOf(props.item));
 
+/* ---------- 全局阶段视图（纯展示） ---------- */
+/** 是否单阶段聚焦（仅请求 / 仅响应）：此时行头收紧、分区折叠与规则折叠合并 */
+const singleLane = computed(() => props.laneView !== 'both');
+const showRequest = computed(() => props.laneView !== 'response');
+const showResponse = computed(() => props.laneView !== 'request');
+
 /** 行头摘要文案：请求 = 启用数 / 配置数；响应 = Mock 数 · JS 数；分区停用明确标字 */
 const requestSummaryText = computed(() => {
   const { request } = summary.value;
@@ -281,6 +308,42 @@ const responseSummaryTitle = computed(() => {
   const { response } = summary.value;
   if (!response.laneEnabled) return `${t('laneResponse')} · ${t('laneOffNote')}`;
   return tf('ruleResponseSummary', { a: response.mocks, b: response.transforms });
+});
+
+/**
+ * 单阶段模式下，唯一展示的分区摘要内联到 URL 行（URL 与请求/响应信息合并成一行）。
+ * both 模式返回 null，行头保持原有两列布局不变。
+ */
+const inlineLane = computed<{
+  kind: 'request' | 'response';
+  cls: string;
+  icon: string;
+  text: string;
+  title: string;
+  off: boolean;
+  empty: boolean;
+} | null>(() => {
+  if (!singleLane.value) return null;
+  if (showRequest.value) {
+    return {
+      kind: 'request',
+      cls: 'lane-request',
+      icon: 'code',
+      text: requestSummaryText.value,
+      title: requestSummaryTitle.value,
+      off: !summary.value.request.laneEnabled,
+      empty: summary.value.request.total === 0,
+    };
+  }
+  return {
+    kind: 'response',
+    cls: 'lane-response',
+    icon: 'layers',
+    text: responseSummaryText.value,
+    title: responseSummaryTitle.value,
+    off: !summary.value.response.laneEnabled,
+    empty: responseEmpty.value,
+  };
 });
 /** 执行失败提示的完整说明：哪个阶段、怎么处理的、为什么 */
 const failureTitle = computed(() => {

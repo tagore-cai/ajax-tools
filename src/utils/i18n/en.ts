@@ -263,6 +263,12 @@ export const en = {
   topLevelOnlyTip: 'Inject only at the top level. Disable to hijack requests inside iframes.',
   non200: 'Non-200',
   non200Tip: 'Rewrite 404/500 responses to 200',
+  laneViewMode: 'Stage view',
+  laneViewModeTip:
+    'Focus the sidebar on a stage: request rewriting for integration, response for development. Display only — interception is unaffected.',
+  laneViewBoth: 'Both',
+  laneViewRequest: 'Request only',
+  laneViewResponse: 'Response only',
   turnOn: 'On',
   turnOff: 'Off',
   expandAll: 'Expand all',

@@ -744,3 +744,37 @@
 .at-ve-editor .at-rw-error {
   margin-top: 8px;
 }
+
+/* ==========================================================================
+   全局阶段视图（纯展示，不改引擎）：单阶段聚焦模式
+   - both：完全保持两分区 + 各自折叠的原布局（下面规则都不生效）
+   - request / response：只渲染一个分区；分区折叠并入规则折叠；行头收紧
+   ========================================================================== */
+
+/* 单阶段时把唯一展示的分区摘要内联到 URL 行，替代独立的 chip 列 */
+.at-lane-chip-inline {
+  flex: 0 1 auto;
+  max-width: 160px;
+}
+.at-lane-chip-inline > span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 行头收紧：chips 列让位给内联 chip，宽度随执行失败标记有无自适应 */
+.at-rule-item.is-single-lane .at-rule-header {
+  grid-template-columns: 14px minmax(0, 1fr) auto 24px;
+}
+.at-rule-item.is-single-lane .at-rule-primary {
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  gap: 6px;
+}
+.at-rule-chips.is-empty-single {
+  display: none;
+}
+
+/* merged 分区：去掉独立折叠箭头后，标题不再向左吃那 16px 折叠留白 */
+.at-lane.is-merged .at-lane-head {
+  margin-left: 0;
+}
