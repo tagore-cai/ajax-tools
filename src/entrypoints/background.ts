@@ -28,6 +28,9 @@ import { setupCaptureBus } from '../utils/capture/bus';
 import { setupNetObserver } from '../utils/capture/netObserver';
 import { bytesToBase64 } from '@ajax-tools/interceptor-core';
 import { nextIframeVisible } from '../utils/ui/sidePanel';
+import { sessionGet, sessionSet } from '../utils/storage/sessionStorage';
+import { debugLog, debugError, describeError } from '../utils/debug';
+import { withReply } from '../utils/messageReply';
 
 const PANEL_CONTEXT_KEY = 'ajaxToolsPanelContext';
 const DNR_REVISION_KEY = 'ajaxToolsDnrRevision';
@@ -60,7 +63,7 @@ function serializePanelContext<Value>(action: () => Promise<Value>): Promise<Val
 }
 
 async function readPanelContexts(): Promise<Record<string, PanelContext>> {
-  const stored = await browser.storage.session.get(PANEL_CONTEXT_KEY);
+  const stored = await sessionGet(PANEL_CONTEXT_KEY);
   return stored[PANEL_CONTEXT_KEY] && typeof stored[PANEL_CONTEXT_KEY] === 'object'
     ? (stored[PANEL_CONTEXT_KEY] as Record<string, PanelContext>)
     : {};
@@ -92,7 +95,7 @@ function setSwitchIcon(on: boolean): void {
 }
 
 export default defineBackground(() => {
-  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+  browser.runtime.onMessage.addListener(withReply((message: unknown, sender) => {
     const request = message as {
       type?: string;
       action?: 'get' | 'set';
@@ -144,14 +147,17 @@ export default defineBackground(() => {
         };
       }
       contexts[String(tabId)] = next;
-      await browser.storage.session.set({ [PANEL_CONTEXT_KEY]: contexts });
+      await sessionSet({ [PANEL_CONTEXT_KEY]: contexts });
       void browser.runtime
         .sendMessage({ type: 'ajaxTools_panel_context_changed', context: next })
         .catch(() => undefined);
       return next;
+    }).catch((error) => {
+      console.error('[Ajax Tools] panel context failed', error);
+      return { error: 'panel-context' };
     });
-  });
-  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+  }));
+  browser.runtime.onMessage.addListener(withReply((message: unknown, sender) => {
     const request = message as { type?: string; action?: string; baseRevision?: number; rules?: unknown[] };
     if (request.type !== 'ajaxTools_dnr') return undefined;
     if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('/'))) {
@@ -174,12 +180,12 @@ export default defineBackground(() => {
       await browser.storage.local.set({ [DNR_REVISION_KEY]: nextRevision });
       return { rules: request.rules, revision: nextRevision };
     }).catch((error) => ({ error: error instanceof Error ? error.message : String(error) }));
-  });
+  }));
   browser.tabs.onRemoved.addListener((tabId) => {
     void serializePanelContext(async () => {
       const contexts = await readPanelContexts();
       delete contexts[String(tabId)];
-      await browser.storage.session.set({ [PANEL_CONTEXT_KEY]: contexts });
+      await sessionSet({ [PANEL_CONTEXT_KEY]: contexts });
     }).catch(() => undefined);
   });
   browser.tabs.onUpdated.addListener((tabId, change) => {
@@ -193,7 +199,7 @@ export default defineBackground(() => {
       // 跨 origin 只收起面板；宽度 / 迷你位置仍属于这个标签页，由页面侧按新视口收敛
       const next = { ...previous, tabId, origin, visible: previous.origin === origin && previous.visible, pageUrl };
       contexts[String(tabId)] = next;
-      await browser.storage.session.set({ [PANEL_CONTEXT_KEY]: contexts });
+      await sessionSet({ [PANEL_CONTEXT_KEY]: contexts });
       void browser.runtime
         .sendMessage({ type: 'ajaxTools_panel_context_changed', context: next })
         .catch(() => undefined);
@@ -228,7 +234,13 @@ export default defineBackground(() => {
       for (const key of pinnedKeys) newKeys.add(key);
       const newRuleKeys = new Set(state.list.flatMap((group) => group.interfaceList.map((rule) => rule.key)));
       for (const key of newKeys) {
-        if (!oldKeys.has(key) && !(await getEntry('blob', key))) throw new Error('missing-rule-resource');
+        const nested = oldKeys.has(key);
+        const hasBlob = nested ? true : !!(await getEntry('blob', key));
+        debugLog('bg.rule-save-check', { key, inOldList: nested, hasBlobInIDB: hasBlob });
+        if (!nested && !hasBlob) {
+          debugError('bg.rule-save-check', '资源缺失，抛出 missing-rule-resource:', key);
+          throw new Error('missing-rule-resource');
+        }
       }
       await browser.storage.local.set({
         ajaxDataList: state.list,
@@ -361,7 +373,7 @@ export default defineBackground(() => {
     },
   );
   void ruleQueue.read().catch(() => undefined);
-  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+  browser.runtime.onMessage.addListener(withReply((message: unknown, sender) => {
     const request = message as { type?: string; action?: string; version?: number; mutation?: RuleMutation };
     if (request.type !== 'ajaxTools_rules') return undefined;
     if (sender.id !== browser.runtime.id || !sender.url?.startsWith(browser.runtime.getURL('/'))) {
@@ -376,26 +388,38 @@ export default defineBackground(() => {
           return { error: 'rule-storage' };
         });
     }
-    if (request.action === 'mutate' && request.mutation) return ruleQueue.mutate(request.mutation);
+    if (request.action === 'mutate' && request.mutation) {
+      debugLog('bg.rules-mutate', '收到:', {
+        operationId: request.mutation.operationId,
+        basedOnRevision: request.mutation.basedOnRevision,
+        patches: request.mutation.patches?.length,
+        replacement: !!request.mutation.replacement,
+        history: request.mutation.history ? { resourceKeys: request.mutation.history.resourceKeys } : null,
+      });
+      return ruleQueue.mutate(request.mutation).catch((error) => {
+        debugError('bg.rules-mutate', 'mutate 抛错:', describeError(error));
+        throw error;
+      });
+    }
     return Promise.resolve({ error: 'rule-protocol' });
-  });
+  }));
 
   // 规则执行失败（pageScript → content 节流转发）：只接收本扩展 content script 的消息
-  browser.runtime.onMessage.addListener((message: unknown, sender) => {
+  browser.runtime.onMessage.addListener(withReply((message: unknown, sender) => {
     const msg = message as { type?: string; failures?: unknown };
     if (msg?.type !== 'ajaxTools_rule_failures' || sender.id !== browser.runtime.id || sender.tab?.id === undefined) {
       return undefined;
     }
     if (!Array.isArray(msg.failures)) return undefined;
     return mergeRuleFailures(msg.failures as RuleFailure[]).catch(() => undefined);
-  });
+  }));
 
   setupCaptureBus();
   // webRequest 观察者：给 U-Network 的 HTTP 表格提供元数据（面板不在 DevTools 时也能有数据）
   setupNetObserver();
 
   // 按需提供二进制文件：content → pageScript 拦截时请求，从 IDB 读 Blob 转 ArrayBuffer 返回
-  browser.runtime.onMessage.addListener((message: unknown) => {
+  browser.runtime.onMessage.addListener(withReply((message: unknown) => {
     const msg = message as { type?: string; key?: string };
     if (msg?.type !== 'ajaxTools_getBlob' || !msg.key) return undefined;
     const key = msg.key;
@@ -436,7 +460,7 @@ export default defineBackground(() => {
         };
       };
     });
-  });
+  }));
 
   // 点击图标：切换右侧规则侧栏（需求 #4：点开、再点关）。
   // 页面不接受注入（chrome://、扩展商店、PDF 阅读器、content script 尚未注入等）时，

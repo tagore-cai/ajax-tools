@@ -13,6 +13,7 @@ import {
 import { getRuleOperation, listRuleOperations, type RuleOperationRecord } from './responseCache';
 import { dropLegacyRules } from '@ajax-tools/rule-engine';
 import { t } from '../i18n';
+import { debugLog } from '../debug';
 
 let baseline: RuleSnapshot | undefined;
 
@@ -89,8 +90,16 @@ export async function writeRules(
         }
       : {}),
   };
+  debugLog('ruleClient.mutate', {
+    operationId: mutation.operationId,
+    basedOnRevision: mutation.basedOnRevision,
+    patchCount: mutation.patches?.length,
+    replacement: !!mutation.replacement,
+    history: mutation.history ? { kind: mutation.history.kind, resourceKeys: mutation.history.resourceKeys } : null,
+  });
   let result = (await browser.runtime.sendMessage({ type: 'ajaxTools_rules', action: 'mutate', mutation })) as
     RuleMutationResult | undefined;
+  debugLog('ruleClient.mutate', '后台响应:', result ? { status: result.status, code: (result as { code?: string }).code, operationId: result.operationId } : result);
   if (
     result?.status === 'failed' &&
     result.code === 'history-budget' &&

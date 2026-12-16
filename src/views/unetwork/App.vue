@@ -174,6 +174,7 @@ import { themeOverrides } from '../../utils/ui/theme';
 import { initSkin, isDark } from '../../utils/ui/skin';
 import { darkTheme } from 'naive-ui';
 import { useDevtoolsCapture } from './composables/useDevtoolsCapture';
+import { debugLog, debugError, describeError } from '../../utils/debug';
 
 const {
   sseGroups,
@@ -446,6 +447,7 @@ const retryableCaptureIds = computed(() =>
 );
 
 function reportAddError(error: unknown): void {
+  debugError('reportAddError', '真实错误:', describeError(error));
   addError.value =
     error instanceof Error && error.message === 'stale-target' ? t('captureTargetChanged') : t('captureAddFailed');
 }
@@ -492,6 +494,11 @@ async function openBatchPicker(): Promise<void> {
 /** 确认批量添加：选中行 → 规则，追加到指定分组或新建分组 */
 async function confirmCapturedAdd(destinations: CapturedAddDestination[]): Promise<void> {
   const snapshots = batchOpen.value ? batchSnapshots.value : pendingRule.value ? [pendingRule.value] : [];
+  debugLog('confirmCapturedAdd', {
+    snapshotCount: snapshots.length,
+    captureIds: snapshots.map((s) => s.captureId),
+    destinations: destinations.map((d) => ({ groupId: d.groupId, choices: d.choices?.length })),
+  });
   if (!snapshots.length || addSubmitting.value) return;
   addSubmitting.value = true;
   addError.value = '';
@@ -501,6 +508,7 @@ async function confirmCapturedAdd(destinations: CapturedAddDestination[]): Promi
       destinations,
       batchOpen.value ? batchGroups.value : pickGroups.value,
     );
+    debugLog('confirmCapturedAdd', '落库结果:', results);
     batchOpen.value = false;
     batchSnapshots.value = [];
     batchKeys.value = [];

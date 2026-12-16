@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import type { RuleFailureRecord } from '../../../types';
 import { readRuleFailures, RULE_FAILURES_KEY } from '../../../utils/rules/ruleFailures';
-import { browser } from 'wxt/browser';
+import { onSessionChanged } from '../../../utils/storage/sessionStorage';
 
 export function useRuleFailures() {
   const ruleFailures = ref<Record<string, RuleFailureRecord>>({});
@@ -16,11 +16,12 @@ export function useRuleFailures() {
       .catch(() => undefined);
   }
 
+  let unsubscribe: (() => void) | undefined;
   onMounted(() => {
-    browser.storage.session.onChanged.addListener(onRuleFailuresChanged);
+    unsubscribe = onSessionChanged(onRuleFailuresChanged);
     onRuleFailuresChanged({ [RULE_FAILURES_KEY]: true });
   });
-  onBeforeUnmount(() => browser.storage.session.onChanged.removeListener(onRuleFailuresChanged));
+  onBeforeUnmount(() => unsubscribe?.());
 
   return { ruleFailures };
 }

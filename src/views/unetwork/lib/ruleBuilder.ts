@@ -14,6 +14,7 @@ import {
 import { createLanes } from '@ajax-tools/rule-engine';
 import { defaultInterface } from '@ajax-tools/rule-engine';
 import { cloneRules } from '../../../utils/storage/ruleMutations';
+import { debugLog, debugError, describeError } from '../../../utils/debug';
 
 export type PendingRule = CapturedExchangeSnapshot;
 
@@ -30,13 +31,23 @@ export async function commitCapturedDestinations(
     ),
   );
   const { rules, resourceKeys } = await prepareRules(required);
+  debugLog('prepareRules', '生成规则:', rules.map((r) => ({ key: r.key, binaryKey: r.binaryKey })), '资源key:', resourceKeys);
   const byCaptureId = new Map(required.map((snapshot, index) => [snapshot.captureId, rules[index]]));
   try {
     const base = await readRules();
+    debugLog('readRules', '基线 group 数:', base.list.length, 'revision:', base.revision);
     for (const destination of destinations) {
       if (!destination.groupId) continue;
       const expected = expectedGroups.find((group) => group.id === destination.groupId);
       const current = base.list.find((group) => group.id === destination.groupId);
+      debugLog('stale-check', {
+        groupId: destination.groupId,
+        hasExpected: !!expected,
+        hasCurrent: !!current,
+        expectedId: expected?.id,
+        currentId: current?.id,
+        equal: expected && current ? JSON.stringify(expected) === JSON.stringify(current) : null,
+      });
       if (!expected || !current || JSON.stringify(expected) !== JSON.stringify(current)) {
         throw new Error('stale-target');
       }
@@ -47,8 +58,10 @@ export async function commitCapturedDestinations(
       destinations,
       snapshots.map((snapshot) => byCaptureId.get(snapshot.captureId)),
     );
+    debugLog('planCapturedAdd', 'ready:', plan.ready, 'items:', plan.items.map((i) => ({ action: i.action, issues: i.issues })));
     if (!plan.ready) throw new Error('plan:' + plan.items.flatMap((item) => item.issues).join(','));
     if (plan.items.every((item) => item.action === 'duplicate' || item.action === 'skipped')) return plan.items;
+    debugLog('writeRules', '准备写入, resourceKeys:', resourceKeys, 'group 数:', plan.list.length);
     await writeRules(plan.list, {
       base,
       operation: {
@@ -57,7 +70,11 @@ export async function commitCapturedDestinations(
         resourceKeys,
       },
     });
+    debugLog('writeRules', '写入成功');
     return plan.items;
+  } catch (error) {
+    debugError('commitCapturedDestinations', '抛错:', describeError(error));
+    throw error;
   } finally {
     const current = await readRules().catch(() => undefined);
     if (current) {
