@@ -16,6 +16,31 @@
       <span>{{ t('chooseGroup') }}</span>
       <GroupPicker v-model="target" :groups="props.groups" style="width: 300px" />
     </div>
+    <div v-if="entries.length" class="at-har-prefix">
+      <label class="at-har-prefix-field">
+        <span>{{ t('harRemovePrefix') }}</span>
+        <n-input
+          v-model:value="prefixRemove"
+          size="small"
+          clearable
+          spellcheck="false"
+          placeholder="/api"
+          data-testid="har-prefix-remove"
+        />
+      </label>
+      <label class="at-har-prefix-field">
+        <span>{{ t('harAddPrefix') }}</span>
+        <n-input
+          v-model:value="prefixAdd"
+          size="small"
+          clearable
+          spellcheck="false"
+          placeholder="/prod-api"
+          data-testid="har-prefix-add"
+        />
+      </label>
+      <span class="at-har-prefix-hint">{{ t('harPrefixHint') }}</span>
+    </div>
     <div v-if="warnMsg" class="at-har-warn">{{ warnMsg }}</div>
 
     <div v-if="entries.length" class="at-har-table-wrap">
@@ -33,7 +58,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in entries" :key="row.id" :class="{ 'is-skip': !!row.skipReason }">
+          <tr v-for="row in previewEntries" :key="row.id" :class="{ 'is-skip': !!row.skipReason }">
             <td>
               <input
                 type="checkbox"
@@ -83,6 +108,7 @@ import {
   parseHar,
   harEntriesToGroups,
   harEntriesToRules,
+  applyPathPrefix,
   type HarEntryPreview,
   type HarSkipReason,
 } from '../../../utils/rules/har';
@@ -115,8 +141,30 @@ const fileName = ref('');
 const entries = ref<HarEntryPreview[]>([]);
 const selected = ref<Set<string>>(new Set());
 const warnMsg = ref('');
+const prefixRemove = ref('');
+const prefixAdd = ref('');
 
-const importableRows = computed(() => entries.value.filter((e) => !e.skipReason));
+/** 前缀处理后的预览：路径变化后可能出现新的重复，按处理后的 method + path 重算 */
+const previewEntries = computed<HarEntryPreview[]>(() => {
+  const remove = prefixRemove.value.trim();
+  const add = prefixAdd.value.trim();
+  if (!remove && !add) return entries.value;
+  const seen = new Set<string>();
+  return entries.value.map((entry) => {
+    const path = applyPathPrefix(entry.path, remove, add);
+    let skipReason = entry.skipReason;
+    if (!skipReason) {
+      const signature = `${entry.method} ${path}`;
+      if (seen.has(signature)) {
+        skipReason = 'duplicate';
+      } else {
+        seen.add(signature);
+      }
+    }
+    return { ...entry, path, skipReason };
+  });
+});
+const importableRows = computed(() => previewEntries.value.filter((e) => !e.skipReason));
 const selectedCount = computed(() => importableRows.value.filter((e) => selected.value.has(e.id)).length);
 const allSelected = computed(
   () => importableRows.value.length > 0 && selectedCount.value === importableRows.value.length,
@@ -132,6 +180,8 @@ function reset(): void {
   entries.value = [];
   selected.value = new Set();
   warnMsg.value = '';
+  prefixRemove.value = '';
+  prefixAdd.value = '';
 }
 
 function open(): void {

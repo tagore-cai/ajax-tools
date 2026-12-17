@@ -46,7 +46,7 @@ import { planResponseAddition } from '../src/utils/rules/responsePlan.ts';
 import { previewRequestActions, requestTrialLines } from '../src/utils/rules/requestSchemeTrial.ts';
 import { planRuleCopy } from '../src/utils/rules/ruleCopyPlan.ts';
 import { capturedLanguageOf } from '../src/utils/rules/textKind.ts';
-import { languageOfMime } from '../src/utils/rules/har.ts';
+import { applyPathPrefix, harEntriesToRules, languageOfMime, matchPathOf, parseHar } from '../src/utils/rules/har.ts';
 
 /* ---------------- 夹具 ---------------- */
 
@@ -252,6 +252,51 @@ test('捕获与 HAR 里的 JavaScript 一律是静态文本，不是转换脚本
   assert.equal(capturedLanguageOf('json'), 'json');
   assert.equal(languageOfMime('application/javascript'), 'text/plain');
   assert.equal(languageOfMime('application/json; charset=utf-8'), 'json');
+});
+
+test('HAR 路径归一化：去网关前缀 / 忽略 query / 根路径不吞全站', () => {
+  assert.equal(
+    matchPathOf('http://192.10.42.61:99/api/biz-trial/writInstance/generate?x=1'),
+    '/biz-trial/writInstance/generate',
+  );
+  assert.equal(matchPathOf('http://127.0.0.1:8082/prod-api/foo/bar'), '/foo/bar');
+  assert.equal(matchPathOf('http://127.0.0.1:8082/api/'), '127.0.0.1:8082/');
+  assert.equal(matchPathOf('http://127.0.0.1:8082/?action=foo'), '127.0.0.1:8082/');
+});
+
+test('HAR 导入的规则能命中本地代理去前缀后的请求 URL', () => {
+  const parsed = parseHar({
+    log: {
+      entries: [
+        {
+          request: { method: 'POST', url: 'http://192.10.42.61:99/api/biz-trial/writInstance/generate' },
+          response: { status: 200, content: { mimeType: 'application/json', text: '{"ok":true}' } },
+        },
+      ],
+    },
+  });
+  const [imported] = harEntriesToRules(parsed.entries);
+  assert.equal(imported.request, '/biz-trial/writInstance/generate');
+  assert.equal(
+    ruleMatchesRequest(
+      { rule: imported, group: group([]) },
+      {
+        pageUrl: 'http://127.0.0.1:8082/',
+        requestUrl: 'http://127.0.0.1:8082/biz-trial/writInstance/generate',
+        method: 'POST',
+      },
+    ),
+    true,
+  );
+});
+
+test('HAR 导入批量前缀：删除 / 添加 / 组合替换 / 路径段边界', () => {
+  assert.equal(applyPathPrefix('/api/biz-trial/x', '/api'), '/biz-trial/x');
+  assert.equal(applyPathPrefix('/api/biz-trial/x', 'api/'), '/biz-trial/x');
+  assert.equal(applyPathPrefix('/biz-trial/x', '', '/prod-api'), '/prod-api/biz-trial/x');
+  assert.equal(applyPathPrefix('/api/biz-trial/x', '/api', 'prod-api/'), '/prod-api/biz-trial/x');
+  assert.equal(applyPathPrefix('/apix/foo', '/api'), '/apix/foo');
+  assert.equal(applyPathPrefix('127.0.0.1:8082/', '/api', '/prod-api'), '127.0.0.1:8082/');
 });
 
 /* ---------------- B. 父规则选择 ---------------- */

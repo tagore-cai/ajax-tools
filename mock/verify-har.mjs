@@ -86,10 +86,11 @@ function makeHar() {
 // 端口可由环境变量覆盖：并行跑多个套件时避免抢占（默认值保持不变）
 const PORT = Number(process.env.PORT || 5194);
 
-/** HAR 里的路径是 /api/har/json，本地起个同路径服务，验证导入后的规则真能拦截 */
+/** HAR 记录的是网关路径 /api/har/json；页面实际请求走本地代理（不带 /api）。
+ *  服务端两种路径都返回真实响应，验证导入的规则在两种 URL 形式下都能拦截 */
 function startServer() {
   const server = http.createServer((req, res) => {
-    if (req.url?.startsWith('/api/har/json')) {
+    if (req.url?.startsWith('/har/json') || req.url?.startsWith('/api/har/json')) {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end('{"from":"server"}');
       return;
@@ -98,8 +99,10 @@ function startServer() {
     res.end(`<!doctype html><meta charset="utf-8"><h1>har verify</h1>
 <script>
   window.__har = null;
+  window.__harApi = null;
   addEventListener('load', () => setTimeout(() => {
-    fetch('/api/har/json').then(r => r.text()).then(t => { window.__har = t; }).catch(e => { window.__har = 'ERR:' + e; });
+    fetch('/har/json').then(r => r.text()).then(t => { window.__har = t; }).catch(e => { window.__har = 'ERR:' + e; });
+    fetch('/api/har/json').then(r => r.text()).then(t => { window.__harApi = t; }).catch(e => { window.__harApi = 'ERR:' + e; });
   }, 500));
 </script>`);
   });
@@ -168,12 +171,16 @@ try {
   check('分组里是 3 条规则', rules.length === 3, `${rules.length} 条`);
 
   const byPath = Object.fromEntries(rules.map((r) => [r.request, r]));
-  const json = byPath['/api/har/json'];
-  const sse = byPath['/api/har/sse'];
-  const fail = byPath['/api/har/fail'];
+  const json = byPath['/har/json'];
+  const sse = byPath['/har/sse'];
+  const fail = byPath['/har/fail'];
   // 捕获与 HAR 里的响应一律是静态内容：响应在 responses[0]（静态 Mock），规则级扁平字段只是空占位
   const schemeOf = (item) => item?.responses?.[0] ?? {};
-  check('路径去掉了 query', !!json && !String(json.request).includes('?'), json?.request ?? '缺失');
+  check(
+    '路径去掉了 query 与网关前缀 /api',
+    json?.request === '/har/json' && !String(json.request).includes('?'),
+    json?.request ?? '缺失',
+  );
   check(
     'base64 中文正确解码',
     schemeOf(json).responseText === JSON_BODY,
@@ -235,6 +242,11 @@ try {
   // 所以按「HAR」前缀匹配而不是完整名
   await page.locator('.n-base-select-option').filter({ hasText: 'HAR' }).first().click();
   await page.waitForTimeout(200);
+  // 导入时批量添加前缀：预览表与最终规则都应使用处理后的匹配路径
+  await page.locator('[data-testid="har-prefix-add"] input').fill('/gw/');
+  await page.waitForTimeout(200);
+  const prefixedPreview = await page.locator('.at-har-table tbody tr').first().locator('.at-har-path').innerText();
+  check('批量添加前缀实时更新预览路径', prefixedPreview === '/gw/har/extra1', prefixedPreview);
   await page.getByRole('button', { name: /导入选中|Import selected/ }).click();
   await page.waitForTimeout(800);
 
@@ -250,14 +262,22 @@ try {
     (harGroup2?.interfaceList ?? []).length === 5,
     `${(harGroup2?.interfaceList ?? []).length} 条`,
   );
+  const importedPaths = (harGroup2?.interfaceList ?? []).map((rule) => rule.request);
+  check(
+    '导入时批量添加前缀写入规则',
+    importedPaths.includes('/gw/har/extra1') && importedPaths.includes('/gw/har/extra2'),
+    importedPaths.join(', '),
+  );
 
   // ---- 导入的 HAR 规则是否真的能拦截 ----
   await worker.evaluate(async () => chrome.storage.local.set({ ajaxToolsSwitchOn: true }));
   const live = await ctx.newPage();
   await live.goto(`http://127.0.0.1:${PORT}/page`, { waitUntil: 'domcontentloaded' });
-  await live.waitForFunction(() => window.__har !== null, null, { timeout: 12000 });
+  await live.waitForFunction(() => window.__har !== null && window.__harApi !== null, null, { timeout: 12000 });
   const harBody = await live.evaluate(() => window.__har);
+  const harApiBody = await live.evaluate(() => window.__harApi);
   check('导入的 HAR 规则真的生效（base64 解码后的中文原样返回）', harBody === JSON_BODY, String(harBody).slice(0, 40));
+  check('带 /api 网关前缀的请求同样命中（HAR 原环境路径）', harApiBody === JSON_BODY, String(harApiBody).slice(0, 40));
   await live.close();
 
   await page.close();

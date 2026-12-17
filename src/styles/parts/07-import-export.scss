@@ -118,6 +118,30 @@
   color: var(--at-text-2);
   font-size: 12px;
 }
+.at-har-prefix {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 10px;
+  color: var(--at-text-2);
+  font-size: 12px;
+}
+.at-har-prefix-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 170px;
+}
+.at-har-prefix-field > span {
+  color: var(--at-text-2);
+  font-size: 11.5px;
+}
+.at-har-prefix-hint {
+  padding-bottom: 4px;
+  color: var(--at-muted);
+  font-size: 11.5px;
+}
 
 .at-import-file {
   margin-top: 8px;

@@ -77,14 +77,58 @@ function base64ToText(b64: string): string {
   return new TextDecoder('utf-8').decode(bytes);
 }
 
-/** 匹配串默认取 pathname：规则是 `url.includes(request)`，带 query 会因参数变化漏匹配 */
+/**
+ * 网关前缀（/api、/prod-api、/dev-api ...）：HAR 常从带网关前缀的部署环境导出，
+ * 本地 dev 代理或直连服务时请求路径通常没有这一层。规则是 `url.includes(request)`，
+ * 去掉前缀后仍能命中带前缀的 URL，两边环境都能匹配。
+ */
+const GATEWAY_PREFIX = /^\/(?:[^/]+-)?api(?=\/)/i;
+
+/**
+ * 匹配串默认取 pathname：规则是 `url.includes(request)`，带 query 会因参数变化漏匹配。
+ * 根路径不能直接返回 '/'（会命中所有 URL），用 host + '/' 并忽略 query / hash。
+ */
 export function matchPathOf(url: string): string {
   try {
     const u = new URL(url);
-    return u.pathname === '/' ? url : u.pathname;
+    const pathname = u.pathname.replace(GATEWAY_PREFIX, '');
+    if (!pathname || pathname === '/') return `${u.host}/`;
+    return pathname;
   } catch {
-    return url;
+    return url.replace(/[?#].*$/, '') || url;
   }
+}
+
+/**
+ * 批量调整导入路径的前缀：先删除（按路径段匹配），再添加；两步可组合成替换前缀。
+ * 非路径形式（如根路径回退的 `host/`）保持原样。
+ */
+export function applyPathPrefix(path: string, removePrefix = '', addPrefix = ''): string {
+  if (!path.startsWith('/')) return path;
+  let next = path;
+  let remove = removePrefix.trim();
+  if (remove) {
+    if (!remove.startsWith('/')) {
+      remove = `/${remove}`;
+    }
+    remove = remove.replace(/\/+$/, '');
+    if (remove && next === remove) {
+      next = '/';
+    } else if (remove && next.startsWith(`${remove}/`)) {
+      next = next.slice(remove.length);
+    }
+  }
+  let add = addPrefix.trim();
+  if (add) {
+    if (!add.startsWith('/')) {
+      add = `/${add}`;
+    }
+    add = add.replace(/\/+$/, '');
+    if (add) {
+      next = next === '/' ? `${add}/` : `${add}${next}`;
+    }
+  }
+  return next;
 }
 
 export function parseHar(input: unknown): HarParseResult {
