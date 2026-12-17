@@ -113,7 +113,7 @@
       </section>
 
       <!-- Method -->
-      <section class="at-rw-section" data-rw-section="method">
+      <section class="at-rw-section" :class="{ 'has-issue': issueAt('method') }" data-rw-section="method">
         <div class="at-rw-label">
           <n-checkbox
             :checked="useMethod"
@@ -572,7 +572,7 @@ import { hasScriptActions } from '@ajax-tools/rule-engine';
 import { displayHeaderValue, isSensitiveHeader, operationRowComplete } from '../../utils/rules/requestSummary';
 import type { SampleRequest } from '@ajax-tools/rule-engine';
 import { conditionFromCandidate, type CapturedConditionCandidate } from '../../utils/rules/capturedConditions';
-import { previewRequestActions, requestTrialLines } from '../../utils/rules/requestSchemeTrial';
+import { bodyTextOf, previewRequestActions, requestTrialLines } from '../../utils/rules/requestSchemeTrial';
 
 /** 方案条件只允许发送前可知的请求字段（没有 status） */
 const REQUEST_FILTER_FIELDS = VARIANT_FILTER_FIELDS;
@@ -961,6 +961,7 @@ function focusFirstProblem(): void {
 const ISSUE_LABEL: Record<RequestActionIssueCode, MessageKey> = {
   'url-invalid': 'rwIssueUrlInvalid',
   'url-has-query': 'rwIssueUrlHasQuery',
+  'method-invalid': 'rwIssueMethodInvalid',
   'header-name': 'rwIssueHeaderName',
   'header-value': 'rwIssueHeaderValue',
   'body-not-json': 'rwIssueBodyNotJson',
@@ -974,6 +975,7 @@ function issueLabel(code: RequestActionIssueCode): string {
 
 function issueSection(code: RequestActionIssueCode): string {
   if (code.startsWith('url')) return 'url';
+  if (code.startsWith('method')) return 'method';
   if (code.startsWith('header')) return 'header';
   return 'body';
 }
@@ -990,11 +992,6 @@ const issueLines = computed(() =>
 );
 
 /* ---------------- 样本试算 ---------------- */
-function bodyTextOf(body: unknown): string {
-  if (body === undefined || body === null) return '';
-  return typeof body === 'string' ? body : JSON.stringify(body, null, 2);
-}
-
 function urlWithoutQuery(value: string): string {
   const index = value.indexOf('?');
   return index >= 0 ? value.slice(0, index) : value;

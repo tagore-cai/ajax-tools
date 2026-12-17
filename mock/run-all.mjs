@@ -39,6 +39,11 @@ const SUITES = [
   },
   { name: 'rule-mutations', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-rule-mutations.mjs'], pure: true },
   { name: 'package-api', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-package-api.mjs'], pure: true },
+  {
+    name: 'package-regressions',
+    cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-package-regressions.mjs'],
+    pure: true,
+  },
   { name: 'request-rewrite', cmd: ['--import', './mock/ts-loader.mjs', 'mock/verify-request-rewrite.mjs'], pure: true },
   { name: 'request-rewrite-e2e', file: 'mock/verify-request-rewrite-e2e.mjs' },
   { name: 'request-rewrite-ui', file: 'mock/verify-request-rewrite-ui.mjs' },

@@ -199,7 +199,7 @@ engine.start();
 - 真实、非流式的 Fetch 与 XHR 响应会进入响应链。
 - Fetch 的 `opaque`、`opaqueredirect`、`status === 0`、SSE、NDJSON 和 `application/stream+json` 响应不进入响应链。
 - Fetch Mock 在响应物化前短路，不进入响应链。
-- XHR Mock 会在合成 `DONE` 时进入响应链，`response.meta.request?.mock` 可用于识别这类响应。若不希望二次处理，可在响应拦截器中提前返回。
+- XHR Mock 会在合成 `DONE` 时进入响应链，响应头取自 Mock 合成头，`response.meta.request?.mock` 可用于识别这类响应。若不希望二次处理，可在响应拦截器中提前返回。
 - EventSource 与 WebSocket 不运行响应链。
 
 `HEAD`、`204`、`205`、`304` 的合成响应不会携带响应体。
@@ -253,7 +253,7 @@ engine.start();
 
 Fetch 的 `no-cors` 跨域 Mock 会返回 opaque 语义，`type` 为 `'opaque'`，`status` 为 `0`，页面无法读取响应头或正文。预中止的 AbortSignal 以及读取正文期间的 abort 会抛出 `AbortError`。当 abort 发生在 `delay` 期间，当前实现会等待该延迟结束后再抛出 `AbortError`。
 
-XHR Mock 会合成 `loadstart`、`HEADERS_RECEIVED`、`LOADING`、`progress`、`DONE`、`load`、`loadend` 生命周期。支持 `text`、`json`、`blob` 和 `arraybuffer` 四种 `responseType`。当 `responseType === 'arraybuffer'` 时，Mock 数据宜使用 `ArrayBuffer` 或类型化数组，`Blob` 无法在同步路径中转换为 `ArrayBuffer`。二进制 Mock 建议显式设置 `content-type`。
+XHR Mock 会合成 `loadstart`、`HEADERS_RECEIVED`、`LOADING`、`progress`、`DONE`、`load`、`loadend` 生命周期。支持 `text`、`json`、`blob` 和 `arraybuffer` 四种 `responseType`。当 `responseType === 'arraybuffer'` 时，Mock 数据宜使用 `ArrayBuffer` 或类型化数组，`Blob` 无法在同步路径中转换为 `ArrayBuffer`（得到空 `ArrayBuffer`）。二进制 Mock 显式设置 `content-type`；未设置时 Blob 使用自身 `type`，其它二进制默认 `application/octet-stream`。
 
 ### SSE 与 WebSocket Mock
 
@@ -308,7 +308,7 @@ engine.addInterceptor(streamMock);
 engine.start();
 ```
 
-`onMockConnection` 只对 Mock EventSource 和 Mock WebSocket 调用。回调发生时连接仍处于 `CONNECTING`，宿主应保存控制器，在页面收到 `open` 事件后再调用 `send()` 或 `push()`。
+`onMockConnection` 只对 Mock EventSource 和 Mock WebSocket 调用。回调发生时连接仍处于 `CONNECTING`，宿主应保存控制器，在页面收到 `open` 事件后再调用 `send()` 或 `push()`；连接未处于 `OPEN` 或已关闭时，`push()` 返回 `false`。
 
 | 控制器方法 | 行为 |
 | --- | --- |
@@ -377,7 +377,7 @@ engine.start();
 
 | 能力 | Fetch | XHR | EventSource | WebSocket |
 | --- | --- | --- | --- | --- |
-| 请求拦截链 | 是 | `open` 与 `send` 阶段各求值一次 | 构造时一次 | 构造时一次 |
+| 请求拦截链 | 是 | `send` 阶段一次（含完整请求头与正文） | 构造时一次 | 构造时一次 |
 | 响应拦截链 | 真实非流式响应 | 真实非流式响应与合成 Mock 的 `DONE` | 无 | 无 |
 | `request.mock` | 支持 | 支持 | 按 SSE 帧物化 | 按 WS 帧物化 |
 | `params` | 自动生成 | 自动生成 | 调用方生成 | 调用方生成 |
@@ -385,7 +385,7 @@ engine.start();
 | `onStreamResponse` | 真实流式响应 | 无 | 无 | 无 |
 | `onMockConnection` | 无 | 无 | Mock 连接 | Mock 连接 |
 
-XHR 在 `open` 和 `send` 阶段都会调用请求拦截链。拦截器应以幂等方式处理 XHR 请求，`send` 阶段会带上完整的请求头与正文，并重新判断本次是否命中 Mock。
+XHR 在 `send` 阶段调用请求拦截链：此时页面通过 `setRequestHeader` 设置的请求头与 `send` 的正文都已齐全，拦截器据完整请求求值并决定是否命中 Mock。
 
 ## URL 与 query
 
@@ -420,24 +420,26 @@ params.tag; // ['a', 'b']
 | 分类 | 导出 | 用途 |
 | --- | --- | --- |
 | URL 与请求头 | `parseUrlParams`、`formatHeaders`、`headerValue` | query 结构化读取、头部归一化与大小写不敏感取值 |
-| 流协议 | `parseSseEvents`、`parseWsFrames`、`looksLikeStreamText`、`createSseParser` | 解析 SSE 帧、WS 帧、识别流文本、增量解析 SSE |
+| 流协议 | `parseSseEvents`、`parseWsFrames`、`looksLikeStreamText`、`createSseParser` | 解析 SSE 帧、WS 帧、识别流文本、增量解析 SSE（与批量解析共用行状态机） |
 | SSE 判定 | `isEventStreamMime`、`acceptsEventStream`、`isSseNetworkRequest` | 判断响应 MIME、Accept 请求头及 XHR 请求是否为 SSE |
-| 正文与编码 | `toText`、`isBinaryBody`、`readRequestBody`、`bytesToBase64`、`base64ToBlob`、`encodeBody` | 文本转换、二进制识别、Request 正文读取和跨 world 编码 |
+| 正文与编码 | `toText`、`isBinaryBody`、`readRequestBody`、`bytesToBase64`、`base64ToBlob`、`encodeBody`、`encodeBodyAsync` | 文本转换、二进制识别、Request 正文读取和跨 world 编码（含 Blob 异步编码） |
+| Mock 共享规则 | `isNoBodyResponse`、`mockContentType`、`buildMockHeaders`、`NO_BODY_STATUS_CODES` | Fetch/XHR 共用的无正文判定与默认 content-type |
 
 使用这些工具时需要留意以下边界。
 
 - `readRequestBody(request, timeoutMs?, maxBytes?)` 默认超时为 `250ms`，最大读取 `4 MiB`，返回文本字符串。超时、超限或读取异常时返回 `undefined`。
-- `toText(Blob)` 无法同步读取 Blob 内容，先用 `await blob.arrayBuffer()` 或其他异步方法读取字节。
-- `encodeBody(Blob)` 当前返回 `{ body: '', isBase64: false }`。Blob 需要先异步转为 `ArrayBuffer`，再交给 `bytesToBase64()`。
-- `parseWsFrames()` 将 `<` 行标记为 `recv`，将 `>` 行标记为 `send`，无前缀行按 `recv` 处理。
-- `parseSseEvents()` 忽略注释、`id` 和 `retry` 字段，适合文本帧抽取，不处理浏览器自动重连状态。
+- `toText(Blob)` 无法同步读取 Blob 内容，返回空串；先用 `await blob.arrayBuffer()` 或其他异步方法读取字节。
+- `encodeBody(Blob)` 同步版本返回 `{ body: '', isBase64: false }`；需要读取 Blob 时使用 `encodeBodyAsync(data)`，它会异步 `arrayBuffer()` 后转为 base64，其它类型与 `encodeBody` 结果一致。
+- `isNoBodyResponse(method, status)`、`mockContentType(mock)`、`buildMockHeaders(mock)` 是 Fetch/XHR 共用的 Mock 语义，避免不同传输层默认 content-type 或 HEAD/204/205/304 行为漂移。
+- `parseWsFrames()` 将 `<` 行标记为 `recv`，将 `>` 行标记为 `send`，无前缀行按 `recv` 处理；只移除前缀后的一个空格，保留 payload 其余空白。
+- `parseSseEvents()` 忽略注释、`id`、`retry` 和未知字段，兼容裸行作为 `data`，保留 payload 空白（只移除冒号后的一个空格），不处理浏览器自动重连状态；`createSseParser()` 使用相同的字段/空白/裸行语义。
 
 ## 公开导出
 
 主入口导出以下稳定成员。
 
 - 引擎与低层装配：`AjaxInterceptor`、`FetchInterceptor`、`XhrInterceptor`、`EventSourceInterceptor`、`WebSocketInterceptor`、`InterceptorManager`
-- 工具函数：`parseUrlParams`、`formatHeaders`、`parseSseEvents`、`parseWsFrames`、`looksLikeStreamText`、`toText`、`isBinaryBody`、`bytesToBase64`、`base64ToBlob`、`encodeBody`、`readRequestBody`、`createSseParser`、`headerValue`、`isEventStreamMime`、`acceptsEventStream`、`isSseNetworkRequest`
+- 工具函数：`parseUrlParams`、`formatHeaders`、`parseSseEvents`、`parseWsFrames`、`looksLikeStreamText`、`toText`、`isBinaryBody`、`bytesToBase64`、`base64ToBlob`、`encodeBody`、`encodeBodyAsync`、`readRequestBody`、`createSseParser`、`headerValue`、`isEventStreamMime`、`acceptsEventStream`、`isSseNetworkRequest`、`NO_BODY_STATUS_CODES`、`isNoBodyResponse`、`mockContentType`、`buildMockHeaders`
 - 核心类型：`AjaxRequest`、`AjaxResponse`、`Interceptor`、`InterceptorChain`、`AjaxInterceptorConfig`、`MockResponse`、`MockData`、`MockKind`、`AjaxResponseMeta`、`StreamResponseInfo`、`StreamEvent`、`MockConnectionController`
 - 辅助类型：`InterceptorHandle`、`StreamInterceptorDeps`、`SseEvent`、`WsFrame`、`RequestInterceptorFunction`、`ResponseInterceptorFunction`、`BaseInterceptor`
 

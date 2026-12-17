@@ -7,6 +7,18 @@
  */
 import qs from 'qs';
 
+export {
+  isValidHeaderName,
+  headerValue,
+  hasHeader,
+  normalizeHeaders,
+  setHeader,
+  removeHeader,
+  mergeHeaders,
+  parseHeaderLines,
+} from './headers';
+export type { HeaderInput } from './headers';
+
 export interface QueryEntry {
   name: string;
   value: string;
@@ -115,7 +127,11 @@ function entriesOf(query: string): QueryEntry[] {
 }
 
 function baseOf(url: URL): string {
-  if (url.origin !== 'null') return url.origin + url.pathname;
+  if (url.origin !== 'null') {
+    // 保留 userinfo：`URL.origin` 不包含 username/password，直接拼 origin 会在改写时丢凭据
+    const auth = url.username || url.password ? `${url.username}${url.password ? `:${url.password}` : ''}@` : '';
+    return `${url.protocol}//${auth}${url.host}${url.pathname}`;
+  }
 
   let value = url.href;
   if (url.hash) {

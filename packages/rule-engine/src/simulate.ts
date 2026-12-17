@@ -11,11 +11,12 @@
  */
 import type { AjaxDataListObject, DefaultInterfaceObject, RequestScheme, ResponseVariant, RuleFilter } from './types';
 import { queryOf, type FilterSubject } from './filter';
-import { executionModeOf } from './kind';
+import { executionModeOf, variantKindOf } from './kind';
 import { defaultInterface } from './constants';
 import { hasScriptActions, isResponseSchemeConfigured, responseSchemesOf, ruleHasActiveScheme } from './lanes';
 import { applyRequestActions, RequestActionError, type RequestActionResult } from './requestActions';
 import {
+  mockCompatibleWithTransport,
   pickRequestScheme,
   pickStaticMock,
   pickTransform,
@@ -95,7 +96,7 @@ export interface Simulation {
 export interface ParentCandidate {
   rule: DefaultInterfaceObject;
   group: AjaxDataListObject;
-  /** 全局顺序号（分组从上到下、组内从上到下），从 1 开始 */
+  /** 命中候选中的顺序号（分组从上到下、组内从上到下），从 1 开始 */
   order: number;
   /** 当前是否参与选择（开关、是否有会生效的方案） */
   active: boolean;
@@ -286,22 +287,31 @@ function sameCondition(left: RuleFilter, right: RuleFilter): boolean {
 
 /**
  * 规则内遮挡：请求改写方案的条件被同一父规则下某个启用的静态 Mock 完全覆盖时，
- * 这个请求方案永远不会执行（Mock 总是先短路）。只做“条件是子集”这一种确定性判断。
+ * 这个请求方案永远不会执行（Mock 总是先短路）。只做“条件是子集”这一种确定性判断；
+ * 流 Mock 还需匹配传输层（不传 transport 时不把它们视为确定覆盖）。
  */
 export function coveringMockOf(
   rule: Partial<DefaultInterfaceObject> | undefined | null,
   scheme: Partial<RequestScheme> | undefined | null,
+  transport?: string,
 ): ResponseVariant | undefined {
-  if (!rule?.lanes?.response.enabled || (scheme?.conditionMode ?? 'all') !== 'all') return undefined;
+  if (!rule?.lanes?.response?.enabled || (scheme?.conditionMode ?? 'all') !== 'all') return undefined;
   const own = (scheme?.conditions ?? []).filter((row) => row.field !== 'status');
-  return responseSchemesOf(rule).find(
-    (mock) =>
-      mock.open !== false &&
-      executionModeOf(mock) === 'mock' &&
-      isResponseSchemeConfigured(mock) &&
-      (mock.conditionMode ?? 'all') === 'all' &&
-      (mock.conditions ?? [])
-        .filter((row) => row.field !== 'status')
-        .every((row) => own.some((mine) => sameCondition(mine, row))),
-  );
+  return responseSchemesOf(rule).find((mock) => {
+    if (
+      mock.open === false ||
+      executionModeOf(mock) !== 'mock' ||
+      !isResponseSchemeConfigured(mock) ||
+      (mock.conditionMode ?? 'all') !== 'all'
+    ) {
+      return false;
+    }
+    const kind = variantKindOf(mock);
+    if ((kind === 'ws' || kind === 'sse') && (!transport || !mockCompatibleWithTransport(mock, transport))) {
+      return false;
+    }
+    return (mock.conditions ?? [])
+      .filter((row) => row.field !== 'status')
+      .every((row) => own.some((mine) => sameCondition(mine, row)));
+  });
 }

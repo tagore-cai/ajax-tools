@@ -16,6 +16,7 @@ import { formatHeaders, parseUrlParams } from '../utils';
 import { isBinaryBody, toText } from '../utils/stream';
 import { readRequestBody } from '../utils/requestBody';
 import { acceptsEventStream, headerValue, isEventStreamMime } from '../utils/classify';
+import { buildMockHeaders, isNoBodyResponse } from '../utils/mock';
 
 interface FetchInterceptorState {
   originalFetch: typeof fetch;
@@ -98,13 +99,14 @@ function makeAbortableReader(target: Response, name: string, signal: AbortSignal
   });
 }
 
-function makeFetchResponse(body: BodyInit | null, status: number, statusText: string, headers: HeadersInit, url?: string, type?: ResponseType, signal?: AbortSignal | null): Response {
+function makeFetchResponse(body: BodyInit | null, status: number, statusText: string, headers: HeadersInit, url?: string, type?: ResponseType, signal?: AbortSignal | null, redirected?: boolean): Response {
   const response = new Response(body, { status, statusText, headers });
   return new Proxy(response, {
     get(target, name) {
       if (name === 'url' && url !== undefined) return url;
       if (name === 'type' && type !== undefined) return type;
-      if (name === 'clone') return () => makeFetchResponse(target.clone().body, status, statusText, target.headers, url, type, signal);
+      if (name === 'redirected' && redirected !== undefined) return redirected;
+      if (name === 'clone') return () => makeFetchResponse(target.clone().body, status, statusText, target.headers, url, type, signal, redirected);
       if (name === 'constructor') return Response;
       if (signal && typeof name === 'string' && BODY_READERS.has(name) && typeof target[name as keyof Response] === 'function') return makeAbortableReader(target, name, signal);
       const value = (target as unknown as Record<string, unknown>)[name as string];
@@ -154,17 +156,8 @@ function createMockResponse(mock: MockResponse, url: string, init?: RequestInit,
   if (signal?.aborted) throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
   if (mockResponseType(url, mode) === 'opaque') return createOpaqueResponse();
   const binary = isBinaryBody(mock.data);
-  const headers = new Headers(mock.headers ?? {});
-  if (!headers.has('content-type')) {
-    headers.set('content-type', mock.kind === 'sse'
-      ? 'text/event-stream; charset=utf-8'
-      : binary && mock.data instanceof Blob && mock.data.type
-        ? mock.data.type
-        : binary
-          ? 'application/octet-stream'
-          : 'text/plain; charset=utf-8');
-  }
-  const noBody = method === 'HEAD' || [204, 205, 304].includes(status);
+  const headers = new Headers(buildMockHeaders(mock));
+  const noBody = isNoBodyResponse(method, status);
 
   let body: BodyInit | null = null;
   if (!noBody) {
@@ -222,12 +215,13 @@ async function rebuildRequest(source: Request, url: string, init: RequestInit): 
   let body = init.body as BodyInit | undefined;
   if (body === undefined && !['GET', 'HEAD'].includes(method)) {
     // 按字节搬运（text() 会把二进制 body 按 UTF-8 解成乱码）。
-    // 计数器式的流不能作为新 Request 的 body 再次发送（会被判定为 Failed to fetch），
-    // 因此克隆失败时只能放弃 body，而不是直接把 source.body 挂上去。
+    // 无法克隆时必须显式失败：静默丢弃 body 会发出与原请求语义不同的请求。
     try {
       const buffer = await source.clone().arrayBuffer();
       if (buffer.byteLength) body = buffer;
-    } catch { /* 流式 / 已消费的 body 无法克隆 */ }
+    } catch {
+      throw new TypeError('Cannot rebuild request with an uncloneable body');
+    }
   }
   return new Request(url, {
     method,
@@ -345,8 +339,8 @@ export class FetchInterceptor {
           || !responseContentType.trim() && acceptsEventStream(headerValue(processed.headers ?? request.headers, 'accept'));
         try {
           onStreamResponse?.({
-            url: response.url || url,
-            method,
+            url: response.url || processed.url || url,
+            method: processed.method || method,
             status: response.status,
             headers: formatHeaders(response.headers),
             isSse,
@@ -382,7 +376,7 @@ export class FetchInterceptor {
       }
 
       const status = processedResponse.status;
-      const requiresNullBody = (processed.method || method) === 'HEAD' || [204, 205, 304].includes(status);
+      const requiresNullBody = isNoBodyResponse(processed.method || method, status);
       const raw = processedResponse.data;
       const binary = isBinaryBody(raw);
       const body = requiresNullBody
@@ -393,7 +387,16 @@ export class FetchInterceptor {
           ? raw as BodyInit
           : JSON.stringify(raw ?? '');
 
-      const newResponse = makeFetchResponse(body, status, processedResponse.statusText, processedResponse.headers ?? response.headers, response.url, undefined, signal);
+      const newResponse = makeFetchResponse(
+        body,
+        status,
+        processedResponse.statusText,
+        processedResponse.headers ?? response.headers,
+        response.url,
+        response.type,
+        signal,
+        response.redirected,
+      );
 
       // 保留原始响应的只读属性（url / type / redirected 等）
       return new Proxy(newResponse, {

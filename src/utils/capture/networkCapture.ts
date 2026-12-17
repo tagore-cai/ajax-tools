@@ -11,6 +11,7 @@ import {
   bytesToBase64,
   createSseParser,
   encodeBody,
+  encodeBodyAsync,
   headerValue,
   isEventStreamMime,
   parseSseEvents,
@@ -136,6 +137,8 @@ export const captureInterceptor: Interceptor = {
   response(response: AjaxResponse): AjaxResponse {
     if (!enabled) return response;
     const origin = response.meta?.request as AjaxRequest | undefined;
+    // Mock 响应在请求拦截器里已经由 reportMockToCapture 上报；XHR Mock 也会进入响应链，避免重复
+    if (origin?.mock) return response;
     const mime = String(headerValue(response.headers, 'content-type') ?? '').toLowerCase();
     const url = response.url || origin?.url || '';
     // XHR streaming capture already emitted this response through the SSE path.
@@ -193,10 +196,7 @@ export const captureInterceptor: Interceptor = {
         ? (original as XMLHttpRequest | undefined)?.response
         : response.data;
     if (raw instanceof Blob) {
-      void raw
-        .arrayBuffer()
-        .then((data) => send({ body: bytesToBase64(data), isBase64: true }))
-        .catch(() => send({}));
+      void encodeBodyAsync(raw).then((encoded) => send(encoded.isBase64 ? encoded : {}));
     } else {
       send(encodeBody(raw));
     }

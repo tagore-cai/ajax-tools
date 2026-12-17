@@ -47,9 +47,24 @@ export function encodeBody(data: unknown): { body: string; isBase64: boolean } {
   if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
     return { body: bytesToBase64(data), isBase64: true };
   }
-  if (data instanceof Blob) {
+  if (typeof Blob !== 'undefined' && data instanceof Blob) {
     // Blob 同步无法读取，交给调用方走异步路径；这里退化为空 body 而不是错误字符串
     return { body: '', isBase64: false };
   }
   try { return { body: JSON.stringify(data), isBase64: false }; } catch { return { body: String(data), isBase64: false }; }
+}
+
+/**
+ * 任意载荷的异步版本：Blob 通过 arrayBuffer() 读取后转为 base64；
+ * 其它类型与 encodeBody 同步结果一致。捕获上报、Mock 流发送等场景共用这一份。
+ */
+export async function encodeBodyAsync(data: unknown): Promise<{ body: string; isBase64: boolean }> {
+  if (typeof Blob !== 'undefined' && data instanceof Blob) {
+    try {
+      return { body: bytesToBase64(await data.arrayBuffer()), isBase64: true };
+    } catch {
+      return { body: '', isBase64: false };
+    }
+  }
+  return encodeBody(data);
 }

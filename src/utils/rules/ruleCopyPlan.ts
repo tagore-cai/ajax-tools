@@ -3,6 +3,7 @@ import { cloneRules } from '../storage/ruleMutations';
 import { normalizeRule } from '@ajax-tools/rule-engine';
 import { requestSchemesOf } from '@ajax-tools/rule-engine';
 import { conditionSignature, responseSignature } from './responsePlan';
+import { stableValue } from './stableValue';
 
 export type RuleCopyMode = 'copy-rule' | 'copy-variant' | 'merge-responses';
 /**
@@ -43,42 +44,29 @@ function cloneScheme(source: RequestScheme): RequestScheme {
   return scheme;
 }
 
-function stable(value: unknown): string {
-  if (Array.isArray(value)) return '[' + value.map(stable).join(',') + ']';
-  if (value && typeof value === 'object') {
-    return (
-      '{' +
-      Object.entries(value as Record<string, unknown>)
-        .filter(([key]) => !(key === 'id' && 'field' in (value as object) && 'op' in (value as object)))
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, item]) => JSON.stringify(key) + ':' + stable(item))
-        .join(',') +
-      '}'
-    );
-  }
-  return JSON.stringify(value) ?? 'null';
-}
-
 function parentSignature(rule: DefaultInterfaceObject): string {
   // 只比较“什么时候管”：动作（两个分区里的方案）、展示字段、以及不再被读取的旧扁平字段都不参与。
   // 规则上多一个残留的旧字段，不代表它管请求的方式变了。
   const { open, matchType, matchMethod, request, filters, filterMode, pageUrlFilter } = rule;
-  return stable({
-    open,
-    matchType,
-    matchMethod,
-    request,
-    filters: filters ?? [],
-    filterMode: filterMode ?? 'all',
-    pageUrlFilter: pageUrlFilter?.trim() ?? '',
-  });
+  return stableValue(
+    {
+      open,
+      matchType,
+      matchMethod,
+      request,
+      filters: filters ?? [],
+      filterMode: filterMode ?? 'all',
+      pageUrlFilter: pageUrlFilter?.trim() ?? '',
+    },
+    { omitConditionIds: true },
+  );
 }
 
 function schemeSignature(rule: DefaultInterfaceObject): string {
   return requestSchemesOf(rule)
     .map(
       (scheme) =>
-        `${conditionSignature(scheme.conditions, scheme.conditionMode)}:${scheme.enabled !== false}:${stable(scheme.actions)}`,
+        `${conditionSignature(scheme.conditions, scheme.conditionMode)}:${scheme.enabled !== false}:${stableValue(scheme.actions, { omitConditionIds: true })}`,
     )
     .join('|');
 }

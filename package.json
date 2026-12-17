@@ -36,6 +36,7 @@
     "test:lane-view": "node mock/verify-lane-view.mjs",
     "test:filters": "node --import ./mock/ts-loader.mjs mock/verify-filters.mjs",
     "test:common-utils": "node --import ./mock/ts-loader.mjs mock/verify-common-utils.mjs",
+    "test:packages": "node --import ./mock/ts-loader.mjs mock/verify-package-regressions.mjs",
     "test:sidebar": "node mock/verify-sidebar.mjs",
     "test:panel-layout": "node mock/verify-panel-layout.mjs",
     "test:all": "node mock/run-all.mjs",

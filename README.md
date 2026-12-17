@@ -37,7 +37,7 @@ A rule has a match scope, request rewrite schemes, and response handling schemes
 
 To modify both sides of an exchange, configure a request rewrite and a JavaScript transform in the same rule. If no static mock matches, the extension sends the rewritten request and applies the transform to the server response.
 
-- **Static Mock** returns configured JSON, text, SSE, WebSocket, or binary content directly. A match short-circuits the request, so the server is not contacted. An empty body is an explicit empty response, not pass-through.
+- **Static Mock** returns configured JSON, text, SSE, WebSocket, or binary content directly. A match short-circuits the request, so the server is not contacted. An explicit empty response (editor "empty response" / `bodyMode: 'replace'`) returns an empty body, not pass-through; a completely empty scheme is treated as unconfigured.
 - **JavaScript transform** sends the real request first, then gives the real response to the script. If no transform matches, the original response is returned.
 - **Request rewrite** can change the URL, method, query parameters, headers, and body. GET and HEAD requests do not send a body.
 - **U-Network** observes HTTP requests, SSE events, and WebSocket frames. You can create response rules or request rewrite schemes from captured traffic. Saving a rule does not replay the captured request.

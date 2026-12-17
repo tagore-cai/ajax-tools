@@ -11,7 +11,8 @@
 
 import {
   AjaxInterceptor,
-  bytesToBase64,
+  encodeBodyAsync,
+  headerValue,
   looksLikeStreamText,
   parseSseEvents,
   toText,
@@ -37,7 +38,14 @@ import {
   startNetworkCapture,
   stopNetworkCapture,
 } from '../utils/capture/networkCapture';
-import { queryOf } from '@ajax-tools/common-utils';
+import {
+  hasHeader,
+  isValidHeaderName,
+  mergeHeaders,
+  normalizeHeaders,
+  parseHeaderLines,
+  queryOf,
+} from '@ajax-tools/common-utils';
 import type { FilterSubject } from '@ajax-tools/rule-engine';
 import {
   pickRequestScheme,
@@ -314,54 +322,8 @@ function subjectOfRequest(request: AjaxRequest): FilterSubject {
  * 用换行分隔（不是逗号）：header 值里可能含逗号（Accept、Cookie）。
  */
 function parseHeaderText(text: string | undefined): Record<string, string> | null {
-  if (!text || !text.trim()) return null;
-  const out: Record<string, string> = {};
-  for (const line of text.split(/\r?\n/)) {
-    const index = line.indexOf(':');
-    if (index <= 0) continue;
-    const key = line.slice(0, index).trim();
-    const value = line.slice(index + 1).trim();
-    if (key) {
-      out[key] = value;
-    }
-  }
+  const out = parseHeaderLines(text);
   return Object.keys(out).length ? out : null;
-}
-
-/**
- * 请求头归一化：引擎里 headers 可能是对象、数组或 Headers 实例，统一成小写键的对象。
- * 函数体里写 args.headers['x-token'] 必须稳定可用，不能因大小写不同取不到。
- */
-function normalizeHeaders(headers: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!headers) return out;
-  if (Array.isArray(headers)) {
-    for (const entry of headers) {
-      if (Array.isArray(entry)) {
-        out[String(entry[0]).toLowerCase()] = String(entry[1] ?? '');
-      } else if (entry && typeof entry === 'object') {
-        const name = (entry as { name?: string }).name;
-        if (name) {
-          out[name.toLowerCase()] = String((entry as { value?: unknown }).value ?? '');
-        }
-      }
-    }
-    return out;
-  }
-  if (typeof (headers as Headers).forEach === 'function') {
-    try {
-      (headers as Headers).forEach((value, key) => {
-        out[String(key).toLowerCase()] = String(value);
-      });
-      return out;
-    } catch {
-      /* 非 Headers，按普通对象处理 */
-    }
-  }
-  for (const [key, value] of Object.entries(headers as Record<string, unknown>)) {
-    out[key.toLowerCase()] = String(value ?? '');
-  }
-  return out;
 }
 
 function kindToMethod(direction?: 'send' | 'recv'): string {
@@ -442,7 +404,7 @@ function buildMockResponse(variant: ResponseVariant, request: AjaxRequest): Mock
       headers: { 'content-type': blob.type || 'application/octet-stream', ...headers },
     };
   }
-  const hasContentType = Object.keys(headers).some((key) => key.toLowerCase() === 'content-type');
+  const hasContentType = hasHeader(headers, 'content-type');
   return {
     kind: 'text',
     data: variant.responseText ?? '',
@@ -490,25 +452,21 @@ function reportMockToCapture(request: AjaxRequest, mock: NonNullable<AjaxRequest
   }
   if (mock.kind === 'binary' && mock.data instanceof Blob) {
     const blob = mock.data;
-    void blob
-      .arrayBuffer()
-      .then((buffer) => {
-        emitCapture({
-          kind: 'http',
-          ...common,
-          mime: blob.type,
-          body: bytesToBase64(buffer),
-          isBase64: true,
-          mock: true,
-        });
-      })
-      .catch(() => {
-        /* 读取失败就不上报 */
+    void encodeBodyAsync(blob).then((encoded) => {
+      if (!encoded.isBase64) return; // 读取失败就不上报
+      emitCapture({
+        kind: 'http',
+        ...common,
+        mime: blob.type,
+        body: encoded.body,
+        isBase64: true,
+        mock: true,
       });
+    });
     return;
   }
   if (mock.kind === 'text') {
-    const contentType = Object.entries(mock.headers ?? {}).find(([key]) => key.toLowerCase() === 'content-type')?.[1];
+    const contentType = headerValue(mock.headers, 'content-type');
     emitCapture({ kind: 'http', ...common, mime: contentType, body: toText(mock.data), mock: true });
   }
 }
@@ -635,14 +593,10 @@ function applyScriptActions(request: AjaxRequest, script: RequestScriptActions):
       throw new Error('request-headers-script-invalid');
     }
     const normalized = normalizeHeaders(override);
-    if (
-      Object.keys(normalized).some(
-        (name) => !/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || /[\r\n]/.test(normalized[name]!),
-      )
-    ) {
+    if (Object.keys(normalized).some((name) => !isValidHeaderName(name) || /[\r\n]/.test(normalized[name]!))) {
       throw new Error('request-headers-script-invalid');
     }
-    request.headers = { ...normalizeHeaders(request.headers), ...normalized };
+    request.headers = mergeHeaders(normalizeHeaders(request.headers), normalized);
   }
   if (script.body) {
     const method = String(request.method).toUpperCase();
@@ -789,7 +743,7 @@ function applyTransform(
   // 响应头覆写：只读方案的 responseHeaders（形如 "content-type: application/json"）
   const overrideHeaders = parseHeaderText(variant.responseHeaders);
   if (overrideHeaders) {
-    response.headers = { ...response.headers, ...overrideHeaders };
+    response.headers = mergeHeaders(response.headers, overrideHeaders);
   }
 
   // 只改状态码 / 响应头（透传），或者方案没有写脚本：不动响应体

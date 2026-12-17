@@ -34,7 +34,7 @@ export function defaultVariant(patch: Partial<ResponseVariant> = {}): ResponseVa
 }
 
 /**
- * 归一化：保证规则上有 responses 数组。不生成任何方案。
+ * 归一化：保证规则上有 responses 数组，并补齐请求/响应方案的 conditions 数组。不生成任何方案。
  *
  * 结果**写回原对象**且保持引用：normalizeRule 会在 computed 里被调用，
  * 无条件换新数组会触发失效 → 重新计算 → 再换新数组的主线程死循环。
@@ -48,8 +48,16 @@ export function normalizeRule<T extends Partial<DefaultInterfaceObject>>(
     attached.responses = [];
   }
   for (const variant of attached.responses) {
-    if (!Array.isArray(variant.conditions)) {
+    if (variant && !Array.isArray(variant.conditions)) {
       variant.conditions = [];
+    }
+  }
+  const schemes = attached.lanes?.request?.schemes;
+  if (Array.isArray(schemes)) {
+    for (const scheme of schemes) {
+      if (scheme && !Array.isArray(scheme.conditions)) {
+        scheme.conditions = [];
+      }
     }
   }
   return attached;

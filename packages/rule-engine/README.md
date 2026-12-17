@@ -192,7 +192,9 @@ interface RuleLanes {
 
 响应方案数组沿用规则上的 `responses` 字段。`lanes` 是新模型的标记，规则没有 `lanes` 时会被选择函数忽略。`dropLegacyRules(groups)` 会过滤这些旧规则并返回被忽略的数量，旧扁平规则需要重新创建。
 
-`normalizeRule(rule)` 会就地补齐 `responses`、每个方案的 `conditions` 数组，并保留数组引用。它不会生成兜底方案、补全 ID 或迁移旧规则。
+`normalizeRule(rule)` 会就地补齐 `responses` 与请求/响应方案（`lanes.request.schemes` 和 `responses`）的 `conditions` 数组，并保留数组引用。它不会生成兜底方案、补全 ID 或迁移旧规则。
+
+`isCurrentRule(rule)` 要求 `lanes.request` 与 `lanes.response` 均为对象；缺少 `lanes` 或分区结构畸形的数据按旧结构/无效规则忽略，相关读取函数不会抛异常。
 
 ### 执行阶段
 
@@ -301,7 +303,8 @@ selectParent
 - 支持重复裸键、`tag[]`、`ids[0]` 和 `filter[user][id]`。条件 key 可写 `filter[user][id]` 或 `filter.user.id`。
 - `query` 与 `body` 路径支持 `a.b`、`a.b[0].c`、`["a.b"]` 和可选的 `$.` 前缀，读取只访问对象自有属性。
 - query 数组的正向运算 `eq`、`contains`、`starts`、`ends`、`gt`、`lt`、`regex` 在任一元素命中时成立。`neq` 和 `ncontains` 在所有元素都不命中时成立。
-- `exists` 判断值是否为 `null` 或 `undefined`，`?debug=` 的空字符串仍算存在。字段缺失时，`neq` 和 `ncontains` 成立，其余比较运算不成立。
+- `exists` 判断值是否为 `null` 或 `undefined`，`?debug=` 的空字符串仍算存在，且可作为 `eq ''` 的比较值；字段缺失时，`neq` 和 `ncontains` 成立，其余比较运算不成立。`gt` / `lt` 对空字符串不成立。
+- `regex` 条件的源字符串在求值前会去除首尾空白（与 `isValidRegex()` / `hasInvalidRegex()` 校验一致）。
 
 ```ts
 import { matchesFilter, queryOf } from '@ajax-tools/rule-engine';
@@ -346,7 +349,7 @@ matchesFilter(
 - 请求头操作按行顺序执行，名称匹配不区分大小写。
 - `set` 会删除同名不同大小写的旧项，并写入小写 key。未涉及的原请求头保留原写法。
 - 浏览器禁止页面设置的请求头会列入 `restrictedHeaders`，调用方可据此提示用户。浏览器运行时仍可能静默丢弃这些头。
-- `actions.method` 会转换为大写。留空时保持原方法。
+- `actions.method` 会去除空白并转换为大写；留空时保持原方法。非法 token 会在校验与执行阶段报 `method-invalid`。
 - 最终方法为 `GET` 或 `HEAD` 且原请求带正文时，结果会移除 `body`、`content-type` 和 `content-length`，并把 `bodyRemoved` 设为 `true`。
 
 ### 请求体模式
@@ -370,13 +373,14 @@ matchesFilter(
 
 - `url-invalid`
 - `url-has-query`
+- `method-invalid`
 - `header-name`
 - `header-value`
 - `body-not-json`
 - `body-path`
 - `body-json`
 
-错误对象的 `index` 可定位到具体请求头或请求体操作行。`requestActionCounts(actions)` 用于生成摘要，`createRequestActions()` 返回空动作对象。
+错误对象的 `index` 可定位到具体请求头或请求体操作行（`remove` 请求头不校验未使用的 `value`）；同一问题在静态检查与 `sample` 计算中都会出现时只返回一次。`requestActionCounts(actions)` 按有效操作行生成摘要（空名称行、`keep` 模式与缺少 `url` 的 `querySource` 不计数），`createRequestActions()` 返回空动作对象。`fields` 模式下 `remove` 不存在的嵌套路径是无操作，不会创建中间对象。
 
 ## 捕获样本推演
 
@@ -411,7 +415,7 @@ JavaScript 转换发生在真实响应返回后，因此即使 `statusAssume` �
 - `request-lane-off`，请求分区关闭。
 - `mock-shadows-request`，同一规则中的静态 Mock 会先于请求改写短路。
 
-`coveringMockOf(rule, requestScheme)` 用于判断请求方案是否被同一规则内的静态 Mock 完全覆盖。它只识别确定关系，要求两边 `conditionMode` 都为 `all`，且 Mock 的每条非 `status` 条件都出现在请求方案中。其余布尔组合需要结合实际样本使用 `simulate()` 判断。
+`coveringMockOf(rule, requestScheme, transport?)` 用于判断请求方案是否被同一规则内的静态 Mock 完全覆盖。它只识别确定关系，要求两边 `conditionMode` 都为 `all`，且 Mock 的每条非 `status` 条件都出现在请求方案中。流 Mock（SSE / WebSocket）还需通过可选的 `transport` 确认兼容，未传 `transport` 时不报确定覆盖；其余布尔组合需要结合实际样本使用 `simulate()` 判断。
 
 `subjectOfSample(sample)` 会把缺失的 `protocol` 设为 `'http'`，并用 `queryOf(sample.url)` 生成结构化 query，便于直接交给 `selectParent()` 和方案选择函数。
 

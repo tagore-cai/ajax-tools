@@ -5,6 +5,7 @@
  * 两份对 `/pattern/flags` 的处理方式已经出现细微差异，这里合并。
  */
 
+const REGEXP_CACHE_LIMIT = 500;
 const regExpCache = new Map<string, RegExp>();
 
 export function testRegExp(regExp: RegExp, value: string): boolean {
@@ -24,6 +25,9 @@ export function strToRegExp(regStr: string): RegExp {
     compiled = parts ? new RegExp(parts[1]!, parts[2]) : new RegExp(regStr);
   } catch {
     compiled = new RegExp('(?!)'); // 永不匹配，避免非法正则让整条规则链崩掉
+  }
+  if (regExpCache.size >= REGEXP_CACHE_LIMIT) {
+    regExpCache.clear();
   }
   regExpCache.set(regStr, compiled);
   return compiled;

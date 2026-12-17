@@ -11,7 +11,8 @@
 
 import type { AjaxRequest, MockConnectionController, MockResponse, StreamEvent } from '../types';
 import { parseSseEvents, parseWsFrames, toText } from '../utils/stream';
-import { encodeBody } from '../utils/encoding';
+import { encodeBody, encodeBodyAsync } from '../utils/encoding';
+import { createEventTarget, type SimpleEventTarget } from '../utils/eventTarget';
 
 export interface StreamInterceptorDeps {
   /** 同步跑 request 拦截器链（与 fetch/XHR 共用同一套拦截器） */
@@ -22,35 +23,26 @@ export interface StreamInterceptorDeps {
   onMockConnection?: (connectionId: string, controller: MockConnectionController) => void;
 }
 
-/** 简易事件派发器：mock 实例与真实连接捕获共用 */
-interface Emitter {
-  addEventListener(type: string, fn: EventListenerOrEventListenerObject): void;
-  removeEventListener(type: string, fn: EventListenerOrEventListenerObject): void;
-  dispatchEvent(evt: Event): boolean;
+/** 简易事件派发器：mock 实例与真实连接捕获共用（EventTarget 行为来自公共工具） */
+function createEmitter(): { emitter: SimpleEventTarget; dispatch: (evt: Event) => void } {
+  const emitter = {} as SimpleEventTarget;
+  const target = createEventTarget(emitter, { invokeHandlers: true });
+  emitter.addEventListener = target.addEventListener;
+  emitter.removeEventListener = target.removeEventListener;
+  emitter.dispatchEvent = target.dispatchEvent;
+  return { emitter, dispatch: (evt: Event) => { target.dispatchEvent(evt); } };
 }
 
-function createEmitter(): { emitter: Emitter; dispatch: (evt: Event) => void } {
-  const listeners = new Map<string, Set<EventListenerOrEventListenerObject>>();
-  const emitter: Emitter = {
-    addEventListener(type, fn) {
-      if (!listeners.has(type)) listeners.set(type, new Set());
-      listeners.get(type)!.add(fn);
-    },
-    removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
-    dispatchEvent(evt) {
-      const fns = listeners.get(evt.type);
-      if (fns) {
-        for (const fn of [...fns]) {
-          if (typeof fn === 'function') fn.call(emitter, evt);
-          else fn.handleEvent.call(emitter, evt);
-        }
-      }
-      const inline = (emitter as unknown as Record<string, unknown>)[`on${evt.type}`];
-      if (typeof inline === 'function') (inline as (e: Event) => void).call(emitter, evt);
-      return true;
-    },
-  };
-  return { emitter, dispatch: (evt: Event) => { emitter.dispatchEvent(evt); } };
+/** Blob 走公共的异步编码；非 Blob 保持同步上报，避免额外微任务改变捕获时序 */
+function reportPayload(
+  emit: (encoded: { body: string; isBase64: boolean }) => void,
+  data: unknown,
+): Promise<void> {
+  if (typeof Blob !== 'undefined' && data instanceof Blob) {
+    return encodeBodyAsync(data).then(emit);
+  }
+  emit(encodeBody(data));
+  return Promise.resolve();
 }
 
 /** 定时器集合：close()/stop() 时统一清理，避免事件在关闭后继续派发 */
@@ -98,6 +90,25 @@ function installHasInstance(wrapped: unknown, original: { prototype: object }): 
   } catch { /* 宿主限制忽略 */ }
 }
 
+/** 把常量写到实例 / 包装构造器上（可能遇到只读属性，失败忽略） */
+function copyConstants(target: unknown, source: Record<string, unknown>, keys: readonly string[]): void {
+  const record = target as Record<string, unknown>;
+  for (const key of keys) {
+    const value = source[key];
+    if (value === undefined) continue;
+    try { record[key] = value; } catch { /* 只读常量跳过 */ }
+  }
+}
+
+/** EventSource / WebSocket 包装构造器共用的原型、instanceof 与静态常量装配 */
+function installWrappedConstructor(original: unknown, wrapped: unknown, keys: readonly string[]): void {
+  const source = original as { prototype: object } & Record<string, unknown>;
+  const target = wrapped as unknown as Record<string, unknown>;
+  target.prototype = source.prototype;
+  installHasInstance(wrapped, source);
+  copyConstants(wrapped, source, keys);
+}
+
 /* ---------------- EventSource ---------------- */
 
 /** 用 mock 数据构造 EventSource：不开真实连接，按 SSE 帧依次派发，默认发完即关闭 */
@@ -112,6 +123,7 @@ function createMockEventSource(url: string, mock: MockResponse, deps: StreamInte
   const mockEs = emitter as unknown as EventSource & { readyState: number; url: string; withCredentials: boolean; close(): void };
   mockEs.url = url;
   mockEs.withCredentials = false;
+  copyConstants(mockEs, { CONNECTING: 0, OPEN: 1, CLOSED: 2 }, ['CONNECTING', 'OPEN', 'CLOSED']);
   Object.defineProperty(mockEs, 'readyState', {
     get: () => state.readyState,
     configurable: true,
@@ -122,7 +134,7 @@ function createMockEventSource(url: string, mock: MockResponse, deps: StreamInte
 
   /** 派发一个 SSE 事件：规则帧与面板手动推送共用 */
   const emitEvent = (eventName: string, data: string): void => {
-    if (state.closed) return;
+    if (state.closed || state.readyState !== 1) return;
     deps.onEvent?.({ kind: 'sse', url, eventName, connectionId, body: data, mock: true });
     dispatch(new MessageEvent(eventName, { data }));
   };
@@ -141,7 +153,7 @@ function createMockEventSource(url: string, mock: MockResponse, deps: StreamInte
     kind: 'sse',
     send() { return false; },
     push(data: string) {
-      if (state.closed) return false;
+      if (state.closed || state.readyState !== 1) return false;
       // 允许直接贴标准 SSE 文本（event:/data:），也允许贴裸 payload
       const frames = parseSseEvents(data);
       const list = frames.length ? frames : [{ event: 'message', data }];
@@ -164,6 +176,7 @@ function createMockEventSource(url: string, mock: MockResponse, deps: StreamInte
     if (mock.keepOpen !== true) {
       scheduler.later(() => {
         if (state.closed || state.readyState !== 1) return;
+        state.closed = true;
         setState(2);
         deps.onEvent?.({ kind: 'sse', url, connectionId, sseState: 'closed', mock: true });
         dispatch(new Event('close'));
@@ -231,12 +244,7 @@ export class EventSourceInterceptor {
       return es;
     } as unknown as typeof EventSource;
 
-    Wrapped.prototype = Original.prototype;
-    installHasInstance(Wrapped, Original as unknown as { prototype: object });
-    for (const key of ['CONNECTING', 'OPEN', 'CLOSED'] as const) {
-      const value = (Original as unknown as Record<string, unknown>)[key];
-      if (value !== undefined) (Wrapped as unknown as Record<string, unknown>)[key] = value;
-    }
+    installWrappedConstructor(Original, Wrapped, ['CONNECTING', 'OPEN', 'CLOSED']);
     window.EventSource = Wrapped;
   }
 
@@ -268,10 +276,11 @@ function createMockWebSocket(url: string, mock: MockResponse, deps: StreamInterc
   (mockWs as unknown as Record<string, unknown>).bufferedAmount = 0;
   (mockWs as unknown as Record<string, unknown>).binaryType = 'blob';
   (mockWs as unknown as Record<string, unknown>).protocol = '';
+  copyConstants(mockWs, { CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 }, ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']);
 
   /** 派发一条下行帧（服务端 → 页面）：规则里的 `<` 帧与面板手动推送共用这一条通路 */
   const emitRecv = (data: string): void => {
-    if (state.closed) return;
+    if (state.closed || state.readyState !== 1) return;
     deps.onEvent?.({ kind: 'ws', url, connectionId: id, direction: 'recv', body: data, isBase64: false, mock: true });
     dispatch(new MessageEvent('message', { data }));
   };
@@ -284,9 +293,8 @@ function createMockWebSocket(url: string, mock: MockResponse, deps: StreamInterc
       });
   };
 
-  mockWs.send = (data: unknown) => {
-    if (state.readyState !== 1) throw new DOMException('WebSocket is not open', 'InvalidStateError');
-    const encoded = encodeBody(data);
+  const finishSend = (encoded: { body: string; isBase64: boolean }): void => {
+    if (state.closed) return;
     deps.onEvent?.({ kind: 'ws', url, connectionId: id, direction: 'send', body: encoded.body, isBase64: encoded.isBase64, mock: true });
     const replies = mock.onSend?.(encoded.body);
     const frames = [...(replies ? parseWsFrames(replies) : [])]
@@ -297,13 +305,27 @@ function createMockWebSocket(url: string, mock: MockResponse, deps: StreamInterc
     }
   };
 
+  mockWs.send = (data: unknown) => {
+    if (state.readyState !== 1) throw new DOMException('WebSocket is not open', 'InvalidStateError');
+    if (typeof Blob !== 'undefined' && data instanceof Blob) {
+      void encodeBodyAsync(data).then((encoded) => {
+        if (state.readyState === 1) finishSend(encoded);
+      }).catch(() => {});
+      return;
+    }
+    finishSend(encodeBody(data));
+  };
+
   mockWs.close = () => {
     if (state.closed) return;
     state.closed = true;
     state.readyState = 3;
     scheduler.clear();
     deps.onEvent?.({ kind: 'ws-state', url, connectionId: id, direction: 'close', mock: true });
-    dispatch(new Event('close'));
+    const closeEvent = typeof CloseEvent === 'function'
+      ? new CloseEvent('close', { code: 1000, reason: '', wasClean: true })
+      : new Event('close');
+    dispatch(closeEvent);
   };
 
   // 把控制句柄交给宿主：面板可据此手动发送 / 推送帧（真实连接没有这个能力）
@@ -316,7 +338,7 @@ function createMockWebSocket(url: string, mock: MockResponse, deps: StreamInterc
       return true;
     },
     push(data: string) {
-      if (state.closed) return false;
+      if (state.closed || state.readyState !== 1) return false;
       emitRecv(data);
       return true;
     },
@@ -366,27 +388,31 @@ export class WebSocketInterceptor {
       const ws = protocols === undefined ? new Original(target) : new Original(target, protocols);
       const id = `ws-${++wsSeq}`;
       deps.onEvent?.({ kind: 'ws-state', url: urlStr, connectionId: id, direction: 'open' });
+      // Blob 需要异步读取；按连接串行上报，避免二进制/文本帧顺序错乱
+      let reportQueue = Promise.resolve();
+      const reportFrame = (direction: 'send' | 'recv', payload: unknown): void => {
+        reportQueue = reportQueue
+          .then(() =>
+            reportPayload((encoded) => {
+              deps.onEvent?.({ kind: 'ws', url: urlStr, connectionId: id, direction, body: encoded.body, isBase64: encoded.isBase64 });
+            }, payload),
+          )
+          .catch(() => {});
+      };
       const originalSend = ws.send.bind(ws);
       ws.send = ((data: string | ArrayBufferLike | Blob | ArrayBufferView) => {
-        const encoded = encodeBody(data);
-        deps.onEvent?.({ kind: 'ws', url: urlStr, connectionId: id, direction: 'send', body: encoded.body, isBase64: encoded.isBase64 });
+        reportFrame('send', data);
         return originalSend(data as Parameters<typeof originalSend>[0]);
       }) as typeof ws.send;
       ws.addEventListener('message', (event: MessageEvent) => {
-        const encoded = encodeBody(event.data);
-        deps.onEvent?.({ kind: 'ws', url: urlStr, connectionId: id, direction: 'recv', body: encoded.body, isBase64: encoded.isBase64 });
+        reportFrame('recv', event.data);
       });
       ws.addEventListener('close', () => deps.onEvent?.({ kind: 'ws-state', url: urlStr, connectionId: id, direction: 'close' }));
       ws.addEventListener('error', () => deps.onEvent?.({ kind: 'ws-state', url: urlStr, connectionId: id, direction: 'error' }));
       return ws;
     } as unknown as typeof WebSocket;
 
-    Wrapped.prototype = Original.prototype;
-    installHasInstance(Wrapped, Original as unknown as { prototype: object });
-    for (const key of ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'] as const) {
-      const value = (Original as unknown as Record<string, unknown>)[key];
-      if (value !== undefined) (Wrapped as unknown as Record<string, unknown>)[key] = value;
-    }
+    installWrappedConstructor(Original, Wrapped, ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED']);
     window.WebSocket = Wrapped;
   }
 

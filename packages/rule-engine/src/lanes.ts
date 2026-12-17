@@ -24,13 +24,21 @@ export function createLanes(): RuleLanes {
   return { request: { enabled: true, schemes: [] }, response: { enabled: true } };
 }
 
-/** 是否当前模型的规则。没有 lanes 的是旧结构数据，读取时按“没有规则”处理 */
+/** 是否当前模型的规则。没有 lanes 或分区结构畸形的都按旧结构/无效规则忽略 */
 export function isCurrentRule(rule: Partial<DefaultInterfaceObject> | undefined | null): boolean {
-  return !!rule && !!rule.lanes;
+  const lanes = rule?.lanes;
+  return (
+    !!lanes &&
+    typeof lanes === 'object' &&
+    !!lanes.request &&
+    typeof lanes.request === 'object' &&
+    !!lanes.response &&
+    typeof lanes.response === 'object'
+  );
 }
 
 export function requestSchemesOf(rule: Partial<DefaultInterfaceObject> | undefined | null): RequestScheme[] {
-  const schemes = rule?.lanes?.request.schemes;
+  const schemes = rule?.lanes?.request?.schemes;
   return Array.isArray(schemes) ? schemes : [];
 }
 
@@ -38,11 +46,14 @@ export function responseSchemesOf(rule: Partial<DefaultInterfaceObject> | undefi
   return Array.isArray(rule?.responses) ? rule.responses : [];
 }
 
+const operationName = (operation: { name?: string } | undefined): string => String(operation?.name ?? '').trim();
+const fieldPath = (operation: { path?: string } | undefined): string => String(operation?.path ?? '').trim();
+
 /** 请求体动作是否有内容：整段替换 / 原文替换即使正文为空也算（明确替换成空），按字段改要有操作行 */
 function hasBodyAction(body: RequestActions['body']): boolean {
   if (!body) return false;
   if (body.mode === 'replace' || body.mode === 'raw') return true;
-  return body.mode === 'fields' && !!body.fields?.length;
+  return body.mode === 'fields' && !!body.fields?.some((operation) => fieldPath(operation) !== '');
 }
 
 /** 进阶脚本模式是否填了任一脚本字段 */
@@ -52,16 +63,16 @@ export function hasScriptActions(actions: RequestActions | undefined): boolean {
   return !!(script.url?.trim() || script.method?.trim() || script.headers?.trim() || script.body?.trim());
 }
 
-/** 请求动作是否有任何配置；全空表示“请求保持原样” */
+/** 请求动作是否有任何配置；全空 / 无效果的行表示“请求保持原样” */
 export function hasRequestActions(actions: RequestActions | undefined): boolean {
   if (!actions) return false;
   if (hasScriptActions(actions)) return true;
+  const hasUrl = !!actions.url?.trim();
   return !!(
-    actions.url?.trim() ||
-    actions.querySource === 'target' ||
+    hasUrl ||
     actions.method?.trim() ||
-    actions.query?.length ||
-    actions.headers?.length ||
+    actions.query?.some((operation) => operationName(operation) !== '') ||
+    actions.headers?.some((operation) => operationName(operation) !== '') ||
     hasBodyAction(actions.body)
   );
 }
@@ -91,8 +102,8 @@ export function isResponseSchemeConfigured(variant: Partial<ResponseVariant> | u
  * 规则总开关不在这里判：关闭的规则由选择器单独跳过，界面仍要能展示它的分区状态。
  */
 export function ruleHasActiveScheme(rule: Partial<DefaultInterfaceObject> | undefined | null): boolean {
-  const lanes = rule?.lanes;
-  if (!lanes) return false;
+  if (!isCurrentRule(rule)) return false;
+  const lanes = rule!.lanes!;
   if (
     lanes.request.enabled &&
     requestSchemesOf(rule).some((scheme) => scheme.enabled !== false && isRequestSchemeConfigured(scheme))
@@ -126,15 +137,15 @@ export function laneSummaryOf(rule: Partial<DefaultInterfaceObject> | undefined 
     request: {
       total: requestSchemes.length,
       enabled: requestEnabled.length,
-      active: !!lanes?.request.enabled && requestEnabled.some((scheme) => isRequestSchemeConfigured(scheme)),
-      laneEnabled: !!lanes?.request.enabled,
+      active: !!lanes?.request?.enabled && requestEnabled.some((scheme) => isRequestSchemeConfigured(scheme)),
+      laneEnabled: !!lanes?.request?.enabled,
     },
     response: {
       mocks: responseEnabled.filter((variant) => executionModeOf(variant) === 'mock').length,
       transforms: responseEnabled.filter((variant) => executionModeOf(variant) === 'transform').length,
       enabled: responseEnabled.length,
-      active: !!lanes?.response.enabled && responseEnabled.length > 0,
-      laneEnabled: !!lanes?.response.enabled,
+      active: !!lanes?.response?.enabled && responseEnabled.length > 0,
+      laneEnabled: !!lanes?.response?.enabled,
     },
   };
 }

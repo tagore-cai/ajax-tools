@@ -15,7 +15,10 @@ import type {
 import { parseUrlParams } from '../utils';
 import { isBinaryBody, toText } from '../utils/stream';
 import { createSseParser } from '../utils/sseParser';
-import { isSseNetworkRequest } from '../utils/classify';
+import { headerValue, isSseNetworkRequest } from '../utils/classify';
+import { buildMockHeaders, isNoBodyResponse } from '../utils/mock';
+import { createEventTarget, type SimpleEventTarget } from '../utils/eventTarget';
+import { parseHeaderLines } from '@ajax-tools/common-utils';
 
 let sseXhrSequence = 0;
 
@@ -24,10 +27,42 @@ interface XhrInterceptorState {
 }
 
 /** 会被改写的响应属性：改写值需要同时镜像到真实 XHR 上，见 syncToReal */
-const RESPONSE_ATTRS = ['status', 'statusText', 'response', 'responseText', 'readyState'] as const;
+const RESPONSE_ATTRS = ['status', 'statusText', 'response', 'responseText', 'readyState', 'responseURL'] as const;
 
-/** 这些状态码按规范不允许有 body */
-const NULL_BODY_STATUS = [204, 205, 304];
+/** XHR 规范定义的事件处理器属性；wrapper 自己保存，回调里的 this/target 指向 wrapper */
+const XHR_HANDLER_NAMES = [
+  'onreadystatechange',
+  'onabort',
+  'onerror',
+  'onload',
+  'onloadend',
+  'onloadstart',
+  'onprogress',
+  'ontimeout',
+] as const;
+
+const XHR_EVENT_TYPES = ['loadstart', 'progress', 'abort', 'error', 'load', 'timeout', 'loadend'] as const;
+
+type XhrEventInit = { lengthComputable?: boolean; loaded?: number; total?: number };
+
+/** XHR 事件：readystatechange 用 Event，其余用 ProgressEvent（不支持的旧环境退化为带字段的 Event） */
+function createXhrEvent(type: string, init: XhrEventInit = {}): Event {
+  if (type === 'readystatechange') return new Event('readystatechange');
+  const progressInit = {
+    lengthComputable: init.lengthComputable ?? false,
+    loaded: init.loaded ?? 0,
+    total: init.total ?? 0,
+  };
+  if (typeof ProgressEvent === 'function') return new ProgressEvent(type, progressInit);
+  return Object.assign(new Event(type), progressInit);
+}
+
+function bodyByteSize(data: unknown): number {
+  if (typeof Blob !== 'undefined' && data instanceof Blob) return data.size;
+  if (data instanceof ArrayBuffer) return data.byteLength;
+  if (ArrayBuffer.isView(data)) return data.byteLength;
+  return 0;
+}
 
 /** 被 patch 的 XHR：改写值以 __ 前缀挂在实例上，再镜像到真实 XHR */
 interface PatchedXhr extends XMLHttpRequest {
@@ -38,7 +73,7 @@ interface PatchedXhr extends XMLHttpRequest {
   __readyState?: number;
   __responseURL?: string;
   __headers?: Record<string, string>;
-  __onreadystatechange?: ((this: XMLHttpRequest, ev: Event) => unknown) | null;
+  __eventTarget?: SimpleEventTarget;
   __realXhr?: XMLHttpRequest;
   __ctx?: XhrContext;
   [key: string]: unknown;
@@ -64,16 +99,6 @@ interface XhrContext {
   sseCaptured: boolean;
 }
 
-function parseHeaders(raw: string): Record<string, string> {
-  const headers: Record<string, string> = {};
-  if (!raw) return headers;
-  raw.split(/\r?\n/).forEach((line) => {
-    const index = line.indexOf(':');
-    if (index > 0) headers[line.slice(0, index).trim()] = line.slice(index + 1).trim();
-  });
-  return headers;
-}
-
 /** 把二进制数据按 XHR 的 responseType 落到 __response；文本模式下没有合法表示，置空 */
 function applyBinaryResponse(wrapper: PatchedXhr, data: Blob | ArrayBuffer | ArrayBufferView, responseType: XMLHttpRequestResponseType): void {
   if (responseType === 'blob') {
@@ -86,9 +111,9 @@ function applyBinaryResponse(wrapper: PatchedXhr, data: Blob | ArrayBuffer | Arr
     if (data instanceof ArrayBuffer) {
       wrapper.__response = data;
     } else if (data instanceof Blob) {
-      // Blob → ArrayBuffer 需要异步，同步路径无法等待；与真实 XHR 一致置空
+      // Blob → ArrayBuffer 需要异步，同步路径无法等待：返回空 ArrayBuffer 而不是非法字符串
       wrapper.__responseText = '';
-      wrapper.__response = '';
+      wrapper.__response = new ArrayBuffer(0);
     } else {
       wrapper.__response = (data.buffer as ArrayBuffer).slice(data.byteOffset, data.byteOffset + data.byteLength);
     }
@@ -143,7 +168,7 @@ export class XhrInterceptor {
         if (!self.onStreamEvent || ctx.processed?.mock || sseReadDone || real.readyState < 2) return;
         if (real.responseType && real.responseType !== 'text') return;
         if (!ctx.sseCaptured) {
-          const responseHeaders = parseHeaders(real.getAllResponseHeaders?.() ?? '');
+          const responseHeaders = parseHeaderLines(real.getAllResponseHeaders?.() ?? '');
           if (!isSseNetworkRequest({ requestHeaders: ctx.headers, responseHeaders })) return;
           ctx.sseCaptured = true;
           sseConnectionId = `sse-xhr-${++sseXhrSequence}`;
@@ -171,25 +196,56 @@ export class XhrInterceptor {
         Object.defineProperty(wrapper, attr, { configurable: true, enumerable: true, ...descriptor });
       };
 
-      for (const attr in real) {
-        if (attr === 'onreadystatechange') {
-          // 用户设置的 onreadystatechange 存在 wrapper 上；真正的监听器挂在 real 上。
-          real.onreadystatechange = () => {
-            if (real.readyState === 4) {
-              try { self.applyResponseToXhr(wrapper, real, ctx); } catch (error) {
-                console.error('[ajaxInterceptor] XHR 响应处理失败:', error);
-                chain.error?.(error);
-              }
-            }
-            const handler = wrapper.__onreadystatechange;
-            if (typeof handler === 'function') handler.call(wrapper, new Event('readystatechange'));
-          };
-          define('onreadystatechange', {
-            get: () => wrapper.__onreadystatechange,
-            set: (v) => { wrapper.__onreadystatechange = v; },
-          });
-          continue;
+      // wrapper 自己的事件派发层：回调 this / event.target 都是页面持有的 xhr（wrapper）
+      const eventTarget = createEventTarget(wrapper, { invokeHandlers: true });
+      wrapper.__eventTarget = eventTarget;
+      const handlers = new Map<string, EventListener>();
+      for (const name of XHR_HANDLER_NAMES) {
+        define(name, {
+          get: () => handlers.get(name) ?? null,
+          set: (value: unknown) => {
+            if (typeof value === 'function') handlers.set(name, value as EventListener);
+            else handlers.delete(name);
+          },
+        });
+      }
+      define('addEventListener', { value: eventTarget.addEventListener, writable: true });
+      define('removeEventListener', { value: eventTarget.removeEventListener, writable: true });
+      define('dispatchEvent', { value: eventTarget.dispatchEvent, writable: true });
+
+      const forwardNativeEvent = (type: string, native?: Event): void => {
+        const progress = native as ProgressEvent | undefined;
+        const init =
+          type === 'readystatechange'
+            ? undefined
+            : {
+                lengthComputable: typeof progress?.lengthComputable === 'boolean' ? progress.lengthComputable : false,
+                loaded: typeof progress?.loaded === 'number' ? progress.loaded : 0,
+                total: typeof progress?.total === 'number' ? progress.total : 0,
+              };
+        try { eventTarget.dispatchEvent(createXhrEvent(type, init)); } catch { /* 页面监听器异常不中断原生流程 */ }
+      };
+
+      // 真实 XHR 的原生事件统一转发到 wrapper；DONE 时先执行响应拦截链再派发 readystatechange
+      real.addEventListener('readystatechange', () => {
+        if (real.readyState === 4) {
+          try {
+            self.applyResponseToXhr(wrapper, real, ctx);
+          } catch (error) {
+            console.error('[ajaxInterceptor] XHR 响应处理失败:', error);
+            chain.error?.(error);
+          }
         }
+        forwardNativeEvent('readystatechange');
+      });
+      for (const type of XHR_EVENT_TYPES) {
+        real.addEventListener(type, (event) => forwardNativeEvent(type, event));
+      }
+
+      for (const attr in real) {
+        // 事件处理器与 EventTarget 方法由 wrapper 自己实现，不转发到 real
+        if (attr.startsWith('on')) continue;
+        if (attr === 'addEventListener' || attr === 'removeEventListener' || attr === 'dispatchEvent') continue;
 
         if (attr === 'open') {
           define('open', {
@@ -340,11 +396,7 @@ export class XhrInterceptor {
             value: (name: string) => {
               const headers = wrapper.__headers as Record<string, string> | undefined;
               if (!headers) return real.getResponseHeader(name);
-              const lower = String(name).toLowerCase();
-              for (const [key, value] of Object.entries(headers)) {
-                if (key.toLowerCase() === lower) return value;
-              }
-              return null;
+              return headerValue(headers, name) ?? null;
             },
             writable: true,
           });
@@ -396,23 +448,20 @@ export class XhrInterceptor {
    */
   private serveMockXhr(wrapper: PatchedXhr, real: XMLHttpRequest, ctx: XhrContext, mock: MockResponse): void {
     const binary = isBinaryBody(mock.data);
-    const noBody = (ctx.processed?.method || ctx.method).toUpperCase() === 'HEAD' || NULL_BODY_STATUS.includes(mock.status ?? 200);
-    const text = noBody || binary ? '' : toText(mock.data);
     const status = mock.status ?? 200;
-    const headers: Record<string, string> = { ...(mock.headers ?? {}) };
-    const hasContentType = Object.keys(headers).some((key) => key.toLowerCase() === 'content-type');
-    if (!hasContentType) {
-      headers['content-type'] = mock.kind === 'sse'
-        ? 'text/event-stream'
-        : binary && mock.data instanceof Blob && mock.data.type
-          ? mock.data.type
-          : 'text/plain';
-    }
+    const noBody = isNoBodyResponse(ctx.processed?.method || ctx.method, status);
+    const text = noBody || binary ? '' : toText(mock.data);
+    const headers = buildMockHeaders(mock);
+    const totalBytes = noBody ? 0 : binary ? bodyByteSize(mock.data) : new TextEncoder().encode(text).byteLength;
 
-    const fire = (type: string): void => {
-      try { real.dispatchEvent(new Event(type)); } catch { /* 页面监听器抛错不影响主流程 */ }
+    const fire = (type: string, init?: XhrEventInit): void => {
+      try {
+        wrapper.__eventTarget?.dispatchEvent(createXhrEvent(type, init));
+      } catch {
+        /* 页面监听器抛错不影响主流程 */
+      }
     };
-    /** 事件回调里的 this / event.target 是 real，必须先镜像改写值再派发 */
+    /** 事件回调里的 this / event.target 是 wrapper；先把改写值镜像到 real 供 originalResponse 读取 */
     const sync = (): void => { this.syncToReal(wrapper, real); };
 
     let done = false;
@@ -428,11 +477,11 @@ export class XhrInterceptor {
       wrapper.__readyState = 4; // DONE
       sync();
       fire('readystatechange');
-      fire('abort');
-      fire('loadend');
+      fire('abort', { lengthComputable: false, loaded: 0, total: 0 });
+      fire('loadend', { lengthComputable: false, loaded: 0, total: 0 });
     };
 
-    fire('loadstart');
+    fire('loadstart', { lengthComputable: false, loaded: 0, total: 0 });
     ctx.mockTimer = setTimeout(() => {
       ctx.mockTimer = null;
       if (ctx.mockAborted) return;
@@ -452,7 +501,7 @@ export class XhrInterceptor {
         if (!text) wrapper.__response = null;
         else try { wrapper.__response = JSON.parse(text); } catch { wrapper.__response = text; }
       } else if (responseType === 'blob') {
-        wrapper.__response = new Blob([text], { type: headers['content-type'] || 'text/plain' });
+        wrapper.__response = new Blob([text], { type: headerValue(headers, 'content-type') || 'text/plain' });
       } else if (responseType === 'arraybuffer') {
         wrapper.__response = new TextEncoder().encode(text).buffer;
       } else {
@@ -466,16 +515,24 @@ export class XhrInterceptor {
       wrapper.__readyState = 3; // LOADING
       sync();
       fire('readystatechange');
-      fire('progress');
+      const progressInit = { lengthComputable: true, loaded: totalBytes, total: totalBytes };
+      fire('progress', progressInit);
 
       if (mock.keepOpen === true) return; // 长连接：不结束，保持 LOADING
 
       settle();
       wrapper.__readyState = 4; // DONE
       sync();
+      // Mock 的 DONE 也进入响应链（与真实响应保持一致）
+      try {
+        this.applyResponseToXhr(wrapper, real, ctx);
+      } catch (error) {
+        console.error('[ajaxInterceptor] XHR 响应处理失败:', error);
+        this.chain.error?.(error);
+      }
       fire('readystatechange');
-      fire('load');
-      fire('loadend');
+      fire('load', progressInit);
+      fire('loadend', progressInit);
     }, mock.delay ?? 0);
   }
 
@@ -492,11 +549,15 @@ export class XhrInterceptor {
   private applyResponseToXhr(wrapper: PatchedXhr, real: XMLHttpRequest, ctx: XhrContext): void {
     if (real.status === 0) return;
     const responseType = real.responseType;
+    // Mock 响应没有真实发送，real 上没有任何响应头；优先使用 wrapper 上的合成头
+    const headers = wrapper.__headers
+      ? { ...(wrapper.__headers as Record<string, string>) }
+      : parseHeaderLines(real.getAllResponseHeaders?.() ?? '');
     const response: AjaxResponse = {
-      url: real.responseURL || String(ctx.openArgs[1] ?? ''),
+      url: String(wrapper.__responseURL ?? real.responseURL ?? ctx.openArgs[1] ?? ''),
       status: real.status,
       statusText: real.statusText,
-      headers: parseHeaders(real.getAllResponseHeaders?.() ?? ''),
+      headers,
       data: this.readOriginalText(real),
       originalResponse: real,
       meta: { request: ctx.processed ?? undefined, responseType, sseCaptured: ctx.sseCaptured },
@@ -509,13 +570,11 @@ export class XhrInterceptor {
 
     wrapper.__status = status;
     wrapper.__statusText = processed.statusText ?? real.statusText;
-    // 规则可以覆写响应头：真实 XHR 的响应头已经定死改不了，
+    // 规则可以覆写响应头（含原地修改 headers）：真实 XHR 的响应头已经定死改不了，
     // 所以在 wrapper 上放一份合成结果，getResponseHeader 优先读它。
-    if (processed.headers && processed.headers !== response.headers) {
-      wrapper.__headers = { ...processed.headers };
-    }
+    wrapper.__headers = { ...(processed.headers ?? response.headers) };
 
-    if ((ctx.processed?.method || ctx.method).toUpperCase() === 'HEAD' || NULL_BODY_STATUS.includes(status)) {
+    if (isNoBodyResponse(ctx.processed?.method || ctx.method, status)) {
       // 204/205/304 规范上无 body：不清理会让页面读到本不该存在的文本
       wrapper.__responseText = '';
       wrapper.__response = responseType === 'json' ? null : responseType === 'blob' ? new Blob([]) : responseType === 'arraybuffer' ? new ArrayBuffer(0) : '';
@@ -532,7 +591,7 @@ export class XhrInterceptor {
         wrapper.__responseText = undefined;
       } else if (responseType === 'blob') {
         // 文本改写结果要按 responseType 落地，否则页面拿到的是 string 而不是 Blob
-        wrapper.__response = new Blob([overrideText], { type: response.headers['content-type'] || 'text/plain' });
+        wrapper.__response = new Blob([overrideText], { type: headerValue(response.headers, 'content-type') || 'text/plain' });
         wrapper.__responseText = undefined;
       } else if (responseType === 'arraybuffer') {
         wrapper.__response = new TextEncoder().encode(overrideText).buffer;

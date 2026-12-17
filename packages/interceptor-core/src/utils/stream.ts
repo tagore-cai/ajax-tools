@@ -3,6 +3,7 @@
  * 所有传输层（fetch、XHR、EventSource、WebSocket）共用这一份实现，
  * 避免过去每个引擎各写一份解析导致的语义漂移。
  */
+import { createSseLineDecoder } from './sseParser';
 
 export interface SseEvent {
   event: string;
@@ -11,31 +12,14 @@ export interface SseEvent {
 
 /**
  * 按 SSE 协议解析：`event: 名字` + 多行 `data: 内容`，空行分隔事件。
- * 兼容裸行（无字段前缀）作为 data，忽略注释行与 id/retry 字段。
+ * 兼容裸行（无字段前缀）作为 data；忽略注释、id、retry 与未知字段；
+ * payload 空白按协议保留（只移除冒号后的一个空格）。与增量 parser 共用行状态机。
  */
 export function parseSseEvents(text: string): SseEvent[] {
   const out: SseEvent[] = [];
-  let eventName = 'message';
-  const dataLines: string[] = [];
-  const flush = () => {
-    if (dataLines.length) {
-      out.push({ event: eventName, data: dataLines.join('\n') });
-      dataLines.length = 0;
-    }
-    eventName = 'message';
-  };
-  for (const raw of String(text ?? '').split(/\r?\n/)) {
-    const line = raw.replace(/\s+$/, '');
-    if (line === '') { flush(); continue; }
-    if (line.startsWith(':')) continue; // 注释 / keepalive
-    const colon = line.indexOf(':');
-    const field = (colon === -1 ? line : line.slice(0, colon)).trim();
-    const value = (colon === -1 ? '' : line.slice(colon + 1)).trim();
-    if (field === 'event') eventName = value || 'message';
-    else if (field === 'data') dataLines.push(value);
-    else if (field === 'id' || field === 'retry') { /* 协议字段，忽略 */ } else dataLines.push(line);
-  }
-  flush();
+  const decoder = createSseLineDecoder((event) => out.push(event));
+  for (const line of String(text ?? '').split(/\r\n|\r|\n/)) decoder.acceptLine(line);
+  decoder.finish();
   return out;
 }
 
@@ -45,15 +29,22 @@ export interface WsFrame {
   data: string;
 }
 
-/** WebSocket mock 帧语法：每行一帧，`<` 开头为下行帧，`>` 开头为“发送后回帧” */
+/** WebSocket mock 帧语法：每行一帧，`<` 开头为下行帧，`>` 开头为“发送后回帧”；保留 payload 空白 */
 export function parseWsFrames(text: string): WsFrame[] {
   return String(text ?? '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
+    .split(/\r\n|\r|\n/)
+    .filter((line) => line.trim() !== '')
     .map((line) => {
-      if (line.startsWith('<')) return { direction: 'recv' as const, data: line.slice(1).trim() };
-      if (line.startsWith('>')) return { direction: 'send' as const, data: line.slice(1).trim() };
+      if (line.startsWith('<')) {
+        let data = line.slice(1);
+        if (data.startsWith(' ')) data = data.slice(1);
+        return { direction: 'recv' as const, data };
+      }
+      if (line.startsWith('>')) {
+        let data = line.slice(1);
+        if (data.startsWith(' ')) data = data.slice(1);
+        return { direction: 'send' as const, data };
+      }
       return { direction: 'recv' as const, data: line };
     });
 }
@@ -65,9 +56,10 @@ export function looksLikeStreamText(text: string): boolean {
   return /^\s*[<>]\s/m.test(value); // WS 帧
 }
 
-/** 任意 body 归一为文本（Blob/ArrayBuffer 同步不可读，退化为占位串） */
+/** 任意 body 归一为文本（Blob/ArrayBuffer 同步不可读，退化为空串） */
 export function toText(data: unknown): string {
   if (data == null) return '';
+  if (typeof Blob !== 'undefined' && data instanceof Blob) return '';
   if (typeof data === 'string') return data;
   if (typeof data === 'number' || typeof data === 'boolean') return String(data);
   if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {

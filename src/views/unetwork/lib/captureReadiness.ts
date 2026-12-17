@@ -1,3 +1,4 @@
+import { headerValue } from '@ajax-tools/common-utils';
 import type { NetworkRecord } from '../../../utils/capture/types';
 import type { CapturedExchangeSnapshot } from '../../../utils/capture/capturedExchange';
 import { t } from '../../../utils/i18n';
@@ -19,8 +20,7 @@ export type CaptureReadiness =
 
 export function captureReadiness(record: NetworkRecord): CaptureReadiness {
   const status = Number(record.response.status);
-  const mime =
-    record.response.headers.find((header) => header.name.toLowerCase() === 'content-type')?.value.toLowerCase() ?? '';
+  const mime = headerValue(record.response.headers, 'content-type')?.toLowerCase() ?? '';
   if (/text\/event-stream|websocket/.test(mime)) return 'stream';
   if (status > 0 && status < 200) return 'informational';
   if (status === 304) return 'cache-validation';

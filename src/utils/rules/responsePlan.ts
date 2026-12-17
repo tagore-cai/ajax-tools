@@ -1,13 +1,20 @@
 import type { AjaxDataListObject, DefaultInterfaceObject, FilterMode, ResponseVariant, RuleFilter } from '../../types';
 import type { CapturedExchangeSnapshot } from '../capture/capturedExchange';
 import { cloneRules } from '../storage/ruleMutations';
-import { matchesFilter, hasInvalidRegex, VARIANT_FILTER_FIELDS, type FilterSubject } from '@ajax-tools/rule-engine';
+import {
+  matchesFilter,
+  hasInvalidRegex,
+  FILTER_FIELDS,
+  VARIANT_FILTER_FIELDS,
+  type FilterSubject,
+} from '@ajax-tools/rule-engine';
 import { matchPageUrl } from '@ajax-tools/rule-engine';
 import { groupMatchesPage } from '@ajax-tools/rule-engine';
 import { normalizeRule } from '@ajax-tools/rule-engine';
 import { executionModeOf } from '@ajax-tools/rule-engine';
 import { isRequestSchemeConfigured, requestSchemesOf } from '@ajax-tools/rule-engine';
 import { pickStaticMock, pickTransform } from '@ajax-tools/rule-engine';
+import { stableValue } from './stableValue';
 
 export type Verification = 'pass' | 'reject' | 'unknown';
 export type ResponseResolution = 'append' | 'update' | 'disabled' | 'skip';
@@ -32,21 +39,6 @@ export interface ResponsePlan {
   variantId?: string;
   parent: Verification;
   active: boolean;
-}
-
-function stableValue(value: unknown): string {
-  if (Array.isArray(value)) return '[' + value.map(stableValue).join(',') + ']';
-  if (value && typeof value === 'object') {
-    return (
-      '{' +
-      Object.entries(value)
-        .sort(([left], [right]) => left.localeCompare(right))
-        .map(([key, item]) => JSON.stringify(key) + ':' + stableValue(item))
-        .join(',') +
-      '}'
-    );
-  }
-  return JSON.stringify(value) ?? 'null';
 }
 
 export function conditionSignature(conditions: RuleFilter[], mode: FilterMode = 'all'): string {
@@ -160,9 +152,11 @@ export function planResponseAddition(input: {
     active: input.rule.open !== false && draft.open !== false && input.rule.lanes?.response.enabled !== false,
   };
   if (input.resolution === 'skip') return { ...result, action: 'skipped' };
+  const draftStage = executionModeOf(draft);
+  const allowedFields = draftStage === 'transform' ? FILTER_FIELDS : VARIANT_FILTER_FIELDS;
   if (
     hasInvalidRegex(draft.conditions) ||
-    draft.conditions.some((condition) => !VARIANT_FILTER_FIELDS.includes(condition.field))
+    draft.conditions.some((condition) => !allowedFields.includes(condition.field))
   ) {
     result.issues.push('invalid-condition');
   }
@@ -188,7 +182,6 @@ export function planResponseAddition(input: {
   }
   if (result.issues.length) return result;
   const signature = conditionSignature(draft.conditions, draft.conditionMode);
-  const draftStage = executionModeOf(draft);
   // 静态 Mock 在发请求前选择，JS 转换在真实响应后选择；同条件跨阶段不是同一冲突槽位。
   const same = variants.filter(
     (variant) =>

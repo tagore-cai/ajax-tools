@@ -66,17 +66,17 @@ export class InterceptorManager {
   /** 响应拦截链：按 priority 逆序（后加的先处理，与请求相反） */
   runResponseInterceptors(response: AjaxResponse): AjaxResponse {
     let processed = { ...response };
-    const realRequest = response.meta?.request as AjaxRequest | undefined;
-    const checkRequest: AjaxRequest = realRequest ?? {
-      url: response.url,
-      method: 'GET',
-      headers: {},
-      originalRequest: response.originalResponse as AjaxRequest['originalRequest'],
-    };
+    const requestOf = (current: AjaxResponse): AjaxRequest =>
+      (current.meta?.request as AjaxRequest | undefined) ?? {
+        url: current.url,
+        method: 'GET',
+        headers: {},
+        originalRequest: current.originalResponse as AjaxRequest['originalRequest'],
+      };
     for (let i = this.interceptors.length - 1; i >= 0; i--) {
       const interceptor = this.interceptors[i];
       if (!interceptor) continue;
-      if (interceptor.condition && !interceptor.condition(checkRequest)) continue;
+      if (interceptor.condition && !interceptor.condition(requestOf(processed))) continue;
       if (interceptor.response) {
         try {
           const result = interceptor.response(processed);

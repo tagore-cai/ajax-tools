@@ -12,7 +12,21 @@ import * as common from '@ajax-tools/common-utils';
 import * as core from '@ajax-tools/interceptor-core';
 import * as rules from '@ajax-tools/rule-engine';
 
-const COMMON_EXPORTS = ['parseUrlParts', 'parseQueryString', 'queryOf', 'searchEntriesOf', 'hashQueryEntriesOf'];
+const COMMON_EXPORTS = [
+  'parseUrlParts',
+  'parseQueryString',
+  'queryOf',
+  'searchEntriesOf',
+  'hashQueryEntriesOf',
+  'isValidHeaderName',
+  'headerValue',
+  'hasHeader',
+  'normalizeHeaders',
+  'setHeader',
+  'removeHeader',
+  'mergeHeaders',
+  'parseHeaderLines',
+];
 const CORE_EXPORTS = [
   'AjaxInterceptor',
   'XhrInterceptor',
@@ -30,12 +44,16 @@ const CORE_EXPORTS = [
   'bytesToBase64',
   'base64ToBlob',
   'encodeBody',
+  'encodeBodyAsync',
   'readRequestBody',
   'createSseParser',
   'headerValue',
   'isEventStreamMime',
   'acceptsEventStream',
   'isSseNetworkRequest',
+  'isNoBodyResponse',
+  'mockContentType',
+  'buildMockHeaders',
 ];
 const RULE_EXPORTS = [
   'defaultInterface',

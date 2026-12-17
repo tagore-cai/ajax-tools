@@ -18,7 +18,13 @@
     <!-- 副标题：说清「不满足时什么都不会发生」，避免用户以为筛选是「返回什么」 -->
     <p class="at-scope-hint">{{ t('gateHint') }}</p>
 
-    <FilterListEditor v-model="filters" v-model:mode="mode" :readonly="readonly" :page-scope="false" />
+    <FilterListEditor
+      v-model="filters"
+      v-model:mode="mode"
+      :readonly="readonly"
+      :page-scope="false"
+      :fields="VARIANT_FILTER_FIELDS"
+    />
 
     <!-- 条目级页面范围：低频需求，默认折叠，避免和筛选条件抢注意力 -->
     <details class="at-scope-advanced" :open="!!pageScope">
@@ -46,7 +52,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import type { DefaultInterfaceObject, FilterMode, RuleFilter } from '../../../types';
-import { hasInvalidRegex } from '@ajax-tools/rule-engine';
+import { hasInvalidRegex, VARIANT_FILTER_FIELDS } from '@ajax-tools/rule-engine';
 import { t } from '../../../utils/i18n';
 import FilterListEditor from '../../../components/rules/FilterListEditor.vue';
 import AppIcon from '../../../components/ui/AppIcon.vue';

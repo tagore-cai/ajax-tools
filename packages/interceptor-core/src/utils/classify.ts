@@ -1,20 +1,6 @@
-type HeaderInput = Record<string, string> | Array<{ name: string; value: string }> | Array<[string, string]> | undefined;
+import { headerValue, type HeaderInput } from '@ajax-tools/common-utils';
 
-export function headerValue(headers: HeaderInput, target: string): string | undefined {
-  if (!headers) return undefined;
-  const name = target.toLowerCase();
-  if (Array.isArray(headers)) {
-    for (const header of headers) {
-      const [key, value] = Array.isArray(header) ? header : [header.name, header.value];
-      if (key.toLowerCase() === name) return value;
-    }
-    return undefined;
-  }
-  for (const [key, value] of Object.entries(headers)) {
-    if (key.toLowerCase() === name) return value;
-  }
-  return undefined;
-}
+export { headerValue };
 
 export function isEventStreamMime(contentType: string | undefined): boolean {
   return contentType?.split(';', 1)[0]?.trim().toLowerCase() === 'text/event-stream';

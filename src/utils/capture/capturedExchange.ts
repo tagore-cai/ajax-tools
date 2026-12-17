@@ -1,6 +1,6 @@
 import type { NetworkRecord } from './types';
 import { capturedIdentity, type CaptureFamily, type CapturedIdentity } from '../rules/capturedIdentity';
-import { searchEntriesOf } from '@ajax-tools/common-utils';
+import { headerValue, searchEntriesOf } from '@ajax-tools/common-utils';
 
 export type CaptureAvailability = 'available' | 'empty' | 'unavailable' | 'truncated';
 export type CaptureBodyIssue =
@@ -33,7 +33,7 @@ export interface CapturedExchangeSnapshot {
 }
 
 function mimeOf(headers: NetworkRecord['response']['headers']): string {
-  return headers.find((header) => header.name.toLowerCase() === 'content-type')?.value ?? '';
+  return headerValue(headers, 'content-type') ?? '';
 }
 
 function responseBody(text: unknown, encoding?: string): CapturedBody {

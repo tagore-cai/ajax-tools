@@ -146,6 +146,17 @@ captureInterceptor.response({
 });
 assert.equal(captured.at(-1).kind, 'http');
 assert.equal(captured.at(-1).mime, 'application/json');
-checks += 3;
+const beforeMockSkip = captured.length;
+captureInterceptor.response({
+  url: 'https://example.test/mock',
+  status: 200,
+  statusText: 'OK',
+  headers: { 'content-type': 'application/json' },
+  data: '{"mock":true}',
+  originalResponse: {},
+  meta: { request: { url: 'https://example.test/mock', method: 'GET', mock: { kind: 'text' } } },
+});
+assert.equal(captured.length, beforeMockSkip, 'Mock response must not be captured a second time in response chain');
+checks += 4;
 stopNetworkCapture();
 console.log(`全部通过（${checks} 项：所有字符分界、逐字节 UTF-8、空事件、原流不变）`);

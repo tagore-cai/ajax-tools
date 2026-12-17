@@ -31,3 +31,14 @@ test('oversize request context stays unavailable rather than becoming a truncate
   assert.equal(await readRequestBody(request, 100, 4), undefined);
   assert.equal(await request.text(), '12345678');
 });
+
+test('uncloneable / used request body resolves undefined instead of rejecting', async () => {
+  const used = new Request('https://api.test/post', { method: 'POST', body: 'consumed' });
+  await used.text();
+  assert.equal(await readRequestBody(used), undefined);
+
+  const locked = new Request('https://api.test/post', { method: 'POST', body: 'locked' });
+  const reader = locked.body.getReader();
+  assert.equal(await readRequestBody(locked), undefined);
+  reader.releaseLock();
+});

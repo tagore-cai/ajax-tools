@@ -11,6 +11,7 @@
  */
 
 import { browser } from 'wxt/browser';
+import { headerValue } from '@ajax-tools/common-utils';
 import type { NetObservedRecord } from './types';
 import { broadcastNetRecord, isObserving } from './bus';
 import { markNetObserver } from './capabilities';
@@ -86,12 +87,6 @@ function toPairs(headers: HeaderLike[] | undefined): HeaderPair[] | undefined {
     }
   }
   return pairs.length ? pairs : undefined;
-}
-
-function findHeader(pairs: HeaderPair[] | undefined, name: string): string | undefined {
-  if (!pairs) return undefined;
-  for (const [key, value] of pairs) if (key === name) return value;
-  return undefined;
 }
 
 /** 把 webRequest 的 requestBody 折成文本，供抽屉「请求参数」展示 */
@@ -199,7 +194,7 @@ export function setupNetObserver(): void {
       const record = pending.get(details.requestId);
       if (!record) return;
       record.requestHeaders = toPairs(details.requestHeaders);
-      record.requestBodyMime = findHeader(record.requestHeaders, 'content-type');
+      record.requestBodyMime = headerValue(record.requestHeaders, 'content-type');
     },
     filter,
     ['requestHeaders'],

@@ -1,6 +1,13 @@
 export async function readRequestBody(request: Request, timeoutMs = 250, maxBytes = 4 * 1024 * 1024): Promise<string | undefined> {
-  const reader = request.clone().body?.getReader();
-  if (!reader) return undefined;
+  let reader: ReadableStreamDefaultReader<Uint8Array>;
+  try {
+    const cloned = request.clone().body?.getReader();
+    if (!cloned) return undefined;
+    reader = cloned as ReadableStreamDefaultReader<Uint8Array>;
+  } catch {
+    // body 已使用/锁定或环境不支持 clone：按读取失败处理，不把异常抛给调用方
+    return undefined;
+  }
   let cancelled = false;
   const cancel = () => {
     cancelled = true;

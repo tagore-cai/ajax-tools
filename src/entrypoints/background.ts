@@ -26,7 +26,7 @@ import {
 } from '../utils/storage/responseCache';
 import { setupCaptureBus } from '../utils/capture/bus';
 import { setupNetObserver } from '../utils/capture/netObserver';
-import { bytesToBase64 } from '@ajax-tools/interceptor-core';
+import { encodeBodyAsync } from '@ajax-tools/interceptor-core';
 import { nextIframeVisible } from '../utils/ui/sidePanel';
 import { sessionGet, sessionSet } from '../utils/storage/sessionStorage';
 import { debugLog, debugError, describeError } from '../utils/debug';
@@ -446,12 +446,11 @@ export default defineBackground(() => {
             resolve({ base64: null, mime: '' });
             return;
           }
-          // 读取为 ArrayBuffer → base64 字符串跨 world 传输（二进制结构化克隆在 content→MAIN 会丢类型）
-          entry.blob
-            .arrayBuffer()
-            .then((buffer) => {
+          // 读取为 base64 字符串跨 world 传输（二进制结构化克隆在 content→MAIN 会丢类型）
+          encodeBodyAsync(entry.blob)
+            .then((encoded) => {
               db.close();
-              resolve({ base64: bytesToBase64(buffer), mime: entry.mime ?? '' });
+              resolve({ base64: encoded.isBase64 ? encoded.body : null, mime: entry.mime ?? '' });
             })
             .catch(() => {
               db.close();

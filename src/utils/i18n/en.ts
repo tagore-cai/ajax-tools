@@ -813,6 +813,7 @@ export const en = {
   rwInvalidActions: 'Some actions are invalid; fix them before saving',
   rwIssueUrlInvalid: 'The target URL must be a full http(s) URL',
   rwIssueUrlHasQuery: 'The target URL contains a query: keep the original or use the target query',
+  rwIssueMethodInvalid: 'Invalid request method',
   rwIssueHeaderName: 'The header name contains invalid characters',
   rwIssueHeaderValue: 'The header value cannot contain line breaks or non-Latin-1 characters',
   rwIssueBodyNotJson: 'The request body is not a JSON object, so fields cannot be edited',

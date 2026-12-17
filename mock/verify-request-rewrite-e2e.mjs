@@ -398,6 +398,74 @@ try {
     c10TextType.response === '{"__mock":"c10","n":1}',
     String(c10TextType.response),
   );
+  const c10Events = await page.evaluate(
+    (url) =>
+      new Promise((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        const snapshots = [];
+        request.open('GET', url);
+        request.addEventListener('progress', function (event) {
+          snapshots.push({
+            via: 'listener',
+            type: event.type,
+            loaded: event.loaded,
+            total: event.total,
+            lengthComputable: event.lengthComputable,
+            thisIsXhr: this === request,
+            targetIsXhr: event.target === request,
+            isProgress: typeof ProgressEvent === 'function' && event instanceof ProgressEvent,
+          });
+        });
+        request.onload = function (event) {
+          snapshots.push({
+            via: 'handler',
+            type: event.type,
+            loaded: event.loaded,
+            total: event.total,
+            lengthComputable: event.lengthComputable,
+            thisIsXhr: this === request,
+            targetIsXhr: event.target === request,
+            isProgress: typeof ProgressEvent === 'function' && event instanceof ProgressEvent,
+          });
+        };
+        request.addEventListener('loadend', function (event) {
+          snapshots.push({
+            via: 'listener',
+            type: event.type,
+            loaded: event.loaded,
+            total: event.total,
+            lengthComputable: event.lengthComputable,
+            thisIsXhr: this === request,
+            targetIsXhr: event.target === request,
+            isProgress: typeof ProgressEvent === 'function' && event instanceof ProgressEvent,
+          });
+          resolve(snapshots);
+        });
+        request.onerror = () => reject(new Error('c10 events xhr failed'));
+        request.send();
+      }),
+    '/api/echo?case=c10',
+  );
+  const c10Progress = c10Events.find((event) => event.type === 'progress');
+  const c10Load = c10Events.find((event) => event.type === 'load');
+  const c10Loadend = c10Events.find((event) => event.type === 'loadend');
+  check(
+    'C10 XHR Mock 事件：ProgressEvent 且 this/target 是 xhr',
+    !!c10Progress &&
+      !!c10Load &&
+      !!c10Loadend &&
+      [c10Progress, c10Load, c10Loadend].every(
+        (event) =>
+          event.isProgress &&
+          event.lengthComputable === true &&
+          event.loaded === '{"__mock":"c10","n":1}'.length &&
+          event.total === '{"__mock":"c10","n":1}'.length &&
+          event.thisIsXhr === true &&
+          event.targetIsXhr === true,
+      ) &&
+      c10Events.find((event) => event.via === 'handler' && event.type === 'load')?.thisIsXhr === true,
+    JSON.stringify(c10Events),
+  );
 
   /* ============ C11–C12 JS 转换 ============ */
   section('C11–C12 JS 转换：先发真实请求再改响应');

@@ -781,6 +781,7 @@ export const zh = {
   rwInvalidActions: '动作配置有错误，请修正后保存',
   rwIssueUrlInvalid: '目标 URL 必须是完整的 http(s) 地址',
   rwIssueUrlHasQuery: '目标 URL 带 query，请选择保留原 query 或改用目标 query',
+  rwIssueMethodInvalid: '请求方法不合法',
   rwIssueHeaderName: 'Header 名含非法字符',
   rwIssueHeaderValue: 'Header 值不能包含换行或非 Latin-1 字符',
   rwIssueBodyNotJson: '原请求体不是 JSON 对象，无法按字段修改',

@@ -11,7 +11,7 @@
  * - query 多值参数按数组求值：正向操作任一命中，负向操作要求全部不命中。
  * - 字段缺失时：eq / contains / gt / lt / regex 不命中；neq / ncontains 命中。
  */
-import { parseUrlParts, queryOf } from '@ajax-tools/common-utils';
+import { headerValue, parseUrlParts, queryOf } from '@ajax-tools/common-utils';
 import type { FilterField, FilterMode, FilterOp, RuleFilter } from './types';
 import { strToRegExp, testRegExp } from './match';
 
@@ -32,10 +32,9 @@ export const FILTER_FIELDS: FilterField[] = [
 ];
 
 /**
- * 变体条件可用的字段：没有 status。
- * 变体在**请求阶段**选（决定返回哪份响应），那时还没拿到响应，status 条件只能是
- * 「恒不命中」或「恒命中」——是配得出、但永远错的选项，所以从字段表里摘掉。
- * 要按状态码决定这条规则管不管，用规则级筛选（它在响应阶段单独判）。
+ * 预响应阶段可用的字段：没有 status。
+ * 请求改写方案与静态 Mock 在请求发出前选择，此时还没有真实响应状态；
+ * JavaScript 转换方案在真实响应返回后选择，可使用 FILTER_FIELDS（含 status）。
  */
 export const VARIANT_FILTER_FIELDS: FilterField[] = FILTER_FIELDS.filter((field) => field !== 'status');
 
@@ -60,8 +59,8 @@ export const FILTER_OPS: Record<FilterField, FilterOp[]> = {
   method: ['eq', 'neq'],
   protocol: ['eq', 'neq'],
   header: ['contains', 'eq', 'neq', 'ncontains', 'regex'],
-  query: ['eq', 'contains', 'ncontains', 'gt', 'lt', 'exists', 'nexists', 'regex'],
-  body: ['contains', 'eq', 'neq', 'ncontains', 'gt', 'lt', 'regex'],
+  query: ['eq', 'contains', 'ncontains', 'starts', 'ends', 'gt', 'lt', 'exists', 'nexists', 'regex'],
+  body: ['contains', 'eq', 'neq', 'ncontains', 'starts', 'ends', 'gt', 'lt', 'exists', 'nexists', 'regex'],
   status: ['eq', 'neq', 'gt', 'lt'],
   // 页面维度
   host: ['contains', 'eq', 'neq', 'ncontains', 'starts', 'ends', 'regex'],
@@ -148,7 +147,15 @@ export function normalizeBody(body: unknown): unknown {
   if (body === null || body === undefined) return undefined;
   if (typeof body === 'string') return parseBodyText(body);
   if (typeof URLSearchParams !== 'undefined' && body instanceof URLSearchParams) {
-    return Object.fromEntries(body.entries());
+    const out: Record<string, unknown> = {};
+    body.forEach((value, key) => {
+      if (!Object.hasOwn(out, key)) {
+        out[key] = value;
+      } else {
+        out[key] = Array.isArray(out[key]) ? [...(out[key] as unknown[]), value] : [out[key], value];
+      }
+    });
+    return out;
   }
   if (typeof FormData !== 'undefined' && body instanceof FormData) {
     const out: Record<string, unknown> = {};
@@ -206,27 +213,9 @@ function parseBodyText(text: string): unknown {
   return text;
 }
 
-/** 请求头查找：大小写不敏感，兼容三种常见形状 */
+/** 请求头查找：大小写不敏感，兼容 Headers/Map、二元组/对象数组与普通对象 */
 export function headerOf(subject: FilterSubject, name: string): string | undefined {
-  const headers = subject.headers;
-  if (!headers || !name) return undefined;
-  const lower = name.toLowerCase();
-  if (Array.isArray(headers)) {
-    for (const entry of headers) {
-      if (Array.isArray(entry)) {
-        if (String(entry[0]).toLowerCase() === lower) return String(entry[1] ?? '');
-      } else if (entry && typeof entry === 'object') {
-        if (String((entry as { name?: string }).name ?? '').toLowerCase() === lower) {
-          return String((entry as { value?: string }).value ?? '');
-        }
-      }
-    }
-    return undefined;
-  }
-  for (const [key, value] of Object.entries(headers)) {
-    if (key.toLowerCase() === lower) return String(value ?? '');
-  }
-  return undefined;
+  return headerValue(subject.headers, name);
 }
 
 function textOf(value: unknown): string {
@@ -254,12 +243,16 @@ function queryValuesMatch(actual: unknown, predicate: (value: unknown) => boolea
   return valuesOfQuery(actual).some(predicate);
 }
 
-function nonEmptyQueryValue(value: unknown): boolean {
+function comparableValue(value: unknown): boolean {
+  return !missing(value);
+}
+
+function nonEmptyOrderedValue(value: unknown): boolean {
   return !missing(value) && value !== '';
 }
 
 function orderedResult(value: unknown, expected: string, op: 'gt' | 'lt'): boolean {
-  if (!nonEmptyQueryValue(value)) return false;
+  if (!nonEmptyOrderedValue(value)) return false;
   const text = textOf(value);
   const left = Number(text);
   const right = Number(expected);
@@ -313,7 +306,7 @@ export function matchesFilter(filter: RuleFilter, subject: FilterSubject): boole
   const expected = String(filter.value ?? '');
   const matches = (op: 'eq' | 'contains' | 'starts' | 'ends' | 'regex'): boolean => {
     const predicate = (value: unknown): boolean => {
-      if (!nonEmptyQueryValue(value)) return false;
+      if (!comparableValue(value)) return false;
       const text = textOf(value);
       switch (op) {
         case 'eq':
@@ -325,7 +318,7 @@ export function matchesFilter(filter: RuleFilter, subject: FilterSubject): boole
         case 'ends':
           return text.endsWith(expected);
         case 'regex':
-          return testRegExp(strToRegExp(expected), text);
+          return testRegExp(strToRegExp(expected.trim()), text);
       }
     };
     return filter.field === 'query' ? queryValuesMatch(actual, predicate) : predicate(actual);

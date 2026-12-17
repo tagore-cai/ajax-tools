@@ -8,7 +8,12 @@
  * 顺序：先确定 URL / query 基础，再按操作行顺序处理 query，然后是请求头、method、请求体。
  * 任何一步失败都抛 RequestActionError，由调用方决定回滚（引擎）还是标红（编辑器）。
  */
-import { parseUrlParts as parseSharedUrlParts } from '@ajax-tools/common-utils';
+import {
+  isValidHeaderName,
+  parseUrlParts as parseSharedUrlParts,
+  removeHeader,
+  setHeader,
+} from '@ajax-tools/common-utils';
 import type { BodyFieldOperation, RequestActions } from './types';
 import { hasScriptActions } from './lanes';
 
@@ -46,7 +51,14 @@ export interface RequestActionResult {
 }
 
 export type RequestActionIssueCode =
-  'url-invalid' | 'url-has-query' | 'header-name' | 'header-value' | 'body-not-json' | 'body-path' | 'body-json';
+  | 'url-invalid'
+  | 'url-has-query'
+  | 'method-invalid'
+  | 'header-name'
+  | 'header-value'
+  | 'body-not-json'
+  | 'body-path'
+  | 'body-json';
 
 export interface RequestActionIssue {
   code: RequestActionIssueCode;
@@ -72,23 +84,11 @@ export class RequestActionError extends Error {
 export const RESTRICTED_REQUEST_HEADER =
   /^(accept-charset|accept-encoding|access-control-request-headers|access-control-request-method|connection|content-length|cookie|cookie2|date|dnt|expect|host|keep-alive|origin|referer|set-cookie|te|trailer|transfer-encoding|upgrade|via|proxy-.*|sec-.*)$/i;
 
-/** 合法的 header 名：RFC 7230 token */
-const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 /** header 值不允许换行与超出 Latin-1 的字符（否则 Headers 构造直接抛错） */
 const HEADER_VALUE_INVALID = /[\r\n]|[^\t\u0020-\u00ff]/;
 
 const NO_BODY_METHODS = new Set(['GET', 'HEAD']);
-/** 请求体被移除时一并去掉的派生请求头 */
-const BODY_HEADERS = ['content-type', 'content-length'];
 const UNSAFE_BODY_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
-
-function removeBodyHeaders(headers: Record<string, string>): void {
-  for (const name of Object.keys(headers)) {
-    if (BODY_HEADERS.includes(name.toLowerCase())) {
-      delete headers[name];
-    }
-  }
-}
 
 export function isRestrictedRequestHeader(name: string | undefined): boolean {
   return !!name && RESTRICTED_REQUEST_HEADER.test(name.trim());
@@ -175,6 +175,22 @@ function applyBodyField(
 ): void {
   const segments = pathSegments(operation.path);
   if (!segments) throw new RequestActionError('body-path', index);
+  if (operation.op === 'remove') {
+    let node = target;
+    for (const segment of segments.slice(0, -1)) {
+      if (!Object.hasOwn(node, segment)) return;
+      const child = node[segment];
+      if (child === undefined || child === null) return;
+      if (!isPlainObject(child)) throw new RequestActionError('body-path', index);
+      node = child;
+    }
+    const last = segments.at(-1)!;
+    if (Object.hasOwn(node, last)) {
+      changes.push({ type: 'body', op: 'remove', key: segments.join('.') });
+      delete node[last];
+    }
+    return;
+  }
   let node = target;
   for (const segment of segments.slice(0, -1)) {
     const child = node[segment];
@@ -188,13 +204,6 @@ function applyBodyField(
     node = node[segment] as Record<string, unknown>;
   }
   const last = segments.at(-1)!;
-  if (operation.op === 'remove') {
-    if (Object.hasOwn(node, last)) {
-      changes.push({ type: 'body', op: 'remove', key: segments.join('.') });
-    }
-    delete node[last];
-    return;
-  }
   let value: unknown;
   try {
     value = JSON.parse(String(operation.value ?? ''));
@@ -281,24 +290,22 @@ export function applyRequestActions(
   }
 
   // 3. 请求头
-  for (const operation of actions.headers ?? []) {
+  const headerOperations = actions.headers ?? [];
+  for (let index = 0; index < headerOperations.length; index++) {
+    const operation = headerOperations[index]!;
     const name = String(operation.name ?? '').trim();
     if (!name) continue;
-    if (!HEADER_NAME.test(name)) throw new RequestActionError('header-name');
+    if (!isValidHeaderName(name)) throw new RequestActionError('header-name', index);
     const value = String(operation.value ?? '');
-    if (HEADER_VALUE_INVALID.test(value)) throw new RequestActionError('header-value');
+    if (operation.op === 'set' && HEADER_VALUE_INVALID.test(value)) throw new RequestActionError('header-value', index);
     const key = name.toLowerCase();
-    // 同名不同大小写的旧值一并清掉，设置才是真正的“覆盖”
-    for (const existing of Object.keys(result.headers)) {
-      if (existing.toLowerCase() === key) {
-        delete result.headers[existing];
-      }
-    }
     if (isRestrictedRequestHeader(name)) {
       result.restrictedHeaders.push(name);
     }
     if (operation.op === 'set') {
-      result.headers[key] = value;
+      setHeader(result.headers, name, value);
+    } else {
+      removeHeader(result.headers, name);
     }
     result.changes.push(
       operation.op === 'set' ? { type: 'header', op: 'set', key, after: value } : { type: 'header', op: 'remove', key },
@@ -308,6 +315,7 @@ export function applyRequestActions(
   // 4. Method
   if (actions.method?.trim()) {
     const next = actions.method.trim().toUpperCase();
+    if (!isValidHeaderName(next)) throw new RequestActionError('method-invalid');
     if (next !== result.method) {
       result.changes.push({ type: 'method', before: result.method, after: next });
     }
@@ -320,7 +328,8 @@ export function applyRequestActions(
     if (hasBody(result.body)) {
       result.bodyRemoved = true;
       result.body = undefined;
-      removeBodyHeaders(result.headers);
+      removeHeader(result.headers, 'content-type');
+      removeHeader(result.headers, 'content-length');
       result.changes.push({ type: 'body-removed' });
     }
     return result;
@@ -357,12 +366,15 @@ export function validateRequestActions(
       issues.push({ code: 'url-has-query' });
     }
   }
+  if (actions.method?.trim() && !isValidHeaderName(actions.method.trim().toUpperCase())) {
+    issues.push({ code: 'method-invalid' });
+  }
   (actions.headers ?? []).forEach((operation, index) => {
     const name = String(operation.name ?? '').trim();
     if (!name) return;
-    if (!HEADER_NAME.test(name)) {
+    if (!isValidHeaderName(name)) {
       issues.push({ code: 'header-name', index });
-    } else if (HEADER_VALUE_INVALID.test(String(operation.value ?? ''))) {
+    } else if (operation.op === 'set' && HEADER_VALUE_INVALID.test(String(operation.value ?? ''))) {
       issues.push({ code: 'header-value', index });
     }
   });
@@ -392,7 +404,10 @@ export function validateRequestActions(
       applyRequestActions(sample, actions);
     } catch (error) {
       if (error instanceof RequestActionError) {
-        issues.push(error.index === undefined ? { code: error.code } : { code: error.code, index: error.index });
+        const issue = error.index === undefined ? { code: error.code } : { code: error.code, index: error.index };
+        if (!issues.some((existing) => existing.code === issue.code && existing.index === issue.index)) {
+          issues.push(issue);
+        }
       }
     }
   }
@@ -408,12 +423,19 @@ export function requestActionCounts(actions: RequestActions | undefined): {
   body: number;
   script: boolean;
 } {
+  const named = (operation: { name?: string }): boolean => String(operation.name ?? '').trim() !== '';
+  const body = actions?.body;
   return {
     url: actions?.url?.trim() ? 1 : 0,
     method: actions?.method?.trim() ? 1 : 0,
-    query: actions?.query?.length ?? 0,
-    headers: actions?.headers?.length ?? 0,
-    body: actions?.body?.mode === 'fields' ? (actions.body.fields?.length ?? 0) : actions?.body ? 1 : 0,
+    query: actions?.query?.filter(named).length ?? 0,
+    headers: actions?.headers?.filter(named).length ?? 0,
+    body:
+      body?.mode === 'fields'
+        ? (body.fields ?? []).filter((operation) => String(operation.path ?? '').trim() !== '').length
+        : body?.mode === 'replace' || body?.mode === 'raw'
+          ? 1
+          : 0,
     script: hasScriptActions(actions),
   };
 }

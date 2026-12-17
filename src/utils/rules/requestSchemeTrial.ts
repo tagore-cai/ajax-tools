@@ -46,7 +46,7 @@ export function previewRequestActions(sample: SampleRequest, actions: RequestAct
   }
 }
 
-function bodyTextOf(body: unknown): string {
+export function bodyTextOf(body: unknown): string {
   if (body === undefined || body === null) return '';
   return typeof body === 'string' ? body : JSON.stringify(body, null, 2);
 }

@@ -43,7 +43,7 @@ actions:
   script?       { url?, method?, headers?, body? }   进阶脚本模式，启用后替代结构化动作
 ```
 
-响应方案新增 `executionMode: 'mock' | 'transform'`，由编辑器按内容形态写入（JavaScript = transform，其余 = mock）；引擎只读 `executionMode`，缺省时才按语言推导。
+响应方案新增 `executionMode: 'mock' | 'transform'`，由编辑器按内容形态写入（JavaScript = transform，其余 = mock）；该字段是展示/导出用的派生字段，运行期由 `executionModeOf` 按内容形态（`language`、`binaryKey`、`streamKind`）重新判定，不信任外部写入的 `executionMode`。
 
 方案是否“已配置”决定它参不参与匹配：
 
