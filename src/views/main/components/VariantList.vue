@@ -362,6 +362,8 @@ import {
   formatTextByKind,
   languageOfTextKind,
   streamKindOfTextKind,
+  defaultContentTypeOfTextKind,
+  withContentTypeHeader,
   isFormattableKind,
   type TextKind,
 } from '../../../utils/rules/textKind';
@@ -663,14 +665,13 @@ function onTypeChange(variant: ResponseVariant, next: TextKind): void {
     patch.conditions = variant.conditions.filter((condition) => condition.field !== 'status');
     showToast(t('dropStatusConditions'), 'info');
   }
-  // 流类型的 content-type 是协议的一部分，没填过就补上默认值，省得每次手打
-  if (!variant.responseHeaders) {
-    if (next === 'sse') {
-      patch.responseHeaders = 'content-type: text/event-stream';
-    } else if (next === 'websocket') {
-      patch.responseHeaders = '';
-    } else if (next === 'json') {
-      patch.responseHeaders = 'content-type: application/json';
+  // 切换类型时同步 content-type 默认值（覆盖旧值、保留其它响应头），省得每次手打
+  const defaultContentType = defaultContentTypeOfTextKind(next);
+  if (defaultContentType !== undefined) {
+    const currentHeaders = variant.responseHeaders ?? '';
+    const nextHeaders = withContentTypeHeader(currentHeaders, defaultContentType);
+    if (nextHeaders !== currentHeaders) {
+      patch.responseHeaders = nextHeaders;
     }
   }
   props.mutate(props.item, (rule) => {
@@ -768,11 +769,19 @@ function onBinaryUpdate(
   patchVariant(variant, { binaryKey: payload.binaryKey, binaryMeta: payload.binaryMeta, language: 'binary' });
 }
 function onBinaryClear(variant: ResponseVariant): void {
-  patchVariant(variant, {
+  const resetToJson = variant.language === 'binary';
+  const patch: Partial<ResponseVariant> = {
     binaryKey: undefined,
     binaryMeta: undefined,
-    ...(variant.language === 'binary' ? { language: 'json' } : {}),
-  });
+    ...(resetToJson ? { language: 'json' } : {}),
+  };
+  if (resetToJson) {
+    const defaultContentType = defaultContentTypeOfTextKind('json');
+    if (defaultContentType !== undefined) {
+      patch.responseHeaders = withContentTypeHeader(variant.responseHeaders ?? '', defaultContentType);
+    }
+  }
+  patchVariant(variant, patch);
 }
 function onFormatVariant(variant: ResponseVariant): void {
   if (props.readonly) return;

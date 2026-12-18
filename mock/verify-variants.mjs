@@ -279,6 +279,11 @@ check(
   JSON.stringify(stored?.responses?.map((item) => item.language)),
 );
 check(
+  '切二进制后 content-type 自动切为默认值',
+  stored?.responses?.[1]?.responseHeaders === 'content-type: application/octet-stream',
+  JSON.stringify(stored?.responses?.[1]?.responseHeaders),
+);
+check(
   '切二进制后类型下拉仍存在',
   (await page.locator('.at-variant-type').count()) === 2,
   '仍是 ' + (await page.locator('.at-variant-type').count()) + ' 个',
@@ -307,6 +312,11 @@ check(
   JSON.stringify(stored?.responses?.map((item) => item.language)),
 );
 check('切回后二进制引用已清空', !stored?.responses?.[1]?.binaryKey);
+check(
+  '切回 JSON 后 content-type 自动切为 application/json',
+  stored?.responses?.[1]?.responseHeaders === 'content-type: application/json',
+  JSON.stringify(stored?.responses?.[1]?.responseHeaders),
+);
 
 console.log('\n[4] 条件挂在方案上');
 await row(1).locator('.at-cond-edit').click();

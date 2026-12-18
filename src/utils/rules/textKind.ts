@@ -87,6 +87,61 @@ export function streamKindOfTextKind(kind: TextKind): 'sse' | 'ws' | undefined {
   return undefined;
 }
 
+/**
+ * 切换响应类型时写入的默认 content-type。
+ * 返回 '' 表示该类型没有 HTTP content-type（websocket，需移除旧值）；
+ * 返回 undefined 表示不自动改响应头（javascript 转换脚本的输出类型由用户决定）。
+ */
+export function defaultContentTypeOfTextKind(kind: TextKind): string | undefined {
+  switch (kind) {
+    case 'json':
+      return 'application/json';
+    case 'sse':
+      return 'text/event-stream';
+    case 'text':
+      return 'text/plain';
+    case 'html':
+      return 'text/html';
+    case 'xml':
+      return 'application/xml';
+    case 'css':
+      return 'text/css';
+    case 'markdown':
+      return 'text/markdown';
+    case 'binary':
+      return 'application/octet-stream';
+    case 'websocket':
+      return '';
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * 更新响应头多行文本里的 content-type（大小写不敏感，保留其它响应头与原有换行格式）。
+ * value 为 '' 时删除该行；未找到 content-type 行时追加到末尾。
+ */
+export function withContentTypeHeader(headersText: string, value: string): string {
+  const text = String(headersText ?? '');
+  const lines = text.split(/\r?\n/);
+  const index = lines.findIndex((line) => {
+    const colon = line.indexOf(':');
+    return colon > 0 && line.slice(0, colon).trim().toLowerCase() === 'content-type';
+  });
+  if (value === '') {
+    if (index === -1) return text;
+    lines.splice(index, 1);
+    return lines.join('\n');
+  }
+  if (index >= 0) {
+    const name = lines[index].slice(0, lines[index].indexOf(':')).trim();
+    lines[index] = `${name}: ${value}`;
+    return lines.join('\n');
+  }
+  if (!text.trim()) return `content-type: ${value}`;
+  return `${text.replace(/\s*$/, '')}\ncontent-type: ${value}`;
+}
+
 /** 从 mime + 文本内容猜测类型（捕获 / HAR 导入用） */
 export function detectTextKind(text: string | undefined, mime?: string): TextKind {
   const m = String(mime ?? '').toLowerCase();

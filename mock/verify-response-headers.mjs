@@ -85,6 +85,36 @@ await worker.evaluate(
             },
           ],
         },
+        {
+          key: 'h2',
+          open: true,
+          matchType: 'normal',
+          matchMethod: 'POST',
+          request: '/api/sse-mock',
+          requestDes: 'sse',
+          alias: 'sse',
+          sourceUrl: base + '/api/sse-mock',
+          language: 'sse',
+          streamKind: 'sse',
+          responseText: 'data: {"ok":true}\n\n',
+          responses: [
+            {
+              id: 'v2',
+              name: '',
+              open: true,
+              conditions: [],
+              conditionMode: 'all',
+              executionMode: 'mock',
+              bodyMode: 'replace',
+              responseText: 'data: {"ok":true}\n\n',
+              language: 'sse',
+              streamKind: 'sse',
+              // 自定义响应头故意大写：不能和插件默认的小写 content-type 拼成重复值
+              responseHeaders: 'Content-Type: text/event-stream',
+              statusCode: '200',
+            },
+          ],
+        },
       ],
     },
   ]),
@@ -114,6 +144,34 @@ console.log('  响应体:', JSON.stringify(body));
 console.log('  x-custom-header:', JSON.stringify(hdr));
 check('响应体被规则改写', typeof body === 'string' && body.includes('rule'), String(body).slice(0, 40));
 check('响应头 x-custom-header 生效', hdr === 'hello-from-rule', String(hdr));
+
+await page.evaluate(() => {
+  window.__sseHdr = null;
+  window.__sseBody = null;
+  fetch('/api/sse-mock', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: '{}',
+  })
+    .then((res) => Promise.all([res.headers.get('content-type'), res.text()]))
+    .then(([contentType, text]) => {
+      window.__sseHdr = contentType;
+      window.__sseBody = text;
+    })
+    .catch((error) => {
+      window.__sseHdr = 'ERR:' + (error?.message ?? error);
+    });
+});
+await page.waitForFunction(() => window.__sseHdr !== null, null, { timeout: 10000 }).catch(() => {});
+const sseHdr = await page.evaluate(() => window.__sseHdr);
+const sseBody = await page.evaluate(() => window.__sseBody);
+console.log('  SSE content-type:', JSON.stringify(sseHdr));
+check('SSE 自定义 Content-Type 不与默认头重复拼接', sseHdr === 'text/event-stream', String(sseHdr));
+check(
+  'SSE mock 正文可读取',
+  typeof sseBody === 'string' && sseBody.includes('"ok":true'),
+  String(sseBody).slice(0, 40),
+);
 
 await ctx.close();
 server.close();

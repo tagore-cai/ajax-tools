@@ -21,6 +21,7 @@ import {
 } from '@ajax-tools/rule-engine';
 import { groupMatchesPage } from '@ajax-tools/rule-engine';
 import { detectTextKind, formatTextByKind, parseStreamFrames, textKindOf } from '../src/utils/rules/textKind.ts';
+import { defaultContentTypeOfTextKind, withContentTypeHeader } from '../src/utils/rules/textKind.ts';
 import { binaryKindOf, formatBytes } from '../src/utils/rules/binaryKind.ts';
 import { nextIframeVisible } from '../src/utils/ui/sidePanel.ts';
 import { normalizeRule, binaryKeysOf } from '@ajax-tools/rule-engine';
@@ -464,6 +465,33 @@ eq('规则类型：sse', textKindOf({ language: 'sse' }), 'sse');
 eq('规则类型：ws', textKindOf({ language: 'websocket' }), 'websocket');
 eq('规则类型：js', textKindOf({ language: 'javascript' }), 'javascript');
 eq('规则类型：默认 text', textKindOf({ language: 'text/plain' }), 'text');
+eq('默认 content-type：JSON', defaultContentTypeOfTextKind('json'), 'application/json');
+eq('默认 content-type：SSE（不带 charset）', defaultContentTypeOfTextKind('sse'), 'text/event-stream');
+eq('默认 content-type：TXT', defaultContentTypeOfTextKind('text'), 'text/plain');
+eq('默认 content-type：HTML', defaultContentTypeOfTextKind('html'), 'text/html');
+eq('默认 content-type：XML', defaultContentTypeOfTextKind('xml'), 'application/xml');
+eq('默认 content-type：CSS', defaultContentTypeOfTextKind('css'), 'text/css');
+eq('默认 content-type：MD', defaultContentTypeOfTextKind('markdown'), 'text/markdown');
+eq('默认 content-type：BIN', defaultContentTypeOfTextKind('binary'), 'application/octet-stream');
+eq('默认 content-type：WS 移除', defaultContentTypeOfTextKind('websocket'), '');
+eq('默认 content-type：JS 不改', defaultContentTypeOfTextKind('javascript'), undefined);
+eq('切类型：空头补 content-type', withContentTypeHeader('', 'application/json'), 'content-type: application/json');
+eq(
+  '切类型：覆盖旧 content-type 且保留其它头',
+  withContentTypeHeader('Content-Type: application/json\ncache-control: no-store', 'text/event-stream'),
+  'Content-Type: text/event-stream\ncache-control: no-store',
+);
+eq(
+  '切类型：没有 content-type 时追加',
+  withContentTypeHeader('cache-control: no-store', 'text/html'),
+  'cache-control: no-store\ncontent-type: text/html',
+);
+eq(
+  '切类型：WS 移除 content-type、保留其它头',
+  withContentTypeHeader('content-type: text/event-stream\nx-a: 1', ''),
+  'x-a: 1',
+);
+eq('切类型：WS 无头时保持空串', withContentTypeHeader('', ''), '');
 eq('JSON 美化', formatTextByKind('{"a":1}', 'json'), '{\n    "a": 1\n}');
 const sseIn = 'event: message\ndata: {"n":1}\n\ndata: [DONE]';
 const sseOut = formatTextByKind(sseIn, 'sse');

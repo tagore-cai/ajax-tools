@@ -384,7 +384,9 @@ function buildMockResponse(variant: ResponseVariant, request: AjaxRequest): Mock
       status,
       // SSE：默认发完即结束（避免页面一直 loading）；WS 连接保持到页面主动 close
       keepOpen: kind === 'sse' ? variant.sseKeepOpen === true : true,
-      headers: { ...(kind === 'sse' ? { 'content-type': 'text/event-stream' } : {}), ...headers },
+      // 默认头与自定义头按大小写不敏感合并：用户写 Content-Type 时不能与小写默认头并存，
+      // 否则 new Headers() 会把同名头拼成 "text/event-stream, text/event-stream"。
+      headers: kind === 'sse' ? mergeHeaders({ 'content-type': 'text/event-stream' }, headers) : headers,
       onSend: kind === 'ws' ? (payload: string) => renderStreamText(variant, request.url, 'send', payload) : undefined,
     } as const;
   }

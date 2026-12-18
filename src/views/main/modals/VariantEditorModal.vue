@@ -210,7 +210,12 @@ import type {
   SchemeExecutionMode,
   VariantEditorSave,
 } from '../../../types';
-import { textKindOf, formatTextByKind } from '../../../utils/rules/textKind';
+import {
+  defaultContentTypeOfTextKind,
+  formatTextByKind,
+  textKindOf,
+  withContentTypeHeader,
+} from '../../../utils/rules/textKind';
 import { executionModeForLanguage, normalizeRule, ruleKindOf } from '@ajax-tools/rule-engine';
 import { statusCodeState } from '@ajax-tools/rule-engine';
 import { FILTER_FIELDS, VARIANT_FILTER_FIELDS, hasInvalidRegex } from '@ajax-tools/rule-engine';
@@ -489,6 +494,15 @@ function onLanguageChange(language: string): void {
     saveError.value = t('dropStatusConditions');
   }
   responseLanguage.value = language;
+  const defaultContentType = defaultContentTypeOfTextKind(
+    textKindOf({
+      language,
+      streamKind: streamKind.value,
+    }),
+  );
+  if (defaultContentType !== undefined) {
+    responseHeaders.value = withContentTypeHeader(responseHeaders.value, defaultContentType);
+  }
 }
 
 async function onSave(): Promise<void> {
